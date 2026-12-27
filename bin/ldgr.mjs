@@ -8,7 +8,7 @@ import { view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
-import { FLOW, few, nextAfter, shortOf } from '../core/flow.mjs';
+import { FLOW, SHORT, few, nextAfter, shortOf } from '../core/flow.mjs';
 import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help']);
@@ -143,12 +143,15 @@ function help(config, all) {
   if (!config) console.log('Modules add more verbs; run help inside a project to see its own.');
 }
 
+/** How one command is typed: the short form when it is one of the few, so a wrong guess is put right in one line. */
+const rightForm = (verb) => { const form = own(SHORT, verb)?.[0] ?? commands({ modules: MODULES.map((m) => m.id) }).get(verb); return form ? `ldgr ${form}` : 'ldgr help shows the few you need'; };
+
 /** A flag nothing reads is a typo or a module that is off: say which. */
 function onlyFlags(flag, allowed, verb) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || name === '--project') continue;
-    const m = MODULES.find((x) => own(x.extend, verb)?.flags.includes(name));
-    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : 'see ldgr help all');
+    const m = MODULES.find((x) => own(x.extend, verb)?.flags?.includes(name));
+    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : rightForm(verb));
   }
 }
 
@@ -352,7 +355,7 @@ async function main(argv) {
       return 0;
     }
     default:
-      return usage(`unknown verb "${cmd}"`, 'see ldgr help all');
+      return usage(`unknown verb "${cmd}"`, 'ldgr help shows the few you need');
   }
 }
 

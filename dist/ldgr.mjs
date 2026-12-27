@@ -11936,11 +11936,15 @@ function help(config, all2) {
 LDGR ${VERSION}. In a project, ldgr is short for: ${RUN}`);
   if (!config) console.log("Modules add more verbs; run help inside a project to see its own.");
 }
+var rightForm = (verb) => {
+  const form = own(SHORT, verb)?.[0] ?? commands({ modules: modules_default.map((m) => m.id) }).get(verb);
+  return form ? `ldgr ${form}` : "ldgr help shows the few you need";
+};
 function onlyFlags(flag, allowed, verb) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || name === "--project") continue;
-    const m = modules_default.find((x) => own(x.extend, verb)?.flags.includes(name));
-    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : "see ldgr help all");
+    const m = modules_default.find((x) => own(x.extend, verb)?.flags?.includes(name));
+    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : rightForm(verb));
   }
 }
 var refusal = (why, fix) => {
@@ -12138,7 +12142,7 @@ async function main(argv) {
       return 0;
     }
     default:
-      return usage(`unknown verb "${cmd}"`, "see ldgr help all");
+      return usage(`unknown verb "${cmd}"`, "ldgr help shows the few you need");
   }
 }
 try {
