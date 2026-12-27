@@ -70,3 +70,19 @@ test('a lock needs a project that is ready, holds the rules, and lets the work g
   assert.doesNotMatch(stage(p), /^locked/);
   p.ok('check');
 });
+
+test('no way round a lock: a new goal filed with a count, or a decision that takes an enforced rule back', (t) => {
+  const p = project(t);
+  p.ok(...GOAL);
+  for (const title of ['One', 'Two', 'Three']) p.ok('task', title, '--accept', 'x');
+  for (const id of ['T1', 'T2', 'T3']) finish(p, id);
+  const warned = p.lines().filter((l) => l.kind === 'warning' && l.rule === 'no-steps').slice(0, 3).flatMap((l) => ['--evidence', `line:${l.id}`]);
+  p.ok('decision', 'Steps are needed', '--rule', 'no-steps', '--mode', 'enforce', ...warned);
+  measure(p, '0 of 200'); p.ok('decision', 'Lock', '--lock', 'on', '--evidence', 'file:n');
+  const D = p.lines().find((l) => l.rule === 'no-steps' && l.kind === 'decision').decision;
+  assert.match(p.no('goal', 'Easy', '--measure', 'm', '--target', '0 of 1', '--now', '0 of 1', '--evidence', 'test:x', '--supersedes', 'G1'), /the project is locked/);
+  assert.match(p.no('decision', 'Never mind', '--supersedes', D, '--evidence', 'file:n'), /the project is locked/);
+  assert.match(p.no('decision', D, 'Again', '--for', p.lines().find((l) => l.decision === D).id, '--evidence', 'file:new'), /the project is locked/);
+  measure(p, '0 of 200');
+  assert.match(stage(p), /^locked/);
+});

@@ -9323,7 +9323,7 @@ function stage(st) {
   if (left || old) return { name: "proving", why: left ? `${left.id} is not finished` : `${old.id} was measured before the last work passed` };
   return { name: "ready to lock", why: "every goal is met and nothing is open" };
 }
-var changesRules = (l) => ["approach", "exception", "release"].includes(l.kind) || l.kind === "aim" && l.now === void 0 && !l.from || l.kind === "practice" && !/^[TB]\d+$/.test(l.from ?? "") || l.kind === "decision" && !l.lock && (l.rule !== void 0 || l.guard !== void 0 || (l.evidence ?? []).some((e) => e?.type === "config"));
+var changesRules = (l, st) => ["approach", "exception", "release"].includes(l.kind) || l.kind === "aim" && !l.from && (l.measure !== void 0 || l.target !== void 0 || l.now === void 0) || l.kind === "practice" && !/^[TB]\d+$/.test(l.from ?? "") || l.kind === "decision" && st?.decisionLog.some((d) => d.rule && !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id))) || l.kind === "decision" && !l.lock && (l.rule !== void 0 || l.guard !== void 0 || (l.evidence ?? []).some((e) => e?.type === "config"));
 
 // modules/standards.mjs
 var MANY = 7;
@@ -9420,7 +9420,7 @@ var standards_default = {
     const need = (field, why, fix) => {
       if (typeof l[field] !== "string" || !l[field].trim()) wrong(why, fix);
     };
-    if (!replay2 && S(st).locked && changesRules(l)) bad2("locked", "the project is locked, so its rules do not change", 'ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>');
+    if (!replay2 && S(st).locked && changesRules(l, st)) bad2("locked", "the project is locked, so its rules do not change", 'ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>');
     if (l.lock !== void 0 && !["on", "off"].includes(l.lock)) wrong(`lock "${l.lock}"`, "use --lock on or --lock off");
     if (l.lock === "on" && !replay2 && stage(st).name !== "ready to lock") wrong(S(st).locked ? "the project is locked already" : `not ready to lock: ${stage(st).why}`, "see ldgr go");
     if (l.kind === "aim" && l.from && !isTask(l.from) && !replay2) wrong(`"${l.from}" is not a task`, "name the task that proposes it, such as --from T7, or none");

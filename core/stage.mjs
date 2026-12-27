@@ -35,5 +35,7 @@ export function stage(st) {
 }
 
 /** What a lock holds: the rules. Work, counts, lessons, plain decisions and proposals that another agent grades all go on. */
-export const changesRules = (l) => ['approach', 'exception', 'release'].includes(l.kind) || (l.kind === 'aim' && l.now === undefined && !l.from) || (l.kind === 'practice' && !/^[TB]\d+$/.test(l.from ?? ''))
+export const changesRules = (l, st) => ['approach', 'exception', 'release'].includes(l.kind) || (l.kind === 'aim' && !l.from && (l.measure !== undefined || l.target !== undefined || l.now === undefined)) || (l.kind === 'practice' && !/^[TB]\d+$/.test(l.from ?? ''))
+  // Replacing a decision that set a rule takes the rule back, so that is a change of the rules as well.
+  || (l.kind === 'decision' && st?.decisionLog.some((d) => d.rule && !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id))))
   || (l.kind === 'decision' && !l.lock && (l.rule !== undefined || l.guard !== undefined || (l.evidence ?? []).some((e) => e?.type === 'config')));

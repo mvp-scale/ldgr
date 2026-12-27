@@ -93,7 +93,7 @@ export default {
     const { goals, practices } = S(st);
     const wrong = (why, fix) => bad('bad-standard', why, fix);
     const need = (field, why, fix) => { if (typeof l[field] !== 'string' || !l[field].trim()) wrong(why, fix); };
-    if (!replay && S(st).locked && changesRules(l)) bad('locked', 'the project is locked, so its rules do not change', 'ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>');
+    if (!replay && S(st).locked && changesRules(l, st)) bad('locked', 'the project is locked, so its rules do not change', 'ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>');
     if (l.lock !== undefined && !['on', 'off'].includes(l.lock)) wrong(`lock "${l.lock}"`, 'use --lock on or --lock off');
     if (l.lock === 'on' && !replay && stage(st).name !== 'ready to lock') wrong(S(st).locked ? 'the project is locked already' : `not ready to lock: ${stage(st).why}`, 'see ldgr go');
     // A proposal is made while its task is in hand, so whoever grades the task sees all of it.
