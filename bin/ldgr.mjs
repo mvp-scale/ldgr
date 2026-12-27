@@ -55,7 +55,8 @@ const evidenceOf = (flag) => flag('--evidence').map((x) => {
 
 const some = (list) => (list.length ? list : undefined);
 const whoIs = (flag) => flag.one('--who') ?? (process.env.LDGR_WHO || 'agent');
-const needId = (id, verb) => id ?? usage(`which task? ${verb} names one`, `ldgr ${verb} <id> ...`);
+/** The task a command is about. Words where the id should be mean it was left out, or run into the sentence. */
+const needId = (id, verb) => (id && !/\s/.test(id) ? id : usage(`which task? ${verb} names one first`, `ldgr ${verb} ${/^[TB]\d+\b/.exec(id ?? '')?.[0] ?? '<id>'} ${['note', 'block', 'drop'].includes(verb) ? '"..."' : '...'}`));
 const OWN_ID = /^[A-Za-z]{1,2}\d+$/;
 
 /** The core's writing verbs: each makes one line, which the writer checks, chains and warns on. */
@@ -149,7 +150,7 @@ const rightForm = (verb) => { const form = own(SHORT, verb)?.[0] ?? commands({ m
 /** A flag nothing reads is a typo or a module that is off: say which. */
 function onlyFlags(flag, allowed, verb) {
   for (const name of flag.names()) {
-    if (allowed.includes(name) || name === '--project') continue;
+    if (allowed.includes(name) || ['--project', '--who'].includes(name)) continue;
     const m = MODULES.find((x) => own(x.extend, verb)?.flags?.includes(name));
     usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : rightForm(verb));
   }

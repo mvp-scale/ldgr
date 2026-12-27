@@ -21,7 +21,7 @@ export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8')
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
 const WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
 - Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
-- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` shows it.
+- About one task: \`note\`, at most ${LIMITS.notes} each. True beyond it: \`lesson\`.
 - Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
 
 /** The way of working, in the same words for every agent. */
@@ -40,12 +40,15 @@ export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-LDGR is the way of working: Learn, Do, Grade, Repeat. The tool prints what comes next after each command.
+LDGR is the way of working: Learn, Do, Grade, Repeat. Each command prints what comes next.
 
-1. **Learn**: \`ldgr brief <id>\` says what is wanted, how it is judged and what others found out.
-2. **Do**: \`ldgr start <id> --who <you>\`, do the work, then \`ldgr done <id> --who <you> --evidence type:ref\`. Stuck: \`ldgr block <id> "the exact question" --who <you>\`.
-3. **Grade**: a different agent runs \`ldgr verdict <id> --result pass|fail --who <you> --evidence type:ref\`.
-4. **Repeat**: save what the next agent should know, then take the next task. After a fail, say why before trying again.
+- **Plan** new work, or a goal to reach: \`ldgr task "title" --accept "what must be true, with its number"\`. It must wait for other work? Add \`--needs T1\`.
+- **Learn** where things stand: \`ldgr go\`. Before you touch a task, also one you take over: \`ldgr brief T1\`. To show the owner: \`ldgr serve\`.
+- **Do**: before the work, \`ldgr start T1 --who <you>\`. After it, when it works, \`ldgr done T1 --who <you> --evidence test:<file>\`.
+- Only the owner can answer? \`ldgr block T1 "the exact question" --who <you>\`; with the answer, \`start\` it again. Stopping part way? \`ldgr note T1 "what is done, what is next" --who <you>\`.
+- **Grade** work that is not yours: \`ldgr verdict T1 --result pass|fail --who <you> --evidence test:<file>\`. Nobody else to grade yours? Tell the owner; there is nothing to type.
+- **Repeat** after a fail: first \`ldgr postmortem T1 --cause skill|tool|task-definition|other --resolution retry --who <you> --evidence test:<file> "why it failed"\`.
+- The next agent should know: \`ldgr lesson "one sentence" --pattern <tag> --who <you>\`.
 
 ## How to work
 ${WORKING}

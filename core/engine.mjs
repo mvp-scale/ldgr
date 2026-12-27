@@ -156,6 +156,9 @@ export function check(st, l, { replay = false } = {}) {
   };
   const moveFrom = (...ok) => {
     mustTask();
+    if (l.kind === 'start' && t.status === 'in_progress') bad('bad-transition', `${l.task} is already started, by ${t.who}`, `when it works: ldgr done ${l.task} --who <you> --evidence test:<file>`);
+    if (!ok.includes(t.status) && t.status === 'completed') bad('bad-transition', `${l.kind}: ${l.task} is done and waits for a different agent to grade it`, 'nothing more to record: tell the owner if nobody else can');
+    if (!ok.includes(t.status) && t.status === 'passed') bad('bad-transition', `${l.kind}: ${l.task} has passed, and passed work stays passed`, 'file the new work: ldgr task "..." --accept "what must be true"');
     if (!ok.includes(t.status)) bad('bad-transition', `${l.kind} on ${l.task} while ${t.status}`, `${l.kind} is allowed only from: ${ok.join(', ')}`);
   };
 
