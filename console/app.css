@@ -106,8 +106,8 @@ td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 td.wrap{min-width:180px;overflow-wrap:anywhere}td.url{max-width:520px}
 .nw{white-space:nowrap}
 table.list td:first-child{overflow-wrap:anywhere}
-tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:var(--panel2)}
-tr.superseded td{opacity:.55;text-decoration:line-through}tr.superseded td:first-child .small{text-decoration:none}
+tr[data-href]{cursor:pointer}tr[data-href]:hover td,tr.on td{background:var(--panel2)}
+tr.superseded td{opacity:.55;text-decoration:line-through}tr.superseded td:first-child .small{display:inline-block;width:100%;text-decoration:none}   /* what replaced it stays readable: an inline block is left out of the cell's line */
 td.meter{min-width:140px}td.meter .bar{margin:4px 0 2px}
 
 /* attention, badges, chips */
@@ -123,7 +123,7 @@ td .chip{overflow-wrap:break-word}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink2);align-items:center}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.legend i.sdot{border-radius:50%;margin:0}
 
 /* board */
-.kan{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
+.kan{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
 .col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
 .col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
 .col .empty{padding:12px 0 6px;color:var(--ink3)}

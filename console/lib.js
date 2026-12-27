@@ -44,6 +44,10 @@ export function taskLink(S, id, label = id) {
 export const TONES = ['good', 'live', 'stop', 'warn', 'ready', 'quiet', 'info'];
 export const tone = (t) => (TONES.includes(t) ? t : 'quiet');
 export const badge = (t, text) => `<span class="badge t-${tone(t)}">${E(text)}</span>`;
+/** A task's state as every list shows it. A claim that no longer holds is said beside it: a pass does not outlive that. */
+export const taskBadge = (t) => badge(t.tone, t.label || t.status) + (t.claim_changed === true ? ` ${badge('stop', 'no longer holds')}` : '');
+/** Newest first, with what was replaced below what stands. */
+export const newest = (list) => [...arr(list)].sort((a, b) => Number(!!a?.superseded) - Number(!!b?.superseded) || str(b?.ts).localeCompare(str(a?.ts)));
 export const dot = (t) => `<i class="sdot t-${tone(t)}" aria-hidden="true"></i>`;
 
 export const cmd = (c) => `<code>${E(c)}</code>`;
@@ -61,7 +65,7 @@ export const HINT = {
   assumption: 'ldgr assumption "what you take to be true"',
   source: 'ldgr source --url https://example.org/page --file saved-page.html',
   goal: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"',
-  approach: 'ldgr approach "how we will do it" --tests "test first" --confidence new',
+  approach: 'ldgr approach "how we will do it" --tests "test first" --confidence new --principle "what settles an argument"',
   practice: 'ldgr practice "a rule to hold to" --check "how to test it" --area all',
   standards: 'ldgr standards --start base',
   decision: 'ldgr decision "what was decided" --evidence file:notes.txt',
@@ -90,6 +94,63 @@ export const evidenceList = (x) => (Array.isArray(x) ? x : x ? [x] : []).map(evi
 /** Only plain web addresses become links. */
 export const webLink = (u, label = u) => (/^https?:\/\//i.test(str(u)) ? `<a href="${E(u)}" target="_blank" rel="noopener noreferrer">${E(label)}</a>` : E(label));
 
+/** Evidence as it is shown: a web address is a link, anything else is text. */
+export const evidenceLink = (e) => { const label = evidence(e), m = /^url:(.+)$/.exec(label); return m ? webLink(m[1], label) : E(label); };
+
+// Two figures every page takes from here, so no two of them can disagree.
+/** What needs someone: every stop and every warning. A note is listed beside them and never counted. */
+export const needing = (S) => arr(S?.attention).filter((a) => a?.tone === 'stop' || a?.tone === 'warn');
+export const needWords = (n) => (n ? `${n} need${n === 1 ? 's' : ''} attention` : 'all clear');
+/** The budget. `left` is the guard less what is spent and what open plans hold back; null with no guard. */
+export function budget(S) {
+  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
+  return { total, reserved, guard, left: guard === null ? null : guard - total - reserved };
+}
+
+// Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
+export const std = (S) => (on(S, 'standards') ? mod(S, 'standards') : {});
+/** Locked: the rules do not change, so no page offers a command that would change one. */
+export const locked = (S) => obj(std(S).stage).name === 'locked';
+export const partsOf = (S) => arr(std(S).parts).filter((p) => str(p?.area));
+/** Not replaced, and not a proposal still waiting for its grade. */
+export const inForce = (list) => arr(list).filter((x) => x && !x.superseded && !x.proposed);
+// An address may name one thing on its page: "#/waves/W2". The page opens it and marks it with `at`, and the app scrolls there.
+export const hrefTo = (page, id) => `#/${page}` + (str(id) ? '/' + encodeURIComponent(str(id)) : '');
+export const at = (id, open) => (str(id) && str(id) === str(open) ? ` data-at="${E(id)}"` : '');
+export const builtHref = (area) => hrefTo('built', area);
+export const waveLink = (id, tip = '') => `<a href="${E(hrefTo('waves', id))}"${tip ? ` title="${E(tip)}"` : ''}>${E(id)}</a>`;
+export const decisionLink = (id) => `<a href="${E(hrefTo('decisions', id))}">${E(id)}</a>`;
+export const isNone = (pick) => str(pick).toLowerCase() === 'none';
+/** What an area is built on, said one way everywhere. Takes a part, or the part a task was started on. */
+export const builtOn = (p) => (p?.pick && !isNone(p.pick) ? str(p.pick) : p?.id ? 'no tool needed' : 'not chosen yet');
+/** A part by its area and what it is built on, linked to its row. */
+export const partLink = (p) => `<a href="${E(builtHref(p.area))}">${E(`${str(p.area)}: ${builtOn(p)}`)}</a>`;
+/** What must be said beside a part wherever it is named: that a tool waits for the owner's yes, or, for the part a task was started on,
+ *  what has replaced it since. Nothing for an approved tool, an area that needs none, or one with nothing chosen. */
+export function partNote(S, p) {
+  const now = partsOf(S).find((x) => x.area === p?.area), waits = now?.state === 'chosen' && !now.approved ? 'waits for the owner\'s yes' : '';
+  const said = p?.current === false ? `since replaced${now ? ` by ${builtOn(now)}` : ''}${waits ? `, which ${waits}` : ''}` : waits;
+  return said ? ` <span class="small">${E(said)}</span>` : '';
+}
+export const goalLink = (id, tip = '') => `<a href="${E(hrefTo('goals', id))}"${tip ? ` title="${E(tip)}"` : ''}>${E(id)}</a>`;
+/** A practice links to the part it belongs to; one held by every task, or by an area that is no part, to its own row. */
+export function practiceLink(S, id) {
+  const area = arr(std(S).practices).find((p) => p?.id === id)?.area;
+  return on(S, 'standards') ? `<a href="${E(builtHref(partsOf(S).some((p) => p.area === area) ? area : id))}">${E(id)}</a>` : E(id);
+}
+/** The first wave that may not start yet. Its work is held back, so nothing is ready and nothing is idle. */
+export const heldWave = (S) => arr(S?.waves).find((w) => w?.gate === 'waiting');
+export const goalMet = (g) => (g?.met === true ? badge('good', 'met') : g?.met === false ? badge('warn', 'not met') : '');
+
 export const runsOn = (S, id) => (on(S, 'runs') ? arr(mod(S, 'runs').running).filter((r) => r.task === id) : []);
 export const capsOf = (S) => arr(mod(S, 'journey').stages).flatMap((s) => arr(s.domains).flatMap((d) => arr(d.capabilities).map((c) => ({ ...c, stage: s, domain: d }))));
 export const capName = (S, id) => (on(S, 'journey') ? str(capsOf(S).find((c) => c.id === id)?.name ?? id ?? '') : '');
+/** How a capability stands. One with a claim that no longer holds is never called passed, whatever its verdicts say. */
+export function capState(S, c) {
+  const ids = arr(c?.tasks), n = ids.length, passed = num(c?.passed), tasks = byId(S);
+  const gone = ids.filter((id) => tasks.get(str(id))?.claim_changed === true).length;
+  if (!n) return ['quiet', 'no work filed'];
+  if (gone) return ['stop', `${passed} of ${n} passed, ${gone} no longer ${gone === 1 ? 'holds' : 'hold'}`];
+  if (passed === n) return ['good', 'all passed'];
+  return num(c.active) ? ['live', `${passed} of ${n} passed, in progress`] : ['warn', `${passed} of ${n} passed, waiting`];
+}

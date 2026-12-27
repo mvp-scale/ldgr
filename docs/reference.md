@@ -9,12 +9,15 @@ They live in the ledger, as lines, because they grow with the work. Every task's
 | What | Say it once | Then |
 |---|---|---|
 | **Goal**: what must be true, and how it is counted | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` | `ldgr goal G1 --now "3 of 200" --evidence test:<file>` as it is measured |
-| **Approach**: how it will be done and tested, how sure you are, what nobody has decided | `ldgr approach "..." --tests "test first" --confidence new --unknown "Does credit expire?"` | State it again when it changes |
+| **Approach**: how it will be done and tested, how sure you are, what nobody has decided, and up to three principles that settle arguments | `ldgr approach "..." --tests "test first" --confidence new --unknown "Does credit expire?" --principle "Boring tools before clever ones"` | State it again when it changes |
+| **Built on**: what one area is built on, why, and what was turned down. No tool needed is an answer too: `--pick none` | `ldgr decision "Two shops write at once" --pick Postgres --area database --over "SQLite: one writer at a time" --evidence url:https://example.org/page` | The owner says yes once, for as many areas as wait: `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
 | **Practice**: a rule, how someone else checks it, and where it applies | `ldgr standards --start base,money` | `ldgr practice "..." --check "..." --area all --from K1` turns a lesson into one |
 
-**No goal or practices yet?** A wave is paused at its first task until it has a measured goal and practices for its area. The tool offers a short recon: `ldgr task "Recon: money" --recon money --accept "one measured goal and at most 7 checkable practices"`. What it proposes with `--from T7` is held once a different agent passes the recon, so best practices go through Learn, Do, Grade, Repeat like any other work.
+**Nothing to aim for, hold to or build on yet?** A wave is paused at its first task until it has a measured goal and, for every area it touches, practices and an answer to what it is built on. A tool also needs the owner's yes; no tool needed does not. `ldgr go` says which of these a wave waits for, and offers one short recon for all its bare areas: `ldgr task "Recon: money" --recon money --accept "one goal, then for each area a tool, its source and at most 7 practices"`. What it proposes with `--from T7` is held once a different agent passes the recon, so best practices and the stack go through Learn, Do, Grade, Repeat like any other work. A recon recommends; the owner picks the tool, and only the owner swaps one: a new pick with `--supersedes` and the old one's id.
 
-A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. `ldgr standards` shows them all, and so does Goals & practices in the console.
+One answer stands for each area, so two tools for two needs are two areas. A pick or a yes is replaced by a new one with `--supersedes`, never reopened under its old id. A tool's name of several words goes in quotes: `--pick "GitHub Actions"`. Work outside a wave is never paused, and a wave under way is never judged again. A locked project refuses a pick, a swap and a yes, and keeps the standards module on; before the lock, `ldgr go` asks once for any area nothing was chosen for.
+
+A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. One that names no goal is held to every goal in force, as its brief shows; with more than one goal, name it. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. A grader may name the practice a failure broke, beside the criteria: `--failed 1,S6`. `ldgr standards` shows them all, and so do Goals and What it is built on in the console.
 
 ## If you lead the work
 
@@ -68,7 +71,7 @@ Waves, tasks and steps; bugs with a computed priority; block and drop; done with
 | spend | `cost`, `plan` and `budget`; a project guard, wave and task budgets; a plan over budget is refused |
 | runs | `run`: what is running where, when it is due, how to collect it |
 | knowledge | `lesson` and `assumption`, superseded rather than edited; repeats are counted; `lessons [word]` finds them |
-| standards | `goal`, `approach` and `practice`; every task's brief shows the ones that apply; `standards` lists them all |
+| standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
 | journey | stages, domains, capabilities and people from the contract; tasks name where they work |
 
@@ -149,4 +152,4 @@ dist/ldgr.mjs             all of it folded into one file, which is what projects
 examples/fixit/           a finished example: node bin/ldgr.mjs serve --project examples/fixit
 ```
 
-`npm install` once, then `npm test`. After any change run `npm run bundle`; a test fails while `dist/` is behind the source. `npm run test:built` runs the same tests against the one file.
+`npm install` once, then `npm test`. After any change run `npm run bundle`; a test fails while `dist/` is behind the source. `npm run test:built` runs the same tests against the one file. Before you call a change done, `npm run check` runs all of it, plays five practice projects through and opens every page; it takes about two minutes, costs nothing, and says so when it had no browser. `npm run check:proof` puts five old faults back in a copy to show the tests notice.

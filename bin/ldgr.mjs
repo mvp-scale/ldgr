@@ -24,11 +24,17 @@ const usage = (message, fix) => { throw new Unanswered(message, fix); };
 function parse(argv) {
   const given = new Map();
   const words = [];
+  // `cut` is the first word that follows a flag and its value: the rest of a value typed without quotes, or the sentence coming last.
+  let last = null, cut = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { words.push(...argv.slice(i + 1)); break; }
     if (a === '-h') { given.set('--help', [true]); continue; }
-    if (!a.startsWith('--') || a.length < 3) { words.push(a); continue; }
+    if (!a.startsWith('--') || a.length < 3) {
+      // A tool's name is one value, so one bare word straight after it is the rest of the name; a sentence there comes in quotes.
+      if (last?.name === '--pick' && i === last.end + 1 && !/\s/.test(a)) usage(`"${a}" is outside the sentence, and outside --pick ${last.value}`, `put quotes round a value of several words: --pick "${last.value} ${a}"`);
+      cut ??= last && { ...last, word: a, at: words.length }; words.push(a); continue;
+    }
     const eq = a.indexOf('=');
     const name = eq > 0 ? a.slice(0, eq) : a;
     let value = eq > 0 ? a.slice(eq + 1) : true;
@@ -37,12 +43,13 @@ function parse(argv) {
       if (value === undefined || value.startsWith('--')) usage(`${name} needs a value`);
     }
     given.set(name, [...(given.get(name) ?? []), value]);
+    if (value !== true) last = { name, value, end: i };
   }
   const flag = (name) => given.get(name) ?? [];
   flag.one = (name) => flag(name).at(-1);
   flag.list = (name) => flag(name).flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean);
   flag.names = () => [...given.keys()];
-  return { flag, words };
+  return { flag, words, cut };
 }
 
 const evidenceOf = (flag) => flag('--evidence').map((x) => {
@@ -78,15 +85,16 @@ const LINES = {
   done: { usage: 'done <id> --evidence type:ref', line: ({ id, who, ev, text }) => ({ kind: 'done', who, task: needId(id, 'done'), text: text || `${id} completed`, evidence: ev }) },
   block: { usage: 'block <id> "the exact question or missing thing"', line: ({ id, who, text }) => ({ kind: 'block', who, task: needId(id, 'block'), text }) },
   drop: { usage: 'drop <id> "why"', line: ({ id, who, text }) => ({ kind: 'drop', who, task: needId(id, 'drop'), text }) },
-  verdict: { usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number>]', flags: ['--result', '--failed'],
+  verdict: { usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>]', flags: ['--result', '--failed'],
     line: ({ id, who, ev, flag, st, text }) => {
       needId(id, 'verdict');
       const result = flag.one('--result');
       const t = st.tasks[id];
       const criteria = t ? (t.acceptance.length ? t.acceptance : [t.title]) : [];
-      const failed = flag.list('--failed').map(Number);
-      if (failed.some((n) => !Number.isInteger(n) || n < 1 || n > criteria.length)) usage(`--failed names a criterion by number, 1 to ${criteria.length}`);
-      return { kind: 'verdict', who, task: id, result, text: text || `${id} ${result}`, evidence: ev,
+      // A number is a criterion; anything else names what was broken, and the engine says whether the task was held to it.
+      const named = flag.list('--failed'), failed = named.filter((x) => /^\d+$/.test(x)).map(Number);
+      if (failed.some((n) => n < 1 || n > criteria.length)) usage(`--failed names a criterion by number, 1 to ${criteria.length}`);
+      return { kind: 'verdict', who, task: id, result, text: text || `${id} ${result}`, evidence: ev, broke: some(named.filter((x) => !/^\d+$/.test(x))),
         criteria: criteria.map((criterion, i) => ({ criterion, result: failed.length ? (failed.includes(i + 1) ? 'fail' : 'pass') : result })) };
     } },
   postmortem: { usage: 'postmortem <id> --cause <cause> --resolution fixed|retry|pooled|dropped --evidence type:ref "why"', flags: ['--cause', '--resolution'],
@@ -165,13 +173,15 @@ function replayed(project) {
   return l;
 }
 
-async function writeLine(project, config, verb, def, extensions, { flag, words }, moduleVerb) {
+async function writeLine(project, config, verb, def, extensions, { flag, words, cut }, moduleVerb) {
   const flags = [...(def.flags ?? []), '--who', ...(moduleVerb ? [] : ['--evidence', ...extensions.flatMap((e) => e.flags)])];
   onlyFlags(flag, flags, verb);
   const who = whoIs(flag);
   const pattern = def.id === undefined ? (moduleVerb ? null : /./) : def.id;
   const hasId = pattern && words.length > 0 && pattern.test(words[0]);
   const id = hasId ? words[0] : undefined;
+  // A sentence in two pieces, one before the flags and one after a flag's value, is a value that lost its quotes: never guessed at.
+  if (cut && cut.at > (hasId ? 1 : 0)) usage(`"${cut.word}" is outside the sentence, and outside ${cut.name} ${cut.value}`, `put quotes round a value of several words: ${cut.name} "${cut.value} ${cut.word}"`);
   const text = words.slice(hasId ? 1 : 0).join(' ');
   const ev = moduleVerb ? [] : evidenceOf(flag);
 
@@ -233,10 +243,12 @@ async function runInit(flag) {
 }
 
 async function main(argv) {
-  const { flag, words: all } = parse(argv);
+  const { flag, words: all, cut: found } = parse(argv);
   // Agents run `node .ledger/ldgr.mjs` and often type `ldgr` after it as well.
+  const typed = all.length;
   if (all[0] === 'ldgr') all.shift();
   const [first, ...words] = all;
+  const cut = found && { ...found, at: found.at - (typed - words.length) };
   const cmd = own(ALIASES, first) ?? first;
   const at = flag.one('--project');
   if (!cmd || cmd === 'help' || flag.one('--help')) {
@@ -254,13 +266,13 @@ async function main(argv) {
   const config = readConfig(project);
   if (own(LINES, cmd)) {
     const extensions = MODULES.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, cmd)).filter(Boolean);
-    return writeLine(project, config, cmd, LINES[cmd], extensions, { flag, words });
+    return writeLine(project, config, cmd, LINES[cmd], extensions, { flag, words, cut });
   }
   const owner = MODULES.find((m) => own(m.verbs, cmd));
   if (owner) {
     if (!config.modules.includes(owner.id)) usage(`${cmd} belongs to the ${owner.id} module, which is off`, `ldgr module on ${owner.id}`);
     const def = owner.verbs[cmd];
-    if (def.line) return writeLine(project, config, cmd, def, [], { flag, words }, true);
+    if (def.line) return writeLine(project, config, cmd, def, [], { flag, words, cut }, true);
     onlyFlags(flag, [...(def.flags ?? []), '--who'], cmd);
     const { st, contract } = replayed(project);
     const who = whoIs(flag);

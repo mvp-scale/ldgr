@@ -1,5 +1,5 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the one-screen restart brief.
-import { attention, ready, shown, waveStatus } from '../core/engine.mjs';
+import { attention, heldBy, ready, shown, waveStatus } from '../core/engine.mjs';
 import { moves } from '../core/flow.mjs';
 
 const LIMIT = 5;
@@ -14,12 +14,15 @@ function nextStep(st, h) {
   const tasks = Object.values(st.tasks);
   const waiting = tasks.find((t) => t.status === 'completed');
   if (waiting) return `${waiting.id} waits for a grade from another agent`;
-  const stuck = tasks.find((t) => t.status === 'blocked' || (t.status === 'failed' && !t.pendingRetry));
+  const stuck = tasks.find((t) => t.status === 'blocked' || (t.status === 'failed' && t.unexplained > 0));
   if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === 'blocked' ? stuck.blockedBy : 'say why, then decide'}`;
   const live = tasks.find((t) => t.status === 'in_progress');
   if (live) return `${live.id}: ${live.steps[live.step] ? `step ${live.step + 1}, ${live.steps[live.step]}` : 'finish it'}`;
-  const first = ready(st)[0];
+  // A failure whose reason is on record waits to be taken, like any open work.
+  const aside = tasks.find((t) => t.status === 'failed' && !t.pendingRetry), first = ready(st)[0] ?? (aside && { task: aside.id, title: aside.title });
   if (first) return `${first.task}: ${first.title}`;
+  const held = tasks.map((t) => heldBy(st, t)).find(Boolean);
+  if (held) return held;
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
   if (wave) return `wave ${wave} is complete: close it`;
   return st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work';
@@ -38,10 +41,12 @@ function brief(st, config, now, who) {
   out.push(...work.map((l) => `  - ${l.ts.slice(0, 10)} ${l.who}: ${cut(l.task && !String(l.text).startsWith(l.task) ? `${l.task} ${l.text}` : l.text, 90)}`));
   if (!h && !work.length) out.push('  no work recorded yet');
   const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped'].includes(t.status));
-  out.push('', 'Open tasks', ...(open.length ? open.slice(0, LIMIT + 1).map((t) => `  - ${t.id} [${shown(st, t).replace('_', ' ')}] ${cut(t.title, 70)}`) : ['  none']));
+  out.push('', 'Open tasks', ...(open.length ? open.slice(0, LIMIT + 1).map((t) => `  - ${t.id} [${heldBy(st, t) ? 'waiting' : shown(st, t).replace('_', ' ')}] ${cut(t.title, 70)}`) : ['  none']));
   if (open.length > LIMIT + 1) out.push(`  and ${open.length - LIMIT - 1} more (ldgr ready)`);
-  const decisions = st.decisionLog.filter((d) => !d.superseded).slice(-LIMIT).reverse();
-  out.push('', 'Active decisions', ...(decisions.length ? decisions.map((d) => `  - ${d.id} ${cut(d.text)}`) : ['  none']));
+  // What an area is built on is said as such. The owner's yes to it is not a decision of its own here.
+  const decisions = st.decisionLog.filter((d) => !d.superseded && !d.proposed && !d.approves.length).slice(-LIMIT).reverse();
+  const built = (d) => (d.pick ? `${d.areas[0]}: ${d.pick === 'none' ? 'no tool needed' : d.pick}, because ` : '');
+  out.push('', 'Active decisions', ...(decisions.length ? decisions.map((d) => `  - ${d.id} ${cut(built(d) + d.text)}`) : ['  none']));
   for (const m of st.on) {
     const section = m.go?.(st, { config, now }) ?? [];
     if (section.length) out.push('', ...section);

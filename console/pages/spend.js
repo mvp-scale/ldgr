@@ -1,4 +1,4 @@
-import { E, arr, num, isNum, str, money, day, ms, mod, title, card, table, bar, empty, HINT } from '../lib.js';
+import { E, arr, num, isNum, str, money, day, ms, mod, budget, title, card, table, bar, empty, HINT } from '../lib.js';
 
 /** Words for the latest day of spend, from the series, so the label can never claim a window it did not measure. */
 export function latestSpend(S, ui) {
@@ -24,13 +24,13 @@ function chart(series, guard, narrow) {
 }
 
 export default function spend(S, ui) {
-  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
+  const s = mod(S, 'spend'), { total, reserved, guard, left } = budget(S);
   const tile = (name, big, note) => card(E(name), `<div class="big num">${E(big)}</div><div class="small">${E(note)}</div>`);
   const tiles = `<div class="grid tiles n4">
 ${tile('Spent', money(total), latestSpend(S, ui))}
 ${tile('Guard', money(guard), guard === null ? 'no spending limit set' : 'the spending limit')}
 ${tile('Reserved', money(reserved), 'held by open plan lines')}
-${tile(guard !== null && guard - total - reserved < 0 ? 'Over guard' : 'Left', guard === null ? '—' : money(Math.abs(guard - total - reserved)), guard === null ? 'set a guard to see what is left' : 'guard minus spent and reserved')}</div>`;
+${tile(left < 0 ? 'Over guard' : 'Left', guard === null ? '—' : money(Math.abs(left)), guard === null ? 'set a guard to see what is left' : 'guard minus spent and reserved')}</div>`;
   const vendors = [...arr(s.by_vendor)].sort((a, b) => num(b.usd) - num(a.usd)), vmax = Math.max(0.000001, ...vendors.map((v) => num(v.usd)));
   const byVendor = card('By vendor', vendors.length ? vendors.map((v) => `<div class="vrow"><div class="split"><span>${E(v.vendor || 'unnamed')}</span><span class="num">${E(money(v.usd))}</span></div>${bar([[(100 * num(v.usd)) / vmax, 'var(--accent)']])}</div>`).join('') : empty('No vendor yet. Record a cost with', HINT.cost));
   const waves = arr(s.by_wave);

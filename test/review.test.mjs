@@ -307,21 +307,20 @@ test('6: every warn rule the code raises is one a decision can name', () => {
 
 test('6: enforcing needs a real rule and its warnings from three tasks; superseding takes it back', (t) => {
   const p = project(t, { runs: 'people' });
-  const long = 'x'.repeat(61);
-  for (let i = 0; i < 3; i++) p.ok('task', long, '--accept', 'ok');
+  for (let i = 0; i < 3; i++) p.ok('task', 'No pass mark');
   const warns = p.lines().filter((l) => l.kind === 'warning').map((l) => l.id);
   const enforce = (rule, ids) => ['decision', 'why', '--rule', rule, '--mode', 'enforce', ...ids.flatMap((id) => ['--evidence', `line:${id}`])];
-  assert.match(p.no(...enforce('title-too-long', ['L901', 'L902', 'L903'])), /unproven-rule.*L901/);
+  assert.match(p.no(...enforce('no-acceptance', ['L901', 'L902', 'L903'])), /unproven-rule.*L901/);
   assert.match(p.no(...enforce('title-to-long', warns)), /unknown-rule/);
   assert.match(p.no(...enforce('self-verdict', warns)), /unknown-rule/);
-  assert.match(p.no(...enforce('title-too-long', [warns[0], warns[1], warns[1]])), /unproven-rule/);
-  assert.match(p.no(...enforce('title-too-long', ['L2', warns[1], warns[2]])), /unproven-rule/, 'a task line is not a warning');
+  assert.match(p.no(...enforce('no-acceptance', [warns[0], warns[1], warns[1]])), /unproven-rule/);
+  assert.match(p.no(...enforce('no-acceptance', ['L2', warns[1], warns[2]])), /unproven-rule/, 'a task line is not a warning');
   const printed = /ldgr (decision .+)$/m.exec(p.ok('ready'))[1];
   const sh = spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }; ldgr ${printed} --project "${p.dir}"`], { encoding: 'utf8' });
   assert.equal(sh.status, 0, `${printed}\n${sh.stdout}${sh.stderr}`);
-  assert.match(p.no('task', long, '--accept', 'ok'), /title-too-long/);
+  assert.match(p.no('task', 'No pass mark'), /no-acceptance/);
   p.ok('decision', 'too strict after all', '--supersedes', 'D1', '--evidence', 'file:x');
-  assert.match(p.ok('task', long, '--accept', 'ok'), /warned: title-too-long/);
+  assert.match(p.ok('task', 'No pass mark'), /warned: no-acceptance/);
   assert.deepEqual(see(p).rules.enforced, []);
 });
 

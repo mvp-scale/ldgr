@@ -164,6 +164,7 @@ function setUp(verb, p, command) {
   if (verb === 'ceremony') { completed(); p.ok('verdict', 'T7', '--result', 'pass', '--who', 'ben', '--evidence', 'test:a'); }
   if (command.includes('G1')) p.ok('goal', 'x', '--measure', 'y', '--target', '0 of 1');
   if (command.includes('--from K1')) p.ok('lesson', 'x', '--pattern', 'y');
+  if (command.includes('--approves database')) p.ok('decision', 'x', '--pick', 'Postgres', '--area', 'database', '--evidence', 'url:https://example.org/x');
   if (verb === 'cost') p.ok('plan', '--est', '2.50', '--task', 'T7');
   if (verb === 'release' && command.includes('v1.0')) {
     // A project from before releases were recorded: v1.0 is marked released and the ledger does not hold it.

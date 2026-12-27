@@ -88,6 +88,25 @@ test('done keeps the claim; verify-all lists what changed and records the result
   p.ok('check');
 });
 
+test('a claim that changed marks its task until it is done again', (t) => {
+  const p = project(t, { recheck: 'yes' }), changed = () => see(p).tasks.map((x) => x.claim_changed);
+  p.file('count.txt', '3');
+  p.file('check.mjs', 'import { readFileSync } from "node:fs"; console.log(JSON.stringify({ n: Number(readFileSync("count.txt", "utf8")) }))');
+  p.task('Counted', '--rerun', 'node check.mjs'); p.task('Plain');
+  started(p); finish(p);
+  assert.deepEqual(changed(), [false, false]);
+  p.ok('verify-all');
+  assert.deepEqual(changed(), [false, false], 'a claim that holds marks nothing');
+  p.file('count.txt', '4');
+  assert.equal(p.call(['verify-all']).code, 1);
+  assert.deepEqual(changed(), [true, false]);
+  p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:x');
+  p.ok('start', 'T1', '--who', 'ana');
+  assert.deepEqual(changed(), [true, false], 'still so while it is worked on');
+  finish(p);
+  assert.deepEqual(changed(), [false, false], 'done again, with a new claim');
+});
+
 test('a command is never run by filing, reading or viewing', (t) => {
   const p = project(t, { recheck: 'yes' });
   p.file('mark.mjs', 'import { writeFileSync } from "node:fs"; writeFileSync("ran.txt", "x"); console.log("{}")');
@@ -251,6 +270,13 @@ test('a source is recorded once by its content, and has-source answers', (t) => 
   assert.equal(s.items[0].url, 'https://example.org/b');
 });
 
+test('a source keeps its note', (t) => {
+  const p = project(t, { research: 'yes' });
+  p.ok('source', '--url', 'https://example.org/a', '--hash', 'h1', 'What shops said about lunch hours');
+  p.ok('source', '--url', 'https://example.org/b', '--hash', 'h2');
+  assert.deepEqual(see(p).modules.sources.items.map((s) => [s.url, s.note]), [['https://example.org/b', ''], ['https://example.org/a', 'What shops said about lunch hours']]);
+});
+
 // ---------- sessions ----------
 
 test('go is one screen: next step, blocked, where we stopped, open tasks, decisions', (t) => {
@@ -310,6 +336,8 @@ test('every module off with its lines in the file: history replays and nothing o
   const ask = (...a) => run([...a, '--project', dir]);
   const full = view(openProject(dir));
   assert.equal(full.chain.ok, true, full.chain.error);
+  // Work that waits for research keeps standards on, so that work is dropped first.
+  for (const t of full.tasks.filter((x) => full.waves.some((w) => w.gate === 'waiting' && w.tasks.includes(x.id)))) assert.equal(ask('drop', t.id, 'not now', '--who', 'owner').code, 0, t.id);
   for (const id of full.modules_on) assert.equal(ask('module', 'off', id).code, 0, id);
   assert.match(ask('check').out, /head pin holds/);
   const bare = view(openProject(dir));

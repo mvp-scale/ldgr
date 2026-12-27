@@ -2,6 +2,8 @@ import { E, arr, str, short, ago, stamp, ms, title, card, empty, taskLink, plura
 
 export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', recheck: '↻', verify: '↻', module: '⚙' };
 
+/** A goal is stored under an older word. */
+export const KIND = { aim: 'goal' };
 const dayName = (t) => (ms(t) === null ? 'Undated' : new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
 
 export default function activity(S, ui) {
@@ -11,7 +13,7 @@ export default function activity(S, ui) {
     if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
   }
   const open = new Set(arr(ui.actOpen));
-  const row = (e, n, key, sub) => `<div class="ev${sub ? ' sub' : ''}"><span aria-hidden="true">${E(GLYPH[e.kind] ?? '·')}</span><span class="k">${E(e.kind)}</span><span class="t">${e.task ? `<b>${taskLink(S, e.task)}</b> ` : ''}<span title="${E(e.text)}">${E(short(e.text, 160))}</span>${n > 1 ? ` <button type="button" class="link" data-act="group" data-id="${E(key)}" aria-expanded="${open.has(key)}">×${n} ${open.has(key) ? '▾' : '▸'}</button>` : ''}</span><span class="small num who" title="${E(stamp(e.ts))}">${e.who ? E(e.who) + ' · ' : ''}${E(ago(e.ts, ui.now))}</span></div>`;
+  const row = (e, n, key, sub) => `<div class="ev${sub ? ' sub' : ''}"><span aria-hidden="true">${E(GLYPH[KIND[e.kind] ?? e.kind] ?? '·')}</span><span class="k">${E(KIND[e.kind] ?? e.kind)}</span><span class="t">${e.task ? `<b>${taskLink(S, e.task)}</b> ` : ''}<span title="${E(e.text)}">${E(short(e.text, 160))}</span>${n > 1 ? ` <button type="button" class="link" data-act="group" data-id="${E(key)}" aria-expanded="${open.has(key)}">×${n} ${open.has(key) ? '▾' : '▸'}</button>` : ''}</span><span class="small num who" title="${E(stamp(e.ts))}">${e.who ? E(e.who) + ' · ' : ''}${E(ago(e.ts, ui.now))}</span></div>`;
   let day = '', out = '', divided = false;
   groups.forEach((g) => {
     const e = g.items[0], d = dayName(e.ts), key = str(e.id);

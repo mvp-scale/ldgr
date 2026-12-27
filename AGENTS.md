@@ -32,6 +32,7 @@ npm install           # once
 npm test              # the source
 npm run bundle        # after changing the source: rebuilds dist/ldgr.mjs
 npm run test:built    # the same tests on the built file
+npm run check         # everything, before you call it done: tests, five practice projects, every page
 node dist/ldgr.mjs serve --project examples/fixit    # the console
 ```
 

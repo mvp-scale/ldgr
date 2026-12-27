@@ -1,5 +1,5 @@
 // Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
-import { E, arr, obj, num, str, short, plural, money, on, mod, byId, card, cmd } from './lib.js';
+import { E, arr, obj, num, str, short, plural, money, on, mod, byId, card, cmd, needing, needWords, heldWave } from './lib.js';
 import how from './pages/how.js';
 import overview from './pages/overview.js';
 import board from './pages/board.js';
@@ -8,10 +8,9 @@ import activity from './pages/activity.js';
 import spend from './pages/spend.js';
 import timeline from './pages/timeline.js';
 import decisions from './pages/decisions.js';
-import standards from './pages/standards.js';
+import { goals, built } from './pages/standards.js';
 import rules from './pages/rules.js';
-import { lessons, assumptions } from './pages/knowledge.js';
-import sources from './pages/sources.js';
+import lessons from './pages/lessons.js';
 import { journey, people } from './pages/journey.js';
 import { taskDrawer, capDrawer } from './pages/drawer.js';
 
@@ -23,15 +22,17 @@ export const PAGES = {
   waves: { title: 'Waves', group: 'pipeline', fn: waves },
   activity: { title: 'Activity', group: 'pipeline', fn: activity },
   spend: { title: 'Spend', group: 'pipeline', module: 'spend', fn: spend },
+  goals: { title: 'Goals', group: 'value', module: 'standards', fn: goals },
   journey: { title: 'Journey', group: 'value', module: 'journey', fn: journey },
   people: { title: 'People', group: 'value', module: 'journey', fn: people },
-  standards: { title: 'Goals & practices', group: 'governance', module: 'standards', fn: standards },
+  built: { title: 'What it is built on', group: 'governance', module: 'standards', fn: built },
   decisions: { title: 'Decisions', group: 'governance', fn: decisions },
-  lessons: { title: 'Lessons', group: 'governance', module: 'knowledge', fn: lessons },
-  assumptions: { title: 'Assumptions', group: 'governance', module: 'knowledge', fn: assumptions },
-  sources: { title: 'Sources', group: 'governance', module: 'sources', fn: sources },
-  rules: { title: 'Rules & path', group: 'governance', fn: rules },
+  lessons: { title: 'Lessons', group: 'governance', fn: lessons },
+  rules: { title: 'Rules', group: 'governance', fn: rules },
 };
+/** Addresses that were pages once still land where their content went. */
+const MOVED = { standards: 'built', assumptions: 'decisions', sources: 'built' };
+const pageId = (id) => { const now = Object.hasOwn(MOVED, id) ? MOVED[id] : id; return Object.hasOwn(PAGES, now) ? now : 'overview'; };
 const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards' };
 
 const ICON = (d, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -44,13 +45,15 @@ export const GROUPS = [
 ];
 
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
-/** "#/board" is a page; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
+/** "#/board" is a page; "#/built/database" is that page with one part opened, and "#/waves/W2", "#/goals/G1" and "#/decisions/D4"
+ *  likewise name one thing on theirs; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
+const OPENS = ['built', 'waves', 'goals', 'decisions'];
 export function parseRoute(hash) {
   const h = str(hash).replace(/^#\/?/, '');
   if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };
   if (h.startsWith('cap/')) return { cap: safeDecode(h.slice(4)) };
-  const page = h.split('/')[0];
-  return { page: Object.hasOwn(PAGES, page) ? page : 'overview' };
+  const [name, ...rest] = h.split('/'), page = pageId(name);
+  return OPENS.includes(page) && rest.join('/') ? { page, open: safeDecode(rest.join('/')) } : { page };
 }
 
 export const broken = (S) => !!S && S.chain?.ok === false;
@@ -61,7 +64,7 @@ export function brokenPage(S) {
 }
 
 export function renderPage(S, page, ui) {
-  const p = PAGES[Object.hasOwn(PAGES, page) ? page : 'overview'];
+  const p = PAGES[pageId(page)];
   if (broken(S)) return brokenPage(S);
   if (p.module && !on(S, p.module)) return card('', `<div class="empty">The ${E(MODULE_TITLES[p.module])} module is off for this project. Turn it on with ${cmd('ldgr module on ' + p.module)}</div>`);
   return p.fn(S, ui);
@@ -92,10 +95,10 @@ export function health(S) {
   if (broken(S)) return { level: 'red', sentence: 'Ledger broken · work is hidden until it replays' };
   const attention = arr(S.attention), tasks = byId(S);
   const level = attention.some((a) => a.tone === 'stop') ? 'red' : attention.some((a) => a.tone === 'warn') ? 'amber' : 'green';
-  const live = [...tasks.values()].find((t) => t.lane === 'in_progress'), next = tasks.get(str(arr(S.next)[0]));
-  const doing = live ? `Working · ${str(live.id)} ${str(live.title)}` : next ? `Idle · next ${str(next.id)} ${str(next.title)}` : !tasks.size ? 'New project · no tasks yet' : 'Idle · nothing ready';
-  const n = attention.filter((a) => a.tone !== 'info').length;
-  return { level, sentence: short(doing, 90) + (n ? ` · ${n} need attention` : ' · all clear') };
+  const live = [...tasks.values()].find((t) => t.lane === 'in_progress'), next = tasks.get(str(arr(S.next)[0])), held = heldWave(S);
+  // Work that a wave holds back is waiting, not idle.
+  const doing = live ? `Working · ${str(live.id)} ${str(live.title)}` : next ? `Idle · next ${str(next.id)} ${str(next.title)}` : !tasks.size ? 'New project · no tasks yet' : held ? `Waiting · ${str(held.id)}: ${arr(held.waits).join('; ')}` : 'Idle · nothing ready';
+  return { level, sentence: `${short(doing, 90)} · ${needWords(needing(S).length)}` };
 }
 
 export function chainPill(S) {

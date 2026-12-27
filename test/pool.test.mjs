@@ -16,17 +16,17 @@ const finish = (p, id, result) => { p.ok('done', id, '--who', 'ana', '--evidence
 
 test('a wave with nothing to aim for pauses, a graded recon fills the pool, and the wave goes on', (t) => {
   const p = project(t);
-  assert.match(p.ok('wave', '--title', 'Prepaid credit', '--goal', 'Pay ahead', '--area', 'Money'), /next: Learn\. There is no goal that can be measured, and no practices for money\. A short recon first: .*--recon money --wave W1.*--start base,money/);
+  assert.match(p.ok('wave', '--title', 'Prepaid credit', '--goal', 'Pay ahead', '--area', 'Money'), /next: Learn\. W1 is paused: no goal that can be measured, and no practices for money, and nothing chosen for money\. A short recon first: .*--recon money --wave W1 [^;]*$/);
   p.task('Top up', '--wave', 'W1');
   const before = p.lines().length;
-  assert.match(p.no('start', 'T1', '--who', 'ana'), /W1 is paused: no goal that can be measured, and no practices for money[\s\S]*ldgr task "Recon: money"[\s\S]*ldgr exception T1/);
+  assert.match(p.no('start', 'T1', '--who', 'ana'), /W1 is paused: no goal that can be measured, and no practices for money, and nothing chosen for money[\s\S]*ldgr task "Recon: money"[\s\S]*ldgr exception T1/);
   assert.equal(p.lines().length, before, 'nothing is written');
 
   recon(p, '--wave', 'W1');
   assert.match(p.ok('start', 'T2', '--who', 'ana'), /next: Learn\. ldgr brief T2/);
   assert.match(flat(p.ok('brief', 'T2')), /at most three questions.*First here: ldgr lessons money.*--from T2/);
   assert.match(p.no('start', 'T1', '--who', 'cy'), /paused/, 'doing the recon does not open the wave');
-  goal(p, '--from', 'T2'); propose(p, 'T2');
+  goal(p, '--from', 'T2'); propose(p, 'T2'); p.ok('decision', 'Whole cents need no tool', '--pick', 'none', '--area', 'money', '--evidence', 'file:notes', '--from', 'T2');
   assert.deepEqual(held(p), [], 'a proposal is not held');
   assert.doesNotMatch(p.ok('brief', 'T1'), /Whole cents|Never lose/);
   assert.match(flat(p.ok('brief', 'T2')), /proposes G1 Never lose a cent; wrong balances, target 0 of 200 proposes S1 Whole cents only; \[money\] check/);
@@ -80,14 +80,14 @@ test('the pause is judged once for a wave, the owner can waive it, and a wave un
 
 test('a wave that has its goal and practices starts, and a wrong goal is refused', (t) => {
   const p = project(t);
-  goal(p); p.ok('standards', '--start', 'base,money');
+  goal(p); p.ok('standards', '--start', 'base,money'); p.ok('decision', 'Whole cents need no tool', '--pick', 'none', '--area', 'money', '--evidence', 'file:notes');
   assert.match(p.no('wave', '--title', 'A', '--goal', 'b', '--moves', 'G9'), /no goal "G9"/);
   assert.doesNotMatch(p.ok('wave', '--title', 'A', '--goal', 'b', '--area', 'money', '--moves', 'G1'), /recon/);
   assert.doesNotMatch(p.task('One', '--wave', 'W1'), /no-aim|recon/, 'it takes the goal from its wave');
   p.ok('start', 'T1', '--who', 'ana');
   p.ok('wave', '--title', 'B', '--goal', 'b', '--area', 'money,ui');
   p.task('Two', '--wave', 'W2');
-  assert.match(p.no('start', 'T2', '--who', 'ana'), /no practices for ui\n/);
+  assert.match(p.no('start', 'T2', '--who', 'ana'), /no practices for ui, and nothing chosen for ui\n/);
 });
 
 test('a task draws from its wave unless it names its own part, and lessons reach every task in their area', (t) => {

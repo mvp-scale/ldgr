@@ -55,7 +55,7 @@ footer{padding:34px 0;font-size:15px}footer a{margin-right:20px}
 <section id="task" style="padding-top:0"><div class="wrap"><h2>Follow one task</h2><p class="lead">Watch the page fill in. The project is made up; the entries are what LDGR writes.</p>
 <div class="story"><div class="steps">
 <article data-n="1" data-s="Ready"><div class="who">You, or a lead agent</div><h3>Say what good looks like</h3><p>The pass mark is written down before anyone starts, so nobody can move it later to suit the result.</p><code class="cmd">ldgr task "Make search fast" <span class="nw">--accept</span> "95 of 100 searches finish within 1 second"</code></article>
-<article data-n="3" data-s="Awaiting review"><div class="who">Ana does the work</div><h3>“Done” needs proof</h3><p>Ana takes the task, so nobody else does. When she finishes she names a test. Without one, LDGR refuses.</p><code class="cmd">ldgr done T1 <span class="nw">--who</span> ana <span class="nw">--evidence</span> test:short-searches</code></article>
+<article data-n="3" data-s="Awaiting verdict"><div class="who">Ana does the work</div><h3>“Done” needs proof</h3><p>Ana takes the task, so nobody else does. When she finishes she names a test. Without one, LDGR refuses.</p><code class="cmd">ldgr done T1 <span class="nw">--who</span> ana <span class="nw">--evidence</span> test:short-searches</code></article>
 <article data-n="4" data-s="Failed" data-c="fail"><div class="who">Ben checks it</div><h3>Someone else signs it off</h3><p>Ben tries long searches too. Only 88 of 100 are fast enough. The mistake is caught here, not by a customer.</p><code class="cmd">ldgr verdict T1 <span class="nw">--result</span> fail <span class="nw">--who</span> ben <span class="nw">--evidence</span> test:all-searches "88 of 100, long searches are slow"</code></article>
 <article data-n="7" data-s="Passed" data-c="pass"><div class="who">Ana goes round again</div><h3>Say why, then try a better idea</h3><p>The reason goes on record before the second try. This time all kinds of searches are tested, and it passes.</p><code class="cmd">ldgr postmortem T1 <span class="nw">--cause</span> task-definition <span class="nw">--resolution</span> retry <span class="nw">--who</span> ana <span class="nw">--evidence</span> test:all-searches "Only short searches were tested"</code></article>
 <article data-n="8" data-s="Passed" data-c="pass"><div class="who">Everyone who follows</div><h3>Nobody pays for that mistake twice</h3><p>Ana saves one sentence. The next agent sees it before starting, even if Ana is long gone.</p><code class="cmd">ldgr lesson "Test long searches as well as short ones" <span class="nw">--pattern</span> real-cases</code></article>
@@ -71,10 +71,11 @@ footer{padding:34px 0;font-size:15px}footer a{margin-right:20px}
 <tr><td>L11</td><td>ana</td><td>Lesson: test long searches as well as short ones</td></tr>
 </tbody></table></div></div></div></section>
 
-<section class="green"><div class="wrap two"><div><h2>Nothing to aim for? It pauses.</h2><p class="lead">A wave of work waits until it has a goal you can measure and best practices to hold to. A short recon asks you up to three questions, looks at what is already known, and proposes them.</p><p class="lead">They count only once a different agent has passed them. Best practices go through the same loop as the work.</p></div>
+<section class="green"><div class="wrap two"><div><h2>Nothing to aim for? It pauses.</h2><p class="lead">A wave of work waits until it has a goal you can measure, best practices to hold to, and an answer to what it is built on. A short recon asks you up to three questions, looks at what is already known, and proposes them. It recommends the tool; you say yes once.</p><p class="lead">They count only once a different agent has passed them. Best practices go through the same loop as the work.</p></div>
 <pre>$ ldgr start T1
 <i>W1 is paused: no goal that can be measured,
-and no practices for money</i>
+and no practices for money,
+and nothing chosen for money</i>
 
 do a short recon:
 ldgr task "Recon: money" --recon money ...</pre></div></section>

@@ -140,9 +140,11 @@ export function upgrade(project) {
   const file = join(project.dir, 'ldgr.mjs');
   if (resolve(TOOL) === resolve(file)) throw new Refused('this is the project\'s own copy of the tool', `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
   const text = theTool();
+  // The file is the project's own, so it is never rewritten: only the line that sends agents to the right start is offered.
+  const told = readText(join(project.root, AGENTS)), agents = told === null || told.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:\n  ${POINTER}`];
   return withLock(project.lock, () => {
     const now = readText(file);
-    if (now === text) return [`already ${VERSION}`];
+    if (now === text) return [`already ${VERSION}`, ...agents];
     const have = now === null ? null : versionIn(now);
     if (now !== null && !have) throw new Refused('.ledger/ldgr.mjs is not a copy of this tool; nothing was changed', 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
@@ -150,7 +152,7 @@ export function upgrade(project) {
     if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
     writeAtomic(file, text);
     if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), ATTRIBUTES);
-    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`];
+    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents];
   });
 }
 
@@ -279,7 +281,7 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
   return reconfigure(project, ({ config, st, commit }) => {
     if (config.modules.includes(id) === on && amount === undefined) return [`${id} is already ${state}`];
     const busy = on ? null : m.busy?.(st);
-    if (busy) throw new Refused(`${id} stays on: ${busy}`, 'grade or drop that task first');
+    if (busy) throw new Refused(`${id} stays on: ${busy[0]}`, busy[1]);
     const ids = MODULES.map((x) => x.id).filter((x) => (x === id ? on : config.modules.includes(x)));
     const changes = { modules: ids, ...(amount === undefined ? {} : { budget: amount }) };
     const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};

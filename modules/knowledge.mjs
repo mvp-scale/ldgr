@@ -47,8 +47,8 @@ export default {
     const t = TYPES[l.kind];
     if (!t) return;
     const rows = st.mod.knowledge[t.list];
-    for (const r of rows) if ((l.supersedes ?? []).includes(r.id)) r.superseded = true;
-    rows.push({ id: l[l.kind], ts: l.ts, text: l.text, ...(l.kind === 'lesson' ? { pattern: l.pattern ?? '' } : {}), scope: l.scope ?? 'project', superseded: false });
+    for (const r of rows) if ((l.supersedes ?? []).includes(r.id) && !r.superseded) Object.assign(r, { superseded: true, replaced_by: l[l.kind] });
+    rows.push({ id: l[l.kind], ts: l.ts, text: l.text, ...(l.kind === 'lesson' ? { pattern: l.pattern ?? '' } : {}), scope: l.scope ?? 'project', superseded: false, replaced_by: null });
   },
   verbs: {
     lesson: entry('lesson'),

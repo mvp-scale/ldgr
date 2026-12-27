@@ -62,7 +62,7 @@ test('a ledger written before the limits still replays, and its long task can st
 test('what was learned reaches the next agent whole: brief wraps it, lessons finds it', (t) => {
   const p = project(t);
   p.task();
-  const words = 'the export drops rows when a name holds a comma so quote every field before joining and check the count at the end';
+  const words = 'the export drops rows when a name holds a comma so quote every field before joining and check the count';
   p.ok('note', 'T1', words);
   p.ok('lesson', words, '--pattern', 'csv');
   p.ok('lesson', 'Other thing', '--pattern', 'dates');

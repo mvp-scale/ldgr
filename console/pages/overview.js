@@ -1,4 +1,4 @@
-import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, tone, capsOf, card, fold, table, bar, empty, cmd, HINT, shq } from '../lib.js';
+import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, capsOf, capState, needing, needWords, budget, std, inForce, goalMet, heldWave, waveLink, hrefTo, card, fold, table, bar, empty, cmd, HINT, shq } from '../lib.js';
 
 const DAY = 864e5;
 const tile = (name, big, unit, meter, note, tip = '') => card(E(name), `<div class="big num">${E(big)}${unit ? `<span class="unit">${unit.startsWith('/') ? '' : ' '}${E(unit)}</span>` : ''}</div>${meter}<div class="small"${tip ? ` title="${E(tip)}"` : ''}>${note}</div>`);
@@ -11,8 +11,8 @@ function progressTile(S) {
 }
 
 function needsTile(S) {
-  const c = obj(S.counts), n = num(c.needs_you);
-  return tile('Needs you', String(n), n === 1 ? 'task' : 'tasks', bar([[n ? 100 : 0, 'var(--amber)']]), `${num(c.ready)} ready to start · ${plural(arr(S.attention).length, 'item')} to look at`);
+  const n = needing(S).length, notes = arr(S.attention).length - n;
+  return tile('Needs you', String(n), 'to look at', bar([[n ? 100 : 0, 'var(--amber)']]), `${num(obj(S.counts).ready)} ready to start${notes ? ` · ${plural(notes, 'note')}` : ''}`);
 }
 
 function velocityTile(S, ui) {
@@ -37,17 +37,16 @@ function trustTile(S, ui) {
 }
 
 function budgetTile(S, ui) {
-  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
+  const { total, reserved, guard, left } = budget(S);
   const top = Math.max(guard ?? 0, total + reserved, 0.000001), pct = (n) => (100 * n) / top;
   const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? `<i class="guard" style="left:${Math.min(99.4, pct(guard)).toFixed(2)}%" title="${E('guard ' + money(guard))}"></i>` : '', `${money(total)} spent of ${money(guard)}`);
-  const left = guard === null ? 'no guard set' : guard - total >= 0 ? `${money(guard - total)} to guard` : `${money(total - guard)} over guard`;
-  return tile('Budget', money(total), '', meter, `${E(left)}${reserved ? `, ${E(money(reserved))} reserved` : ''}`);
+  return tile('Budget', money(total), '', meter, E(guard === null ? 'no guard set' : left >= 0 ? `${money(left)} left after reserves` : `${money(-left)} over guard`));
 }
 
 function targetTile(S) {
   const caps = capsOf(S), n = caps.length;
-  const done = caps.filter((c) => arr(c.tasks).length && num(c.passed) === arr(c.tasks).length).length;
-  const gap = caps.filter((c) => !arr(c.tasks).length).length, part = n - done - gap;
+  const states = caps.map((c) => capState(S, c)[0]), done = states.filter((s) => s === 'good').length;
+  const gap = states.filter((s) => s === 'quiet').length, part = n - done - gap;
   if (!n) return tile('Target', '0', 'capabilities', bar([]), 'The journey in the contract holds no capabilities yet');
   return tile('Target', String(done), `/${n} capabilities done`, bar([[(100 * done) / n, 'var(--good)'], [(100 * part) / n, 'var(--q3)']], '', `${done} of ${n} capabilities done`), `${part} in work${gap ? `, ${gap} not started` : ''} · <a href="#/journey">Journey</a>`);
 }
@@ -83,23 +82,36 @@ function reason(a) {
   return rest.replace(/^./, (x) => x.toUpperCase());
 }
 
+/** Every stop and warning, all listed so the count beside them is the count on the page; then the notes, which are never counted. */
 function attention(S) {
-  const all = arr(S.attention), tasks = byId(S);
+  const all = arr(S.attention).filter(Boolean), tasks = byId(S), counted = needing(S);
   const sev = { stop: ['red', '✕'], warn: ['amber', '!'], info: ['blue', 'i'] };
-  const rows = all.slice(0, 5).map((a) => {
+  const row = (a) => {
     const [cls, glyph] = sev[a.tone] ?? sev.info;
     const href = str(a.href).startsWith('#/') ? str(a.href) : tasks.has(str(a.id)) ? taskHref(a.id) : '';
     const name = tasks.get(str(a.id))?.title;
     return `<div class="att"><span class="sev ${cls}" aria-label="${cls === 'red' ? 'stop' : cls === 'amber' ? 'warning' : 'note'}">${glyph}</span><div>${name ? `<a href="${E(href)}"><b>${E(a.id)}</b> ${E(short(name, 60))}</a><div class="small">${E(short(reason(a), 110))}</div>` : href ? `<a href="${E(href)}">${E(short(a.why, 110))}</a>` : E(short(a.why, 110))}</div></div>`;
-  });
+  };
+  const notes = all.filter((a) => !counted.includes(a));
   const patterns = on(S, 'knowledge') ? arr(mod(S, 'knowledge').patterns).filter((p) => num(p.count) > 1) : [];
   const recurring = patterns.length ? `<div class="small foot-note ruled">Recurring: ${patterns.slice(0, 5).map((p) => `${E(p.pattern)} ×${num(p.count)}`).join(' · ')}</div>` : '';
-  return card('Needs attention', (rows.length ? `<div>${rows.join('')}</div>` + (all.length > 5 ? `<div class="small foot-note">+${all.length - 5} more on the <a href="#/board">Board</a></div>` : '') : '<div class="empty">✓ Clear</div>') + recurring);
+  return card('Needs attention', (counted.length ? `<div class="small">${needWords(counted.length)}</div><div>${counted.map(row).join('')}</div>` : '<div class="empty">✓ Clear</div>')
+    + (notes.length ? `<h4>Also noted</h4><div>${notes.map(row).join('')}</div>` : '') + recurring);
 }
+
+/** What the project is measured on, and where each count stands. */
+function goals(S) {
+  const rows = inForce(std(S).goals).map((g) => `<tr data-href="${E(hrefTo('goals', g.id))}"><td><a href="${E(hrefTo('goals', g.id))}"><b>${E(g.id)}</b></a> ${E(short(g.text, 90))}</td><td>${g.now ? `<b>${E(g.now)}</b>` : '<span class="small">not measured yet</span>'}</td><td class="small">target ${E(g.target)}</td><td>${goalMet(g)}</td></tr>`);
+  return card('Goals', rows.length ? `<table class="list"><tbody>${rows.join('')}</tbody></table>` : empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal));
+}
+
+/** What a wave that may not start yet says: its work is filed and held back, so asking for more work would be wrong. */
+const heldBack = (w) => `<div class="empty">Nothing can start yet: ${waveLink(w.id)} waits. ${E(arr(w.waits).join('; '))}</div>`;
 
 /** The command that would finish the work in hand, or, with none in hand, the one that files some. */
 function nothingFinished(S) {
-  const live = tasksOf(S).find((t) => t.status === 'in_progress');
+  const live = tasksOf(S).find((t) => t.status === 'in_progress'), held = heldWave(S);
+  if (!live && held) return `<div class="empty">Nothing finished yet: ${waveLink(held.id)} has not started.</div>`;
   return live ? empty('Nothing finished yet. Close the task in hand with', `ldgr done ${shq(live.id)} --evidence test:file-that-proves-it`) : empty('Nothing finished yet. File work with', HINT.task);
 }
 
@@ -115,7 +127,8 @@ function upNext(S) {
   const tasks = byId(S), next = arr(S.next).map((id) => tasks.get(str(id))).filter(Boolean);
   const rows = next.slice(0, 5).map((t) => `<tr data-href="${E(taskHref(t.id))}"><td><a href="${E(taskHref(t.id))}"><b>${E(t.id)}</b></a> ${E(short(t.title, 60))}</td><td class="num small nw">${E(short(t.wave ?? '', 16))}</td></tr>`);
   const foot = next.length ? `<div class="small foot-note">${plural(next.length, 'task')} ready · <a href="#/board">Board →</a></div>` : '';
-  return card('Up next', (rows.length ? `<table class="list"><tbody>${rows.join('')}</tbody></table>` : empty('Nothing is ready. File work with', HINT.task)) + foot);
+  const held = heldWave(S);
+  return card('Up next', (rows.length ? `<table class="list"><tbody>${rows.join('')}</tbody></table>` : held ? heldBack(held) : empty('Nothing is ready. File work with', HINT.task)) + foot);
 }
 
 export default function overview(S, ui) {
@@ -127,6 +140,6 @@ export default function overview(S, ui) {
   const at = on(S, 'standards') ? obj(mod(S, 'standards').stage) : {};
   return `<div class="hero"><h2>${E(str(S.name))}</h2>${purpose ? `<p>${E(purpose)}</p>` : ''}</div><div class="title"><h2>Overview</h2>${at.name ? `<span class="pill" title="${E(at.why)}">Stage · ${E(at.name)}</span>` : ''}${lead ? `<span class="pill lead" title="${E(lead)}">${E(short(lead, 90))}</span>` : ''}</div>
 <div class="stack"><div class="grid tiles n${tiles.length}">${tiles.join('')}</div>
-<div class="grid lead2">${attention(S)}${upNext(S)}</div>
+${on(S, 'standards') ? goals(S) : ''}<div class="grid lead2">${attention(S)}${upNext(S)}</div>
 ${on(S, 'sessions') ? handoff(S, ui) : ''}${on(S, 'runs') ? running(S, ui) : ''}${finished(S, ui)}</div>`;
 }

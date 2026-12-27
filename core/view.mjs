@@ -5,7 +5,9 @@ import { load, verify } from './store.mjs';
 
 const FEED_MAX = 200;
 const DAY = 864e5;
-const textOf = (l) => String(l.text ?? l.title ?? '');
+/** A line in its own words. For what an area is built on, and the owner's yes to it, the sentence is only the reason, so what was
+ *  picked or approved is said first. */
+const textOf = (l) => `${l.pick ? `${l.areas?.[0]}: ${l.pick === 'none' ? 'no tool needed' : l.pick}. ` : l.approves?.length ? `yes to ${l.approves.join(', ')}. ` : ''}${l.text ?? l.title ?? ''}`;
 const merged = (st, hook, base, item) => st.on.reduce((out, m) => Object.assign(out, m[hook]?.(st, item) ?? {}), base);
 
 function taskViews(st, now) {
@@ -20,11 +22,12 @@ function taskViews(st, now) {
     const status = shown(st, t);
     const { tone, label, detail } = say(st, t, late);
     return merged(st, 'task', {
-      id: t.id, title: t.title, why: t.why, status, lane: laneOf(status), tone, label, detail, who: t.who, wave: t.wave,
+      id: t.id, title: t.title, why: t.why, status, lane: laneOf(st, t), tone, label, detail, who: t.who, wave: t.wave,
       stage: t.stage, domain: t.domain, capability: t.capability, goal: t.goal, steps: t.steps.map((x, i) => ({ text: x, done: i < t.step })),
       acceptance: t.acceptance, needs: t.needs.map((n) => ({ id: n, title: st.tasks[n].title, label: say(st, st.tasks[n], late).label })),
       validator: t.validator, priority: t.priority, severity: t.severity, blast: t.blast, attempts: t.attempts, notes: t.notes,
-      evidence: t.evidence, verdict: t.verdict, rerun: null, claim: null, usd: null, last: t.lastTs, history: histories.get(t.id) ?? [],
+      evidence: t.evidence, verdict: t.verdict, rerun: null, claim: null, claim_changed: false, usd: null, areas: [], moves: [], practices: [], parts: [],
+      last: t.lastTs, history: histories.get(t.id) ?? [],
     }, t);
   });
 }
@@ -78,9 +81,11 @@ export function view(project, { now = new Date().toISOString() } = {}) {
     waves: Object.values(st.waves).map((w) => {
       const members = tasks.filter((x) => x.wave === w.id);
       return merged(st, 'wave', { id: w.id, title: w.title, goal: w.goal, status: waveStatus(st, w.id), tasks: members.map((x) => x.id),
-        passed: members.filter((x) => x.status === 'passed').length, budget: null, usd: null }, w);
+        passed: members.filter((x) => x.status === 'passed').length, budget: null, usd: null, areas: [], moves: [], practices: [], gate: null, waits: [] }, w);
     }),
     decisions: [...st.decisionLog].reverse(),
+    exceptions: [...st.exceptions].reverse(),
+    failures: [...st.failures].reverse(),
     feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: textOf(l), task: l.task ?? null })),
     rules: {
       five: contract?.rules.ledger?.five_rules ?? [],

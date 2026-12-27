@@ -132,7 +132,7 @@ test('a line typed onto the end by hand is never adopted, even correctly chained
 
 test('a write with warnings is pinned line by line, so a crash between its lines leaves it one behind', (t) => {
   const p = project(t);
-  crash(p, ['task', 'x'.repeat(61), '--accept', 'ok'], 2);              // the line, its pin, the warning, then the crash
+  crash(p, ['task', 'No pass mark'], 2);              // the line, its pin, the warning, then the crash
   assert.deepEqual(p.lines().map((l) => l.kind), ['release', 'task', 'warning']);
   assert.match(p.ok('pin-head'), /adopted L3 \(warning/);
   p.ok('check');

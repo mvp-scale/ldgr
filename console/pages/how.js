@@ -16,7 +16,7 @@ export const STEPS = [
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
-    tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
+    tone: 'warn', label: 'Awaiting verdict', now: 'Ana says it is done. That is a claim, not yet a fact.' },
   { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
@@ -72,7 +72,7 @@ function large() {
   return card('A large problem is many small ones', `<p class="hwhy">Split the goal into waves, and each wave into tasks that one agent can finish and one check can prove. The example below is made up.</p>
 <div class="hgoal"><span class="small">Goal</span> <b>Customers find what they need in one search</b></div>
 <div class="hwaves">${wave(1, 'Can it work at all?', 'The biggest unknown goes first, while changing course is cheap.', mark('good', 'Try two search engines: passed') + mark('stop', 'Try a third: failed, and we know why'))}${wave(2, 'Build it', 'Starts from what wave 1 proved.', mark('live', 'Connect the winner: in progress') + mark('ready', 'Handle spelling mistakes: ready'))}${wave(3, 'Roll it out', 'Waits until there is something worth rolling out.', mark('quiet', 'One region first: waiting') + mark('quiet', 'Everyone: waiting'))}</div>
-<div class="small foot-note">A wave closes with a short review: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>`);
+<div class="small foot-note">A wave closes with a ceremony: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>`);
 }
 
 const fact = (big, text) => `<div class="big">${big}</div><div class="small">${text}</div>`;

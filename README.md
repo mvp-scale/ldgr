@@ -44,13 +44,13 @@ The commands and replies are real, shortened to fit. The search project is made 
 
 ## It finds out before it starts
 
-When a group of tasks has no goal to measure and no best practices to hold to, LDGR stops it and sends an agent to find out first. **Best practices go through the same loop as the work.**
+When a group of tasks has no goal to measure, no best practices to hold to, or nothing chosen to build on, LDGR stops it and sends an agent to find out first. The agent recommends a tool; you say yes once. **Best practices go through the same loop as the work.**
 
 ![Work with nothing to aim for pauses, gets a short recon, is graded, and then starts](docs/assets/recon.png)
 
 ## See where it stands
 
-`ldgr serve` opens a live console: what needs you, what is next, and what it has cost.
+`ldgr serve` opens a live console: what needs you, what is next, what it is built on, and what it has cost.
 
 ![The LDGR console for an example project](docs/assets/console.png)
 

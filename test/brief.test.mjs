@@ -71,7 +71,7 @@ test('a decision with no area is kept, and its writer is told that no brief show
 });
 
 test('a brief carries the assumptions near its task, whole, and drops the replaced ones', (t) => {
-  const p = base(t), long = 'riders will pay a tenth up front '.repeat(6).trim().slice(0, LIMITS.text - 10);
+  const p = base(t), long = 'riders will pay a tenth up front '.repeat(6).slice(0, 105).trim();
   p.task('Take a deposit', '--area', 'money');
   p.ok('assumption', 'Riders will pay a flat fee', '--scope', 'money'); p.ok('assumption', long, '--scope', 'money', '--supersedes', 'A1');
   p.ok('assumption', 'Screens are small', '--scope', 'ui');

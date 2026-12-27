@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { LIMITS, Violation } from '../core/engine.mjs';
 
 const norm = (h) => String(h ?? '').trim().toLowerCase();
+/** What a source line says when nothing was typed with it. Anything else is its note. */
+const plain = (url) => `source ${url ?? ''}`.slice(0, LIMITS.text);
 
 function fileHash(path) {
   try {
@@ -28,7 +30,7 @@ export default {
     if (l.task && !st.tasks[l.task]) bad('unknown-task', `no task "${l.task}"`, 'name a task that exists, or none');
   },
   commit(st, l) {
-    if (l.kind === 'source') st.mod.sources.items.push({ ts: l.ts, url: l.url, hash: l.content_hash, task: l.task ?? null });
+    if (l.kind === 'source') st.mod.sources.items.push({ ts: l.ts, url: l.url, hash: l.content_hash, task: l.task ?? null, note: l.text === plain(l.url) ? '' : l.text });
   },
   verbs: {
     source: {
@@ -37,7 +39,7 @@ export default {
       line: ({ who, text, flag }) => {
         const url = flag.one('--url');
         const hash = flag.one('--hash') ?? (flag.one('--file') ? fileHash(flag.one('--file')) : undefined);
-        return { kind: 'source', who, url, content_hash: hash, task: flag.one('--task'), text: text || `source ${url ?? ''}`.slice(0, LIMITS.text) };
+        return { kind: 'source', who, url, content_hash: hash, task: flag.one('--task'), text: text || plain(url) };
       },
     },
     'has-source': {

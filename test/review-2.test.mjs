@@ -30,14 +30,15 @@ test('2: a recon that leaves a gap says so, and does not say the work can start'
   p.ok('wave', '--title', 'A', '--goal', 'b', '--area', 'money'); recon(p, 'money', '--wave', 'W1');
   p.ok('start', 'T1', '--who', 'ana'); done(p, 'T1');
   const out = p.ok(...pass(p, 'T1'));
-  assert.doesNotMatch(out, /can start/); assert.match(out, /still no goal that can be measured, and no practices for money/);
+  assert.doesNotMatch(out, /can start/); assert.match(out, /still paused: no goal that can be measured, and no practices for money/);
 });
 
 test('3: the way round a recon that the pause prints really opens the wave', (t) => {
   const p = project(t);
+  p.ok('decision', 'Whole cents need no tool', '--pick', 'none', '--area', 'money', '--evidence', 'file:n');
   p.ok('wave', '--title', 'A', '--goal', 'b', '--area', 'money'); p.task('One', '--wave', 'W1');
   const out = p.no('start', 'T1', '--who', 'ana');
-  assert.match(out, /ldgr standards --start base,money/); assert.match(out, /ldgr goal "what must be true" --measure/);
+  assert.match(out, /ldgr standards --start base,money/); assert.match(out, /ldgr goal "what must be true, max 15 words" --measure/);
   p.ok('standards', '--start', 'base,money'); p.ok('goal', 'what must be true', '--measure', 'what is counted', '--target', '0 of 200');
   p.ok('start', 'T1', '--who', 'ana');
 });

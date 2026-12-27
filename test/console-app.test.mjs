@@ -66,3 +66,22 @@ test('the served page starts the app, which reads the view, listens for changes 
   streams[0].on.change();
   await until(() => view().includes('And then this one'), 'a change is drawn');
 });
+
+test('an address that opens a part scrolls to it once the data is there', { timeout: 30000 }, async (t) => {
+  const p = project(t);
+  p.ok('decision', 'Two shops write at once', '--pick', 'Postgres', '--area', 'database', '--evidence', 'url:https://example.org/page');
+  const server = createLedgerServer(openProject(p.dir), { pollMs: 40 });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise((done) => { server.closeAllConnections(); server.close(done); }));
+  const base = `http://127.0.0.1:${server.address().port}`, real = globalThis.fetch;
+  const doc = element(), view = doc.querySelector('#view'), inside = view.querySelector.bind(view);
+  let scrolled = 0;
+  view.querySelector = (s) => (s !== '[data-at]' ? inside(s) : view.innerHTML.includes('data-at=') ? { scrollIntoView: () => { scrolled++; } } : null);
+  Object.assign(globalThis, { document: Object.assign(doc, { documentElement: element(), activeElement: element(), contains: () => true, addEventListener() {} }),
+    location: { hash: '#/built/database', search: '?static' }, fetch: (url, opts) => real(new URL(url, base), opts) });
+  t.after(() => { globalThis.fetch = real; });
+  await import(`${pathToFileURL(join(KIT, 'console', 'app.js')).href}?again`);
+  for (let i = 0; i < 200 && !scrolled; i++) await new Promise((r) => setTimeout(r, 25));
+  assert.match(view.innerHTML, /data-at="database"/);
+  assert.equal(scrolled, 1);
+});

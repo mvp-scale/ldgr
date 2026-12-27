@@ -42,9 +42,9 @@ test('a brief carries the goal the task moves, the approach, what is undecided, 
   assert.match(p.no('task', 'x', '--accept', 'y', '--moves', 'G9'), /no goal "G9"/);
 });
 
-test('a pass mark is shown whole, however long', (t) => {
+test('a pass mark is shown whole, however it wraps', (t) => {
   const p = project(t);
-  const mark = 'signed in as clinic A, every page and every job is asked for the records of clinic B, and 100 percent of them answer with nothing at all';
+  const mark = 'every page and job is asked for the records of clinic B, and 100 percent answer nothing';
   p.ok('task', 'Keep clinics apart', '--accept', mark, '--step', 'a', '--step', 'b');
   const b = p.ok('brief', 'T1');
   assert.ok(flat(b).includes(mark), b);

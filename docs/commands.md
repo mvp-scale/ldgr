@@ -17,21 +17,22 @@ You, or a lead agent.
 | wave | Groups tasks under one goal | `ldgr wave --title "Faster search" --goal "Every search feels instant"` |
 | focus | Puts something first, and says why | `ldgr focus --order T7 --evidence file:notes.txt "Customers asked for it first"` |
 | goal | Sets a target you can count | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` |
-| approach | Says how the work will be done and tested | `ldgr approach "Change one thing at a time" --tests "test first" --confidence new` |
+| approach | Says how the work will be done and tested. `--principle`, at most three, is what settles an argument | `ldgr approach "Change one thing at a time" --tests "test first" --confidence new --principle "Boring tools before clever ones"` |
 | practice | Adds a rule to hold to, and how to check it | `ldgr practice "Round money once, at the end" --check "look for a second rounding" --area money` |
 | budget | Sets the spending limit. The owner's call | `ldgr budget 50 "Enough for the first wave"` |
 
-**Nothing to aim for yet?** Begin with a short recon. It proposes a goal and practices for one area, and a different agent grades them before they count.
+**Nothing to aim for yet?** Begin with a short recon. It proposes a goal, and for each area what it is built on and its practices; a different agent grades them before they count.
 
 | Step | Example |
 |---|---|
-| Ask for the recon | `ldgr task "Recon: money" --recon money --accept "one measured goal and at most 7 checkable practices" --step "ask and look" --step "propose"` |
+| Ask for the recon | `ldgr task "Recon: money" --recon money --accept "one goal, then for each area a tool, its source and at most 7 practices" --step "ask, look, propose"` |
 | Propose a goal or a practice while doing it | `ldgr practice "Count money in whole cents" --check "add 0.10 and 0.20" --area money --from T7` |
+| Propose what the area is built on, and what was turned down | `ldgr decision "Two shops write at once" --pick Postgres --area database --over "SQLite: one writer at a time" --evidence url:https://example.org/page --from T7` |
 | Argue with a practice already held | `ldgr practice "A better rule" --check "how to test it" --area all --supersedes S1 --from T7` |
 | Give a wave its focus, for its tasks to draw from | `ldgr wave --title "Prepaid credit" --goal "Customers can pay ahead" --area money --moves G1` |
 | Save a lesson for one area | `ldgr lesson "Round once, at the end" --pattern rounding --scope money` |
 
-A wave without a goal or practices for its area is paused when its first task starts. The owner can let it go ahead: `ldgr exception T7 --rule wave-not-ready --evidence file:notes.txt "Trial only"`.
+A wave is paused when its first task starts until it has a goal and, for each area it touches, practices and an answer to what it is built on, with the owner's yes to each tool. The owner can let it go ahead: `ldgr exception T7 --rule wave-not-ready --evidence file:notes.txt "Trial only"`.
 
 ## Learn
 
@@ -43,7 +44,7 @@ Any agent, before starting. These only read.
 | **brief** | Shows everything about one task, with the decisions, lessons and assumptions that apply, and why the last try failed | `ldgr brief T7` |
 | ready | Lists the tasks that can be started, in order | `ldgr ready` |
 | lessons | Finds what was learned before | `ldgr lessons money` |
-| standards | Shows the goals, the approach and the practices. With `--start` it adds a tested few | `ldgr standards` |
+| standards | Shows the goals, the approach, what it is built on and the practices. With `--start` it adds a tested few | `ldgr standards` |
 | rules | Prints the ledger's own rules | `ldgr rules` |
 | runs | Shows what is running now, and what is late | `ldgr runs` |
 | has-source | Says whether a page or file was already collected | `ldgr has-source https://example.org/page` |
@@ -73,7 +74,7 @@ Never the agent who did the work.
 
 | Command | What it does | Example |
 |---|---|---|
-| **verdict** | Says pass or fail, with proof. Refused on your own work | `ldgr verdict T7 --result pass --who ben --evidence test:search.test.js` |
+| **verdict** | Says pass or fail, with proof. Refused on your own work. A fail may name what broke: `--failed 1,S6`, a criterion and a practice | `ldgr verdict T7 --result pass --who ben --evidence test:search.test.js` |
 | verify-all | Runs saved checks again, to see if finished work still holds | `ldgr verify-all` |
 
 ## Repeat
@@ -83,6 +84,8 @@ Never the agent who did the work.
 | **lesson** | Saves something true beyond this task | `ldgr lesson "Test long searches as well as short ones" --pattern real-cases` |
 | postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
 | decision | Records what was settled, and why. Tasks in its area are told | `ldgr decision "Deposits are 10 percent" --area money --evidence file:notes.txt` |
+| decision --pick | Says what one area is built on, and what was turned down. `--pick none` when no tool is needed | `ldgr decision "Our own formula: nothing is bought or installed" --pick none --area formula --evidence file:notes.txt` |
+| decision --approves | The owner's yes to what is chosen, once for as many areas as wait | `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
 | decision --lock | The owner locks the rules (`on`) once every goal is met, or unlocks them (`off`). Work goes on either way | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
 | assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
 | opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |

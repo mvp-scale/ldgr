@@ -9,11 +9,11 @@ const store = {
 };
 
 let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
-let page = 'overview', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
+let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
 const nav = { open: {}, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), waveFilter: store.get('waves.filter', 'all'), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, folds: obj(store.get('folds', {})) });
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), waveFilter: store.get('waves.filter', 'all'), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, folds: obj(store.get('folds', {})) });
 const actOpen = new Set();
 const seenKey = () => 'seen.' + str(S?.name);
 
@@ -118,6 +118,9 @@ function panel() {
 
 function render() { chrome(); view(); panel(); }
 
+// What the address opens (a part, a wave, a goal, a decision, a practice) may sit below the fold.
+const toPart = () => { if (open) $('#view').querySelector('[data-at]')?.scrollIntoView?.({ block: 'nearest' }); };
+
 function route() {
   const r = parseRoute(location.hash);
   menu(false);
@@ -125,11 +128,12 @@ function route() {
     const moved = r.page !== page;
     drawer = null; depth = 0;
     if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
-    page = r.page;
+    page = r.page; open = r.open ?? '';
     const group = PAGES[page].group;
     if (moved) { nav.open[group] = true; saveNav(); }
     render();
     if (moved) $('#view').scrollTop = 0;
+    toPart();
     if (page === 'activity' && arr(S?.feed)[0]) store.set(seenKey(), str(S.feed[0].id));
   } else {
     drawer = r;
@@ -162,7 +166,8 @@ const ACTS = {
   close: closeDrawer,
   fold(el) { store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view(); },
   how(el) { how = Number(el.dataset.id); view(); },
-  wave(el) { toggle('waves.open', el.dataset.id); view(); },
+  // The wave the address opened shuts on the first click, like any other.
+  wave(el) { const id = el.dataset.id; if (id === open) { open = ''; store.set('waves.open', store.get('waves.open', []).filter((x) => x !== id)); } else toggle('waves.open', id); view(); },
   group(el) { const id = el.dataset.id; actOpen.has(id) ? actOpen.delete(id) : actOpen.add(id); view(); },
   timeline(el) {
     const id = el.dataset.id, s = new Set(store.get('tl.open', []));
@@ -200,11 +205,12 @@ function start() {
   setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
   setInterval(() => { if (mode === 'Live') load(); }, 60000);
   const first = parseRoute(location.hash);
-  if (first.page) page = first.page; else drawer = first;
+  if (first.page) { page = first.page; open = first.open ?? ''; } else drawer = first;
   if (page === 'activity') seenAtEntry = store.get('seen.last', '');
   nav.open[PAGES[page].group] ??= true;
   chrome(); view();
   load().then(() => {
+    toPart();
     if (page === 'activity' && arr(S?.feed)[0]) { seenAtEntry = store.get(seenKey(), ''); view(); store.set(seenKey(), str(S.feed[0].id)); }
     connect();
   });

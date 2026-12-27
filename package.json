@@ -1,6 +1,6 @@
 {
   "name": "ldgr",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "LDGR: the ledger your AI agents keep. Learn, Do, Grade, Repeat, in one file in your project.",
   "license": "Apache-2.0",
   "type": "module",
@@ -14,7 +14,9 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:built": "LDGR_TEST_BUILT=1 node --test test/*.test.mjs",
-    "bundle": "node scripts/bundle.mjs"
+    "bundle": "node scripts/bundle.mjs",
+    "check": "node test/harness/check.mjs",
+    "check:proof": "node test/harness/check.mjs --proof"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

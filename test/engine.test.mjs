@@ -35,8 +35,8 @@ test('every guide scenario behaves as specified with the guide rules enforced', 
 
 test('a rule in warn mode lets the line through and returns the warning with its reason and fix', () => {
   const st = empty({ space: SPACE });
-  const r = apply(st, task('T1', { title: 'x'.repeat(61) }));
-  assert.deepEqual(rules(r), ['title-too-long']);
+  const r = apply(st, task('T1', { acceptance: [] }));
+  assert.deepEqual(rules(r), ['no-acceptance']);
   assert.ok(r.warnings[0].text && r.warnings[0].fix);
   assert.ok(st.tasks.T1, 'the line was accepted');
 });
@@ -65,13 +65,13 @@ test('an exception with a reason lets a done through without its validator, and 
 test('three warnings on separate tasks make a rule ready to enforce; a decision citing them enforces it', () => {
   const st = empty();
   for (const id of ['T1', 'T2', 'T3']) {
-    const r = apply(st, task(id, { title: 'x'.repeat(61) }));
+    const r = apply(st, task(id, { acceptance: [] }));
     for (const w of r.warnings) apply(st, line('warning', 'engine', { rule: w.rule, task: id, text: w.text }));
   }
   const ready = readyToEnforce(st);
-  assert.deepEqual(ready.map((r) => [r.rule, r.runs]), [['title-too-long', 3]]);
-  apply(st, line('decision', 'op', { decision: 'D1', rule: 'title-too-long', mode: 'enforce', evidence: ready[0].warnings.map((ref) => ({ type: 'line', ref })) }));
-  assert.equal(refused(st, task('T4', { title: 'x'.repeat(61) })), 'title-too-long');
+  assert.deepEqual(ready.map((r) => [r.rule, r.runs]), [['no-acceptance', 3]]);
+  apply(st, line('decision', 'op', { decision: 'D1', rule: 'no-acceptance', mode: 'enforce', evidence: ready[0].warnings.map((ref) => ({ type: 'line', ref })) }));
+  assert.equal(refused(st, task('T4', { acceptance: [] })), 'no-acceptance');
   assert.deepEqual(readyToEnforce(st), [], 'an enforced rule is no longer waiting');
 });
 

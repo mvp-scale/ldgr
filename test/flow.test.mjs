@@ -5,7 +5,8 @@ import { FLOW, SHORT } from '../core/flow.mjs';
 import { STEPS } from '../console/pages/how.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MODULES } from '../core/store.mjs';
+import { MODULES, openProject } from '../core/store.mjs';
+import { view } from '../core/view.mjs';
 import { KIT, project } from './helpers.mjs';
 
 const verbs = (out) => [...out.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]);
@@ -98,4 +99,19 @@ test('a failure already explained and set aside is not asked for its reason agai
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'pooled', '--who', 'ana', '--evidence', 'test:b', 'why');
   assert.match(p.ok('brief', 'T1'), /next: Do\. Why it failed is on record\. To try again: ldgr start T1 --who <you>\s*$/);
   p.ok('start', 'T1', '--who', 'ana');
+});
+
+test('a failure explained and set aside leaves Needs you', (t) => {
+  const p = project(t), now = () => { const v = view(openProject(p.dir)), { status, lane, tone, label, detail } = v.tasks[0]; return [status, lane, tone, label, detail, v.counts.needs_you]; };
+  p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  assert.deepEqual(now(), ['completed', 'awaiting', 'warn', 'Awaiting verdict', 'done, not yet judged', 1]);
+  p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
+  assert.deepEqual(now(), ['failed', 'needs', 'stop', 'Failed', '', 1]);
+  p.ok('postmortem', 'T1', '--cause', 'task-definition', '--resolution', 'pooled', '--who', 'ana', '--evidence', 'test:b', 'The price list is not agreed');
+  assert.deepEqual(now(), ['failed', 'open', 'quiet', 'Failed, set aside', 'The price list is not agreed (task-definition)', 0]);
+  assert.match(p.ok('go').split('What to type\n')[1], /^ {2}- You take T1: ldgr brief T1\n/);
+  // A failure that will be tried again was never under Needs you.
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');
+  assert.deepEqual(now().slice(0, 4), ['retry', 'open', 'stop', 'Failed, retrying']);
 });

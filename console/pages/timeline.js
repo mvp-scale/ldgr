@@ -73,7 +73,7 @@ function gantt(S, ui) {
   const first = merged[0][0], byDay = new Map();
   arr(S.decisions).forEach((d) => { const t = ms(d.ts); if (t !== null && t >= first) { const k = str(d.ts).slice(0, 10); byDay.set(k, [...(byDay.get(k) ?? []), d]); } });
   for (const ds of byDay.values()) svg += `<path d="M${X(ms(ds[0].ts)).toFixed(1)} 26 l5 5 l-5 5 l-5 -5z" fill="var(--ink)"><title>${E(ds.length === 1 ? 'decision ' + str(ds[0].id) : `${ds.length} decisions: ${ds.slice(0, 5).map((d) => str(d.id)).join(', ')}`)}</title></path>`;
-  return `<div class="xscroll">${svg}</svg></div><div class="legend"><span><i style="background:var(--good)"></i>Passed</span><span><i style="background:var(--accent)"></i>In progress</span><span><i style="background:var(--q3)"></i>Awaiting review</span><span><i style="background:var(--amber)"></i>Needs you</span><span><i style="background:var(--idle)"></i>Not started</span><span><i style="background:var(--red)"></i>Late or failed run</span><span>◆ Decision</span></div>`;
+  return `<div class="xscroll">${svg}</svg></div><div class="legend"><span><i style="background:var(--good)"></i>Passed</span><span><i style="background:var(--accent)"></i>In progress</span><span><i style="background:var(--q3)"></i>Awaiting verdict</span><span><i style="background:var(--amber)"></i>Needs you</span><span><i style="background:var(--idle)"></i>Not started</span><span><i style="background:var(--red)"></i>Late or failed run</span><span>◆ Decision</span></div>`;
 }
 
 export default function timeline(S, ui) {
