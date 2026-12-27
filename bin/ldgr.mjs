@@ -8,7 +8,7 @@ import { view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
-import { FLOW, SHORT, few, nextAfter, shortOf } from '../core/flow.mjs';
+import { FLOW, SHORT, few, nextAfter, nextFor, shortOf } from '../core/flow.mjs';
 import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help']);
@@ -319,11 +319,15 @@ async function main(argv) {
       }
       return 0;
     }
-    case 'brief':
+    case 'brief': {
       onlyFlags(flag, [], cmd);
       if (!words[0]) usage('which task?', 'ldgr brief <id>');
-      console.log(brief(replayed(project).st, words[0]));
+      const { st } = replayed(project);
+      console.log(brief(st, words[0]));
+      const next = nextFor(st, words[0]);
+      if (next) console.log(`\nnext: ${next}`);
       return 0;
+    }
     case 'view':
       onlyFlags(flag, [], cmd);
       console.log(JSON.stringify(view(project), null, 1));

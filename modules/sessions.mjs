@@ -12,7 +12,7 @@ function nextStep(st, h) {
   if (fresh(st, h)) return `${h.task ? `${h.task}: ` : ''}${h.next}`;
   const tasks = Object.values(st.tasks);
   const waiting = tasks.find((t) => t.status === 'completed');
-  if (waiting) return `${waiting.id} is done and needs a verdict from another agent (ldgr verdict ${waiting.id} --result pass|fail --evidence type:ref)`;
+  if (waiting) return `${waiting.id} waits for a grade from another agent: ldgr brief ${waiting.id}, check it yourself, then ldgr verdict ${waiting.id} --result pass|fail --who <you> --evidence test:<file>`;
   const stuck = tasks.find((t) => t.status === 'blocked' || (t.status === 'failed' && !t.pendingRetry));
   if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === 'blocked' ? stuck.blockedBy : 'record a post-mortem, then decide'}`;
   const live = tasks.find((t) => t.status === 'in_progress');

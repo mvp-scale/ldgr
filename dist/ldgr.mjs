@@ -9985,7 +9985,7 @@ function nextStep(st, h) {
   if (fresh(st, h)) return `${h.task ? `${h.task}: ` : ""}${h.next}`;
   const tasks = Object.values(st.tasks);
   const waiting = tasks.find((t) => t.status === "completed");
-  if (waiting) return `${waiting.id} is done and needs a verdict from another agent (ldgr verdict ${waiting.id} --result pass|fail --evidence type:ref)`;
+  if (waiting) return `${waiting.id} waits for a grade from another agent: ldgr brief ${waiting.id}, check it yourself, then ldgr verdict ${waiting.id} --result pass|fail --who <you> --evidence test:<file>`;
   const stuck = tasks.find((t) => t.status === "blocked" || t.status === "failed" && !t.pendingRetry);
   if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === "blocked" ? stuck.blockedBy : "record a post-mortem, then decide"}`;
   const live = tasks.find((t) => t.status === "in_progress");
@@ -11198,6 +11198,17 @@ var SHORT = {
 };
 var few = (has) => FLOW.map((f) => ({ ...f, verbs: f.verbs.map((v) => v === "go" && !has("go") ? "ready" : v).filter(has) })).filter((f) => f.verbs.length);
 var shortOf = (v) => SHORT[v] ?? [v, "the next tasks, in order"];
+var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
+function nextFor(st, id) {
+  const t = st.tasks[id], state = shown(st, t);
+  if (state === "ready" || state === "retry") return `Do. Before any work: ldgr start ${id} --who <you>`;
+  if (state === "in_progress") return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
+  if (state === "blocked") return `Do. Once it is answered: ldgr start ${id} --who <you>`;
+  if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
+  if (state === "failed") return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
+  if (state === "waiting") return `Learn. It waits for ${t.needs.filter((n) => st.tasks[n].status !== "passed").join(", ")}: ${st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "go")) ? "ldgr go" : "ldgr ready"}`;
+  return null;
+}
 function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go = has("go") ? "ldgr go" : "ldgr ready";
@@ -11216,7 +11227,7 @@ function nextAfter(st, line) {
     case "done":
       return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
     case "verdict":
-      if (line.result === "fail") return `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
+      if (line.result === "fail") return sayWhy(id);
       return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence" --pattern <tag> --who <you>. Then' : "Carry on:"} ${go}`;
     case "postmortem":
       return line.resolution === "retry" && t.status === "failed" ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${go}`;
@@ -12111,11 +12122,16 @@ async function main(argv) {
       }
       return 0;
     }
-    case "brief":
+    case "brief": {
       onlyFlags(flag, [], cmd);
       if (!words2[0]) usage("which task?", "ldgr brief <id>");
-      console.log(brief(replayed(project).st, words2[0]));
+      const { st } = replayed(project);
+      console.log(brief(st, words2[0]));
+      const next = nextFor(st, words2[0]);
+      if (next) console.log(`
+next: ${next}`);
       return 0;
+    }
     case "view":
       onlyFlags(flag, [], cmd);
       console.log(JSON.stringify(view(project), null, 1));

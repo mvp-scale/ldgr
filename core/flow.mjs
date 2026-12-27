@@ -33,6 +33,20 @@ export const SHORT = {
 export const few = (has) => FLOW.map((f) => ({ ...f, verbs: f.verbs.map((v) => (v === 'go' && !has('go') ? 'ready' : v)).filter(has) })).filter((f) => f.verbs.length);
 export const shortOf = (v) => SHORT[v] ?? [v, 'the next tasks, in order'];
 
+const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
+
+/** What to type after reading a task's brief, by the state it is in; null once there is nothing left to do. */
+export function nextFor(st, id) {
+  const t = st.tasks[id], state = shown(st, t);
+  if (state === 'ready' || state === 'retry') return `Do. Before any work: ldgr start ${id} --who <you>`;
+  if (state === 'in_progress') return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
+  if (state === 'blocked') return `Do. Once it is answered: ldgr start ${id} --who <you>`;
+  if (state === 'completed') return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
+  if (state === 'failed') return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
+  if (state === 'waiting') return `Learn. It waits for ${t.needs.filter((n) => st.tasks[n].status !== 'passed').join(', ')}: ${st.on.some((m) => Object.hasOwn(m.verbs ?? {}, 'go')) ? 'ldgr go' : 'ldgr ready'}`;
+  return null;
+}
+
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
 export function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
@@ -45,7 +59,7 @@ export function nextAfter(st, line) {
     case 'block': return `Learn. Take other work: ${go}`;
     case 'done': return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
     case 'verdict':
-      if (line.result === 'fail') return `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
+      if (line.result === 'fail') return sayWhy(id);
       return `Repeat. ${has('lesson') ? 'Learned something? ldgr lesson "one sentence" --pattern <tag> --who <you>. Then' : 'Carry on:'} ${go}`;
     case 'postmortem': return line.resolution === 'retry' && t.status === 'failed' ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${go}`;
     case 'lesson': return `Learn. ${go}`;
