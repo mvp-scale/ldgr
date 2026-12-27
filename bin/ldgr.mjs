@@ -234,6 +234,8 @@ async function runInit(flag) {
 
 async function main(argv) {
   const { flag, words: all } = parse(argv);
+  // Agents run `node .ledger/ldgr.mjs` and often type `ldgr` after it as well.
+  if (all[0] === 'ldgr') all.shift();
   const [first, ...words] = all;
   const cmd = own(ALIASES, first) ?? first;
   const at = flag.one('--project');
@@ -324,7 +326,7 @@ async function main(argv) {
       if (!words[0]) usage('which task?', 'ldgr brief <id>');
       const { st } = replayed(project);
       console.log(brief(st, words[0]));
-      const next = nextFor(st, words[0]);
+      const next = nextFor(st, words[0], flag.one('--who') ?? process.env.LDGR_WHO);
       if (next) console.log(`\nnext: ${next}`);
       return 0;
     }

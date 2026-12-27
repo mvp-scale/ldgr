@@ -63,3 +63,25 @@ test('starting what is already started says how to finish it', (t) => {
   p.task(); p.ok('start', 'T1', '--who', 'ana');
   assert.match(p.no('start', 'T1', '--who', 'ana'), /T1 is already started[\s\S]*fix: when it works: ldgr done T1 --who <you> --evidence test:<file>/);
 });
+
+test('the word ldgr typed twice is taken as typed once', (t) => {
+  const p = project(t);
+  p.task();
+  assert.match(p.ok('ldgr', 'brief', 'T1'), /next: Do\. Before any work/);
+  p.ok('ldgr', 'start', 'T1', '--who', 'ana');
+});
+
+test('work in hand can be taken over, and finishing work somebody else holds is warned about', (t) => {
+  const p = project(t);
+  p.task(); p.ok('start', 'T1', '--who', 'ana');
+  assert.match(p.ok('brief', 'T1', '--who', 'cy'), /next: Do\. ana has it\. To take it over: ldgr start T1 --who <you>/);
+  assert.match(p.no('start', 'T1', '--who', 'Ana'), /already started/);
+  p.ok('start', 'T1', '--who', 'cy');
+  assert.match(p.ok('brief', 'T1', '--who', 'cy'), /next: Do\. When it works/);
+  assert.match(p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:x'), /warned: not-owner .*to take it over: ldgr start T1 --who <you>/);
+  // Both had a hand in it, so neither grades it.
+  for (const who of ['ana', 'cy']) p.no('verdict', 'T1', '--result', 'pass', '--who', who, '--evidence', 'test:y');
+  p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:y');
+  assert.match(p.ok('brief', 'T1'), /attempt 1/);
+  p.ok('check');
+});

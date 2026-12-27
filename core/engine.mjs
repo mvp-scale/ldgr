@@ -156,6 +156,7 @@ export function check(st, l, { replay = false } = {}) {
   };
   const moveFrom = (...ok) => {
     mustTask();
+    if (l.kind === 'start' && t.status === 'in_progress' && normWho(l.who) !== normWho(t.who)) return;  // taken over
     if (l.kind === 'start' && t.status === 'in_progress') bad('bad-transition', `${l.task} is already started, by ${t.who}`, `when it works: ldgr done ${l.task} --who <you> --evidence test:<file>`);
     if (!ok.includes(t.status) && t.status === 'completed') bad('bad-transition', `${l.kind}: ${l.task} is done and waits for a different agent to grade it`, 'nothing more to record: tell the owner if nobody else can');
     if (!ok.includes(t.status) && t.status === 'passed') bad('bad-transition', `${l.kind}: ${l.task} has passed, and passed work stays passed`, 'file the new work: ldgr task "..." --accept "what must be true"');
@@ -209,7 +210,7 @@ export function check(st, l, { replay = false } = {}) {
       break;
     case 'done':
       moveFrom('in_progress');
-      if (normWho(l.who) !== normWho(t.who)) soft('not-owner', `${l.task} is held by ${t.who}`, 'only the agent that started it reports it completed');
+      if (normWho(l.who) !== normWho(t.who)) soft('not-owner', `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
       if (!proven(l.evidence)) evidenceRule('no-evidence', 'completed needs evidence','add --evidence type:ref (commit, test, file, command or validate)');
       if (t.validator && !(l.evidence ?? []).some((e) => e?.type === 'validate') && !st.exceptions.some((x) => x.task === l.task && x.rule === 'no-validation')) {
         evidenceRule('no-validation', `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, 'run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence');
@@ -346,7 +347,7 @@ function commit(st, l) {
       t.workers.add(normWho(l.who));
       break;
     case 'start':
-      if (t.status !== 'blocked') t.attempts += 1;
+      if (!['blocked', 'in_progress'].includes(t.status)) t.attempts += 1;
       t.status = 'in_progress';
       t.noted = new Map();
       t.who = l.who;

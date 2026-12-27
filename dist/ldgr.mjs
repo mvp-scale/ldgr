@@ -234,6 +234,7 @@ function check(st, l, { replay: replay2 = false } = {}) {
   };
   const moveFrom = (...ok) => {
     mustTask();
+    if (l.kind === "start" && t.status === "in_progress" && normWho(l.who) !== normWho(t.who)) return;
     if (l.kind === "start" && t.status === "in_progress") bad("bad-transition", `${l.task} is already started, by ${t.who}`, `when it works: ldgr done ${l.task} --who <you> --evidence test:<file>`);
     if (!ok.includes(t.status) && t.status === "completed") bad("bad-transition", `${l.kind}: ${l.task} is done and waits for a different agent to grade it`, "nothing more to record: tell the owner if nobody else can");
     if (!ok.includes(t.status) && t.status === "passed") bad("bad-transition", `${l.kind}: ${l.task} has passed, and passed work stays passed`, 'file the new work: ldgr task "..." --accept "what must be true"');
@@ -286,7 +287,7 @@ function check(st, l, { replay: replay2 = false } = {}) {
       break;
     case "done":
       moveFrom("in_progress");
-      if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, "only the agent that started it reports it completed");
+      if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
       if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
       if (t.validator && !(l.evidence ?? []).some((e) => e?.type === "validate") && !st.exceptions.some((x) => x.task === l.task && x.rule === "no-validation")) {
         evidenceRule("no-validation", `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, "run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence");
@@ -455,7 +456,7 @@ function commit(st, l) {
       t.workers.add(normWho(l.who));
       break;
     case "start":
-      if (t.status !== "blocked") t.attempts += 1;
+      if (!["blocked", "in_progress"].includes(t.status)) t.attempts += 1;
       t.status = "in_progress";
       t.noted = /* @__PURE__ */ new Map();
       t.who = l.who;
@@ -10095,7 +10096,7 @@ function movesFor(st, t, who) {
     ...own2 ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]],
     ...who && !own2 ? [] : [[`${id} is your own work`, "nothing to type: tell the owner it waits for a grade"]]
   ];
-  if (state === "in_progress") return [...who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), ...who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id}`]]];
+  if (state === "in_progress") return [...who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), ...who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]]];
   if (state === "blocked") return [[`${id} has its answer`, `ldgr start ${id} --who <you>`]];
   if (state === "failed" && t.unexplained) return [[`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
@@ -10120,9 +10121,10 @@ function moves(st, first, who) {
 }
 var shellWord = (s) => /^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
 var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
-function nextFor(st, id) {
+function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t);
   if (state === "ready" || state === "retry") return `Do. Before any work: ldgr start ${id} --who <you>`;
+  if (state === "in_progress" && who && !holds(t, who)) return `Do. ${t.who} has it. To take it over: ldgr start ${id} --who <you>`;
   if (state === "in_progress") return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
   if (state === "blocked") return `Do. Once it is answered: ldgr start ${id} --who <you>`;
   if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
@@ -12122,6 +12124,7 @@ async function runInit(flag) {
 }
 async function main(argv) {
   const { flag, words: all2 } = parse2(argv);
+  if (all2[0] === "ldgr") all2.shift();
   const [first, ...words2] = all2;
   const cmd = own(ALIASES, first) ?? first;
   const at = flag.one("--project");
@@ -12212,7 +12215,7 @@ async function main(argv) {
       if (!words2[0]) usage("which task?", "ldgr brief <id>");
       const { st } = replayed(project);
       console.log(brief(st, words2[0]));
-      const next = nextFor(st, words2[0]);
+      const next = nextFor(st, words2[0], flag.one("--who") ?? process.env.LDGR_WHO);
       if (next) console.log(`
 next: ${next}`);
       return 0;

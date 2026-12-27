@@ -63,7 +63,7 @@ test('go knows who asks: your own work comes first, and lines meant for others a
   p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ben');
   assert.match(mine('ben'), /T2 works: ldgr done T2 --who ben /);
   assert.doesNotMatch(mine('ben'), /You take|T1 works|<you>/, 'no line about work ana holds while ben has his own');
-  assert.match(mine('cy'), /You take T1 over from ana: ldgr brief T1/);
+  assert.match(mine('cy'), /You take T1 over from ana: ldgr brief T1 --who cy/);
   assert.doesNotMatch(mine('cy'), /ldgr (done|block|note)/);
   p.ok('done', 'T2', '--who', 'ben', '--evidence', 'test:b');
   assert.match(mine('ben'), /T2 is your own work: nothing to type/);

@@ -43,7 +43,7 @@ function movesFor(st, t, who) {
   const id = t.id, state = shown(st, t), own = who && did(t, who);
   if (state === 'completed') return [...(own ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]]),
     ...(who && !own ? [] : [[`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']])];
-  if (state === 'in_progress') return [...(who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type])), ...(who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id}`]])];
+  if (state === 'in_progress') return [...(who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type])), ...(who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]])];
   if (state === 'blocked') return [[`${id} has its answer`, `ldgr start ${id} --who <you>`]];
   if (state === 'failed' && t.unexplained) return [[`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
@@ -69,9 +69,10 @@ const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).rep
 const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
 
 /** What to type after reading a task's brief, by the state it is in; null once there is nothing left to do. */
-export function nextFor(st, id) {
+export function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t);
   if (state === 'ready' || state === 'retry') return `Do. Before any work: ldgr start ${id} --who <you>`;
+  if (state === 'in_progress' && who && !holds(t, who)) return `Do. ${t.who} has it. To take it over: ldgr start ${id} --who <you>`;
   if (state === 'in_progress') return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
   if (state === 'blocked') return `Do. Once it is answered: ldgr start ${id} --who <you>`;
   if (state === 'completed') return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
