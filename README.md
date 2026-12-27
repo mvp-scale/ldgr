@@ -35,15 +35,16 @@ Commit the whole folder. A fresh clone then runs as it is, and the tool and its 
 
 **Nobody says "it works" without showing it, and someone else checks.** Everything here serves that.
 
-Work of any size goes through the same five steps:
+You set the goal: `ldgr task "..." --accept "what must be true"`. Then agents go round the same four steps, which are the letters of LDGR:
 
-| Step | In plain words | What you type |
+| Step | In plain words | What the agent types |
 |---|---|---|
-| **1. Ask** | Say what you want and how you will know you got it, before starting | `ldgr task "..." --accept "what must be true"` |
-| **2. Try** | One agent takes it, does it and shows the proof | `ldgr start T7`, then `ldgr done T7 --evidence test:<file>` |
-| **3. Check** | A different agent tests that proof and says pass or fail | `ldgr verdict T7 --result pass|fail --who <you> --evidence test:<file>` |
-| **4. Choose** | Settle what to do next, and write down why | `ldgr decision "what we chose and why" --evidence type:ref` |
-| **5. Keep** | Save what the next person should know | `ldgr lesson "one sentence" --pattern <tag>` |
+| **L**earn | Read what is wanted, how it will be judged and what others found out | `ldgr go`, then `ldgr brief T7` |
+| **D**o | One agent takes it, does it and shows the proof | `ldgr start T7`, then `ldgr done T7 --evidence test:<file>` |
+| **G**rade | A different agent tests that proof and says pass or fail | `ldgr verdict T7 --result pass --who <you> --evidence test:<file>` |
+| **R**epeat | Save what the next agent should know, then go again | `ldgr lesson "one sentence" --pattern <tag>` |
+
+After each command the tool prints what comes next. `ldgr help` shows only these few commands; every other one still works, and `ldgr help all` lists them. [Every command, with an example](docs/commands.md).
 
 The agent types a plain command. `ldgr` checks it, builds the JSON record and adds it as one line to `.ledger/ledger.jsonl`. Agents never write JSON themselves; YAML is used only for the settings and the rules.
 
@@ -61,7 +62,9 @@ They live in the ledger, as lines, because they grow with the work. Every task's
 | **Approach**: how it will be done and tested, how sure you are, what nobody has decided | `ldgr approach "..." --tests "test first" --confidence new --unknown "Does credit expire?"` | State it again when it changes |
 | **Practice**: a rule, how someone else checks it, and where it applies | `ldgr standards --start base,money` | `ldgr practice "..." --check "..." --area all --from K1` turns a lesson into one |
 
-A task says what it touches: `ldgr task "..." --accept "..." --area money --moves G1`. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. `ldgr standards` shows them all, and so does Goals & practices in the console.
+**No goal or practices yet?** A wave is paused at its first task until it has a measured goal and practices for its area. The tool offers a short recon: `ldgr task "Recon: money" --recon money --accept "one measured goal and at most 7 checkable practices"`. What it proposes with `--from T7` is held once a different agent passes the recon, so best practices go through Learn, Do, Grade, Repeat like any other work.
+
+A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. `ldgr standards` shows them all, and so does Goals & practices in the console.
 
 ### If you lead the work
 
@@ -102,7 +105,7 @@ The settings file is changed in one place only (the hook is added to the text; n
 
 ## What is always on
 
-Waves, tasks and steps; bugs with a computed priority; block and drop; done with evidence; an independent verdict; post-mortems, opportunities, ceremonies and decisions; focus; rules that warn first and can be promoted to refuse; a hash chain with a head pin; contracts that are locked once released. `ldgr help` lists every verb in your project.
+Waves, tasks and steps; bugs with a computed priority; block and drop; done with evidence; an independent verdict; post-mortems, opportunities, ceremonies and decisions; focus; rules that warn first and can be promoted to refuse; a hash chain with a head pin; contracts that are locked once released. `ldgr help all` lists every verb in your project.
 
 | Module | What it adds |
 |---|---|
@@ -177,7 +180,7 @@ export default {
 };
 ```
 
-A verb has `line(...)` to write one line, or `run({ project, args, flag, st, config, who, evidence, append, reconfigure })` to do something else. Optional hooks: `extend` (flags on core verbs, and work before `done`), `task`, `wave`, `brief`, `go`, `holds`, `rank`, `assignId`, `opening` (settings to record when switched on), `seeds` (contract files to draft).
+A verb has `line(...)` to write one line, or `run({ project, args, flag, st, config, who, evidence, append, reconfigure })` to do something else. Optional hooks: `extend` (flags on core verbs, and work before `done`), `task`, `wave`, `brief`, `go`, `next` (what to say after a line is written), `holds`, `rank`, `assignId`, `opening` (settings to record when switched on), `seeds` (contract files to draft).
 
 Rules for a module: `commit` runs even when the module is off, so switching it back on loses nothing; `check` must not depend on today's settings when `replay` is true; history must always read back. A console page for it goes in `console/`.
 

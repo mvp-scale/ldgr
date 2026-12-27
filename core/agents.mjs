@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { TEMPLATE } from './assets.mjs';
 import { LIMITS } from './engine.mjs';
+import { few, shortOf } from './flow.mjs';
 import { MODULES, Refused, isObject, linkTarget, reconfigure, shellQuote, writeAtomic } from './store.mjs';
 
 export const SKILL = '.claude/skills/ldgr/SKILL.md';
@@ -20,7 +21,7 @@ export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8')
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
 const WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
 - Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
-- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` lists it.
+- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` shows it.
 - Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
 
 /** The way of working, in the same words for every agent. */
@@ -33,16 +34,18 @@ const WORKING = `- No clear way to tell if it passed? Do not guess: start the ta
 export const AGENTS = 'AGENTS.md';
 /** How the tool is run inside a project. Everything else says `ldgr` for short. */
 export const RUN = 'node .ledger/ldgr.mjs';
-export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` lists every verb.`;
+export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` shows the few commands you need.`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-1. Take one task: \`ldgr brief <id>\`, then \`ldgr start <id> --who <you>\`.
-2. Close each step in order: \`ldgr step <id> <n> --who <you>\`.
-3. Finish with proof: \`ldgr done <id> --who <you> --evidence type:ref\`. Another agent gives the verdict.
-4. Stuck: \`ldgr block <id> "the exact question" --who <you>\`, then take the next task.
+LDGR is the way of working: Learn, Do, Grade, Repeat. The tool prints what comes next after each command.
+
+1. **Learn**: \`ldgr brief <id>\` says what is wanted, how it is judged and what others found out.
+2. **Do**: \`ldgr start <id> --who <you>\`, do the work, then \`ldgr done <id> --who <you> --evidence type:ref\`. Stuck: \`ldgr block <id> "the exact question" --who <you>\`.
+3. **Grade**: a different agent runs \`ldgr verdict <id> --result pass|fail --who <you> --evidence type:ref\`.
+4. **Repeat**: save what the next agent should know, then take the next task. After a fail, say why before trying again.
 
 ## How to work
 ${WORKING}
@@ -56,8 +59,10 @@ Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means n
 /** The skill an agent reads: only the verbs of the modules that are on. */
 export function skillText(ids) {
   const on = MODULES.filter((m) => ids.includes(m.id));
-  const has = (verb) => on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
-  const extra = (verb) => on.map((m) => m.extend?.[verb]?.usage).filter(Boolean).map((u) => ` ${u}`).join('');
+  const added = on.flatMap((m) => Object.keys(m.verbs ?? {}));
+  const flow = few((v) => added.includes(v) || !MODULES.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== 'Setup');
+  const shownVerbs = new Set(flow.flatMap((f) => f.verbs));
+  const rest = added.filter((v) => !shownVerbs.has(v));
   return `---
 name: ldgr
 description: Record and read this project's work in its ledger (.ledger/). Use at the start of a session, and whenever work is planned, started, finished or judged.
@@ -66,30 +71,13 @@ description: Record and read this project's work in its ledger (.ledger/). Use a
 
 Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledger only with it. Never edit \`.ledger/ledger.jsonl\` or a released contract version.
 
-## Start of a session
+## Learn, Do, Grade, Repeat
 \`\`\`
-${has('go') ? 'ldgr go                      # next step, blocked, where we stopped' : 'ldgr ready                   # the next tasks, in order'}
-ldgr brief <id>              # everything needed to start one task
+${flow.map((f) => [`# ${f.head}: ${f.say}`, ...f.verbs.map((v) => `ldgr ${shortOf(v)[0]}`)].join('\n')).join('\n')}
 \`\`\`
-
-## Work
-\`\`\`
-ldgr task "title" --accept "what must be true" --step "outcome"${extra('task')}
-ldgr wave --title "..." --goal "..."${extra('wave')}
-ldgr start <id> --who <you>
-ldgr step <id> <n> --who <you>
-ldgr note <id> "what the next agent must know" --who <you>
-ldgr done <id> --who <you> --evidence type:ref
-ldgr block <id> "the exact question" --who <you>
-ldgr verdict <id> --result pass|fail --who <other> --evidence type:ref
-ldgr decision "what was decided" --evidence type:ref
-ldgr postmortem <id> --cause <cause> --resolution retry|pooled --evidence type:ref "why"
-\`\`\`
-${on.some((m) => Object.keys(m.verbs ?? {}).length) ? `
-## Also on in this project
-\`\`\`
-${on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `ldgr ${v.usage}`)).join('\n')}
-\`\`\`
+After each command the tool prints what comes next.
+${rest.length ? `
+Also on in this project, for when the work calls for it: ${rest.map((v) => `\`${v}\``).join(', ')}. \`ldgr help all\` shows how to type them.
 ` : ''}
 ## How to work
 ${WORKING}

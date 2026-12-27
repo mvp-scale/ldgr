@@ -324,7 +324,7 @@ test('every module off with its lines in the file: history replays and nothing o
     assert.equal(r.code, 2, verb);
     assert.match(r.out, /module, which is off/, verb);
   }
-  const help = ask('help').out;
+  const help = ask('help', 'all').out + ask('help').out;
   for (const verb of ['handoff', 'verify-all', 'cost ', 'has-source', '--budget', '--rerun', '--capability']) assert.ok(!help.includes(verb), verb);
   assert.doesNotMatch(ask('brief', 'B1').out, /rerun|spend|lesson|running/);
   assert.equal(ask('note', 'B1', 'still writable').code, 0);

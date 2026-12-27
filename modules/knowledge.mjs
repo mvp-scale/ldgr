@@ -1,8 +1,10 @@
 // Knowledge: lessons (tagged with the pattern they show) and assumptions. Both can be superseded; neither is ever rewritten.
 import { LIMITS, nextId, wrapped } from '../core/engine.mjs';
+import { areasOf, sameArea } from './standards.mjs';
 
 const REPEATED = 3;
 const LISTED = 10;
+const BRIEFED = 3;
 const TYPES = { lesson: { list: 'lessons', prefix: 'K' }, assumption: { list: 'assumptions', prefix: 'A' } };
 const active = (rows) => rows.filter((r) => !r.superseded);
 
@@ -63,8 +65,13 @@ export default {
       },
     },
   },
-  brief: (st, t) => active(st.mod.knowledge.lessons).filter((l) => ['project', t.id, t.capability, t.domain].includes(l.scope)).slice(-3)
-    .flatMap((l) => wrapped('lesson', `${l.id} ${l.text}`)),
+  /** The newest few that apply: first those for this task and its area, then those for the whole project. */
+  brief(st, t) {
+    const near = (l) => [t.id, t.capability, t.domain].includes(l.scope) || areasOf(st, t.id).some((a) => sameArea(a, l.scope));
+    const newest = [...active(st.mod.knowledge.lessons)].reverse();
+    return [...newest.filter((l) => l.scope !== 'project' && near(l)), ...newest.filter((l) => l.scope === 'project')].slice(0, BRIEFED)
+      .flatMap((l) => wrapped('lesson', `${l.id} ${l.text}`));
+  },
   go: (st) => {
     const top = patterns(st).slice(0, 3);
     return top.length ? [`Lesson patterns: ${top.map((p) => `${p.pattern} x${p.count}`).join(', ')}`] : [];

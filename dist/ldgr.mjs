@@ -297,8 +297,8 @@ function check(st, l, { replay: replay2 = false } = {}) {
       if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !["pass", "fail"].includes(c.result))) {
         bad("no-criteria", "a verdict lists each acceptance criterion with its result", "judge a task that has acceptance criteria");
       }
-      const missing = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
-      if (missing.length) soft("verdict-missing-criteria", `no result for: ${missing.join("; ")}`, "judge every acceptance criterion the task listed, using its exact words");
+      const missing2 = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
+      if (missing2.length) soft("verdict-missing-criteria", `no result for: ${missing2.join("; ")}`, "judge every acceptance criterion the task listed, using its exact words");
       if (l.result === "pass" !== l.criteria.every((c) => c.result === "pass")) bad("verdict-inconsistent", "pass requires every criterion to pass", "fix the result or the criteria");
       if (!proven2(l.evidence)) evidenceRule("no-evidence", "a verdict needs evidence", "add --evidence type:ref");
       break;
@@ -7487,7 +7487,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .cap:hover{border-color:var(--accent)}.cap .cn{flex:1;min-width:0;overflow-wrap:anywhere}
 
 /* how it works */
-.hrail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:6px 0 18px}
+.hrail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 18px}
 .hstep{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;border-radius:9px;color:var(--ink2);font-size:14px;font-weight:600}
 .hstep:focus-visible{outline:2px solid #6da7ec}
 .hstep+.hstep::before{content:"";position:absolute;top:21px;right:calc(50% + 23px);width:calc(100% - 46px);height:2px;background:var(--line)}
@@ -8041,51 +8041,46 @@ export function capDrawer(S, id) {
 \${sec('In its domain', c.domain.definition || c.domain.goal ? \`<div class="small">\${E(c.domain.definition || c.domain.goal)}</div>\` : '')}\`;
 }
 `,
-  "pages/how.js": `// How it works: one task's story in five steps, how a large problem is broken down, and what this project shows right now.
+  "pages/how.js": `// How it works: one task's story in four steps, how a large problem is broken down, and what this project shows right now.
 import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cmd, HINT, tasksOf, str, short } from '../lib.js';
 
-/** The story. Each step's commands run in order in one project and leave its task with this label. \`record\` is what the command at \`key\`
- *  stores, without its time and its link to the line before; \`checks\` is what the tool looks at first. A test runs all of it. */
+/** The story, one screen for each letter. The commands in \`type\` each add a line, in order, in one project; those in \`read\` only look.
+ *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
+ *  with it. After each screen the task has this label. A test runs all of it. */
 export const STEPS = [
-  { id: 'Ask', who: 'You, or a planning agent', say: 'Say what you want, and how you will know you got it.',
-    why: 'The pass mark is set before anyone starts, so nobody can move it later to suit the result.',
-    type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'],
+  { id: 'Learn', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
+    why: 'You say what you want and how it will be judged. The agent reads that, and past lessons, before it starts.',
+    type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'], read: ['ldgr go', 'ldgr brief T1'],
     key: 0, checks: ['Is there a pass mark? If not, it warns', 'Is the title short? If not, it warns'],
     record: { id: 'L2', kind: 'task', who: 'lead', task: 'T1', title: 'Make search fast', text: 'Make search fast', acceptance: ['95 of 100 searches finish within 1 second'], steps: ['find the slow part', 'fix and measure'] },
     tone: 'ready', label: 'Ready', now: 'Waiting for someone to take it.' },
-  { id: 'Try', who: 'One agent, Ana', say: 'One agent takes the task, does it, and shows the proof.',
-    why: 'One name on each task means no two agents do the same work. No proof, no "done".',
-    type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:search-speed'],
-    key: 3, checks: ['Is the task started?', 'Is there proof? If not, it is refused'],
-    record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'search-speed' }] },
+  { id: 'Do', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
+    why: 'One name on each task, so no two agents do the same work. No proof, no “done”.',
+    type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
+    key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
+    record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
     tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
-  { id: 'Check', who: 'A different agent, Ben', say: 'Someone who did not do the work tests it.',
-    why: 'Ben tries long searches too, and only 88 of 100 are fast enough. The mistake is caught here, not by a customer.',
-    type: ['ldgr verdict T1 --result fail --who ben --evidence test:search-speed "88 of 100, long searches are slow"'],
+  { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
+    why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
+    type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
     key: 0, checks: ['Did Ben do any of this work? Then it is refused', 'Is there proof? If not, it is refused'],
-    record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'fail', text: '88 of 100, long searches are slow', evidence: [{ type: 'test', ref: 'search-speed' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'fail' }] },
-    tone: 'stop', label: 'Failed', now: 'Not good enough yet, and everyone can see why.' },
-  { id: 'Choose', who: 'Ana, and whoever owns the goal', say: 'Find the cause, decide what to do, and write down why.',
-    why: 'Try again, change the approach or stop: each is a fair answer once the reason is on record.',
-    type: ['ldgr postmortem T1 --who ana --cause task-definition --resolution retry --evidence test:search-speed "Only short searches were tested"', 'ldgr decision "Speed up long searches too" --who lead --evidence test:search-speed'],
-    key: 1, checks: ['Is there evidence behind it? If not, it is refused', 'Was this already settled? Then it needs new evidence'],
-    record: { id: 'L9', kind: 'decision', who: 'lead', decision: 'D1', text: 'Speed up long searches too', evidence: [{ type: 'test', ref: 'search-speed' }] },
-    tone: 'stop', label: 'Failed, retrying', now: 'Going round again, with a better idea.' },
-  { id: 'Keep', who: 'Ana and Ben, then everyone who follows', say: 'The second try passes, and the lesson is saved.',
-    why: 'The next agent sees the lesson before starting, so the same mistake is not paid for twice.',
-    type: ['ldgr start T1 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches', 'ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"', 'ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'],
-    key: 3, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
-    record: { id: 'L13', kind: 'lesson', who: 'ana', lesson: 'K1', text: 'Test long searches as well as short ones', pattern: 'real-cases' },
-    tone: 'good', label: 'Passed', now: 'Proven by someone else, and the team knows more than before.' },
+    record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'pass', text: '97 of 100', evidence: [{ type: 'test', ref: 'all-searches' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'pass' }] },
+    tone: 'good', label: 'Passed', now: 'Proven by someone who did not do the work.' },
+  { id: 'Repeat', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
+    why: 'The next agent sees the lesson before starting, so every round begins knowing more than the last.',
+    type: ['ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'], read: ['ldgr go'],
+    key: 0, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
+    record: { id: 'L8', kind: 'lesson', who: 'ana', lesson: 'K1', text: 'Test long searches as well as short ones', pattern: 'real-cases' },
+    tone: 'good', label: 'Passed', now: 'Finished, and the next task starts with the lesson.' },
 ];
 
 function story(at) {
   const s = STEPS[at];
-  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${i < at ? '✓' : i + 1}</span><span class="hname">\${x.id}</span></button>\`).join('');
+  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${x.id[0]}</span><span class="hname">\${x.id}</span></button>\`).join('');
   const go = (i, label, cls) => \`<button type="button" class="\${cls}" data-act="how" data-id="\${i}">\${label}</button>\`;
   return card('Follow one task (an example)', \`<div class="hrail">\${rail}</div>
 <div class="hbody"><div><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
-<div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Start again', 'hbtn main')}</div></div>
+<div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div></div>
 <div><h4>What everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">\${badge(s.tone, s.label)}</div><div class="small cline">\${E(s.now)}</div></div>
 </div></div>\${flow(s)}\`);
 }
@@ -8094,9 +8089,9 @@ function story(at) {
 const pretty = (r) => \`{\\n\${Object.entries(r).map(([k, v]) => \`  <span class="hkey">"\${E(k)}"</span>: \${E(JSON.stringify(v))}\`).join(',\\n')}\\n}\`;
 function flow(s) {
   const part = (n, name, body) => \`<div class="hpart"><h4>\${n}. \${name}</h4>\${body}</div>\`;
-  const typed = s.type.map((c, i) => \`<div class="hcmd\${i === s.key ? ' on' : ''}">\${E(c).replace(/ (--[a-z]+)/g, ' <span class="nw">$1</span>')}</div>\`).join('');
+  const typed = [...s.type, ...s.read].map((c, i) => \`<div class="hcmd\${i === s.key ? ' on' : ''}">\${E(c).replace(/ (--[a-z]+)/g, ' <span class="nw">$1</span>')}</div>\`).join('');
   return \`<div class="hflow">\${part(1, 'The agent types a command', typed)}\${part(2, 'ldgr checks it', \`<ul class="hchecks">\${s.checks.map((c) => \`<li>\${E(c)}</li>\`).join('')}</ul>\`)}\${part(3, 'It is stored as JSON', \`<pre class="code">\${pretty(s.record)}</pre>\`)}</div>
-<div class="small foot-note">\${s.type.length > 1 ? \`Each command adds one line; the highlighted one is shown. \` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>\`;
+<div class="small foot-note">\${s.type.length + s.read.length > 1 ? \`The record of the highlighted command is shown. \` : ''}\${s.read.length ? \`<b>\${s.read.map((c) => E(c)).join('</b> and <b>')}</b> only \${s.read.length > 1 ? 'read' : 'reads'} the ledger. \` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>\`;
 }
 
 const mark = (t, text) => \`<div class="hbit"><i class="sdot t-\${t}" aria-hidden="true"></i><span>\${E(text)}</span></div>\`;
@@ -8127,7 +8122,7 @@ function today(S) {
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return title('How it works', 'Nobody says “it works” without showing it, and someone else checks.') + \`<div class="stack">\${story(at)}\${large()}\${today(S)}</div>\`;
+  return title('How it works', 'LDGR: Learn, Do, Grade, Repeat. Nobody says “it works” without showing it, and someone else checks.') + \`<div class="stack">\${story(at)}\${large()}\${today(S)}</div>\`;
 }
 `,
   "pages/journey.js": `// The two value pages, journey and people: the content structure of the kit's viewer in the console's look.
@@ -8424,11 +8419,18 @@ function approach(a) {
 const record = (p) => (num(p.judged) ? \`\${num(p.first)} of \${plural(num(p.judged), 'task')} passed first time\` : E(p.basis));
 const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ? a.toUpperCase() : str(a).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()));
 
+/** What a recon has proposed and nobody has graded yet. */
+function waiting(rows) {
+  if (!rows.length) return '';
+  return card('Proposed, waiting for a grade', table(['', 'Proposal', 'How it is checked', 'From'], rows.map((r) => \`<tr><td><b>\${E(r.id)}</b></td><td class="wrap">\${E(r.text)}\${arr(r.replaces).length ? \`<div class="small">replaces \${E(arr(r.replaces).join(', '))}</div>\` : ''}</td><td class="wrap small">\${E(r.measure ? \`\${str(r.measure)}, target \${str(r.target)}\` : r.check)}</td><td><a href="#/task/\${E(r.proposed)}">\${E(r.proposed)}</a></td></tr>\`))
+    + '<div class="small foot-note">These come into force when a different agent passes the task that proposed them.</div>');
+}
+
 function practices(S, ui, all) {
-  const live = all.filter((p) => !p.superseded), gone = all.filter((p) => p.superseded);
+  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded);
   if (!live.length) return card('Practices', empty('None held yet. Start from a tested few:', HINT.standards));
   const areas = [...new Set(live.map((p) => str(p.area)))].sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
-  const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : ''}><td><b>\${E(p.id)}</b></td><td class="wrap">\${E(p.text)}\${p.from ? \`<div class="small">from lesson \${E(p.from)}</div>\` : ''}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(p)}</td></tr>\`));
+  const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : ''}><td><b>\${E(p.id)}</b></td><td class="wrap">\${E(p.text)}\${p.from ? \`<div class="small">from \${/^K/.test(str(p.from)) ? 'lesson ' : ''}\${E(p.from)}</div>\` : ''}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(p)}</td></tr>\`));
   return areas.map((a) => { const mine = live.filter((p) => str(p.area) === a); return fold(ui, \`st.\${a}\`, areaName(a), plural(mine.length, 'practice'), rows(mine), a === 'all' || areas.length < 4); }).join('')
     + (gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), rows(gone), false) : '');
 }
@@ -8447,7 +8449,7 @@ function learned(S, all) {
 export default function standards(S, ui) {
   const m = mod(S, 'standards'), all = arr(m.practices);
   return title('Goals & practices', 'Every task starts with the goals it moves and the practices for its area')
-    + \`<div class="stack">\${goals(arr(m.goals).filter((g) => !g.superseded))}\${approach(m.approach ? obj(m.approach) : null)}\${practices(S, ui, all)}\${learned(S, all)}</div>\`;
+    + \`<div class="stack">\${waiting([...arr(m.goals), ...all].filter((r) => r.proposed && !r.superseded))}\${goals(arr(m.goals).filter((g) => !g.superseded && !g.proposed))}\${approach(m.approach ? obj(m.approach) : null)}\${practices(S, ui, all)}\${learned(S, all)}</div>\`;
 }
 `,
   "pages/timeline.js": `import { E, arr, num, str, short, money, isNum, ago, stamp, ms, on, mod, tasksOf, taskHref, taskLink, title, card, fold, plural, table, badge, empty, HINT } from '../lib.js';
@@ -9240,14 +9242,292 @@ var journey_default = {
   attention: (st) => st.mod.journey.space ? [] : [{ tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release", href: "#/journey" }]
 };
 
+// modules/standards.mjs
+var MANY = 7;
+var CONFIDENCE = { here: "proven here", elsewhere: "proven elsewhere", new: "new: try it first" };
+var LAB = "tried once, in a lab";
+var START = "starting point";
+var PACKS = {
+  base: ["all", LAB, [
+    ["The spec decides. Report a gap as an unknown; never fill it with a rule or a gate of your own", "every refusal traces to the spec"],
+    ["A failure, a repeat, or two at once never leaves a wrong or a double record", "fail a save, repeat a request, send two together; count the records"],
+    ["Anything about people or money can be explained later: who, what, when", "do each action once; find its entry"],
+    ["Refuse bad input with a clear reason and save nothing", "try missing, empty, wrong and impossible values"],
+    ["Prove it from an empty start, using only what the spec gives, as a stranger would", "the first test sets nothing up by hand"]
+  ]],
+  money: ["money", LAB, [["Count money in whole cents", "add 0.10 and 0.20 a hundred times"], ["Every balance can be rebuilt from its records", "add up the records; compare to the cent"]]],
+  ui: ["ui", START, [["One main action on each screen", "a stranger says what to do in five seconds"], ["Works by keyboard, on a phone and in dark mode", "do the main task each way"], ["Empty, loading and error states say what to do next", "force each one and read it"]]],
+  database: ["database", START, [["A change to a live table can be undone", "apply it, undo it, compare"], ["Rules that must hold live in the database", "write a bad row directly; it is refused"]]],
+  architecture: ["architecture", START, [["A new part needs a recorded decision", "compare what runs with the decisions"], ["Parts talk through an agreed contract", "break one side; its contract test fails first"]]],
+  ai: ["ai", START, [["Judge quality on cases never used for tuning", "count the cases both sets share: 0"], ["Every answer points to its source", "find each quote word for word"], ["Running it again never pays twice", "rerun finished items; count paid calls: 0"]]],
+  "new-ground": ["new-ground", START, [["Answer first the question that could end the project", "wave 1 is one trial with a limit"], ["No, because: a failed idea is a result", "each miss has its figure and its cause"]]]
+};
+var S = (st) => st.mod.standards;
+var active = (rows) => rows.filter((r) => !r.superseded && !r.proposed);
+var proposals = (rows, task) => rows.filter((r) => !r.superseded && r.proposed && (!task || r.proposed === task));
+var area = (x) => String(x).trim().toLowerCase().replace(/\s+/g, "-");
+var same = (a, b) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
+var drawn = (st, id, field) => {
+  const own2 = S(st).tasks[id]?.[field] ?? [];
+  return own2.length ? own2 : S(st).waves[st.tasks[id]?.wave]?.[field] ?? [];
+};
+var areasOf = (st, id) => drawn(st, id, "areas");
+var sameArea = (a, b) => area(a) === area(b);
+var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).includes(p.area));
+var isTask = (id) => /^[TB]\d+$/.test(id ?? "");
+function missing(st, areas, moves) {
+  const { goals, practices } = S(st), out = [];
+  if (!active(goals).some((g) => !moves.length || moves.includes(g.id))) out.push("no goal that can be measured");
+  const bare2 = areas.length ? areas.filter((a) => !active(practices).some((p) => p.area === a)) : active(practices).length ? [] : ["this work"];
+  if (bare2.length) out.push(`no practices for ${bare2.join(", ")}`);
+  return { out, bare: bare2.filter((a) => a !== "this work") };
+}
+var recon = (areas, wave) => {
+  const a = areas[0] ?? "all";
+  return `ldgr task "Recon: ${a === "all" ? "the project" : a}" --recon ${a}${wave ? ` --wave ${wave}` : ""} --accept "one measured goal and at most ${MANY} checkable practices" --step "ask and look" --step "propose"`;
+};
+var packs = (bare2) => {
+  const known = bare2.filter((a) => Object.hasOwn(PACKS, a));
+  return known.length ? `; or begin from a tested few: ldgr standards --start base,${known.join(",")}` : "";
+};
+var some = (list2) => list2.length ? list2 : void 0;
+var evidence = (flag) => some(flag("--evidence").map((x) => {
+  const at = x.indexOf(":");
+  return at > 0 ? { type: x.slice(0, at), ref: x.slice(at + 1) } : { type: x, ref: "" };
+}));
+var proven = (e) => Array.isArray(e) && e.length > 0 && e.every((x) => x?.type && x.ref);
+var figure = (g) => `${g.measure}: ${g.now ?? "not measured yet"}, target ${g.target}`;
+var record = (p) => p.judged ? `held on ${p.judged} checked ${p.judged === 1 ? "task" : "tasks"}, ${p.first} passed first time` : p.basis;
+var proposal = (r) => `${r.id} ${r.text}${r.measure ? `; ${r.measure}, target ${r.target}` : `; [${r.area}] check: ${r.check}`}${r.replaces.length ? `; replaces ${r.replaces.join(", ")}` : ""}`;
+function list(st) {
+  const { goals, approach: a } = S(st), out = [];
+  out.push("Goals", ...active(goals).length ? active(goals).map((g) => `  ${g.id}  ${g.text}
+      ${figure(g)}`) : ['  none yet: ldgr goal "..." --measure "what is counted" --target "0 of 200"']);
+  out.push("", "Approach", a ? `  ${a.text} (${CONFIDENCE[a.confidence]})
+  tests: ${a.tests}${a.unknown.map((u) => `
+  unknown: ${u}`).join("")}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
+  out.push("", "Practices", ...active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
+      check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
+  const waiting = [...proposals(goals), ...proposals(S(st).practices)];
+  if (waiting.length) out.push("", "Proposed, waiting for a grade", ...waiting.map((r) => `  ${proposal(r)} (${r.proposed})`));
+  return out.join("\n");
+}
+var standards_default = {
+  id: "standards",
+  on: { runs: ["agents"] },
+  kinds: ["aim", "approach", "practice"],
+  dayOne: ["bad-standard", "wave-not-ready"],
+  rules: ["many-practices", "no-aim"],
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {} }),
+  assignId(st, l) {
+    if (l.kind === "aim" && !l.aim) l.aim = nextId("G", S(st).goals.map((g) => g.id));
+    if (l.kind === "practice" && !l.practice) l.practice = nextId("S", S(st).practices.map((p) => p.id));
+  },
+  check(st, l, { bad: bad2, soft, replay: replay2 }) {
+    const { goals, practices } = S(st);
+    const wrong = (why, fix) => bad2("bad-standard", why, fix);
+    const need = (field, why, fix) => {
+      if (typeof l[field] !== "string" || !l[field].trim()) wrong(why, fix);
+    };
+    if (["aim", "practice"].includes(l.kind) && isTask(l.from) && !replay2 && st.tasks[l.from]?.status !== "in_progress") wrong(`${l.from} is not in progress, so it cannot propose anything`, `ldgr start ${l.from} first, or leave --from out`);
+    if (l.kind === "aim") {
+      if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, "leave the id out, or use G<number>");
+      const known = goals.find((g) => g.id === l.aim);
+      if (known) {
+        need("now", `${l.aim} exists; what is its latest figure?`, `ldgr goal ${l.aim} --now "0 of 200" --evidence type:ref (to change the goal itself, file a new one with --supersedes ${l.aim})`);
+        if (l.measure || l.target) wrong(`the measure of ${l.aim} does not move`, `file a new goal with --supersedes ${l.aim}`);
+      } else {
+        need("measure", "a goal says what is counted", 'add --measure "wrong balances"');
+        need("target", "a goal says what is good enough", 'add --target "0 of 200"');
+      }
+      if (l.now !== void 0 && !proven(l.evidence)) wrong("a figure needs evidence", "add --evidence type:ref");
+      for (const id of l.supersedes ?? []) if (!goals.some((g) => g.id === id)) wrong(`no goal "${id}" to supersede`, "name an existing goal");
+    }
+    if (l.kind === "practice") {
+      if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, "leave the id out");
+      need("check", "a practice nobody can check is only a wish", 'add --check "how someone else would test it"');
+      need("area", "a practice says where it applies", "add --area <area>, or --area all");
+      for (const id of l.supersedes ?? []) if (!practices.some((p) => p.id === id)) wrong(`no practice "${id}" to supersede`, "name an existing practice");
+      if (l.from && !isTask(l.from) && !st.mod.knowledge?.lessons?.some((k) => k.id === l.from)) wrong(`no lesson "${l.from}"`, "name the lesson it came from, the task that proposes it, or none");
+      const held = [...active(practices), ...isTask(l.from) ? proposals(practices, l.from) : []];
+      const twin = held.find((p) => p.area === l.area && same(p.text, l.text) && !(l.supersedes ?? []).includes(p.id));
+      if (twin && !replay2) wrong(`${twin.id} already says this`, "nothing to do: it is held");
+      if (held.filter((p) => p.area === l.area && !(l.supersedes ?? []).includes(p.id)).length >= MANY) soft("many-practices", `"${l.area}" already holds ${MANY} practices`, "supersede one that has not helped; a short list gets followed");
+    }
+    if (l.kind === "approach") {
+      need("tests", "an approach says how it will be tested", 'add --tests "test first", "trial with a limit", "old against new" or "people try it"');
+      if (!Object.hasOwn(CONFIDENCE, l.confidence ?? "")) wrong(`confidence "${l.confidence ?? ""}"`, `use one of: ${Object.keys(CONFIDENCE).join(", ")}`);
+    }
+    if (l.kind === "wave" && !replay2) {
+      for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
+    }
+    if (l.kind === "start" && !replay2 && !l.imported) {
+      const w = st.tasks[l.task]?.wave;
+      if (w && !S(st).waves[w]?.started && !S(st).tasks[l.task]?.recon && !st.exceptions.some((x) => x.task === l.task && x.rule === "wave-not-ready")) {
+        const areas = [.../* @__PURE__ */ new Set([...S(st).waves[w]?.areas ?? [], ...areasOf(st, l.task)])], gap = missing(st, areas, drawn(st, l.task, "moves"));
+        if (gap.out.length) bad2("wave-not-ready", `${w} is paused: ${gap.out.join(", and ")}`, `do a short recon: ${recon(gap.bare.length ? gap.bare : areas, w)}${packs(gap.bare)}; to go anyway, the owner says so: ldgr exception ${l.task} --rule wave-not-ready --evidence type:ref "why"`);
+      }
+    }
+    if (l.kind === "task" && !replay2) {
+      for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
+      if (active(goals).length && !l.moves?.length && !l.recon && !S(st).waves[l.wave]?.moves.length) soft("no-aim", "a task names the goal it moves", `add --moves ${active(goals)[0].id}, or ask why the task is here`);
+    }
+  },
+  commit(st, l) {
+    const m = S(st), retire = (rows, ids = l.supersedes ?? []) => {
+      for (const r of rows) if (ids.includes(r.id)) r.superseded = true;
+    };
+    const proposed = isTask(l.from) ? l.from : null, replaces = l.supersedes ?? [];
+    if (l.kind === "aim") {
+      const known = m.goals.find((g) => g.id === l.aim);
+      if (known) Object.assign(known, { now: l.now, measured: l.ts });
+      else {
+        if (!proposed) retire(m.goals);
+        m.goals.push({ id: l.aim, text: l.text, measure: l.measure, target: l.target, now: l.now ?? null, measured: l.now ? l.ts : null, superseded: false, proposed, replaces });
+      }
+    } else if (l.kind === "practice") {
+      if (!proposed) retire(m.practices);
+      m.practices.push({ id: l.practice, text: l.text, check: l.check, area: l.area, basis: l.basis ?? "from this project", from: l.from ?? null, judged: 0, first: 0, superseded: false, proposed, replaces });
+    } else if (l.kind === "approach") m.approach = { text: l.text, tests: l.tests, confidence: l.confidence, unknown: l.unknown ?? [], ts: l.ts, who: l.who };
+    else if (l.kind === "wave") m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], started: false };
+    else if (l.kind === "task") m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], recon: Boolean(l.recon), judged: false };
+    else if (l.kind === "start") {
+      m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
+      const w = m.waves[st.tasks[l.task]?.wave];
+      if (w && !m.tasks[l.task]?.recon) w.started = true;
+    }
+    if (l.kind === "verdict" || l.kind === "drop") {
+      for (const rows of [m.goals, m.practices]) for (const r of proposals(rows, l.task)) {
+        if (l.kind === "verdict" && l.result === "pass") {
+          r.proposed = null;
+          retire(rows, r.replaces);
+        } else r.superseded = true;
+      }
+    }
+    if (l.kind === "verdict" && m.tasks[l.task] && !m.tasks[l.task].judged) {
+      m.tasks[l.task].judged = true;
+      for (const p of m.practices) if ((m.used[l.task] ?? []).includes(p.id)) {
+        p.judged += 1;
+        if (l.result === "pass") p.first += 1;
+      }
+    }
+  },
+  extend: {
+    task: {
+      flags: ["--area", "--moves", "--recon"],
+      usage: "[--area money --moves G1] [--recon money]",
+      line: ({ flag }) => ({ areas: some([...new Set([...flag.list("--area"), ...flag.list("--recon")].map(area))].filter((a) => a !== "all")), moves: some(flag.list("--moves")), recon: flag("--recon").length ? true : void 0 })
+    },
+    wave: {
+      flags: ["--area", "--moves"],
+      usage: "[--area money --moves G1]",
+      line: ({ flag }) => ({ areas: some(flag.list("--area").map(area)), moves: some(flag.list("--moves")) })
+    }
+  },
+  verbs: {
+    goal: {
+      usage: 'goal "what must be true" --measure "what is counted" --target "0 of 200" [--supersedes G1] [--from T1]   |   goal G1 --now "3 of 200" --evidence type:ref',
+      flags: ["--measure", "--target", "--now", "--evidence", "--supersedes", "--from"],
+      id: /^G\d+$/,
+      line: ({ id, who, text, flag }) => ({
+        kind: "aim",
+        who,
+        aim: id,
+        text: text || (id ? `${id} is now ${flag.one("--now") ?? ""}` : ""),
+        measure: flag.one("--measure"),
+        target: flag.one("--target"),
+        now: flag.one("--now"),
+        from: flag.one("--from"),
+        evidence: evidence(flag),
+        supersedes: some(flag.list("--supersedes"))
+      })
+    },
+    approach: {
+      usage: 'approach "how we will do it" --tests "how we will know" --confidence new|elsewhere|here [--unknown "what nobody has decided"]',
+      flags: ["--tests", "--confidence", "--unknown"],
+      line: ({ who, text, flag }) => ({ kind: "approach", who, text, tests: flag.one("--tests"), confidence: flag.one("--confidence"), unknown: some(flag("--unknown")) })
+    },
+    practice: {
+      usage: 'practice "a rule an agent can follow" --check "how someone else tests it" --area <area>|all [--from K1|T1] [--supersedes S1]',
+      flags: ["--check", "--area", "--from", "--supersedes"],
+      id: /^S\d+$/,
+      line: ({ id, who, text, flag }) => ({ kind: "practice", who, practice: id, text, check: flag.one("--check"), area: flag.one("--area") ? area(flag.one("--area")) : void 0, from: flag.one("--from"), supersedes: some(flag.list("--supersedes")) })
+    },
+    standards: {
+      usage: `standards    the goals, the approach and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
+      flags: ["--start"],
+      run: ({ project, st, flag, who, append: append2 }) => {
+        const names = flag.list("--start");
+        if (!names.length) {
+          console.log(list(st));
+          return 0;
+        }
+        const odd = names.find((n) => !Object.hasOwn(PACKS, n));
+        if (odd) {
+          console.log(`refused: no pack "${odd}"
+  fix: choose from ${Object.keys(PACKS).join(", ")}`);
+          return 1;
+        }
+        const r = append2(project, (now) => names.flatMap((n) => {
+          const [where, basis, rows] = PACKS[n];
+          return rows.map(([text, check2]) => ({ kind: "practice", who, text, check: check2, area: where, basis }));
+        }).filter((l) => !active(S(now).practices).some((p) => p.area === l.area && same(p.text, l.text))), { who });
+        if (!r.ok) {
+          console.log(`refused: ${r.why}${r.fix ? `
+  fix: ${r.fix}` : ""}`);
+          return 1;
+        }
+        console.log(r.lines.length ? `${r.lines.length} practices held (${r.lines[0].practice} to ${r.lines.at(-1).practice})` : "already held");
+        return 0;
+      }
+    }
+  },
+  brief(st, t) {
+    const m = S(st), out = [], moves = drawn(st, t.id, "moves");
+    if (m.tasks[t.id]?.recon) {
+      const say2 = (label, text) => out.push(...wrapped(label, text));
+      say2("recon", "Find what this area should aim for and hold to. Do not start the work itself.");
+      say2("ask", "The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?");
+      say2("look", `First here: ldgr lessons ${areasOf(st, t.id)[0] ?? ""}, ldgr standards, the code. Then outside, if the owner allows it.`);
+      say2("propose", `ldgr goal "..." --measure "..." --target "..." --from ${t.id}`);
+      say2("", `ldgr practice "..." --check "..." --area ${areasOf(st, t.id)[0] ?? "all"} --from ${t.id}, at most ${MANY}`);
+      say2("", "To argue with one already held, add --supersedes and its id.");
+      say2("unknown", "Write what nobody has decided as a note. Never fill a gap with a rule of your own.");
+    }
+    for (const r of [...proposals(m.goals, t.id), ...proposals(m.practices, t.id)]) out.push(...wrapped("proposes", proposal(r), LIMITS.field));
+    const aims = active(m.goals).filter((g) => !moves.length || moves.includes(g.id));
+    for (const g of aims) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...wrapped("", figure(g)));
+    if (m.approach) {
+      out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
+      for (const u of m.approach.unknown) out.push(...wrapped("unknown", u), ...wrapped("", "Not decided: do not guess; say what you assumed."));
+    }
+    for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
+    return out;
+  },
+  /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
+  next(st, l) {
+    const m = S(st), t = m.tasks[l.task];
+    if (l.kind === "start" && t?.recon) return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. Then ldgr done ${l.task} --who <you> --evidence file:<notes>`;
+    if (l.kind === "verdict" && t?.recon && l.result === "pass") return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
+    if (l.kind !== "wave" && (l.kind !== "task" || t.recon || m.waves[l.wave]?.started)) return null;
+    const areas = l.kind === "wave" ? l.areas ?? [] : areasOf(st, l.task), gap = missing(st, areas, l.kind === "wave" ? l.moves ?? [] : drawn(st, l.task, "moves"));
+    if (!gap.out.length) return null;
+    return `Learn. There is ${gap.out.join(", and ")}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap.bare)}${l.wave ? "" : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
+  },
+  go: (st) => active(S(st).goals).length ? ["Goals", ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : [],
+  view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices }),
+  attention: (st) => active(S(st).goals).filter((g) => g.now === null).map((g) => ({ tone: "info", why: `Goal ${g.id} has never been measured: ${g.measure}`, href: "#/standards", id: g.id }))
+};
+
 // modules/knowledge.mjs
 var REPEATED = 3;
 var LISTED = 10;
+var BRIEFED = 3;
 var TYPES = { lesson: { list: "lessons", prefix: "K" }, assumption: { list: "assumptions", prefix: "A" } };
-var active = (rows) => rows.filter((r) => !r.superseded);
+var active2 = (rows) => rows.filter((r) => !r.superseded);
 function patterns(st) {
   const n = /* @__PURE__ */ new Map();
-  for (const l of active(st.mod.knowledge.lessons)) if (l.pattern) n.set(l.pattern, (n.get(l.pattern) ?? 0) + 1);
+  for (const l of active2(st.mod.knowledge.lessons)) if (l.pattern) n.set(l.pattern, (n.get(l.pattern) ?? 0) + 1);
   return [...n].map(([pattern, count]) => ({ pattern, count })).sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
 }
 var entry = (kind) => ({
@@ -9298,7 +9578,7 @@ var knowledge_default = {
       usage: `lessons [word]    what was learned, newest first (at most ${LISTED}); a word narrows it by pattern, scope or text`,
       run: ({ st, args }) => {
         const word = args.join(" ").toLowerCase();
-        const hits = active(st.mod.knowledge.lessons).filter((l) => [l.pattern, l.scope, l.text].some((x) => String(x).toLowerCase().includes(word))).reverse();
+        const hits = active2(st.mod.knowledge.lessons).filter((l) => [l.pattern, l.scope, l.text].some((x) => String(x).toLowerCase().includes(word))).reverse();
         for (const l of hits.slice(0, LISTED)) console.log(`${l.id}  [${l.pattern || "no pattern"}] ${l.text.slice(0, LIMITS.text)}${l.scope === "project" ? "" : ` (${l.scope})`}`);
         if (hits.length > LISTED) console.log(`and ${hits.length - LISTED} more: narrow it with a word`);
         if (!hits.length) console.log("no lesson matches");
@@ -9306,7 +9586,12 @@ var knowledge_default = {
       }
     }
   },
-  brief: (st, t) => active(st.mod.knowledge.lessons).filter((l) => ["project", t.id, t.capability, t.domain].includes(l.scope)).slice(-3).flatMap((l) => wrapped("lesson", `${l.id} ${l.text}`)),
+  /** The newest few that apply: first those for this task and its area, then those for the whole project. */
+  brief(st, t) {
+    const near = (l) => [t.id, t.capability, t.domain].includes(l.scope) || areasOf(st, t.id).some((a) => sameArea(a, l.scope));
+    const newest = [...active2(st.mod.knowledge.lessons)].reverse();
+    return [...newest.filter((l) => l.scope !== "project" && near(l)), ...newest.filter((l) => l.scope === "project")].slice(0, BRIEFED).flatMap((l) => wrapped("lesson", `${l.id} ${l.text}`));
+  },
   go: (st) => {
     const top = patterns(st).slice(0, 3);
     return top.length ? [`Lesson patterns: ${top.map((p) => `${p.pattern} x${p.count}`).join(", ")}`] : [];
@@ -9441,12 +9726,12 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
 var timeoutOf = (config) => Math.min(Number(config.rerun_timeout_s) > 0 ? Number(config.rerun_timeout_s) : 300, TIMEOUT_MAX_S) * 1e3;
 async function verifyAll({ project, st, config, who, append: append2 }) {
   outside("verify-all");
-  const { commands, claims } = st.mod.recheck;
-  const ids = Object.keys(claims).filter((id) => commands[id] && st.tasks[id] && st.tasks[id].status !== "dropped");
+  const { commands: commands2, claims } = st.mod.recheck;
+  const ids = Object.keys(claims).filter((id) => commands2[id] && st.tasks[id] && st.tasks[id].status !== "dropped");
   const changed = [];
   for (const id of ids) {
     try {
-      const now = await runRerun(commands[id], { cwd: project.root, timeoutMs: timeoutOf(config) });
+      const now = await runRerun(commands2[id], { cwd: project.root, timeoutMs: timeoutOf(config) });
       if (now !== claims[id]) {
         changed.push(id);
         console.log(`changed: ${id}
@@ -9779,15 +10064,15 @@ var usd = (x) => `$${x !== 0 && Math.abs(x) < 1e-3 ? Number(x.toPrecision(3)) : 
 var orNone = (x) => x == null ? "none" : usd(x);
 var day = (ts) => new Date(ts).toISOString().slice(0, 10);
 var total = (rows, key = "usd") => round(rows.reduce((a, r) => a + r[key], 0));
-var S = (st) => st.mod.spend;
-var spent = (st, keep = () => true) => total(S(st).entries.filter(keep));
-var reserved = (st, keep = () => true) => total(Object.values(S(st).plans).filter((p) => p.open && keep(p)), "est");
+var S2 = (st) => st.mod.spend;
+var spent = (st, keep = () => true) => total(S2(st).entries.filter(keep));
+var reserved = (st, keep = () => true) => total(Object.values(S2(st).plans).filter((p) => p.open && keep(p)), "est");
 var taskSpent = (st, id) => spent(st, (e) => e.task === id);
 var exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
-var guardOf = (st) => S(st).guard !== void 0 ? S(st).guard : st.config.budget ?? null;
-var settled = (st, l) => l.kind !== "cost" ? [] : Object.values(S(st).plans).filter((p) => p.open && (p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
+var guardOf = (st) => S2(st).guard !== void 0 ? S2(st).guard : st.config.budget ?? null;
+var settled = (st, l) => l.kind !== "cost" ? [] : Object.values(S2(st).plans).filter((p) => p.open && (p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
 function origin(st, l) {
-  const m = S(st);
+  const m = S2(st);
   const plan = l.kind === "cost" && l.plan ? m.plans[l.plan] ?? null : null;
   const ofRun = l.kind === "cost" && !plan && l.run ? Object.values(m.plans).filter((p) => p.run === l.run) : [];
   const open = ofRun.filter((p) => p.open);
@@ -9815,7 +10100,7 @@ function checkOrigin(st, l, bad2) {
   if (!t && !o.plan && l.wave && o.wave !== l.wave) bad2("wave-mismatch", `this money belongs to wave ${o.wave}, not ${l.wave}`, "leave --wave out");
 }
 function checkPlan(st, l, bad2) {
-  const recorded = S(st).guard ?? null;
+  const recorded = S2(st).guard ?? null;
   const set2 = st.config.budget ?? null;
   if (recorded !== set2) bad2("guard-unrecorded", `config.yaml sets the spending guard to ${orNone(set2)} and the ledger records ${orNone(recorded)}`, "the owner says which is right: ldgr budget <usd|none> records it");
   const fits = (rule, what, committed2, limit, fix) => {
@@ -9836,7 +10121,7 @@ function warnCost(st, l, soft) {
   over("cost-over-guard", "project guard", () => true, guardOf(st), "stop paid work until the owner raises the guard");
   if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, "stop paid work on this wave and tell the owner");
   if (o.task) over("cost-over-task", `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, "block the task with the cause and write a post-mortem");
-  const plan = S(st).plans[l.plan];
+  const plan = S2(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft("over-estimate", `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, "estimate the next plan from this real figure");
 }
 var spend_default = {
@@ -9849,7 +10134,7 @@ var spend_default = {
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
   assignId(st, l) {
-    if (l.kind === "plan" && !l.plan) l.plan = nextId("P", Object.keys(S(st).plans));
+    if (l.kind === "plan" && !l.plan) l.plan = nextId("P", Object.keys(S2(st).plans));
     if (l.kind !== "plan" && l.kind !== "cost") return;
     const o = origin(st, l);
     if (o.task && !l.task) l.task = o.task;
@@ -9865,11 +10150,11 @@ var spend_default = {
     }
     if (l.kind === "cost") {
       if (l.usd === void 0) bad2("bad-amount", "a cost line states what was paid", "add --usd <amount>");
-      if (l.plan && !S(st).plans[l.plan]) bad2("bad-plan", `no plan "${l.plan}"`, "name the plan the cost settles, or none");
+      if (l.plan && !S2(st).plans[l.plan]) bad2("bad-plan", `no plan "${l.plan}"`, "name the plan the cost settles, or none");
     }
     if (l.kind === "plan") {
       if (!(l.est_usd > 0)) bad2("bad-amount", "a plan reserves more than zero", "add --est <amount>");
-      if (!/^P\d+$/.test(l.plan) || S(st).plans[l.plan]) bad2("bad-plan", `plan id "${l.plan}" is taken or not P<number>`, "leave the id out");
+      if (!/^P\d+$/.test(l.plan) || S2(st).plans[l.plan]) bad2("bad-plan", `plan id "${l.plan}" is taken or not P<number>`, "leave the id out");
     }
     if (replay2) return;
     if (l.kind === "cost" || l.kind === "plan") checkOrigin(st, l, bad2);
@@ -9880,7 +10165,7 @@ var spend_default = {
     if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, "fail a budget criterion, or record a decision that raises the budget");
   },
   commit(st, l) {
-    const m = S(st);
+    const m = S2(st);
     if (l.kind === "decision" && l.guard !== void 0) m.guard = l.guard;
     if (l.run && l.task && l.kind !== "cost") m.runTasks[l.run] = l.task;
     if (l.kind === "plan") {
@@ -9953,13 +10238,13 @@ var spend_default = {
       }
     }
   },
-  task: (st, t) => ({ usd: S(st).entries.some((e) => e.task === t.id) ? taskSpent(st, t.id) : null }),
+  task: (st, t) => ({ usd: S2(st).entries.some((e) => e.task === t.id) ? taskSpent(st, t.id) : null }),
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
   holds: exhausted,
-  brief: (st, t) => t.budget != null || S(st).entries.some((e) => e.task === t.id) ? [`spend    ${usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ""}`] : [],
+  brief: (st, t) => t.budget != null || S2(st).entries.some((e) => e.task === t.id) ? [`spend    ${usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ""}`] : [],
   go: (st) => [`Spend: ${usd(spent(st))}${guardOf(st) != null ? ` of ${usd(guardOf(st))} guard` : ""}, ${usd(reserved(st))} reserved`],
   view(st, { now }) {
-    const { entries } = S(st);
+    const { entries } = S2(st);
     const waves = [...Object.values(st.waves), { id: null, budget: null }].map((w) => ({ wave: w.id ?? "no wave", usd: spent(st, (e) => e.wave === w.id), budget: w.budget ?? null })).filter((w) => w.usd > 0 || w.budget != null);
     const sumBy = (key) => entries.reduce((m, e) => m.set(key(e), round((m.get(key(e)) ?? 0) + e.usd)), /* @__PURE__ */ new Map());
     let cum = 0;
@@ -9978,7 +10263,7 @@ var spend_default = {
     const out = [];
     const guard = guardOf(st);
     const set2 = st.config.budget ?? null;
-    if ((S(st).guard ?? null) !== set2) out.push({ tone: "stop", why: `The spending limit in config.yaml (${orNone(set2)}) is not the recorded one (${orNone(S(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: "#/spend" });
+    if ((S2(st).guard ?? null) !== set2) out.push({ tone: "stop", why: `The spending limit in config.yaml (${orNone(set2)}) is not the recorded one (${orNone(S2(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: "#/spend" });
     const committed2 = round(spent(st) + reserved(st));
     if (guard != null && committed2 > guard + EPS) out.push({ tone: "stop", why: `Spend and reservations are over the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
     else if (guard > 0 && committed2 >= guard * 0.9) out.push({ tone: "warn", why: `Spend and reservations are near the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
@@ -9992,204 +10277,6 @@ var spend_default = {
     }
     return out;
   }
-};
-
-// modules/standards.mjs
-var MANY = 7;
-var CONFIDENCE = { here: "proven here", elsewhere: "proven elsewhere", new: "new: try it first" };
-var LAB = "tried once, in a lab";
-var START = "starting point";
-var PACKS = {
-  base: ["all", LAB, [
-    ["The spec decides. Report a gap as an unknown; never fill it with a rule or a gate of your own", "every refusal traces to the spec"],
-    ["A failure, a repeat, or two at once never leaves a wrong or a double record", "fail a save, repeat a request, send two together; count the records"],
-    ["Anything about people or money can be explained later: who, what, when", "do each action once; find its entry"],
-    ["Refuse bad input with a clear reason and save nothing", "try missing, empty, wrong and impossible values"],
-    ["Prove it from an empty start, using only what the spec gives, as a stranger would", "the first test sets nothing up by hand"]
-  ]],
-  money: ["money", LAB, [["Count money in whole cents", "add 0.10 and 0.20 a hundred times"], ["Every balance can be rebuilt from its records", "add up the records; compare to the cent"]]],
-  ui: ["ui", START, [["One main action on each screen", "a stranger says what to do in five seconds"], ["Works by keyboard, on a phone and in dark mode", "do the main task each way"], ["Empty, loading and error states say what to do next", "force each one and read it"]]],
-  database: ["database", START, [["A change to a live table can be undone", "apply it, undo it, compare"], ["Rules that must hold live in the database", "write a bad row directly; it is refused"]]],
-  architecture: ["architecture", START, [["A new part needs a recorded decision", "compare what runs with the decisions"], ["Parts talk through an agreed contract", "break one side; its contract test fails first"]]],
-  ai: ["ai", START, [["Judge quality on cases never used for tuning", "count the cases both sets share: 0"], ["Every answer points to its source", "find each quote word for word"], ["Running it again never pays twice", "rerun finished items; count paid calls: 0"]]],
-  "new-ground": ["new-ground", START, [["Answer first the question that could end the project", "wave 1 is one trial with a limit"], ["No, because: a failed idea is a result", "each miss has its figure and its cause"]]]
-};
-var S2 = (st) => st.mod.standards;
-var active2 = (rows) => rows.filter((r) => !r.superseded);
-var area = (x) => String(x).trim().toLowerCase().replace(/\s+/g, "-");
-var same = (a, b) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
-var applying = (st, id) => active2(S2(st).practices).filter((p) => p.area === "all" || (S2(st).tasks[id]?.areas ?? []).includes(p.area));
-var some = (list2) => list2.length ? list2 : void 0;
-var evidence = (flag) => some(flag("--evidence").map((x) => {
-  const at = x.indexOf(":");
-  return at > 0 ? { type: x.slice(0, at), ref: x.slice(at + 1) } : { type: x, ref: "" };
-}));
-var proven = (e) => Array.isArray(e) && e.length > 0 && e.every((x) => x?.type && x.ref);
-var figure = (g) => `${g.measure}: ${g.now ?? "not measured yet"}, target ${g.target}`;
-var record = (p) => p.judged ? `held on ${p.judged} checked ${p.judged === 1 ? "task" : "tasks"}, ${p.first} passed first time` : p.basis;
-function list(st) {
-  const { goals, approach: a } = S2(st), out = [];
-  out.push("Goals", ...active2(goals).length ? active2(goals).map((g) => `  ${g.id}  ${g.text}
-      ${figure(g)}`) : ['  none yet: ldgr goal "..." --measure "what is counted" --target "0 of 200"']);
-  out.push("", "Approach", a ? `  ${a.text} (${CONFIDENCE[a.confidence]})
-  tests: ${a.tests}${a.unknown.map((u) => `
-  unknown: ${u}`).join("")}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
-  out.push("", "Practices", ...active2(S2(st).practices).length ? active2(S2(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
-      check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
-  return out.join("\n");
-}
-var standards_default = {
-  id: "standards",
-  on: { runs: ["agents"] },
-  kinds: ["aim", "approach", "practice"],
-  dayOne: ["bad-standard"],
-  rules: ["many-practices", "no-aim"],
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, used: {} }),
-  assignId(st, l) {
-    if (l.kind === "aim" && !l.aim) l.aim = nextId("G", S2(st).goals.map((g) => g.id));
-    if (l.kind === "practice" && !l.practice) l.practice = nextId("S", S2(st).practices.map((p) => p.id));
-  },
-  check(st, l, { bad: bad2, soft, replay: replay2 }) {
-    const { goals, practices } = S2(st);
-    const wrong = (why, fix) => bad2("bad-standard", why, fix);
-    const need = (field, why, fix) => {
-      if (typeof l[field] !== "string" || !l[field].trim()) wrong(why, fix);
-    };
-    if (l.kind === "aim") {
-      if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, "leave the id out, or use G<number>");
-      const known = goals.find((g) => g.id === l.aim);
-      if (known) {
-        need("now", `${l.aim} exists; what is its latest figure?`, `ldgr goal ${l.aim} --now "0 of 200" --evidence type:ref (to change the goal itself, file a new one with --supersedes ${l.aim})`);
-        if (l.measure || l.target) wrong(`the measure of ${l.aim} does not move`, `file a new goal with --supersedes ${l.aim}`);
-      } else {
-        need("measure", "a goal says what is counted", 'add --measure "wrong balances"');
-        need("target", "a goal says what is good enough", 'add --target "0 of 200"');
-      }
-      if (l.now !== void 0 && !proven(l.evidence)) wrong("a figure needs evidence", "add --evidence type:ref");
-      for (const id of l.supersedes ?? []) if (!goals.some((g) => g.id === id)) wrong(`no goal "${id}" to supersede`, "name an existing goal");
-    }
-    if (l.kind === "practice") {
-      if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, "leave the id out");
-      need("check", "a practice nobody can check is only a wish", 'add --check "how someone else would test it"');
-      need("area", "a practice says where it applies", "add --area <area>, or --area all");
-      for (const id of l.supersedes ?? []) if (!practices.some((p) => p.id === id)) wrong(`no practice "${id}" to supersede`, "name an existing practice");
-      if (l.from && !st.mod.knowledge?.lessons?.some((k) => k.id === l.from)) wrong(`no lesson "${l.from}"`, "name the lesson it came from, or none");
-      const twin = active2(practices).find((p) => p.area === l.area && same(p.text, l.text) && !(l.supersedes ?? []).includes(p.id));
-      if (twin && !replay2) wrong(`${twin.id} already says this`, "nothing to do: it is held");
-      if (active2(practices).filter((p) => p.area === l.area && !(l.supersedes ?? []).includes(p.id)).length >= MANY) soft("many-practices", `"${l.area}" already holds ${MANY} practices`, "supersede one that has not helped; a short list gets followed");
-    }
-    if (l.kind === "approach") {
-      need("tests", "an approach says how it will be tested", 'add --tests "test first", "trial with a limit", "old against new" or "people try it"');
-      if (!Object.hasOwn(CONFIDENCE, l.confidence ?? "")) wrong(`confidence "${l.confidence ?? ""}"`, `use one of: ${Object.keys(CONFIDENCE).join(", ")}`);
-    }
-    if (l.kind === "task" && !replay2) {
-      for (const id of l.moves ?? []) if (!active2(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
-      if (active2(goals).length && !l.moves?.length) soft("no-aim", "a task names the goal it moves", `add --moves ${active2(goals)[0].id}, or ask why the task is here`);
-    }
-  },
-  commit(st, l) {
-    const m = S2(st), retire = (rows) => {
-      for (const r of rows) if ((l.supersedes ?? []).includes(r.id)) r.superseded = true;
-    };
-    if (l.kind === "aim") {
-      const known = m.goals.find((g) => g.id === l.aim);
-      if (known) Object.assign(known, { now: l.now, measured: l.ts });
-      else {
-        retire(m.goals);
-        m.goals.push({ id: l.aim, text: l.text, measure: l.measure, target: l.target, now: l.now ?? null, measured: l.now ? l.ts : null, superseded: false });
-      }
-    } else if (l.kind === "practice") {
-      retire(m.practices);
-      m.practices.push({ id: l.practice, text: l.text, check: l.check, area: l.area, basis: l.basis ?? "from this project", from: l.from ?? null, judged: 0, first: 0, superseded: false });
-    } else if (l.kind === "approach") m.approach = { text: l.text, tests: l.tests, confidence: l.confidence, unknown: l.unknown ?? [], ts: l.ts, who: l.who };
-    else if (l.kind === "task") m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], judged: false };
-    else if (l.kind === "start") m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
-    else if (l.kind === "verdict" && m.tasks[l.task] && !m.tasks[l.task].judged) {
-      m.tasks[l.task].judged = true;
-      for (const p of m.practices) if ((m.used[l.task] ?? []).includes(p.id)) {
-        p.judged += 1;
-        if (l.result === "pass") p.first += 1;
-      }
-    }
-  },
-  extend: {
-    task: {
-      flags: ["--area", "--moves"],
-      usage: "[--area money --moves G1]",
-      line: ({ flag }) => ({ areas: some(flag.list("--area").map(area)), moves: some(flag.list("--moves")) })
-    }
-  },
-  verbs: {
-    goal: {
-      usage: 'goal "what must be true" --measure "what is counted" --target "0 of 200" [--supersedes G1]   |   goal G1 --now "3 of 200" --evidence type:ref',
-      flags: ["--measure", "--target", "--now", "--evidence", "--supersedes"],
-      id: /^G\d+$/,
-      line: ({ id, who, text, flag }) => ({
-        kind: "aim",
-        who,
-        aim: id,
-        text: text || (id ? `${id} is now ${flag.one("--now") ?? ""}` : ""),
-        measure: flag.one("--measure"),
-        target: flag.one("--target"),
-        now: flag.one("--now"),
-        evidence: evidence(flag),
-        supersedes: some(flag.list("--supersedes"))
-      })
-    },
-    approach: {
-      usage: 'approach "how we will do it" --tests "how we will know" --confidence new|elsewhere|here [--unknown "what nobody has decided"]',
-      flags: ["--tests", "--confidence", "--unknown"],
-      line: ({ who, text, flag }) => ({ kind: "approach", who, text, tests: flag.one("--tests"), confidence: flag.one("--confidence"), unknown: some(flag("--unknown")) })
-    },
-    practice: {
-      usage: 'practice "a rule an agent can follow" --check "how someone else tests it" --area <area>|all [--from K1] [--supersedes S1]',
-      flags: ["--check", "--area", "--from", "--supersedes"],
-      id: /^S\d+$/,
-      line: ({ id, who, text, flag }) => ({ kind: "practice", who, practice: id, text, check: flag.one("--check"), area: flag.one("--area") ? area(flag.one("--area")) : void 0, from: flag.one("--from"), supersedes: some(flag.list("--supersedes")) })
-    },
-    standards: {
-      usage: `standards    the goals, the approach and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
-      flags: ["--start"],
-      run: ({ project, st, flag, who, append: append2 }) => {
-        const names = flag.list("--start");
-        if (!names.length) {
-          console.log(list(st));
-          return 0;
-        }
-        const odd = names.find((n) => !Object.hasOwn(PACKS, n));
-        if (odd) {
-          console.log(`refused: no pack "${odd}"
-  fix: choose from ${Object.keys(PACKS).join(", ")}`);
-          return 1;
-        }
-        const r = append2(project, (now) => names.flatMap((n) => {
-          const [where, basis, rows] = PACKS[n];
-          return rows.map(([text, check2]) => ({ kind: "practice", who, text, check: check2, area: where, basis }));
-        }).filter((l) => !active2(S2(now).practices).some((p) => p.area === l.area && same(p.text, l.text))), { who });
-        if (!r.ok) {
-          console.log(`refused: ${r.why}${r.fix ? `
-  fix: ${r.fix}` : ""}`);
-          return 1;
-        }
-        console.log(r.lines.length ? `${r.lines.length} practices held (${r.lines[0].practice} to ${r.lines.at(-1).practice})` : "already held");
-        return 0;
-      }
-    }
-  },
-  brief(st, t) {
-    const m = S2(st), out = [], moves = m.tasks[t.id]?.moves ?? [];
-    const aims = active2(m.goals).filter((g) => !moves.length || moves.includes(g.id));
-    for (const g of aims) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...wrapped("", figure(g)));
-    if (m.approach) {
-      out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
-      for (const u of m.approach.unknown) out.push(...wrapped("unknown", u), ...wrapped("", "Not decided: do not guess; say what you assumed."));
-    }
-    for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
-    return out;
-  },
-  go: (st) => active2(S2(st).goals).length ? ["Goals", ...active2(S2(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : [],
-  view: (st) => ({ goals: S2(st).goals, approach: S2(st).approach, practices: S2(st).practices }),
-  attention: (st) => active2(S2(st).goals).filter((g) => g.now === null).map((g) => ({ tone: "info", why: `Goal ${g.id} has never been measured: ${g.measure}`, href: "#/standards", id: g.id }))
 };
 
 // modules/index.mjs
@@ -10986,6 +11073,89 @@ function serve(project, { port = 18766 } = {}) {
 import { accessSync, constants, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
 import { createHash as createHash5 } from "node:crypto";
 import { dirname as dirname3, join as join4 } from "node:path";
+
+// core/flow.mjs
+var FLOW = [
+  {
+    id: "Goal",
+    head: "First, set the goal",
+    say: "you, or a lead agent",
+    verbs: ["task"],
+    more: ["add", "wave", "focus", "goal", "approach", "practice", "budget"]
+  },
+  {
+    id: "Learn",
+    head: "L  Learn",
+    say: "what is wanted, and what others found out",
+    verbs: ["go", "brief"],
+    more: ["ready", "lessons", "standards", "rules", "runs", "has-source"]
+  },
+  {
+    id: "Do",
+    head: "D  Do",
+    say: "one agent does the work and shows proof",
+    verbs: ["start", "done", "block"],
+    more: ["step", "note", "handoff", "drop", "run", "source", "plan", "cost", "exception"]
+  },
+  { id: "Grade", head: "G  Grade", say: "a different agent says pass or fail", verbs: ["verdict"], more: ["verify-all"] },
+  {
+    id: "Repeat",
+    head: "R  Repeat",
+    say: "save what you learned, then go again",
+    verbs: ["lesson"],
+    more: ["postmortem", "decision", "assumption", "opportunity", "ceremony"]
+  },
+  {
+    id: "Setup",
+    head: "Look after the ledger",
+    say: "people, now and then",
+    verbs: ["serve"],
+    more: ["init", "module", "claude", "upgrade", "check", "pin-head", "view", "draft", "versions", "verify", "release"]
+  }
+];
+var SHORT = {
+  task: ['task "title" --accept "what must be true" --step "..."', "say what you want and how it is judged"],
+  go: ["go", "what comes next"],
+  brief: ["brief T1", "everything about one task"],
+  start: ["start T1 --who <you>", "take it"],
+  done: ["done T1 --who <you> --evidence test:<file>", "finish it, with proof"],
+  block: ['block T1 "the exact question" --who <you>', "stuck: ask, then take other work"],
+  verdict: ["verdict T1 --result pass|fail --who <you> --evidence test:<file>", "never your own work"],
+  lesson: ['lesson "one sentence" --pattern <tag> --who <you>', "what the next agent should know"],
+  serve: ["serve", "see it all in a browser"]
+};
+var few = (has) => FLOW.map((f) => ({ ...f, verbs: f.verbs.map((v) => v === "go" && !has("go") ? "ready" : v).filter(has) })).filter((f) => f.verbs.length);
+var shortOf = (v) => SHORT[v] ?? [v, "the next tasks, in order"];
+function nextAfter(st, line) {
+  const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
+  const go = has("go") ? "ldgr go" : "ldgr ready";
+  for (const m of st.on) {
+    const said = m.next?.(st, line);
+    if (said) return said;
+  }
+  const id = line.task, t = id ? st.tasks[id] : null;
+  switch (line.kind) {
+    case "task":
+      return shown(st, t) === "ready" ? `Learn. ldgr brief ${id}, then ldgr start ${id} --who <you>` : null;
+    case "start":
+      return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>), then` : "When it works,"} ldgr done ${id} --who <you> --evidence test:<file>`;
+    case "block":
+      return `Learn. Take other work: ${go}`;
+    case "done":
+      return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
+    case "verdict":
+      if (line.result === "fail") return `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
+      return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence" --pattern <tag> --who <you>. Then' : "Carry on:"} ${go}`;
+    case "postmortem":
+      return line.resolution === "retry" && t.status === "failed" ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${go}`;
+    case "lesson":
+      return `Learn. ${go}`;
+    default:
+      return null;
+  }
+}
+
+// core/agents.mjs
 var SKILL = ".claude/skills/ldgr/SKILL.md";
 var GUARD = ".claude/skills/ldgr/guard.mjs";
 var SETTINGS = ".claude/settings.json";
@@ -10996,7 +11166,7 @@ var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325
 var readText = (file) => existsSync3(file) ? readFileSync4(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
 - Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
-- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` lists it.
+- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` shows it.
 - Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
 var WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then \`block\` it with the question.
 - Look at what failed before trying again, and change the idea, not the pass rule.
@@ -11005,15 +11175,17 @@ var WORKING = `- No clear way to tell if it passed? Do not guess: start the task
 - Paid work: record what it cost. If you do not know, say so; never write 0.`;
 var AGENTS = "AGENTS.md";
 var RUN = "node .ledger/ldgr.mjs";
-var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` lists every verb.`;
+var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` shows the few commands you need.`;
 var agentsText = () => `# Working in this project
 
 ${POINTER}
 
-1. Take one task: \`ldgr brief <id>\`, then \`ldgr start <id> --who <you>\`.
-2. Close each step in order: \`ldgr step <id> <n> --who <you>\`.
-3. Finish with proof: \`ldgr done <id> --who <you> --evidence type:ref\`. Another agent gives the verdict.
-4. Stuck: \`ldgr block <id> "the exact question" --who <you>\`, then take the next task.
+LDGR is the way of working: Learn, Do, Grade, Repeat. The tool prints what comes next after each command.
+
+1. **Learn**: \`ldgr brief <id>\` says what is wanted, how it is judged and what others found out.
+2. **Do**: \`ldgr start <id> --who <you>\`, do the work, then \`ldgr done <id> --who <you> --evidence type:ref\`. Stuck: \`ldgr block <id> "the exact question" --who <you>\`.
+3. **Grade**: a different agent runs \`ldgr verdict <id> --result pass|fail --who <you> --evidence type:ref\`.
+4. **Repeat**: save what the next agent should know, then take the next task. After a fail, say why before trying again.
 
 ## How to work
 ${WORKING}
@@ -11025,8 +11197,10 @@ Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means n
 `;
 function skillText(ids) {
   const on = modules_default.filter((m) => ids.includes(m.id));
-  const has = (verb) => on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
-  const extra = (verb) => on.map((m) => m.extend?.[verb]?.usage).filter(Boolean).map((u) => ` ${u}`).join("");
+  const added = on.flatMap((m) => Object.keys(m.verbs ?? {}));
+  const flow = few((v) => added.includes(v) || !modules_default.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== "Setup");
+  const shownVerbs = new Set(flow.flatMap((f) => f.verbs));
+  const rest = added.filter((v) => !shownVerbs.has(v));
   return `---
 name: ldgr
 description: Record and read this project's work in its ledger (.ledger/). Use at the start of a session, and whenever work is planned, started, finished or judged.
@@ -11035,30 +11209,13 @@ description: Record and read this project's work in its ledger (.ledger/). Use a
 
 Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledger only with it. Never edit \`.ledger/ledger.jsonl\` or a released contract version.
 
-## Start of a session
+## Learn, Do, Grade, Repeat
 \`\`\`
-${has("go") ? "ldgr go                      # next step, blocked, where we stopped" : "ldgr ready                   # the next tasks, in order"}
-ldgr brief <id>              # everything needed to start one task
+${flow.map((f) => [`# ${f.head}: ${f.say}`, ...f.verbs.map((v) => `ldgr ${shortOf(v)[0]}`)].join("\n")).join("\n")}
 \`\`\`
-
-## Work
-\`\`\`
-ldgr task "title" --accept "what must be true" --step "outcome"${extra("task")}
-ldgr wave --title "..." --goal "..."${extra("wave")}
-ldgr start <id> --who <you>
-ldgr step <id> <n> --who <you>
-ldgr note <id> "what the next agent must know" --who <you>
-ldgr done <id> --who <you> --evidence type:ref
-ldgr block <id> "the exact question" --who <you>
-ldgr verdict <id> --result pass|fail --who <other> --evidence type:ref
-ldgr decision "what was decided" --evidence type:ref
-ldgr postmortem <id> --cause <cause> --resolution retry|pooled --evidence type:ref "why"
-\`\`\`
-${on.some((m) => Object.keys(m.verbs ?? {}).length) ? `
-## Also on in this project
-\`\`\`
-${on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `ldgr ${v.usage}`)).join("\n")}
-\`\`\`
+After each command the tool prints what comes next.
+${rest.length ? `
+Also on in this project, for when the work calls for it: ${rest.map((v) => `\`${v}\``).join(", ")}. \`ldgr help all\` shows how to type them.
 ` : ""}
 ## How to work
 ${WORKING}
@@ -11677,17 +11834,33 @@ var READERS = [
   "versions | verify | release [v1.1] --by <who>    the contract",
   "add ...    the same as task"
 ];
-function help(config) {
+function commands(config) {
   const on = modules_default.filter((m) => config?.modules.includes(m.id));
   const extra = (verb) => on.map((m) => own(m.extend, verb)?.usage).filter(Boolean).map((u) => ` ${u}`).join("");
-  console.log([
-    "usage: ldgr <verb> [...] [--project <dir>] [--who <name>]",
-    "",
-    ...READERS.map((r) => `  ${r}`),
-    "",
-    ...Object.entries(LINES).map(([v, d]) => `  ${d.usage}${extra(v)}`),
-    ...on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `  ${v.usage}`))
-  ].join("\n"));
+  return new Map([
+    ...READERS.map((r) => [r.split(" ")[0], r]),
+    ...Object.entries(LINES).map(([v, d]) => [v, `${d.usage}${extra(v)}`]),
+    ...on.flatMap((m) => Object.entries(m.verbs ?? {}).map(([v, d]) => [v, d.usage]))
+  ]);
+}
+function help(config, all2) {
+  const known = commands(config);
+  if (all2) {
+    const placed = new Set(FLOW.flatMap((f) => [...f.verbs, ...f.more]));
+    const groups = [...FLOW.map((f) => [`${f.head}: ${f.say}`, [...f.verbs, ...f.more]]), ["Others", [...known.keys()].filter((v) => !placed.has(v))]];
+    console.log("usage: ldgr <verb> [...] [--project <dir>] [--who <name>]");
+    for (const [head, verbs] of groups) {
+      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${known.get(v)}`);
+      if (lines.length) console.log(["", head, ...lines].join("\n"));
+    }
+  } else {
+    console.log("LDGR: Learn, Do, Grade, Repeat");
+    for (const f of few((v) => known.has(v))) console.log(["", `${f.head}: ${f.say}`, ...f.verbs.map((v) => {
+      const [type, why] = shortOf(v);
+      return `  ${type}${" ".repeat(Math.max(2, 68 - type.length))}${why}`;
+    })].join("\n"));
+    console.log("\nEvery other command still works: ldgr help all");
+  }
   console.log(`
 Ledger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
   if (!config) console.log("Modules add more verbs; run help inside a project to see its own.");
@@ -11696,7 +11869,7 @@ function onlyFlags(flag, allowed, verb) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || name === "--project") continue;
     const m = modules_default.find((x) => own(x.extend, verb)?.flags.includes(name));
-    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : "see ldgr help");
+    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : "see ldgr help all");
   }
 }
 var refusal = (why, fix) => {
@@ -11731,9 +11904,11 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
   }, { who });
   if (!r.ok) return refusal(r.why, r.fix);
   const l = r.lines[0];
-  const about = l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-  console.log(`${about ? `${about} ` : ""}${l.kind} recorded (${r.ids.join(", ")})`);
+  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  console.log(`${about ? `${about} ` : ""}${l.kind === "aim" ? "goal" : l.kind} recorded (${r.ids.join(", ")})`);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  const next = nextAfter(r.st, l);
+  if (next) console.log(`next: ${next}`);
   return 0;
 }
 function rulesText(c) {
@@ -11779,7 +11954,7 @@ async function main(argv) {
       config2 = readConfig(at ? openProject(at) : findProject());
     } catch {
     }
-    help(config2);
+    help(config2, cmd === "help" && words2[0] === "all");
     return 0;
   }
   if (cmd === "init") {
@@ -11892,7 +12067,7 @@ async function main(argv) {
       return 0;
     }
     default:
-      return usage(`unknown verb "${cmd}"`, "see ldgr help");
+      return usage(`unknown verb "${cmd}"`, "see ldgr help all");
   }
 }
 try {

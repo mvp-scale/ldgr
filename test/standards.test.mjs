@@ -14,7 +14,7 @@ test('a goal needs a measure and a target; its figure moves only with evidence, 
   const p = project(t);
   assert.match(p.no('goal', 'Be good'), /says what is counted/);
   assert.match(p.no('goal', 'Be good', '--measure', 'x'), /good enough/);
-  assert.match(goal(p), /^G1 |aim recorded/);
+  assert.match(goal(p), /^G1 goal recorded/);
   assert.match(p.no('goal', 'G1', '--now', '3 of 200'), /figure needs evidence/);
   assert.match(p.no('goal', 'G1', '--now', '3 of 200', '--evidence', 'just-trust-me'), /figure needs evidence/);
   assert.match(p.no('goal', 'G1', '--now', '3', '--target', '5 of 200', '--evidence', 'test:a'), /does not move/);

@@ -24,12 +24,22 @@ test('the kit holds no credential, model price or absolute path', () => {
   assert.ok(files.length > 30);
   const hits = [];
   for (const f of files) {
+    if (f === '.env.example' || f === '.env') continue;                         // the next test reads the example; .env is never committed
     if (f.startsWith(join('test', 'console'))) continue;                        // the console's own tests name what they forbid
     const body = readFileSync(join(KIT, f), 'utf8');
     for (const re of banned) if (re.test(body)) hits.push(`${f}: ${re}`);
     if (body.includes(KIT)) hits.push(`${f}: the kit's own path`);
   }
   assert.deepEqual(hits, []);
+});
+
+test('the example environment names keys and holds no values, and a real one can never be committed', () => {
+  const lines = readFileSync(join(KIT, '.env.example'), 'utf8').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+  assert.ok(lines.length > 5);
+  for (const l of lines) assert.match(l, /^[A-Z][A-Z0-9_]*=$/, `${l.split('=')[0]} must have no value`);
+  const ignore = readFileSync(join(KIT, '.gitignore'), 'utf8').split('\n');
+  for (const rule of ['.env', '.env.*', '!.env.example']) assert.ok(ignore.includes(rule), rule);
+  assert.ok(!ignore.some((l) => /^\/?dist/.test(l)), 'dist/ is what projects install');
 });
 
 test('every module file is listed, and every one listed is a file', () => {
@@ -90,16 +100,16 @@ test('the view keeps the shape the console codes against', () => {
   same(m.knowledge.lessons[0], 'id ts text pattern scope superseded', 'lesson');
   same(m.knowledge.assumptions[0], 'id ts text scope superseded', 'assumption');
   same(m.sources.items[0], 'ts url hash task', 'source');
-  same(m.standards.goals[0], 'id text measure target now measured superseded', 'goal');
+  same(m.standards.goals[0], 'id text measure target now measured superseded proposed replaces', 'goal');
   same(m.standards.approach, 'text tests confidence unknown ts who', 'approach');
-  same(m.standards.practices[0], 'id text check area basis from judged first superseded', 'practice');
+  same(m.standards.practices[0], 'id text check area basis from judged first superseded proposed replaces', 'practice');
   same(m.journey.stages[0].domains[0].capabilities[0], 'id name definition tier entities goals tasks passed active stories', 'capability');
   same(m.journey.people, 'personas outcomes moments', 'people');
   assert.ok(v.feed.length <= 200 && v.feed.every((x, i) => i === 0 || Date.parse(v.feed[i - 1].ts) >= Date.parse(x.ts)), 'newest first');
 });
 
 test('the commands written in README.md and AGENTS.md exist', () => {
-  const help = run(['help', '--project', join(KIT, 'examples', 'fixit')]).out;
+  const help = run(['help', 'all', '--project', join(KIT, 'examples', 'fixit')]).out;
   const known = new Set([...help.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]).concat(['help', 'add', 'readme', 'release', 'verify', 'versions']));
   for (const doc of ['README.md', 'AGENTS.md']) {
     const text = readFileSync(join(KIT, doc), 'utf8');

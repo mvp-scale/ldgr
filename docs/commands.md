@@ -1,0 +1,125 @@
+# Every LDGR command
+
+There are 47. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
+
+- `T7` is a task. Use your own task's number.
+- Add `--who <your name>` to anything you record, so the ledger knows who did what.
+- Evidence is written `type:where`, such as `test:search.test.js` or `commit:abc123`.
+- A few commands need a part of LDGR switched on. The last section says which.
+
+## Set the goal
+
+You, or a lead agent.
+
+| Command | What it does | Example |
+|---|---|---|
+| **task** | Says what you want and how it will be judged | `ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "fix the slow part"` |
+| wave | Groups tasks under one goal | `ldgr wave --title "Faster search" --goal "Every search feels instant"` |
+| focus | Puts something first, and says why | `ldgr focus --order T7 --evidence file:notes.txt "Customers asked for it first"` |
+| goal | Sets a target you can count | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` |
+| approach | Says how the work will be done and tested | `ldgr approach "Change one thing at a time" --tests "test first" --confidence new` |
+| practice | Adds a rule to hold to, and how to check it | `ldgr practice "Round money once, at the end" --check "look for a second rounding" --area money` |
+| budget | Sets the spending limit. The owner's call | `ldgr budget 50 "Enough for the first wave"` |
+
+**Nothing to aim for yet?** Begin with a short recon. It proposes a goal and practices for one area, and a different agent grades them before they count.
+
+| Step | Example |
+|---|---|
+| Ask for the recon | `ldgr task "Recon: money" --recon money --accept "one measured goal and at most 7 checkable practices" --step "ask and look" --step "propose"` |
+| Propose a goal or a practice while doing it | `ldgr practice "Count money in whole cents" --check "add 0.10 and 0.20" --area money --from T7` |
+| Argue with a practice already held | `ldgr practice "A better rule" --check "how to test it" --area all --supersedes S1 --from T7` |
+| Give a wave its focus, for its tasks to draw from | `ldgr wave --title "Prepaid credit" --goal "Customers can pay ahead" --area money --moves G1` |
+| Save a lesson for one area | `ldgr lesson "Round once, at the end" --pattern rounding --scope money` |
+
+A wave without a goal or practices for its area is paused when its first task starts. The owner can let it go ahead: `ldgr exception T7 --rule wave-not-ready --evidence file:notes.txt "Trial only"`.
+
+## Learn
+
+Any agent, before starting. These only read.
+
+| Command | What it does | Example |
+|---|---|---|
+| **go** | Shows what comes next, what is stuck and where we stopped | `ldgr go` |
+| **brief** | Shows everything about one task, with the lessons that apply | `ldgr brief T7` |
+| ready | Lists the tasks that can be started, in order | `ldgr ready` |
+| lessons | Finds what was learned before | `ldgr lessons money` |
+| standards | Shows the goals, the approach and the practices. With `--start` it adds a tested few | `ldgr standards` |
+| rules | Prints the ledger's own rules | `ldgr rules` |
+| runs | Shows what is running now, and what is late | `ldgr runs` |
+| has-source | Says whether a page or file was already collected | `ldgr has-source https://example.org/page` |
+
+## Do
+
+One agent per task.
+
+| Command | What it does | Example |
+|---|---|---|
+| **start** | Takes the task, so nobody else does | `ldgr start T7` |
+| **done** | Says it is finished, with proof. Refused without it | `ldgr done T7 --evidence test:search.test.js` |
+| **block** | Stops, and asks the exact question | `ldgr block T7 "Which payment provider do we use?"` |
+| step | Closes one step of the task | `ldgr step T7 1` |
+| note | Tells the next agent on this task something | `ldgr note T7 "The slow part is the date filter"` |
+| handoff | Says where you stopped, for the next session | `ldgr handoff T7 --did "Found the slow part" --next "Fix the date filter"` |
+| drop | Gives up on a task, and says why | `ldgr drop T7 "No longer wanted"` |
+| run | Records work running somewhere else | `ldgr run --what "Nightly import" --eta +2h` |
+| source | Records a page or file you collected | `ldgr source --url https://example.org/page --file page.html` |
+| plan | Reserves money before spending. Refused over the limit | `ldgr plan --est 2.50 --task T7` |
+| cost | Records what was really spent | `ldgr cost --usd 1.90 --task T7` |
+| exception | Excuses one task from a rule, with a reason | `ldgr exception T7 --rule no-validation --evidence file:notes.txt "The checker is offline"` |
+
+## Grade
+
+Never the agent who did the work.
+
+| Command | What it does | Example |
+|---|---|---|
+| **verdict** | Says pass or fail, with proof. Refused on your own work | `ldgr verdict T7 --result pass --who ben --evidence test:search.test.js` |
+| verify-all | Runs saved checks again, to see if finished work still holds | `ldgr verify-all` |
+
+## Repeat
+
+| Command | What it does | Example |
+|---|---|---|
+| **lesson** | Saves something true beyond this task | `ldgr lesson "Test long searches as well as short ones" --pattern real-cases` |
+| postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
+| decision | Records what was settled, and why | `ldgr decision "Deposits are 10 percent" --evidence file:notes.txt` |
+| assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
+| opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |
+| ceremony | Closes a wave, and says what was learned | `ldgr ceremony --closes W1 "Measure before fixing"` |
+
+## Look after the ledger
+
+People, now and then.
+
+| Command | What it does | Example |
+|---|---|---|
+| **serve** | Opens the live console in a browser | `ldgr serve` |
+| init | Sets a project up | `ldgr init` |
+| module | Lists the parts of LDGR, or switches one on or off | `ldgr module on sources` |
+| claude | Adds the Claude Code skill and guard | `ldgr claude on` |
+| upgrade | Puts a newer LDGR in the project. Run it from the newer copy | `ldgr upgrade` |
+| check | Confirms the ledger is whole and the rules are unedited | `ldgr check` |
+| pin-head | Repairs the ledger after a crash. Use it only when `check` says so | `ldgr pin-head` |
+| view | Prints the console's data, for other programs | `ldgr view` |
+| draft | Opens a new version of the rules to edit | `ldgr draft` |
+| versions | Lists the versions of the rules | `ldgr versions` |
+| verify | Confirms released rules are unedited. `check` does this too | `ldgr verify` |
+| release | Locks a version of the rules. The owner's call | `ldgr release v1.1 --by owner` |
+
+Two older names also work: `add` is the same as `task`, and `readme` is the same as `rules`.
+
+## What needs switching on
+
+`ldgr init` switches on what your answers call for. Change it later with `ldgr module on <name>`.
+
+| Part | Commands |
+|---|---|
+| sessions | `go`, `handoff` |
+| knowledge | `lesson`, `lessons`, `assumption` |
+| standards | `goal`, `approach`, `practice`, `standards` |
+| spend | `plan`, `cost`, `budget` |
+| runs | `run`, `runs` |
+| sources | `source`, `has-source` |
+| recheck | `verify-all` |
+
+Everything else is always there.

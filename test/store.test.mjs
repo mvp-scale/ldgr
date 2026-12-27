@@ -240,6 +240,8 @@ test('20 writers filing tasks at once each get their own id, and readers never s
 
 test('wave, postmortem, opportunity and ceremony can be written, with ids assigned', (t) => {
   const p = project(t);
+  p.ok('goal', 'It works end to end', '--measure', 'failed runs', '--target', '0 of 10');
+  p.ok('standards', '--start', 'base');
   assert.match(p.ok('wave', '--title', 'First wave', '--goal', 'it works end to end'), /^W1 wave recorded/);
   assert.match(p.task('Wave work', '--wave', 'W1'), /^T1 task recorded/);
   p.ok('start', 'T1', '--who', 'ana');

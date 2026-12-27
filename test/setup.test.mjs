@@ -179,7 +179,7 @@ test('module on and off is recorded as a decision, updates an untouched skill an
   assert.equal(on.code, 0, on.out);
   assert.match(on.out, /spend is on \(recorded as D1\)[\s\S]*updated/);
   assert.match(config(dir), /budget: 12[\s\S]*# my own comment|# my own comment[\s\S]*budget: 12/);
-  assert.match(readFileSync(skill, 'utf8'), /cost --usd/);
+  assert.match(readFileSync(skill, 'utf8'), /`cost`/);
   assert.match(run(['module', 'on', 'spend', '--project', dir]).out, /already on/);
   writeFileSync(skill, `${readFileSync(skill, 'utf8')}\nmy note\n`);
   const off = run(['module', 'off', 'spend', '--project', dir]);

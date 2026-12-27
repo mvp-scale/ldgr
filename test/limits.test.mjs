@@ -82,7 +82,7 @@ test('init tells agents about the ledger in AGENTS.md, and never touches one tha
   const text = readFileSync(join(p.dir, 'AGENTS.md'), 'utf8');
   assert.ok(text.split('\n').length < 30);
   assert.ok(text.includes(`${LIMITS.text} characters`));
-  const known = run(['help', '--project', p.dir]).out;
+  const known = run(['help', 'all', '--project', p.dir]).out;
   for (const [, verb] of text.matchAll(/`ldgr ([a-z-]+)/g)) assert.ok(verb === 'help' || new RegExp(`^ {2}${verb}\\b`, 'm').test(known), verb);
   const mine = join(tmp(t), 'q');
   mkdirSync(mine);

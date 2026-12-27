@@ -114,6 +114,11 @@ test('the How it works story is true: its commands run in order, and its task sh
       assert.equal(r.status, 0, `${step.id}: ${command}\n${r.stdout}${r.stderr}`);
       assert.doesNotMatch(r.stdout, /warned:/, `${step.id}: ${command}\n${r.stdout}`);
     }
+    for (const command of step.read) {
+      const before = p.lines().length, r = sh(command, p.dir);
+      assert.equal(r.status, 0, `${step.id}: ${command}\n${r.stdout}${r.stderr}`);
+      assert.equal(p.lines().length, before, `${command} only reads`);
+    }
     // The record on the page is the line in the file, less the two fields the tool works out.
     const { ts, prev, ...stored } = p.lines().at(step.key - step.type.length);
     assert.ok(ts && prev);
@@ -121,7 +126,7 @@ test('the How it works story is true: its commands run in order, and its task sh
     const task = view(store.openProject(p.dir)).tasks[0];
     assert.deepEqual([task.label, task.tone], [step.label, step.tone], step.id);
     const html = renderPage(view(store.openProject(p.dir)), 'how', { how: STEPS.indexOf(step) });
-    assert.ok(html.includes(step.label) && step.type.every((c) => unescape(html.replace(/<[^>]*>/g, '')).includes(c)), step.id);
+    assert.ok(html.includes(step.label) && [...step.type, ...step.read].every((c) => unescape(html.replace(/<[^>]*>/g, '')).includes(c)), step.id);
     for (const [k, v] of Object.entries(step.record)) assert.ok(unescape(html.replace(/<[^>]*>/g, '')).includes(`"${k}": ${JSON.stringify(v)}`), `${step.id}: ${k}`);
   }
 });
@@ -154,6 +159,7 @@ function setUp(verb, p, command) {
   if (['step', 'note', 'block', 'done', 'handoff'].includes(verb)) stepped();
   if (verb === 'step') { p.ok('block', 'T7', 'x'); p.ok('task', 'x', '--accept', 'y', '--step', 'a', '--step', 'b'); p.ok('start', 'T8', '--who', 'ana'); return command.replace('T7', 'T8'); }
   if (verb === 'verdict') completed();
+  if (command.includes('--from T7')) started();
   if (verb === 'postmortem') { completed(); p.ok('verdict', 'T7', '--result', 'fail', '--who', 'ben', '--evidence', 'test:a'); }
   if (verb === 'ceremony') { completed(); p.ok('verdict', 'T7', '--result', 'pass', '--who', 'ben', '--evidence', 'test:a'); }
   if (command.includes('G1')) p.ok('goal', 'x', '--measure', 'y', '--target', '0 of 1');
@@ -178,22 +184,24 @@ const fill = (command, verb) => command
   .replace(/<you>|<who>/g, 'ana').replace(/<sha>/g, 'abc123').replace(/<receipt>/g, 'r1').replace(/<cause>/g, 'skill').replace(/<tag>/g, 'tag1')
   .replace(/<word>/g, 'word').replace(/<url or hash>/g, 'h1').replace(/<url>/g, 'https://example.org/x').replace(/<path>/g, 'page.html').replace(/<file>/g, 'a.test.js')
   .replace(/--vendor <name>/g, '--vendor acme').replace(/--rule <name>/g, '--rule title-too-long').replace(/--evidence line:<id>/g, '--evidence line:L0')
-  .replace(/release v<n>/g, 'release v1.1').replace(/module on\|off <id>/g, 'module off sources').replace(/brief <id>/g, 'brief T7').replace(/--order <id>/g, '--order T7')
+  .replace(/release v<n>/g, 'release v1.1').replace(/module on\|off <id>/g, 'module off sources').replace(/module on <name>/g, 'module on sources').replace(/brief <id>/g, 'brief T7').replace(/--order <id>/g, '--order T7')
   .replace(/--result pass\|fail/g, '--result pass').replace(/--resolution retry\|pooled/g, '--resolution retry').replace(/--evidence type:ref/g, '--evidence test:a')
   .replace(/\[word\]/g, 'word').replace(/<usd\|none>/g, '50');
 
-test('every command in AGENTS.md and README.md runs', (t) => {
+test('every command in AGENTS.md, README.md and docs/commands.md runs', (t) => {
   const base = project(t, { runs: 'agents,jobs,paid-models', recheck: 'yes', research: 'yes', flags: ['--budget', '100'] });
   samples(base.dir);
+  base.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
+  base.ok('standards', '--start', 'base');
   base.ok('wave', '--title', 'First', '--goal', 'something');
   for (let i = 1; i <= 6; i++) base.ok('task', `task ${i}`, '--accept', 'ok');
   base.ok('task', 'The one', '--accept', 'it works', '--step', 'a', '--step', 'b', '--wave', 'W1');
 
-  const docs = ['AGENTS.md', 'README.md'].map((f) => readFileSync(join(KIT, f), 'utf8'));
-  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(1).flat(), ...inline(docs[1])];
+  const docs = ['AGENTS.md', 'README.md', 'docs/commands.md'].map((f) => readFileSync(join(KIT, f), 'utf8'));
+  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(1).flat(), ...inline(docs[1]), ...inline(docs[2])];
   const commands = [...new Set(written.filter((c) => c.startsWith('ldgr ') && !c.includes('<verb>')))];
   assert.ok(commands.length > 30, `${commands.length}`);
-  const help = run(['help', '--project', base.dir]).out;
+  const help = run(['help', 'all', '--project', base.dir]).out;
   for (const doc of commands) {
     const verb = doc.split(' ')[1];
     if (['init', 'serve', 'upgrade'].includes(verb)) continue;                // run by the first-steps test and the server tests

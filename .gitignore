@@ -1,3 +1,45 @@
-node_modules
+# Secrets. Only the example, which holds no values, is ever committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+service-account*.json
+
+# Installed packages (package-lock.json is kept)
+node_modules/
+
+# dist/ is NOT ignored: dist/ldgr.mjs is the file projects install.
+
+# Test and tool output
+coverage/
+.nyc_output/
+*.tgz
+*.log
+.cache/
+tmp/
+
+# Ledger's own working files (the rest of a .ledger folder is committed)
 ledger.jsonl.lock*
+ledger.jsonl.next
 *.tmp-*
+
+# Personal settings
+.claude/settings.local.json
+CLAUDE.local.md
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*~
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Notes for one person's sessions, and the MM3 plugin's folder.
+/go.md
+.mm3/

@@ -18,11 +18,18 @@ function approach(a) {
 const record = (p) => (num(p.judged) ? `${num(p.first)} of ${plural(num(p.judged), 'task')} passed first time` : E(p.basis));
 const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ? a.toUpperCase() : str(a).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()));
 
+/** What a recon has proposed and nobody has graded yet. */
+function waiting(rows) {
+  if (!rows.length) return '';
+  return card('Proposed, waiting for a grade', table(['', 'Proposal', 'How it is checked', 'From'], rows.map((r) => `<tr><td><b>${E(r.id)}</b></td><td class="wrap">${E(r.text)}${arr(r.replaces).length ? `<div class="small">replaces ${E(arr(r.replaces).join(', '))}</div>` : ''}</td><td class="wrap small">${E(r.measure ? `${str(r.measure)}, target ${str(r.target)}` : r.check)}</td><td><a href="#/task/${E(r.proposed)}">${E(r.proposed)}</a></td></tr>`))
+    + '<div class="small foot-note">These come into force when a different agent passes the task that proposed them.</div>');
+}
+
 function practices(S, ui, all) {
-  const live = all.filter((p) => !p.superseded), gone = all.filter((p) => p.superseded);
+  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded);
   if (!live.length) return card('Practices', empty('None held yet. Start from a tested few:', HINT.standards));
   const areas = [...new Set(live.map((p) => str(p.area)))].sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
-  const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : ''}><td><b>${E(p.id)}</b></td><td class="wrap">${E(p.text)}${p.from ? `<div class="small">from lesson ${E(p.from)}</div>` : ''}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(p)}</td></tr>`));
+  const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : ''}><td><b>${E(p.id)}</b></td><td class="wrap">${E(p.text)}${p.from ? `<div class="small">from ${/^K/.test(str(p.from)) ? 'lesson ' : ''}${E(p.from)}</div>` : ''}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(p)}</td></tr>`));
   return areas.map((a) => { const mine = live.filter((p) => str(p.area) === a); return fold(ui, `st.${a}`, areaName(a), plural(mine.length, 'practice'), rows(mine), a === 'all' || areas.length < 4); }).join('')
     + (gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), rows(gone), false) : '');
 }
@@ -41,5 +48,5 @@ function learned(S, all) {
 export default function standards(S, ui) {
   const m = mod(S, 'standards'), all = arr(m.practices);
   return title('Goals & practices', 'Every task starts with the goals it moves and the practices for its area')
-    + `<div class="stack">${goals(arr(m.goals).filter((g) => !g.superseded))}${approach(m.approach ? obj(m.approach) : null)}${practices(S, ui, all)}${learned(S, all)}</div>`;
+    + `<div class="stack">${waiting([...arr(m.goals), ...all].filter((r) => r.proposed && !r.superseded))}${goals(arr(m.goals).filter((g) => !g.superseded && !g.proposed))}${approach(m.approach ? obj(m.approach) : null)}${practices(S, ui, all)}${learned(S, all)}</div>`;
 }

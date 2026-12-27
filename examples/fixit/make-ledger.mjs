@@ -68,7 +68,7 @@ line(340, 'decision', 'owner', { decision: 'D1', guard: 60, text: 'spending guar
 line(336, 'aim', 'owner', { aim: 'G1', text: 'A rider gets the bike booked without a phone call', measure: 'bookings that needed a call', target: '5 of 100 or fewer' });
 line(336, 'aim', 'owner', { aim: 'G2', text: 'Nobody pays for work they did not agree to', measure: 'bills with work not agreed', target: '0 of 100' });
 line(335, 'approach', 'owner', { text: 'Phone first, one shop at a time, on real bookings', tests: 'test first, then people try it on a small phone', confidence: 'new', unknown: ['Do shops share one price list?'] });
-for (const [name, h] of [['base', 334], ['money', 333], ['ui', 332]]) for (const [text, check] of PACKS[name][2]) line(h, 'practice', 'owner', { text, check, area: PACKS[name][0], basis: PACKS[name][1] });
+for (const [name, h] of [['base', 334], ['money', 333], ['ui', 332], ['database', 331]]) for (const [text, check] of PACKS[name][2]) line(h, 'practice', 'owner', { text, check, area: PACKS[name][0], basis: PACKS[name][1] });
 
 // Week one: finding a shop, finished and closed by a ceremony.
 line(330, 'wave', 'planner', { wave: 'W1', title: 'Find a shop today', goal: 'A rider sees which shop can take the bike', text: 'Find a shop today', stage: 'discover', domain: 'D01' });

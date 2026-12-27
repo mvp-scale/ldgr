@@ -499,7 +499,7 @@ test('the command works through a link on the PATH, and add is in help', (t) => 
   const r = spawnSync('ldgr', ['check', '--project', p.dir], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${join(process.execPath, '..')}:${process.env.PATH}` } });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}${r.error ?? ''}`);
   assert.match(r.stdout, /head pin holds/);
-  assert.match(p.ok('help'), /^ {2}add /m);
+  assert.match(p.ok('help', 'all'), /^ {2}add /m);
 });
 
 test('12: the README says what git does to a ledger', () => {

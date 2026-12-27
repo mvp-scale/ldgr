@@ -8,6 +8,7 @@ import { view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
+import { FLOW, few, nextAfter, shortOf } from '../core/flow.mjs';
 import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help']);
@@ -114,12 +115,30 @@ const READERS = [
   'add ...    the same as task',
 ];
 
-function help(config) {
+/** Every command this project has, by its first word. */
+function commands(config) {
   const on = MODULES.filter((m) => config?.modules.includes(m.id));
   const extra = (verb) => on.map((m) => own(m.extend, verb)?.usage).filter(Boolean).map((u) => ` ${u}`).join('');
-  console.log(['usage: ldgr <verb> [...] [--project <dir>] [--who <name>]', '', ...READERS.map((r) => `  ${r}`), '',
-    ...Object.entries(LINES).map(([v, d]) => `  ${d.usage}${extra(v)}`),
-    ...on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `  ${v.usage}`))].join('\n'));
+  return new Map([...READERS.map((r) => [r.split(' ')[0], r]), ...Object.entries(LINES).map(([v, d]) => [v, `${d.usage}${extra(v)}`]),
+    ...on.flatMap((m) => Object.entries(m.verbs ?? {}).map(([v, d]) => [v, d.usage]))]);
+}
+
+/** The few commands an agent needs, in the order of the flow; `all` lists every one. */
+function help(config, all) {
+  const known = commands(config);
+  if (all) {
+    const placed = new Set(FLOW.flatMap((f) => [...f.verbs, ...f.more]));
+    const groups = [...FLOW.map((f) => [`${f.head}: ${f.say}`, [...f.verbs, ...f.more]]), ['Others', [...known.keys()].filter((v) => !placed.has(v))]];
+    console.log('usage: ldgr <verb> [...] [--project <dir>] [--who <name>]');
+    for (const [head, verbs] of groups) {
+      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${known.get(v)}`);
+      if (lines.length) console.log(['', head, ...lines].join('\n'));
+    }
+  } else {
+    console.log('LDGR: Learn, Do, Grade, Repeat');
+    for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v); return `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; })].join('\n'));
+    console.log('\nEvery other command still works: ldgr help all');
+  }
   console.log(`\nLedger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
   if (!config) console.log('Modules add more verbs; run help inside a project to see its own.');
 }
@@ -129,7 +148,7 @@ function onlyFlags(flag, allowed, verb) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || name === '--project') continue;
     const m = MODULES.find((x) => own(x.extend, verb)?.flags.includes(name));
-    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : 'see ldgr help');
+    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : 'see ldgr help all');
   }
 }
 
@@ -166,9 +185,11 @@ async function writeLine(project, config, verb, def, extensions, { flag, words }
   }, { who });
   if (!r.ok) return refusal(r.why, r.fix);
   const l = r.lines[0];
-  const about = l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-  console.log(`${about ? `${about} ` : ''}${l.kind} recorded (${r.ids.join(', ')})`);
+  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  console.log(`${about ? `${about} ` : ''}${l.kind === 'aim' ? 'goal' : l.kind} recorded (${r.ids.join(', ')})`);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  const next = nextAfter(r.st, l);
+  if (next) console.log(`next: ${next}`);
   return 0;
 }
 
@@ -215,7 +236,7 @@ async function main(argv) {
   if (!cmd || cmd === 'help' || flag.one('--help')) {
     let config = null;
     try { config = readConfig(at ? openProject(at) : findProject()); } catch { /* general help */ }
-    help(config);
+    help(config, cmd === 'help' && words[0] === 'all');
     return 0;
   }
   if (cmd === 'init') {
@@ -331,7 +352,7 @@ async function main(argv) {
       return 0;
     }
     default:
-      return usage(`unknown verb "${cmd}"`, 'see ldgr help');
+      return usage(`unknown verb "${cmd}"`, 'see ldgr help all');
   }
 }
 
