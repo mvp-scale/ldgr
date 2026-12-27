@@ -139,7 +139,7 @@ function help(config, all) {
     for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v); return `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; })].join('\n'));
     console.log('\nEvery other command still works: ldgr help all');
   }
-  console.log(`\nLedger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
+  console.log(`\nLDGR ${VERSION}. In a project, ldgr is short for: ${RUN}`);
   if (!config) console.log('Modules add more verbs; run help inside a project to see its own.');
 }
 

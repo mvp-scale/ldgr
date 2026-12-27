@@ -178,7 +178,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 
 /* how it works */
 .hledger{position:relative;padding-left:14px}.hledger::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-left:1px solid var(--margin);border-right:1px solid var(--margin)}
-.hterm{font-size:12px;font-weight:500;color:var(--brass)}
+.hterm{font-size:12px;font-weight:500;color:var(--brass)}@media (max-width:620px){.hterm{display:none}}
 .hrail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 18px}
 .hstep{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;border-radius:9px;color:var(--ink2);font-size:14px;font-weight:600}
 .hstep:focus-visible{outline:2px solid var(--focus)}

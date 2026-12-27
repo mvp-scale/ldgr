@@ -1,7 +1,7 @@
 {
   "name": "ldgr",
   "version": "1.1.0",
-  "description": "Ledger: a project ledger for AI agents. One file in your project; an append-only record, a plan and a live console.",
+  "description": "LDGR: the ledger your AI agents keep. Learn, Do, Grade, Repeat, in one file in your project.",
   "type": "module",
   "private": true,
   "engines": {

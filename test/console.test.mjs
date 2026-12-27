@@ -122,9 +122,9 @@ test('the timeline opens on the waves alone; opening one adds its tasks', () => 
   assert.doesNotMatch(renderPage(S, 'timeline', ui(S)), /class="lab thin"/);
 });
 
-test('Ledger is the system and the project is the app it tracks', async () => {
+test('LDGR is the system and the project is the app it tracks', async () => {
   const page = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.match(page, /<div class="brand"><button id="railbtn"[\s\S]*?<\/button>[\s\S]*?>Ledger<\/span><\/div>\s*<div class="proj"/);
+  assert.match(page, /<div class="brand"><button id="railbtn"[\s\S]*?<\/button>[\s\S]*?>LDGR<\/span><\/div>\s*<div class="proj"/);
   assert.doesNotMatch(page, />Collapse</);
 });
 

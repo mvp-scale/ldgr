@@ -188,7 +188,7 @@ const fill = (command, verb) => command
   .replace(/--result pass\|fail/g, '--result pass').replace(/--resolution retry\|pooled/g, '--resolution retry').replace(/--evidence type:ref/g, '--evidence test:a')
   .replace(/\[word\]/g, 'word').replace(/<usd\|none>/g, '50');
 
-test('every command in AGENTS.md, README.md and docs/commands.md runs', (t) => {
+test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
   const base = project(t, { runs: 'agents,jobs,paid-models', recheck: 'yes', research: 'yes', flags: ['--budget', '100'] });
   samples(base.dir);
   base.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
@@ -197,8 +197,8 @@ test('every command in AGENTS.md, README.md and docs/commands.md runs', (t) => {
   for (let i = 1; i <= 6; i++) base.ok('task', `task ${i}`, '--accept', 'ok');
   base.ok('task', 'The one', '--accept', 'it works', '--step', 'a', '--step', 'b', '--wave', 'W1');
 
-  const docs = ['AGENTS.md', 'README.md', 'docs/commands.md'].map((f) => readFileSync(join(KIT, f), 'utf8'));
-  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(1).flat(), ...inline(docs[1]), ...inline(docs[2])];
+  const docs = ['AGENTS.md', 'README.md', 'docs/commands.md', 'docs/reference.md'].map((f) => readFileSync(join(KIT, f), 'utf8'));
+  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(1).flat(), ...inline(docs[1]), ...inline(docs[2]), ...blocks(docs[3]).flat(), ...inline(docs[3])];
   const commands = [...new Set(written.filter((c) => c.startsWith('ldgr ') && !c.includes('<verb>')))];
   assert.ok(commands.length > 30, `${commands.length}`);
   const help = run(['help', 'all', '--project', base.dir]).out;

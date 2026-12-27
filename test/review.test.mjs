@@ -502,8 +502,8 @@ test('the command works through a link on the PATH, and add is in help', (t) => 
   assert.match(p.ok('help', 'all'), /^ {2}add /m);
 });
 
-test('12: the README says what git does to a ledger', () => {
-  const readme = readFileSync(join(KIT, 'README.md'), 'utf8');
+test('12: the reference says what git does to a ledger', () => {
+  const readme = readFileSync(join(KIT, 'docs', 'reference.md'), 'utf8');
   assert.match(readme, /git checkout.*git restore[\s\S]*roll the ledger back together with its pin/);
   assert.match(readme, /cannot be merged/);
   assert.doesNotMatch(readme, /^npm link/m);

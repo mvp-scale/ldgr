@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LDGR: agents come and go, the work stays</title>
+<meta name="description" content="LDGR is the ledger your AI agents keep: what was asked, who did it, the proof, and what was learned. One file in your project.">
+<style>
+:root{--cloth:#14382c;--cloth2:#0f2c22;--brass:#d9b56f;--paper:#fbfcf7;--desk:#eef2ec;--ink:#16211c;--ink2:#46554d;--rule:#cfdcd2;--margin:#c2564c;--link:#17606b;--pass:#0f7a30;--fail:#b3261e;
+--book:Rockwell,"Roboto Slab","Iowan Old Style","Palatino Linotype",Georgia,serif;--text:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--desk);color:var(--ink);font:17px/1.6 var(--text)}
+a{color:var(--link)}:focus-visible{outline:3px solid var(--brass);outline-offset:3px}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--book);line-height:1.12;margin:0;text-wrap:balance}h2{font-size:clamp(30px,4vw,44px)}p{margin:0 0 14px}code{font:.88em var(--mono);color:var(--link)}
+.cover{background:var(--cloth);color:#e7efe9;border-left:22px solid var(--cloth2);position:relative}
+.cover::after{content:"";position:absolute;inset:14px;border:1px solid var(--brass);opacity:.5;pointer-events:none;border-radius:4px}
+nav{display:flex;align-items:center;gap:22px;padding:34px 0 0;position:relative;z-index:1;font-size:15px}nav b{font:700 22px var(--book);letter-spacing:.16em;color:var(--brass);margin-right:auto}nav a{color:#e7efe9;text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{padding:clamp(56px,9vw,112px) 0 clamp(60px,9vw,104px);position:relative;z-index:1}.hero h1{font-size:clamp(42px,7.4vw,88px);color:var(--brass);letter-spacing:-.015em}.hero p{font-size:clamp(18px,2vw,21px);max-width:35em;margin:24px 0 30px}
+.btn{display:inline-block;padding:13px 22px;border-radius:6px;font-weight:650;text-decoration:none;margin:0 10px 10px 0}.btn.a{background:var(--brass);color:#1d2a1f}.btn.b{border:1px solid rgba(231,239,233,.5);color:#fff}
+section{padding:clamp(64px,9vw,112px) 0}.lead{font-size:19px;color:var(--ink2);max-width:38em;margin-top:16px}
+.page{background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:0 14px 34px -18px rgba(20,56,44,.45)}
+.loop{display:grid;grid-template-columns:repeat(4,1fr);margin-top:36px}.loop>div{padding:24px 22px 26px}.loop>div+div{border-left:4px double var(--margin)}
+.loop big{display:block;font:700 62px/1 var(--book);color:var(--cloth)}.loop h3{font-size:23px;margin-top:10px}.loop em{font-style:normal;font-size:14px;font-weight:650;color:#80601f}.loop p{margin:12px 0;font-size:16px;color:var(--ink2)}.loop code{display:block}
+.carry{margin:0;padding:13px 22px;border-top:1px solid var(--rule);grid-column:1/-1;text-align:center;font-weight:600;color:#80601f}
+.story{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:52px;margin-top:24px}.steps article{min-height:66vh;display:flex;flex-direction:column;justify-content:center;transition:opacity .3s}
+.js .steps article{opacity:.4}.js .steps article.on{opacity:1}.steps h3{font-size:28px;margin-bottom:12px}.steps .who{font-weight:650;color:#80601f;font-size:15px;margin-bottom:6px}.cmd{display:block;background:var(--cloth2);color:#e9f1eb;padding:13px 15px;border-radius:6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.nw{white-space:nowrap}.stick{position:sticky;top:max(20px,calc(50vh - 290px));align-self:start;margin-top:9vh}.stick header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--ink)}.stick header b{font:700 19px var(--book)}
+.stamp{font-weight:700;font-size:14px;border:2px solid currentColor;border-radius:5px;padding:2px 10px;color:var(--ink2);white-space:nowrap}.stamp.pass{color:var(--pass)}.stamp.fail{color:var(--fail)}
+table{border-collapse:collapse;width:100%;font-size:15px}td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}td:first-child{font:13px/1.8 var(--mono);color:var(--ink2);padding-left:20px;width:58px}td:nth-child(2){font-weight:650;width:58px;border-right:4px double var(--margin)}td:nth-child(3){padding-left:14px}td small{display:block;font:13px var(--mono);color:var(--link)}
+.js .stick tr{opacity:0;transition:opacity .35s}.js .stick tr.in{opacity:1}.f{color:var(--fail);font-weight:700}.p{color:var(--pass);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}pre{margin:0;background:var(--cloth2);color:#e9f1eb;padding:20px 22px;border-radius:8px;font:14.5px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}pre i{font-style:normal;color:var(--brass)}
+.green{background:var(--cloth);color:#e7efe9}.green .lead{color:#c9d8cf}.green h2{color:var(--brass)}.green pre{background:var(--cloth2)}
+.cmds{margin-top:32px}.cmds td{font-size:16px;padding:12px 14px}.cmds td:first-child{font:650 15px/1.7 var(--text);color:#80601f;width:110px}.cmds td:nth-child(2){width:120px;font:600 15px/1.7 var(--mono);color:var(--link)}.cmds tr:last-child td,.stick tr:last-child td{border-bottom:0}
+.shot{width:100%;height:auto;border-radius:8px;border:1px solid var(--rule);display:block;margin-top:32px}ul.plain{list-style:none;padding:0;margin:28px 0 0;max-width:44em}ul.plain li{padding:14px 0;border-top:1px solid var(--rule)}
+footer{padding:34px 0;font-size:15px}footer a{margin-right:20px}
+@media (max-width:860px){nav a:not(:last-child){display:none}.cover{border-left-width:12px}.cover::after{inset:7px}.loop{grid-template-columns:1fr 1fr}.loop>div:nth-child(3){border-left:0}.loop>div:nth-child(n+3){border-top:1px solid var(--rule)}.story,.two{grid-template-columns:minmax(0,1fr);gap:26px}.steps article{min-height:0;padding:18px 0;opacity:1!important}.stick{position:static;margin:0}.js .stick tr{opacity:1}}
+@media (max-width:480px){.loop>div{padding:18px 14px}.loop big{font-size:46px}.cmds td:first-child{width:78px;padding-left:14px}.cmds td{padding:10px 8px}.cmds td:nth-child(2){width:78px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="cover"><div class="wrap">
+<nav><b>LDGR</b><a href="#loop">The loop</a><a href="#task">One task</a><a href="#commands">Commands</a><a href="https://github.com/mvp-scale/ldgr">GitHub</a></nav>
+<div class="hero"><h1>Agents come and go.<br>The work stays.</h1><p>LDGR is the ledger your AI agents keep: what was asked, who did it, the proof, and what was learned. It is one file in your project, so the next agent starts where the last one stopped.</p><a class="btn a" href="#start">Start a ledger</a><a class="btn b" href="#task">Follow one task</a></div>
+</div></div>
+
+<section id="loop"><div class="wrap"><h2>Four columns, one loop</h2><p class="lead">You set the goal. Agents go round. The same four steps run a single task, a wave of them, and the whole project.</p>
+<div class="page loop">
+<div><big>L</big><h3>Learn</h3><em>Brought forward</em><p>Read what is wanted and what others found out.</p><code>ldgr go</code><code>ldgr brief T1</code></div>
+<div><big>D</big><h3>Do</h3><em>Entered</em><p>One agent does the work and shows the proof.</p><code>ldgr start T1</code><code>ldgr done T1</code></div>
+<div><big>G</big><h3>Grade</h3><em>Countersigned</em><p>A different agent tests it, then says pass or fail.</p><code>ldgr verdict T1</code></div>
+<div><big>R</big><h3>Repeat</h3><em>Carried forward</em><p>Save the lesson. The next agent starts with it.</p><code>ldgr lesson "..."</code></div>
+<p class="carry">What is carried forward on one page is brought forward on the next.</p>
+</div></div></section>
+
+<section id="task" style="padding-top:0"><div class="wrap"><h2>Follow one task</h2><p class="lead">Watch the page fill in. The project is made up; the entries are what LDGR writes.</p>
+<div class="story"><div class="steps">
+<article data-n="1" data-s="Ready"><div class="who">You, or a lead agent</div><h3>Say what good looks like</h3><p>The pass mark is written down before anyone starts, so nobody can move it later to suit the result.</p><code class="cmd">ldgr task "Make search fast" <span class="nw">--accept</span> "95 of 100 searches finish within 1 second"</code></article>
+<article data-n="3" data-s="Awaiting review"><div class="who">Ana does the work</div><h3>“Done” needs proof</h3><p>Ana takes the task, so nobody else does. When she finishes she names a test. Without one, LDGR refuses.</p><code class="cmd">ldgr done T1 <span class="nw">--who</span> ana <span class="nw">--evidence</span> test:short-searches</code></article>
+<article data-n="4" data-s="Failed" data-c="fail"><div class="who">Ben checks it</div><h3>Someone else signs it off</h3><p>Ben tries long searches too. Only 88 of 100 are fast enough. The mistake is caught here, not by a customer.</p><code class="cmd">ldgr verdict T1 <span class="nw">--result</span> fail <span class="nw">--who</span> ben <span class="nw">--evidence</span> test:all-searches "88 of 100, long searches are slow"</code></article>
+<article data-n="7" data-s="Passed" data-c="pass"><div class="who">Ana goes round again</div><h3>Say why, then try a better idea</h3><p>The reason goes on record before the second try. This time all kinds of searches are tested, and it passes.</p><code class="cmd">ldgr postmortem T1 <span class="nw">--cause</span> task-definition <span class="nw">--resolution</span> retry <span class="nw">--who</span> ana <span class="nw">--evidence</span> test:all-searches "Only short searches were tested"</code></article>
+<article data-n="8" data-s="Passed" data-c="pass"><div class="who">Everyone who follows</div><h3>Nobody pays for that mistake twice</h3><p>Ana saves one sentence. The next agent sees it before starting, even if Ana is long gone.</p><code class="cmd">ldgr lesson "Test long searches as well as short ones" <span class="nw">--pattern</span> real-cases</code></article>
+</div>
+<div class="stick page" aria-label="The ledger page for this task"><header><b>T1 Make search fast</b><span class="stamp pass" id="stamp">Passed</span></header><table><tbody>
+<tr><td>L2</td><td>lead</td><td>Goal: 95 of 100 searches finish within 1 second</td></tr>
+<tr><td>L3</td><td>ana</td><td>Takes the task</td></tr>
+<tr><td>L5</td><td>ana</td><td>Says it is done<small>test:short-searches</small></td></tr>
+<tr><td>L6</td><td>ben</td><td><span class="f">Fail.</span> 88 of 100, long searches are slow<small>test:all-searches</small></td></tr>
+<tr><td>L7</td><td>ana</td><td>Why: only short searches were tested<small>test:all-searches</small></td></tr>
+<tr><td>L9</td><td>ana</td><td>Second try, done<small>test:all-searches</small></td></tr>
+<tr><td>L10</td><td>ben</td><td><span class="p">Pass.</span> 97 of 100<small>test:all-searches</small></td></tr>
+<tr><td>L11</td><td>ana</td><td>Lesson: test long searches as well as short ones</td></tr>
+</tbody></table></div></div></div></section>
+
+<section class="green"><div class="wrap two"><div><h2>Nothing to aim for? It pauses.</h2><p class="lead">A wave of work waits until it has a goal you can measure and best practices to hold to. A short recon asks you up to three questions, looks at what is already known, and proposes them.</p><p class="lead">They count only once a different agent has passed them. Best practices go through the same loop as the work.</p></div>
+<pre>$ ldgr start T1
+<i>W1 is paused: no goal that can be measured,
+and no practices for money</i>
+
+do a short recon:
+ldgr task "Recon: money" --recon money ...</pre></div></section>
+
+<section id="commands"><div class="wrap"><h2>Nine commands to know</h2><p class="lead">LDGR prints what comes next after each one, so agents do not have to remember. <a href="https://github.com/mvp-scale/ldgr/blob/main/docs/commands.md">The rest are listed here</a>.</p>
+<div class="page cmds"><table><tbody>
+<tr><td>Goal</td><td>task</td><td>Says what you want and how it will be judged</td></tr>
+<tr><td>Learn</td><td>go</td><td>Shows what comes next and what is stuck</td></tr>
+<tr><td></td><td>brief</td><td>Gives one task its goal, rules and lessons</td></tr>
+<tr><td>Do</td><td>start</td><td>Takes the task, so nobody else does</td></tr>
+<tr><td></td><td>done</td><td>Says it is finished. Refused without proof</td></tr>
+<tr><td></td><td>block</td><td>Stops, and asks the exact question</td></tr>
+<tr><td>Grade</td><td>verdict</td><td>Pass or fail. Refused on your own work</td></tr>
+<tr><td>Repeat</td><td>lesson</td><td>Saves what the next agent should know</td></tr>
+<tr><td>Watch</td><td>serve</td><td>Opens the console</td></tr>
+</tbody></table></div>
+<img class="shot" src="assets/console.png" width="1280" height="900" loading="lazy" alt="The LDGR console for an example project: progress, what needs attention, what comes next, and what has been spent."></div></section>
+
+<section style="padding-top:0"><div class="wrap"><h2>What it cannot do</h2><ul class="plain"><li><b>Judge a proof.</b> LDGR checks that there is one. Whether it is any good is the second agent's job.</li><li><b>Stop someone set on rewriting it.</b> Entries are chained, so accidents and careless edits show. It is not a signature.</li><li><b>Show a long track record.</b> It is well tested, but it is early, and no large project has run on it yet.</li></ul></div></section>
+
+<section class="green" id="start"><div class="wrap two"><div><h2>Start a ledger</h2><p class="lead">You need Node 20 and nothing else. No account, no server. LDGR adds a short note for agents to your project, and they take it from there.</p></div>
+<pre>git clone https://github.com/mvp-scale/ldgr
+node ldgr/dist/ldgr.mjs init --project ~/my-project
+cd ~/my-project
+node .ledger/ldgr.mjs go</pre></div></section>
+<footer><div class="wrap"><a href="https://github.com/mvp-scale/ldgr">GitHub</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/how-ldgr-works.md">How it works</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/reference.md">Reference</a></div></footer>
+<script>
+// The page fills in as each step reaches the middle of the screen. Without this script every entry simply shows.
+(function () {
+  var steps = [].slice.call(document.querySelectorAll('.steps article')), rows = document.querySelectorAll('.stick tr'), stamp = document.getElementById('stamp'), at = null;
+  document.documentElement.classList.add('js');
+  function show(el) {
+    if (el === at) return; at = el;
+    steps.forEach(function (s) { s.classList.toggle('on', s === el); });
+    if (innerWidth <= 860) return;
+    [].forEach.call(rows, function (r, i) { r.classList.toggle('in', i < +el.dataset.n); });
+    stamp.textContent = el.dataset.s; stamp.className = 'stamp ' + (el.dataset.c || '');
+  }
+  function find() {
+    var mid = innerHeight / 2, best = steps[0], d = 1e9;
+    steps.forEach(function (s) { var b = s.getBoundingClientRect(), x = Math.abs(b.top + b.height / 2 - mid); if (x < d) { d = x; best = s; } });
+    show(best);
+  }
+  addEventListener('scroll', find, { passive: true }); addEventListener('resize', function () { at = null; find(); }); find();
+})();
+</script>
+</body>
+</html>

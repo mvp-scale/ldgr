@@ -79,9 +79,9 @@ function chrome() {
   if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
   const name = str(S?.name);
   $('#brand').textContent = name;
-  $('#proj').title = name ? `Ledger is tracking ${name}` : '';
+  $('#proj').title = name ? `LDGR is tracking ${name}` : '';
   $('#hproj').textContent = name;
-  document.title = [PAGES[page].title, name, 'Ledger'].filter(Boolean).join(' · ');
+  document.title = [PAGES[page].title, name, 'LDGR'].filter(Boolean).join(' · ');
   paint($('#nav'), sidebar(S, page, nav.open, rail));
   paint($('#foot'), footer(S));
   $('#side').classList.toggle('rail', rail);

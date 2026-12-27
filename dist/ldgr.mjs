@@ -7308,18 +7308,18 @@ import { fileURLToPath } from "node:url";
 
 // core/embedded.mjs
 var embedded_default = { version: "1.1.0", console: {
-  "app.css": `/* Tokens, shell, cards, board and drawer: the look of the owner's console. */
-:root{color-scheme:light;--bg:#f3f5f9;--panel:#ffffff;--panel2:#f6f7fb;--ink:#0f172a;--ink2:#475569;--ink3:#64748b;--line:#e2e8f0;
---side:#101d3a;--side2:#101d3a;--idle:#b6c1d2;--sidei:#c7d2fe;--accent:#2a78d6;--good:#0ca30c;--amber:#e09b00;--red:#d03b3b;
---c-research:#2a78d6;--c-live:#eb6834;--q3:#6da7ec;--amber-ink:#8a5f00;
---shadow:0 1px 2px rgba(15,23,42,.05)}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b1020;--panel:#141a2e;--panel2:#1b2340;--ink:#e8ecf6;--ink2:#a9b3cc;--ink3:#8c99bd;--line:#26304f;
---side:#080e20;--side2:#080e20;--idle:#46527a;--accent:#5598e7;--c-research:#3987e5;--c-live:#d95926;--amber-ink:#e09b00;--shadow:none}
+  "app.css": `/* Tokens, shell, cards, board and drawer. The colours are a ledger book's: green cloth, brass, ruled paper, a red margin line. */
+:root{color-scheme:light;--bg:#f2f5f1;--panel:#ffffff;--panel2:#f3f7f3;--ink:#16211c;--ink2:#46554d;--ink3:#5f6e67;--line:#d8e2da;
+--side:#14382c;--side2:#0f2c22;--idle:#b4c3ba;--sidei:#d3e3d9;--accent:#17606b;--btn:#17606b;--focus:#2b8a97;--brass:#a67c2e;--margin:#c2564c;--good:#16903a;--amber:#d99400;--red:#d03b3b;
+--c-research:#23808d;--c-live:#e2683a;--q3:#6fb0b8;--amber-ink:#805800;
+--shadow:0 1px 2px rgba(22,33,28,.06)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1411;--panel:#13201b;--panel2:#1a2b24;--ink:#e6eee9;--ink2:#a9b9b0;--ink3:#8b9c93;--line:#263a31;
+--side:#0a1a14;--side2:#08150f;--idle:#465a50;--accent:#78c0ca;--btn:#1f7380;--focus:#78c0ca;--brass:#d9b56f;--margin:#d5766b;--good:#2fb457;--c-research:#4fa3ae;--c-live:#d95926;--amber-ink:#e6ad3a;--shadow:none}
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;font:13px/1.4 Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
 .app{display:flex;height:100vh;height:100dvh;overflow:hidden}
 .num{font-variant-numeric:tabular-nums}a{color:var(--accent);text-decoration:none}
-:focus-visible{outline:2px solid #6da7ec;outline-offset:2px}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 code{background:var(--panel2);border:1px solid var(--line);padding:0 5px;border-radius:5px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 pre.code{background:var(--panel2);padding:10px 12px;border-radius:10px;overflow:auto;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 button{font:inherit;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;padding:5px 10px;cursor:pointer}
@@ -7327,34 +7327,34 @@ button.link{border:0;background:none;padding:0 2px;color:var(--accent)}
 select{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:5px 10px;box-shadow:var(--shadow)}
 
 /* sidebar: accordion groups (icon at group level only) + rail mode */
-aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e2e8f0;display:flex;flex-direction:column;padding:18px 12px;gap:4px;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
+aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e4ede7;--focus:#d9b56f;display:flex;flex-direction:column;padding:18px 12px;gap:4px;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
 aside.rail{width:68px;flex-basis:68px;padding-left:10px;padding-right:10px}
 .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:0 2px;color:#fff;min-width:0}
 .brand .logo{flex:0 0 26px;height:26px}.brand .logo svg{display:block;width:26px;height:26px}
 .brand .bt{flex:1;min-width:0;white-space:nowrap}
 .proj{margin:14px 2px 12px;padding:8px 11px;border:1px solid rgba(255,255,255,.13);border-radius:9px;color:#fff;font-weight:600;font-size:13.500px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.proj:has(.lbl:empty){visibility:hidden}
 .nav{overflow-y:auto;min-height:0}
-.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#a9b8de}
-.railbtn:hover{background:rgba(255,255,255,.09);color:#fff}.railbtn:focus-visible{outline:2px solid #6da7ec}
+.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3c8bc}
+.railbtn:hover{background:rgba(255,255,255,.09);color:#fff}.railbtn:focus-visible{outline:2px solid var(--focus)}
 .railbtn svg,.grph svg,.chev{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .railbtn svg{width:19px;height:19px}
-a.grph.on{background:rgba(42,120,214,.28);color:#fff}
+a.grph.on{background:rgba(217,181,111,.2);color:#fff}
 .grp+.grp{margin-top:2px}
-.grph{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:9px;color:#cbd5f5;font-weight:600;font-size:13px;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
-.grph:hover{background:rgba(255,255,255,.06)}.grph:focus-visible{outline:2px solid #6da7ec;outline-offset:1px}
+.grph{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:9px;color:#d5e3da;font-weight:600;font-size:13px;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
+.grph:hover{background:rgba(255,255,255,.06)}.grph:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .grph .gi{width:18px;height:18px;flex:0 0 18px;opacity:.85}
 .grph .lbl{flex:1}.grph .chev{width:14px;height:14px;opacity:.55;transition:transform .18s ease}
 .grp.open .grph .chev{transform:rotate(90deg)}
-.grp.has-on>.grph{color:#fff}.grp.has-on>.grph .gi{color:#6da7ec;opacity:1}
+.grp.has-on>.grph{color:#fff}.grp.has-on>.grph .gi{color:#d9b56f;opacity:1}
 .grpb{display:grid;grid-template-rows:0fr;visibility:hidden}
 .grp.open>.grpb{grid-template-rows:1fr;visibility:visible}
 .grpb>div{overflow:hidden;min-height:0;margin:0 0 0 19px;padding-left:10px;border-left:1px solid rgba(255,255,255,.1)}
-.grpb a{display:block;color:#aebbe0;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(42,120,214,.28);color:#fff}
+.grpb a{display:block;color:#b3c8bc;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(217,181,111,.2);color:#fff}
 .grpb a:focus-visible{outline-offset:-2px}
 aside.rail .bt,aside.rail .logo,aside.rail .proj,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
 aside.rail .brand{justify-content:center;padding:0 0 14px}aside.rail .grph{justify-content:center;padding:10px 0}
-.side-foot{margin-top:auto;font-size:12px;color:#8ea0c9;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
+.side-foot{margin-top:auto;font-size:12px;color:#93aa9d;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
 
 /* main */
 main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
@@ -7381,7 +7381,7 @@ a.pill:hover{border-color:var(--accent)}
 .stack{display:flex;flex-direction:column;gap:10px}
 .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lead2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
-.card.fold>h3{margin:0}.foldh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:2px 0;border-radius:6px}.foldh:focus-visible{outline:2px solid #6da7ec;outline-offset:3px}
+.card.fold>h3{margin:0}.foldh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:2px 0;border-radius:6px}.foldh:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 .foldh .aside{color:var(--ink2);font-weight:400;font-size:12.500px;margin-left:auto}.foldh:hover .chev{color:var(--accent)}
 .foldh .chev,.wv .chev{width:15px;height:15px;flex:0 0 15px;color:var(--ink3);transition:transform .15s}[aria-expanded=true]>.chev,[aria-expanded=true] .wst .chev{transform:rotate(90deg)}
 .fold>div{margin-top:10px}
@@ -7443,7 +7443,7 @@ td .chip{overflow-wrap:break-word}
 /* waves */
 .wv{all:unset;box-sizing:border-box;display:grid;grid-template-columns:150px 56px minmax(0,1fr) 150px 130px 90px;gap:10px;align-items:center;width:100%;padding:10px 4px;border-bottom:1px solid var(--line)}
 .nospend .wv,.wv.nospend{grid-template-columns:150px 56px minmax(0,1fr) 180px 90px}
-button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focus-visible{outline:2px solid #6da7ec;outline-offset:-2px}
+button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .wvh{font-size:12px;color:var(--ink3)}.wst{display:flex;align-items:center;gap:7px}.wv.wvh>:first-child{padding-left:22px}.card.waves>.wv:last-child{border-bottom:0}
 .wvt,.wid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wvp{display:flex;align-items:center;gap:8px}.wvp .bar{flex:1;margin:0}
@@ -7487,14 +7487,16 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .cap:hover{border-color:var(--accent)}.cap .cn{flex:1;min-width:0;overflow-wrap:anywhere}
 
 /* how it works */
+.hledger{position:relative;padding-left:14px}.hledger::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-left:1px solid var(--margin);border-right:1px solid var(--margin)}
+.hterm{font-size:12px;font-weight:500;color:var(--brass)}@media (max-width:620px){.hterm{display:none}}
 .hrail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 18px}
 .hstep{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;border-radius:9px;color:var(--ink2);font-size:14px;font-weight:600}
-.hstep:focus-visible{outline:2px solid #6da7ec}
+.hstep:focus-visible{outline:2px solid var(--focus)}
 .hstep+.hstep::before{content:"";position:absolute;top:21px;right:calc(50% + 23px);width:calc(100% - 46px);height:2px;background:var(--line)}
 .hstep.past+.hstep::before{background:var(--accent)}
 .hnum{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);background:var(--panel);font-variant-numeric:tabular-nums}
 .hstep:hover .hnum{border-color:var(--accent)}.hstep.past .hnum{border-color:var(--accent);color:var(--accent)}
-.hstep.on{color:var(--ink)}.hstep.on .hnum{background:#2a78d6;border-color:#2a78d6;color:#fff}
+.hstep.on{color:var(--ink)}.hstep.on .hnum{background:var(--btn);border-color:var(--btn);color:#fff}
 .hbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px;align-items:start}.hbody>div{min-width:0}
 @media (min-width:821px){.hbody{min-height:170px}}
 .hflow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,6fr);gap:12px;border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
@@ -7504,7 +7506,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 @media (min-width:1101px){.hflow{min-height:225px}}
 @media (max-width:1100px){.hflow{grid-template-columns:minmax(0,1fr)}}
 .hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px;max-width:62ch}
-.hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:#2a78d6;border-color:#2a78d6;color:#fff}
+.hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:var(--btn);border-color:var(--btn);color:#fff}
 .htask{box-shadow:none}.htask:hover{border-color:var(--line)}
 .hgoal{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:14px}
 .hwaves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:10px}
@@ -7644,9 +7646,9 @@ function chrome() {
   if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
   const name = str(S?.name);
   $('#brand').textContent = name;
-  $('#proj').title = name ? \`Ledger is tracking \${name}\` : '';
+  $('#proj').title = name ? \`LDGR is tracking \${name}\` : '';
   $('#hproj').textContent = name;
-  document.title = [PAGES[page].title, name, 'Ledger'].filter(Boolean).join(' · ');
+  document.title = [PAGES[page].title, name, 'LDGR'].filter(Boolean).join(' · ');
   paint($('#nav'), sidebar(S, page, nav.open, rail));
   paint($('#foot'), footer(S));
   $('#side').classList.toggle('rail', rail);
@@ -7781,14 +7783,14 @@ start();
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ledger</title>
-<link rel="icon" href="data:,">
+<title>LDGR</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='5' fill='%23f7f5e9'/%3E%3Cpath d='M7.200 3v20M9 3v20' stroke='%23c2564c' stroke-width='.9'/%3E%3Cpath d='M11.500 8h10M11.500 13h10M11.500 18h6' stroke='%2314382c' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/console/app.css">
 </head>
 <body>
 <div class="app" id="app">
   <aside id="side">
-    <div class="brand"><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button><span class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#2a78d6"/><path d="M8 5v16M10.500 5v16" stroke="#fff" stroke-opacity=".55" stroke-width="1.200"/><path d="M14 9h6M14 13h6M14 17h4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="bt">Ledger</span></div>
+    <div class="brand"><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button><span class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="5" fill="#f7f5e9"/><path d="M7.200 3v20M9 3v20" stroke="#c2564c" stroke-width=".9"/><path d="M11.500 8h10M11.500 13h10M11.500 18h6" stroke="#14382c" stroke-width="2" stroke-linecap="round"/></svg></span><span class="bt">LDGR</span></div>
     <div class="proj" id="proj"><span class="lbl" id="brand"></span></div>
     <nav class="nav" id="nav" aria-label="Console"></nav>
     <div class="side-foot" id="foot">—</div>
@@ -8048,25 +8050,25 @@ import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cm
  *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
  *  with it. After each screen the task has this label. A test runs all of it. */
 export const STEPS = [
-  { id: 'Learn', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
+  { id: 'Learn', term: 'Brought forward', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
     why: 'You say what you want and how it will be judged. The agent reads that, and past lessons, before it starts.',
     type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'], read: ['ldgr go', 'ldgr brief T1'],
     key: 0, checks: ['Is there a pass mark? If not, it warns', 'Is the title short? If not, it warns'],
     record: { id: 'L2', kind: 'task', who: 'lead', task: 'T1', title: 'Make search fast', text: 'Make search fast', acceptance: ['95 of 100 searches finish within 1 second'], steps: ['find the slow part', 'fix and measure'] },
     tone: 'ready', label: 'Ready', now: 'Waiting for someone to take it.' },
-  { id: 'Do', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
+  { id: 'Do', term: 'Entered', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
     why: 'One name on each task, so no two agents do the same work. No proof, no “done”.',
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
     tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
-  { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
+  { id: 'Grade', term: 'Countersigned', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
     key: 0, checks: ['Did Ben do any of this work? Then it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'pass', text: '97 of 100', evidence: [{ type: 'test', ref: 'all-searches' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'pass' }] },
     tone: 'good', label: 'Passed', now: 'Proven by someone who did not do the work.' },
-  { id: 'Repeat', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
+  { id: 'Repeat', term: 'Carried forward', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
     why: 'The next agent sees the lesson before starting, so every round begins knowing more than the last.',
     type: ['ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'], read: ['ldgr go'],
     key: 0, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
@@ -8076,10 +8078,10 @@ export const STEPS = [
 
 function story(at) {
   const s = STEPS[at];
-  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${x.id[0]}</span><span class="hname">\${x.id}</span></button>\`).join('');
+  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${x.id[0]}</span><span class="hname">\${x.id}</span><span class="hterm">\${x.term}</span></button>\`).join('');
   const go = (i, label, cls) => \`<button type="button" class="\${cls}" data-act="how" data-id="\${i}">\${label}</button>\`;
   return card('Follow one task (an example)', \`<div class="hrail">\${rail}</div>
-<div class="hbody"><div><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
+<div class="hbody"><div class="hledger"><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
 <div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div></div>
 <div><h4>What everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">\${badge(s.tone, s.label)}</div><div class="small cline">\${E(s.now)}</div></div>
 </div></div>\${flow(s)}\`);
@@ -11862,7 +11864,7 @@ function help(config, all2) {
     console.log("\nEvery other command still works: ldgr help all");
   }
   console.log(`
-Ledger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
+LDGR ${VERSION}. In a project, ldgr is short for: ${RUN}`);
   if (!config) console.log("Modules add more verbs; run help inside a project to see its own.");
 }
 function onlyFlags(flag, allowed, verb) {
