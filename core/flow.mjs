@@ -58,7 +58,7 @@ export function moves(st, first, who) {
   const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s); return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? []; });
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
-  return [...one.flatMap((t) => movesFor(st, t, who)),
+  return [...one.flatMap((t) => movesFor(st, t, who)), ...st.on.flatMap((m) => m.moves?.(st) ?? []),
     [last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title" --accept "what must be true, with its number"`],
     ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : []),
     ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : [])]

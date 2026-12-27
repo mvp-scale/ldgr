@@ -22,12 +22,13 @@ function nextStep(st, h) {
   if (first) return `${first.task}: ${first.title}`;
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
   if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
-  return 'nothing is open: file the next piece of work';
+  return st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work';
 }
 
 function brief(st, config, now, who) {
   const h = st.mod.sessions.handoff;
-  const out = [`${config.name}: session brief`, '', 'Next step', `  ${nextStep(st, h)}`];
+  const at = st.on.map((m) => m.stage?.(st)).find(Boolean);
+  const out = [`${config.name}: session brief`, ...(at ? ['', 'Stage', `  ${at.name}: ${at.why}`] : []), '', 'Next step', `  ${nextStep(st, h)}`];
   const stops = attention(st, { now }).filter((a) => a.tone !== 'info');
   out.push('', 'Blocked', ...(stops.length ? stops.slice(0, LIMIT).map((a) => `  - ${cut(a.why)}`) : ['  nothing']));
   if (stops.length > LIMIT) out.push(`  and ${stops.length - LIMIT} more`);

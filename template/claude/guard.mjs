@@ -276,6 +276,12 @@ function writes(script, cwd, depth = 0) {
   return null;
 }
 
+// ---------- what a person confirms ----------
+
+/** Commands that change the rules rather than do the work. The nine an agent works with are never asked about. */
+const RULES = /(?:^|[\s;&|/])ldgr(?:\.mjs)?["']?\s+(?:module\s+(?:on|off)\b|budget\s+\S|exception\s+\S|release\b|decision\b[^;&|]*\s--lock\b)/;
+const ask = (why) => { console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `ldgr guard: ${why}` } })); process.exit(0); };
+
 // ---------- the hook ----------
 
 const deny = (why) => {
@@ -294,6 +300,7 @@ try {
   } else if (input.tool_name === 'Bash') {
     const why = writes(String(given.command ?? ''), cwd);
     if (why) deny(why);
+    if (RULES.test(String(given.command ?? ''))) ask('this changes the rules of the project, not its work, so the owner decides');
   }
   process.exit(0);
 } catch (e) {

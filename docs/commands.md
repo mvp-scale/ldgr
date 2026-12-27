@@ -83,6 +83,7 @@ Never the agent who did the work.
 | **lesson** | Saves something true beyond this task | `ldgr lesson "Test long searches as well as short ones" --pattern real-cases` |
 | postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
 | decision | Records what was settled, and why. Tasks in its area are told | `ldgr decision "Deposits are 10 percent" --area money --evidence file:notes.txt` |
+| decision --lock | The owner locks the rules (`on`) once every goal is met, or unlocks them (`off`). Work goes on either way | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
 | assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
 | opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |
 | ceremony | Closes a wave, and says what was learned | `ldgr ceremony --closes W1 "Measure before fixing"` |

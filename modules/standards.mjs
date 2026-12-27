@@ -4,6 +4,7 @@
 // once a different agent passes that task: what the project holds to goes through the same loop as the work.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
 import { LIMITS, nextId, normWho, wrapped } from '../core/engine.mjs';
+import { changesRules, due, stage } from '../core/stage.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
 const CONFIDENCE = { here: 'proven here', elsewhere: 'proven elsewhere', new: 'new: try it first' };
@@ -80,9 +81,9 @@ export default {
   id: 'standards',
   on: { runs: ['agents'] },
   kinds: ['aim', 'approach', 'practice'],
-  dayOne: ['bad-standard', 'wave-not-ready'],
+  dayOne: ['bad-standard', 'wave-not-ready', 'locked'],
   rules: ['many-practices', 'no-aim'],
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, proposers: {} }),
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, proposers: {}, locked: null }),
   busy: (st) => { const r = [...proposals(S(st).goals), ...proposals(S(st).practices)][0]; return r ? `${r.proposed} has proposals waiting for a grade` : null; },
   assignId(st, l) {
     if (l.kind === 'aim' && !l.aim) l.aim = nextId('G', S(st).goals.map((g) => g.id));
@@ -92,6 +93,9 @@ export default {
     const { goals, practices } = S(st);
     const wrong = (why, fix) => bad('bad-standard', why, fix);
     const need = (field, why, fix) => { if (typeof l[field] !== 'string' || !l[field].trim()) wrong(why, fix); };
+    if (!replay && S(st).locked && changesRules(l)) bad('locked', 'the project is locked, so its rules do not change', 'ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>');
+    if (l.lock !== undefined && !['on', 'off'].includes(l.lock)) wrong(`lock "${l.lock}"`, 'use --lock on or --lock off');
+    if (l.lock === 'on' && !replay && stage(st).name !== 'ready to lock') wrong(S(st).locked ? 'the project is locked already' : `not ready to lock: ${stage(st).why}`, 'see ldgr go');
     // A proposal is made while its task is in hand, so whoever grades the task sees all of it.
     if (l.kind === 'aim' && l.from && !isTask(l.from) && !replay) wrong(`"${l.from}" is not a task`, 'name the task that proposes it, such as --from T7, or none');
     if (['aim', 'practice'].includes(l.kind) && isTask(l.from) && !replay && st.tasks[l.from]?.status !== 'in_progress') {
@@ -146,6 +150,7 @@ export default {
     const m = S(st), retire = (rows, ids = l.supersedes ?? []) => { for (const r of rows) if (ids.includes(r.id)) r.superseded = true; };
     const proposed = isTask(l.from) ? l.from : null, replaces = l.supersedes ?? [];
     if (proposed && ['aim', 'practice'].includes(l.kind)) (m.proposers[proposed] ??= []).push(normWho(l.who));
+    if (l.lock) m.locked = l.lock === 'on' ? { who: l.who, ts: l.ts } : null;
     if (l.kind === 'aim') {
       const known = m.goals.find((g) => g.id === l.aim);
       if (known) Object.assign(known, { now: l.now, measured: l.ts });
@@ -186,7 +191,7 @@ export default {
       flags: ['--area', '--moves'], usage: '[--area money --moves G1]',
       line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))), moves: some(flag.list('--moves')) }),
     },
-    decision: { flags: ['--area'], usage: '[--area money|all]', line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))) }) },
+    decision: { flags: ['--area', '--lock'], usage: '[--area money|all] [--lock on|off]', line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))), lock: flag.one('--lock') }) },
   },
   verbs: {
     goal: {
@@ -247,7 +252,7 @@ export default {
   },
   /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
   next(st, l) {
-    if (l.kind === 'decision') return l.areas || l.rule ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
+    if (l.kind === 'decision') return l.areas || l.rule || l.lock ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
     const m = S(st), t = m.tasks[l.task];
     if (l.kind === 'start' && t?.recon) {
       const now = st.tasks[l.task], left = now.steps.map((_, i) => i + 1).filter((i) => i > now.step).map((i) => `ldgr step ${l.task} ${i} --who <you>`);
@@ -263,7 +268,16 @@ export default {
     if (!gap.out.length) return null;
     return `Learn. There is ${gap.out.join(', and ')}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap)}`;
   },
+  /** The moves this module adds to `go`: count a goal whose work has passed, set one where there is none, lock when it is time. */
+  moves(st) {
+    const passed = Object.values(st.tasks).some((t) => t.status === 'passed'), idle = Object.values(st.tasks).every((t) => ['passed', 'dropped'].includes(t.status));
+    if (stage(st).name === 'ready to lock') return [['The owner says to lock it', 'ldgr decision "why" --lock on --evidence file:<notes> --who <you>']];
+    if (passed && idle && !active(S(st).goals).length) return [['The owner can say what number shows it worked', 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200" --who <you>']];
+    return due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`]);
+  },
+  step: (st) => { const g = due(st)[0]; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
+  stage,
   go: (st) => (active(S(st).goals).length ? ['Goals', ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : []),
-  view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices }),
+  view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices, stage: stage(st) }),
   attention: (st) => active(S(st).goals).filter((g) => g.now === null).map((g) => ({ tone: 'info', why: `Goal ${g.id} has never been measured: ${g.measure}`, href: '#/standards', id: g.id })),
 };

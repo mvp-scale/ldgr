@@ -101,3 +101,14 @@ test('a call that cannot be read is blocked', async (t) => {
   child.stdin.end('not json');
   assert.equal(await new Promise((done) => child.on('close', done)), 2);
 });
+
+test('the guard has a person confirm what changes the rules, and nothing else', async (t) => {
+  const { dir } = guarded(t);
+  const hook = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).hooks.PreToolUse.at(-1).hooks[0].command;
+  const ask = (command) => new Promise((done) => { const c = spawn('sh', ['-c', hook], { env: { ...process.env, CLAUDE_PROJECT_DIR: dir } }); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', (code) => done({ code, says: o ? JSON.parse(o).hookSpecificOutput : null })); c.stdin.end(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir })); });
+  for (const c of ['node .ledger/ldgr.mjs decision "x" --lock off --evidence file:n', 'ldgr decision x --lock=on', 'cd . && ldgr module off spend', 'ldgr budget 90 "more"', 'ldgr exception T1 --rule no-steps "why"', 'node .ledger/ldgr.mjs release v1.1 --by owner']) {
+    const r = await ask(c);
+    assert.equal(r.code, 0, c); assert.equal(r.says?.permissionDecision, 'ask', c); assert.equal(r.says.hookEventName, 'PreToolUse');
+  }
+  for (const c of ['ldgr go --who ana', 'ldgr done T1 --who ana --evidence test:x', 'ldgr decision "Blue" --area ui --evidence file:n', 'ldgr module', 'ldgr note T1 "budget 90 is tight"', 'npm test']) assert.equal((await ask(c)).says, null, c);
+});
