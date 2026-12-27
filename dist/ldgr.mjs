@@ -10017,7 +10017,7 @@ var FLOW = [
 ];
 var SHORT = {
   task: ['task "title" --accept "what must be true" --step "..."', "say what you want and how it is judged"],
-  go: ["go", "what comes next"],
+  go: ["go --who <you>", "where things stand, and what to type"],
   brief: ["brief T1", "everything about one task"],
   start: ["start T1 --who <you>", "take it"],
   done: ["done T1 --who <you> --evidence test:<file>", "finish it, with proof"],
@@ -10034,32 +10034,35 @@ var endings = (id) => [
   ["Only the owner can answer something", `ldgr block ${id} "the exact question" --who <you>`],
   ["You stop part way", `ldgr note ${id} "what is done, what is next" --who <you>`]
 ];
-function movesFor(st, t) {
-  const id = t.id, state = shown(st, t);
+function movesFor(st, t, who) {
+  const id = t.id, state = shown(st, t), own2 = who && did(t, who);
   if (state === "completed") return [
-    [`You are about to check ${id}`, `ldgr brief ${id}`],
-    [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`],
-    [`${id} is your own work`, "nothing to type: tell the owner it waits for a grade"]
+    ...own2 ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]],
+    ...who && !own2 ? [] : [[`${id} is your own work`, "nothing to type: tell the owner it waits for a grade"]]
   ];
-  if (state === "in_progress") return [...endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), [`You take ${id} over`, `ldgr brief ${id}`]];
+  if (state === "in_progress") return [...who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), ...who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id}`]]];
   if (state === "blocked") return [[`${id} has its answer`, `ldgr start ${id} --who <you>`]];
-  if (state === "failed" && t.unexplained) return [[`${id} failed: before a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
+  if (state === "failed" && t.unexplained) return [[`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
-function moves(st, first) {
+var holds = (t, who) => normWho(t.who) === normWho(who);
+var did = (t, who) => holds(t, who) || t.workers.has(normWho(who));
+function moves(st, first, who) {
   const open = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)));
+  const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const one = ["in_progress", "completed", "failed", "blocked", "retry", "ready"].flatMap((s) => {
     const of = open.filter((t) => shown(st, t) === s);
-    return of.find((t) => t.id === first) ?? of[0] ?? [];
+    return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? [];
   });
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
   return [
-    ...one.flatMap((t) => movesFor(st, t)),
+    ...one.flatMap((t) => movesFor(st, t, who)),
     [last ? "New work, or a change to work that passed" : "New work, or a goal to reach", `ldgr task "title" --accept "what must be true, with its number"`],
     ...last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : [],
     ...has("lesson") ? [["Something every later agent should know", 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : []
-  ];
+  ].map(([when, type]) => [when, who ? type.replaceAll("<you>", shellWord(who)) : type]);
 }
+var shellWord = (s) => /^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
 var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
 function nextFor(st, id) {
   const t = st.tasks[id], state = shown(st, t);
@@ -10121,7 +10124,7 @@ function nextStep(st, h) {
   if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
   return "nothing is open: file the next piece of work";
 }
-function brief2(st, config, now) {
+function brief2(st, config, now, who) {
   const h = st.mod.sessions.handoff;
   const out = [`${config.name}: session brief`, "", "Next step", `  ${nextStep(st, h)}`];
   const stops = attention(st, { now }).filter((a) => a.tone !== "info");
@@ -10141,7 +10144,7 @@ function brief2(st, config, now) {
     const section = m.go?.(st, { config, now }) ?? [];
     if (section.length) out.push("", ...section);
   }
-  out.push("", "What to type", ...moves(st, ready(st)[0]?.task).map(([when, type]) => `  - ${when}: ${type}`));
+  out.push("", "What to type", ...moves(st, ready(st)[0]?.task, who).map(([when, type]) => `  - ${when}: ${type}`));
   return out.join("\n");
 }
 var sessions_default = {
@@ -10176,9 +10179,10 @@ var sessions_default = {
       })
     },
     go: {
-      usage: "go    one screen: next step, blocked, where we stopped, open tasks, decisions",
-      run: ({ st, config }) => {
-        console.log(brief2(st, config, (/* @__PURE__ */ new Date()).toISOString()));
+      usage: "go [--who <you>]    one screen: next step, blocked, where we stopped, open tasks, decisions, and what to type",
+      // `agent` is what a command is signed with when nobody gave a name.
+      run: ({ st, config, who }) => {
+        console.log(brief2(st, config, (/* @__PURE__ */ new Date()).toISOString(), who === "agent" ? void 0 : who));
         return 0;
       }
     }
@@ -11288,12 +11292,12 @@ var WORKING = `- No clear way to tell if it passed? Do not guess: start the task
 - Paid work: record what it cost, or say you do not know.`;
 var AGENTS = "AGENTS.md";
 var RUN = "node .ledger/ldgr.mjs";
-var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go\` (or \`ldgr ready\`, if that is not there).`;
+var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;
 var agentsText = () => `# Working in this project
 
 ${POINTER}
 
-You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits, and use your own name for \`<you>\`. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
+You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
 
 LDGR is the way of working: Learn, Do, Grade, Repeat. One agent does the work and shows proof; a different one grades it.
 

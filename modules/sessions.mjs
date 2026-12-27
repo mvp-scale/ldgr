@@ -25,7 +25,7 @@ function nextStep(st, h) {
   return 'nothing is open: file the next piece of work';
 }
 
-function brief(st, config, now) {
+function brief(st, config, now, who) {
   const h = st.mod.sessions.handoff;
   const out = [`${config.name}: session brief`, '', 'Next step', `  ${nextStep(st, h)}`];
   const stops = attention(st, { now }).filter((a) => a.tone !== 'info');
@@ -45,7 +45,7 @@ function brief(st, config, now) {
     const section = m.go?.(st, { config, now }) ?? [];
     if (section.length) out.push('', ...section);
   }
-  out.push('', 'What to type', ...moves(st, ready(st)[0]?.task).map(([when, type]) => `  - ${when}: ${type}`));
+  out.push('', 'What to type', ...moves(st, ready(st)[0]?.task, who).map(([when, type]) => `  - ${when}: ${type}`));
   return out.join('\n');
 }
 
@@ -73,8 +73,9 @@ export default {
         blocked: flag.one('--blocked') ?? 'none', text: cut(`handoff: ${flag.one('--next') ?? ''}`) }),
     },
     go: {
-      usage: 'go    one screen: next step, blocked, where we stopped, open tasks, decisions',
-      run: ({ st, config }) => { console.log(brief(st, config, new Date().toISOString())); return 0; },
+      usage: 'go [--who <you>]    one screen: next step, blocked, where we stopped, open tasks, decisions, and what to type',
+      // `agent` is what a command is signed with when nobody gave a name.
+      run: ({ st, config, who }) => { console.log(brief(st, config, new Date().toISOString(), who === 'agent' ? undefined : who)); return 0; },
     },
   },
   view(st) {

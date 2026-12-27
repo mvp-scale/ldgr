@@ -32,13 +32,13 @@ const WORKING = `- No clear way to tell if it passed? Do not guess: start the ta
 export const AGENTS = 'AGENTS.md';
 /** How the tool is run inside a project. Everything else says `ldgr` for short. */
 export const RUN = 'node .ledger/ldgr.mjs';
-export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go\` (or \`ldgr ready\`, if that is not there).`;
+export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits, and use your own name for \`<you>\`. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
+You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
 
 LDGR is the way of working: Learn, Do, Grade, Repeat. One agent does the work and shows proof; a different one grades it.
 

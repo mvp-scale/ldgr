@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { shown } from './engine.mjs';
+import { normWho, shown } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -19,7 +19,7 @@ export const FLOW = [
 /** The short form of the few: what to type, and what it is for. */
 export const SHORT = {
   task: ['task "title" --accept "what must be true" --step "..."', 'say what you want and how it is judged'],
-  go: ['go', 'what comes next'],
+  go: ['go --who <you>', 'where things stand, and what to type'],
   brief: ['brief T1', 'everything about one task'],
   start: ['start T1 --who <you>', 'take it'],
   done: ['done T1 --who <you> --evidence test:<file>', 'finish it, with proof'],
@@ -38,27 +38,33 @@ const EV = '--evidence test:<file>';
 const endings = (id) => [['It works', `ldgr done ${id} --who <you> ${EV}`], ['Only the owner can answer something', `ldgr block ${id} "the exact question" --who <you>`],
   ['You stop part way', `ldgr note ${id} "what is done, what is next" --who <you>`]];
 
-/** The moves that fit one task as it stands: when, and what to type. */
-function movesFor(st, t) {
-  const id = t.id, state = shown(st, t);
-  if (state === 'completed') return [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`],
-    [`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']];
-  if (state === 'in_progress') return [...endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), [`You take ${id} over`, `ldgr brief ${id}`]];
+/** The moves that fit one task as it stands: when, and what to type. With a name, only the lines meant for that agent. */
+function movesFor(st, t, who) {
+  const id = t.id, state = shown(st, t), own = who && did(t, who);
+  if (state === 'completed') return [...(own ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]]),
+    ...(who && !own ? [] : [[`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']])];
+  if (state === 'in_progress') return [...(who && !holds(t, who) ? [] : endings(id).map(([when, type], i) => [i ? when : `${id} works`, type])), ...(who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id}`]])];
   if (state === 'blocked') return [[`${id} has its answer`, `ldgr start ${id} --who <you>`]];
-  if (state === 'failed' && t.unexplained) return [[`${id} failed: before a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
+  if (state === 'failed' && t.unexplained) return [[`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
+const holds = (t, who) => normWho(t.who) === normWho(who);
+const did = (t, who) => holds(t, who) || t.workers.has(normWho(who));
 
-/** What can be typed now: the moves of one task for each state the work is in, then the two that always fit. Nobody has to know a command by heart. */
-export function moves(st, first) {
+/** What can be typed now: the moves of one task for each state the work is in, then the ones that always fit. Nobody has to know a command by heart.
+ *  With a name, that agent's own work in hand comes first, and work it may grade comes before its own that waits. */
+export function moves(st, first, who) {
   const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)));
-  const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s); return of.find((t) => t.id === first) ?? of[0] ?? []; });
+  const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
+  const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s); return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? []; });
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
-  return [...one.flatMap((t) => movesFor(st, t)),
+  return [...one.flatMap((t) => movesFor(st, t, who)),
     [last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title" --accept "what must be true, with its number"`],
     ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : []),
-    ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : [])];
+    ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : [])]
+    .map(([when, type]) => [when, who ? type.replaceAll('<you>', shellWord(who)) : type]);
 }
+const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`);
 
 const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
 

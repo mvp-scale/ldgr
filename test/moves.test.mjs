@@ -57,3 +57,19 @@ test('go shows no command twice in one state, and every one it shows carries wha
   assert.doesNotMatch(all.split('What to type')[0], /ldgr [a-z]/, 'commands are only in the list');
   for (const l of said(p).split('\n').filter((x) => /ldgr (start|done|block|note|verdict|postmortem|lesson)/.test(x))) assert.match(l, /--who <you>/, l);
 });
+
+test('go knows who asks: your own work comes first, and lines meant for others are left out', (t) => {
+  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('What to type\n')[1];
+  p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ben');
+  assert.match(mine('ben'), /T2 works: ldgr done T2 --who ben /);
+  assert.doesNotMatch(mine('ben'), /You take|T1 works|<you>/, 'no line about work ana holds while ben has his own');
+  assert.match(mine('cy'), /You take T1 over from ana: ldgr brief T1/);
+  assert.doesNotMatch(mine('cy'), /ldgr (done|block|note)/);
+  p.ok('done', 'T2', '--who', 'ben', '--evidence', 'test:b');
+  assert.match(mine('ben'), /T2 is your own work: nothing to type/);
+  assert.doesNotMatch(mine('ben'), /ldgr verdict/);
+  assert.match(mine('Ana'), /You have checked T2: ldgr verdict T2 .*--who Ana /);
+  assert.doesNotMatch(mine('Ana'), /your own work/);
+  p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  assert.match(mine('ana'), /You have checked T2/); assert.match(mine('ben'), /You have checked T1/);
+});
