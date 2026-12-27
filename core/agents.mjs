@@ -20,35 +20,27 @@ export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8')
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
 const WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
-- Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
-- About one task: \`note\`, at most ${LIMITS.notes} each. True beyond it: \`lesson\`.
-- Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
+- Write what changes what the next agent does. Skip progress reports and anything git shows.
+- Several agents may write at once. Each uses its own name and works its own task.`;
 
 /** The way of working, in the same words for every agent. */
-const WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then \`block\` it with the question.
-- Look at what failed before trying again, and change the idea, not the pass rule.
-- "It cannot be done" needs evidence too: say what you tried and where each try fell short.
+const WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then block it with the question.
+- After a fail, change the idea, not the pass rule.
 - Checking? Run it yourself on cases the author did not use. Fail it if the proof does not answer the question.
-- Paid work: record what it cost. If you do not know, say so; never write 0.`;
+- Paid work: record what it cost, or say you do not know.`;
 
 export const AGENTS = 'AGENTS.md';
 /** How the tool is run inside a project. Everything else says `ldgr` for short. */
 export const RUN = 'node .ledger/ldgr.mjs';
-export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` shows the few commands you need.`;
+export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go\` (or \`ldgr ready\`, if that is not there).`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-LDGR is the way of working: Learn, Do, Grade, Repeat. Each command prints what comes next.
+You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits, and use your own name for \`<you>\`. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
 
-- **Plan** new work, or a goal to reach: \`ldgr task "title" --accept "what must be true, with its number"\`. It must wait for other work? Add \`--needs T1\`.
-- **Learn** where things stand: \`ldgr go\`. Before you touch a task, also one you take over: \`ldgr brief T1\`. To show the owner: \`ldgr serve\`.
-- **Do**: before the work, \`ldgr start T1 --who <you>\`. After it, when it works, \`ldgr done T1 --who <you> --evidence test:<file>\`.
-- Only the owner can answer? \`ldgr block T1 "the exact question" --who <you>\`; with the answer, \`start\` it again. Stopping part way? \`ldgr note T1 "what is done, what is next" --who <you>\`.
-- **Grade** work that is not yours: \`ldgr verdict T1 --result pass|fail --who <you> --evidence test:<file>\`. Nobody else to grade yours? Tell the owner; there is nothing to type.
-- **Repeat** after a fail: first \`ldgr postmortem T1 --cause skill|tool|task-definition|other --resolution retry --who <you> --evidence test:<file> "why it failed"\`.
-- The next agent should know: \`ldgr lesson "one sentence" --pattern <tag> --who <you>\`.
+LDGR is the way of working: Learn, Do, Grade, Repeat. One agent does the work and shows proof; a different one grades it.
 
 ## How to work
 ${WORKING}

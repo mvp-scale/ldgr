@@ -257,10 +257,11 @@ export default {
       const gap = missing(st, areasOf(st, l.task), []);
       return gap.out.length ? `Learn. ${l.task} passed, but there is still ${gap.out.join(', and ')}. Another recon: ${recon(gap.bare.length ? gap.bare : areasOf(st, l.task), st.tasks[l.task].wave)}${packs(gap)}` : `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
     }
-    if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || m.waves[l.wave]?.started)) return null;
+    // Work outside a wave is never paused, so its writer is only sent on to the brief.
+    if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || !l.wave || m.waves[l.wave]?.started)) return null;
     const areas = l.kind === 'wave' ? l.areas ?? [] : areasOf(st, l.task), gap = missing(st, areas, l.kind === 'wave' ? l.moves ?? [] : drawn(st, l.task, 'moves'));
     if (!gap.out.length) return null;
-    return `Learn. There is ${gap.out.join(', and ')}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap)}${l.wave ? '' : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
+    return `Learn. There is ${gap.out.join(', and ')}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap)}`;
   },
   go: (st) => (active(S(st).goals).length ? ['Goals', ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : []),
   view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices }),

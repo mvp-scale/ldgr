@@ -33,6 +33,33 @@ export const SHORT = {
 export const few = (has) => FLOW.map((f) => ({ ...f, verbs: f.verbs.map((v) => (v === 'go' && !has('go') ? 'ready' : v)).filter(has) })).filter((f) => f.verbs.length);
 export const shortOf = (v) => SHORT[v] ?? [v, 'the next tasks, in order'];
 
+const EV = '--evidence test:<file>';
+/** How work in hand can end. */
+const endings = (id) => [['It works', `ldgr done ${id} --who <you> ${EV}`], ['Only the owner can answer something', `ldgr block ${id} "the exact question" --who <you>`],
+  ['You stop part way', `ldgr note ${id} "what is done, what is next" --who <you>`]];
+
+/** The moves that fit one task as it stands: when, and what to type. */
+function movesFor(st, t) {
+  const id = t.id, state = shown(st, t);
+  if (state === 'completed') return [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`],
+    [`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']];
+  if (state === 'in_progress') return [...endings(id).map(([when, type], i) => [i ? when : `${id} works`, type]), [`You take ${id} over`, `ldgr brief ${id}`]];
+  if (state === 'blocked') return [[`${id} has its answer`, `ldgr start ${id} --who <you>`]];
+  if (state === 'failed' && t.unexplained) return [[`${id} failed: before a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed"`]];
+  return [[`You take ${id}`, `ldgr brief ${id}`]];
+}
+
+/** What can be typed now: the moves of one task for each state the work is in, then the two that always fit. Nobody has to know a command by heart. */
+export function moves(st, first) {
+  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)));
+  const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s); return of.find((t) => t.id === first) ?? of[0] ?? []; });
+  const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
+  return [...one.flatMap((t) => movesFor(st, t)),
+    [last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title" --accept "what must be true, with its number"`],
+    ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : []),
+    ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : [])];
+}
+
 const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why"`;
 
 /** What to type after reading a task's brief, by the state it is in; null once there is nothing left to do. */
@@ -55,7 +82,7 @@ export function nextAfter(st, line) {
   const id = line.task, t = id ? st.tasks[id] : null;
   switch (line.kind) {
     case 'task': return shown(st, t) === 'ready' ? `Learn. ldgr brief ${id}, then ldgr start ${id} --who <you>` : null;
-    case 'start': return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>), then` : 'When it works,'} ldgr done ${id} --who <you> --evidence test:<file>`;
+    case 'start': return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>), then` : 'When it works,'} ldgr done ${id} --who <you> --evidence test:<file>${endings(id).slice(1).map(([when, type]) => `\n      ${when}: ${type}`).join('')}`;
     case 'block': return `Learn. Take other work: ${go}`;
     case 'done': return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
     case 'verdict':

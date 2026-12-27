@@ -1,5 +1,6 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the one-screen restart brief.
 import { attention, ready, shown, waveStatus } from '../core/engine.mjs';
+import { moves } from '../core/flow.mjs';
 
 const LIMIT = 5;
 const cut = (s, n = 100) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
@@ -12,16 +13,16 @@ function nextStep(st, h) {
   if (fresh(st, h)) return `${h.task ? `${h.task}: ` : ''}${h.next}`;
   const tasks = Object.values(st.tasks);
   const waiting = tasks.find((t) => t.status === 'completed');
-  if (waiting) return `${waiting.id} waits for a grade from another agent: ldgr brief ${waiting.id}, check it yourself, then ldgr verdict ${waiting.id} --result pass|fail --who <you> --evidence test:<file>`;
+  if (waiting) return `${waiting.id} waits for a grade from another agent`;
   const stuck = tasks.find((t) => t.status === 'blocked' || (t.status === 'failed' && !t.pendingRetry));
-  if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === 'blocked' ? stuck.blockedBy : 'record a post-mortem, then decide'}`;
+  if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === 'blocked' ? stuck.blockedBy : 'say why, then decide'}`;
   const live = tasks.find((t) => t.status === 'in_progress');
-  if (live) return `${live.id}: ${live.steps[live.step] ? `step ${live.step + 1}, ${live.steps[live.step]}` : `finish it (ldgr done ${live.id} --evidence type:ref)`}`;
+  if (live) return `${live.id}: ${live.steps[live.step] ? `step ${live.step + 1}, ${live.steps[live.step]}` : 'finish it'}`;
   const first = ready(st)[0];
-  if (first) return `${first.task}: ${first.title} (ldgr brief ${first.task}, then ldgr start ${first.task})`;
+  if (first) return `${first.task}: ${first.title}`;
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
   if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
-  return 'nothing is open: file the next piece of work (ldgr task "..." --accept "...")';
+  return 'nothing is open: file the next piece of work';
 }
 
 function brief(st, config, now) {
@@ -44,6 +45,7 @@ function brief(st, config, now) {
     const section = m.go?.(st, { config, now }) ?? [];
     if (section.length) out.push('', ...section);
   }
+  out.push('', 'What to type', ...moves(st, ready(st)[0]?.task).map(([when, type]) => `  - ${when}: ${type}`));
   return out.join('\n');
 }
 

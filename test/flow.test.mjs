@@ -88,7 +88,7 @@ test('a brief ends with the one thing to type next, whatever state the task is i
 test('go sends a grader to the brief before the verdict', (t) => {
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
-  assert.match(p.ok('go'), /T1 waits for a grade from another agent: ldgr brief T1, check it yourself, then ldgr verdict T1 --result pass\|fail/);
+  assert.match(p.ok('go'), /T1 waits for a grade from another agent\n[\s\S]*You are about to check T1: ldgr brief T1\n.*You have checked T1: ldgr verdict T1 --result pass\|fail --who <you> /);
 });
 
 test('a failure already explained and set aside is not asked for its reason again', (t) => {

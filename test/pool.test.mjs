@@ -73,8 +73,8 @@ test('the pause is judged once for a wave, the owner can waive it, and a wave un
   p.ok('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
   p.ok('start', 'T1', '--who', 'ana');
   p.ok('start', 'T2', '--who', 'cy');
-  // Work outside a wave is told, not stopped.
-  assert.match(p.task('Small fix'), /Too small for that\? ldgr brief T3, then ldgr start T3/);
+  // Work outside a wave is never paused, so it is only sent on to its brief.
+  assert.match(p.task('Small fix'), /next: Learn\. ldgr brief T3, then ldgr start T3 --who <you>\s*$/);
   p.ok('start', 'T3', '--who', 'di');
 });
 
