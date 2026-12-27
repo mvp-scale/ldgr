@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { normWho, shown } from './engine.mjs';
+import { normWho, shown, waveStatus } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -57,8 +57,11 @@ export function moves(st, first, who) {
   const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)));
   const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s); return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? []; });
+  // Work somebody else holds is offered only when nothing is free.
+  const free = one.some((t) => ['ready', 'retry'].includes(shown(st, t))), mine = one.filter((t) => !(who && free && shown(st, t) === 'in_progress' && !holds(t, who)));
+  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
-  return [...one.flatMap((t) => movesFor(st, t, who)), ...st.on.flatMap((m) => m.moves?.(st) ?? []),
+  return [...mine.flatMap((t) => movesFor(st, t, who)), ...(wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : []), ...st.on.flatMap((m) => m.moves?.(st) ?? []),
     [last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title" --accept "what must be true, with its number"`],
     ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : []),
     ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence" --pattern <tag> --who <you>']] : [])]

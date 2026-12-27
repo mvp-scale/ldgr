@@ -73,3 +73,21 @@ test('go knows who asks: your own work comes first, and lines meant for others a
   p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.match(mine('ana'), /You have checked T2/); assert.match(mine('ben'), /You have checked T1/);
 });
+
+test('taking over what somebody else holds is offered only when nothing is free', (t) => {
+  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('What to type\n')[1];
+  p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana');
+  assert.match(mine('cy'), /You take T2: /); assert.doesNotMatch(mine('cy'), /over from/);
+  p.ok('start', 'T2', '--who', 'ben');
+  assert.match(mine('cy'), /You take T1 over from ana/);
+});
+
+test('a finished wave is closed from the list, like everything else', (t) => {
+  const p = project(t);
+  p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 1'); p.ok('standards', '--start', 'base'); p.ok('wave', '--title', 'A', '--goal', 'b');
+  p.task('One', '--wave', 'W1'); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b');
+  const out = p.ok('go', '--who', 'ana');
+  assert.doesNotMatch(out.split('What to type')[0], /ldgr [a-z]/);
+  assert.match(out, /All the work of W1 has passed, and you close it: ldgr ceremony --closes W1 --who ana "what was learned"/);
+  p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'what was learned');
+});

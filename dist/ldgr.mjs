@@ -10110,9 +10110,12 @@ function moves(st, first, who) {
     const of = open2.filter((t) => shown(st, t) === s);
     return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? [];
   });
+  const free = one.some((t) => ["ready", "retry"].includes(shown(st, t))), mine = one.filter((t) => !(who && free && shown(st, t) === "in_progress" && !holds(t, who)));
+  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed");
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
   return [
-    ...one.flatMap((t) => movesFor(st, t, who)),
+    ...mine.flatMap((t) => movesFor(st, t, who)),
+    ...wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : [],
     ...st.on.flatMap((m) => m.moves?.(st) ?? []),
     [last ? "New work, or a change to work that passed" : "New work, or a goal to reach", `ldgr task "title" --accept "what must be true, with its number"`],
     ...last ? [[`New work that must wait for ${last}`, `ldgr task "title" --accept "what must be true" --needs ${last}`]] : [],
@@ -10179,7 +10182,7 @@ function nextStep(st, h) {
   const first = ready(st)[0];
   if (first) return `${first.task}: ${first.title}`;
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed");
-  if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
+  if (wave) return `wave ${wave} is complete: close it`;
   return st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work";
 }
 function brief2(st, config, now, who) {

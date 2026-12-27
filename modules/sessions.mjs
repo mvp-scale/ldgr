@@ -21,7 +21,7 @@ function nextStep(st, h) {
   const first = ready(st)[0];
   if (first) return `${first.task}: ${first.title}`;
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
-  if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
+  if (wave) return `wave ${wave} is complete: close it`;
   return st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work';
 }
 
