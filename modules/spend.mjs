@@ -82,8 +82,6 @@ function warnCost(st, l, soft) {
 
 export default {
   id: 'spend',
-  title: 'Spend',
-  pages: ['spend'],
   on: { runs: ['paid-models'] },
   kinds: ['cost', 'plan'],
   dayOne: ['bad-amount', 'bad-tokens', 'bad-plan', 'wave-mismatch', 'guard-unrecorded', 'plan-over-guard', 'plan-over-wave', 'plan-over-task'],

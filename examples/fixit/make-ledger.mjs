@@ -5,7 +5,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { append, createEmptyLedger, load, projectAt, release, yaml } from '../../core/store.mjs';
+import YAML from 'yaml';
+import { append, createEmptyLedger, load, projectAt, release } from '../../core/store.mjs';
 import { PACKS } from '../../modules/standards.mjs';
 import recheck, { runRerun } from '../../modules/recheck.mjs';
 
@@ -19,7 +20,7 @@ if (existsSync(project.ledger) && !process.argv.includes('--fresh')) {
   process.exit(1);
 }
 for (const f of [project.ledger, project.head, project.next]) rmSync(f, { force: true });
-writeFileSync(project.config, `# The example project's settings: every module on.\n${yaml().stringify({
+writeFileSync(project.config, `# The example project's settings: every module on.\n${YAML.stringify({
   name: 'Fixit', modules: ['journey', 'knowledge', 'recheck', 'runs', 'sessions', 'sources', 'spend', 'standards'], budget: 60,
 })}`);
 writeFileSync(join(project.dir, '.gitignore'), 'ledger.jsonl.lock*\nledger.jsonl.next\n*.tmp-*\n');

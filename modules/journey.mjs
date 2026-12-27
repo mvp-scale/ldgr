@@ -56,14 +56,12 @@ const flags = (names) => ({
 
 export default {
   id: 'journey',
-  title: 'Journey',
-  pages: ['journey', 'people'],
   on: { journey: ['yes'] },
   kinds: ['goal', 'draft', 'proof', 'answer'],
   dayOne: ['unknown-space', 'bad-coverage'],
   rules: ['space-mismatch', 'spans-capabilities', 'wave-spans-domains', 'no-area', 'no-future'],
   // Contract files this module needs. Setup copies them from the template into a new, unreleased contract version to be filled in.
-  seeds: ['journey.yaml', 'capabilities', 'experience.yaml', 'north-star.yaml', 'proof.yaml', 'rules/process.yaml'],
+  seeds: ['journey.yaml', 'capabilities', 'experience.yaml', 'north-star.yaml'],
   init: ({ contract }) => ({ space: spaceOf(contract), goals: bare(), drafts: bare(), proof: bare(), answers: null }),
   check(st, l, ctx) {
     const { bad, soft, replay } = ctx;

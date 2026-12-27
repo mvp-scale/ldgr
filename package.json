@@ -1,11 +1,26 @@
 {
   "name": "ldgr",
-  "version": "1.0.0",
-  "description": "A standalone project ledger: an append-only line file, one tool, optional modules and a local console.",
+  "version": "1.1.0",
+  "description": "Ledger: a project ledger for AI agents. One file in your project; an append-only record, a plan and a live console.",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20" },
-  "bin": { "ldgr": "bin/ldgr.mjs" },
-  "scripts": { "test": "node --test test/*.test.mjs" },
-  "dependencies": { "yaml": "^2.5.0" }
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "ldgr": "dist/ldgr.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:built": "LDGR_TEST_BUILT=1 node --test test/*.test.mjs",
+    "bundle": "node scripts/bundle.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "yaml": "^2.5.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ]
 }

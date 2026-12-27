@@ -4,13 +4,12 @@
 import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, replay, serialise } from './engine.mjs';
+import { TEMPLATE } from './assets.mjs';
+import MODULES from '../modules/index.mjs';
 
-export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const TEMPLATE_CONTRACT = join(KIT, 'template', 'contract-v1.0');
 
 export class Refused extends Error {
   constructor(message, fix) {
@@ -22,38 +21,18 @@ export class Refused extends Error {
 /** A path or word as it is typed in a shell. */
 export const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`);
 
-/** The one dependency, taken from the kit's own node_modules only, never from a folder above it. */
-let yamlLib = null;
-export function yaml() {
-  if (yamlLib) return yamlLib;
-  try {
-    yamlLib = createRequire(import.meta.url)(join(KIT, 'node_modules', 'yaml'));
-  } catch (e) {
-    if (e.code !== 'MODULE_NOT_FOUND') throw e;
-    throw new Refused('the "yaml" package is not installed in the kit folder', `run npm install --prefix ${shellQuote(KIT)}`);
-  }
-  return yamlLib;
-}
-
 export function parseYaml(file) {
-  const Y = yaml();
   try {
-    return Y.parse(readFileSync(file, 'utf8'));
+    return YAML.parse(readFileSync(file, 'utf8'));
   } catch (e) {
     throw new Refused(`${basename(file)} is not valid YAML: ${e.message.split('\n')[0]}`, `fix ${shellQuote(file)}`);
   }
 }
 
-async function loadModules() {
-  const dir = join(KIT, 'modules');
-  const files = readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort();
-  return Promise.all(files.map(async (f) => (await import(pathToFileURL(join(dir, f)).href)).default));
-}
-/** Every module the kit holds. A project switches some of them on. */
-export const MODULES = await loadModules();
+export { MODULES };
 export const moduleById = (id) => MODULES.find((m) => m.id === id);
 
-const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+export const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 // ---------- writing a file safely ----------
 
@@ -141,7 +120,7 @@ export function readConfig(project) {
 
 /** Changes named settings and keeps the rest of the file: comments, large numbers, its permissions and any link to it. */
 export function updateConfig(project, changes) {
-  const Y = yaml();
+  const Y = YAML;
   const doc = Y.parseDocument(readFileSync(project.config, 'utf8'), { intAsBigInt: true });
   for (const [k, v] of Object.entries(changes)) {
     if (v === undefined) doc.delete(k);
@@ -236,7 +215,7 @@ function checkDraft(v, files) {
   for (const [file, data] of read) {
     const template = file.startsWith('capabilities/') ? 'capabilities/first-capability.yaml' : file;
     if (!['journey.yaml', 'north-star.yaml', 'experience.yaml', 'capabilities/first-capability.yaml'].includes(template)) continue;
-    if (same(data, parseYaml(join(TEMPLATE_CONTRACT, template)))) refuse(`${file} is still the untouched placeholder`, 'fill it in with your own words, or delete it if the project has none');
+    if (same(data, YAML.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse(`${file} is still the untouched placeholder`, 'fill it in with your own words, or delete it if the project has none');
   }
 }
 
@@ -263,7 +242,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     const names = filesOf(v.dir);
     checkDraft(v, names);
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
-    writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${yaml().stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
+    writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
   }
   let r = null;
   try {
@@ -301,10 +280,9 @@ export function contract(project) {
   const experience = object(rd('experience.yaml'));
   const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
   const rules = rd('rules/ledger.yaml');
-  const proof = object(rd('proof.yaml')).items;
   return {
-    version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')), proof: Array.isArray(proof) ? proof : [],
-    rules: { ledger: isObject(rules) ? rules : null, process: rd('rules/process.yaml') },
+    version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')),
+    rules: { ledger: isObject(rules) ? rules : null },
   };
 }
 

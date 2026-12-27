@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const CLI = join(KIT, 'bin', 'ldgr.mjs');
+/** The command under test: the source, or with LDGR_TEST_BUILT set, the one-file tool projects get. */
+export const CLI = process.env.LDGR_TEST_BUILT ? join(KIT, 'dist', 'ldgr.mjs') : join(KIT, 'bin', 'ldgr.mjs');
 
 /** The environment that makes one file operation fail in the child (see faults.mjs). */
 export const faulty = (fault) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test', 'faults.mjs')).href}`, LDGR_FAULT: fault });

@@ -50,8 +50,8 @@ export const cmd = (c) => `<code>${E(c)}</code>`;
 
 /** The commands shown as hints. Each runs as written; the tests run every one. */
 export const HINT = {
-  task: 'ldgr add "Title of the work" --accept "what must be true"',
-  rerun: 'ldgr add "Title of the work" --accept "what must be true" --rerun "node check.mjs"',
+  task: 'ldgr task "Title of the work" --accept "what must be true"',
+  rerun: 'ldgr task "Title of the work" --accept "what must be true" --rerun "node check.mjs"',
   wave: 'ldgr wave --title "Title" --goal "what it achieves"',
   budgetWave: 'ldgr wave --title "Title" --goal "what it achieves" --budget 10',
   run: 'ldgr run --what "what is running" --eta +1h',

@@ -1,15 +1,15 @@
 // The console's server: read only, loopback only. GET and HEAD; a Host that is not this machine is refused (so no web page elsewhere
-// can reach it through a name that resolves here); static files come from console/ alone; and nothing recorded is ever run.
+// can reach it through a name that resolves here); the console's files are found by exact name, never by path; and nothing recorded is ever run.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { extname, join, resolve, sep } from 'node:path';
-import { KIT, Refused } from './store.mjs';
+import { readdirSync, statSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { CONSOLE } from './assets.mjs';
+import { Refused } from './store.mjs';
 import { view } from './view.mjs';
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
 /** A short mark of the files behind the view; it moves when the ledger, the settings or the contract change. */
@@ -26,26 +26,16 @@ function signature(project) {
   return createHash('sha256').update(seen.join('\n')).digest('hex').slice(0, 16);
 }
 
-export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000, consoleDir = join(KIT, 'console') } = {}) {
-  const root = resolve(consoleDir);
-
+export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000, files = CONSOLE } = {}) {
   function send(req, res, code, body = '', headers = {}) {
     res.writeHead(code, { 'content-type': TYPES['.txt'], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       ...(body ? { 'content-length': Buffer.byteLength(body) } : {}), ...headers });
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 
-  /** A file inside console/ and nowhere else, whatever the path says and wherever a link points. */
   function file(req, res, name) {
-    try {
-      const want = resolve(root, `./${name}`);
-      if (!want.startsWith(root + sep)) return send(req, res, 404, 'not found');
-      const real = realpathSync(want);
-      if (!real.startsWith(realpathSync(root) + sep) || !statSync(real).isFile()) return send(req, res, 404, 'not found');
-      return send(req, res, 200, readFileSync(real), { 'content-type': TYPES[extname(real)] ?? 'application/octet-stream' });
-    } catch {
-      return send(req, res, 404, 'not found');
-    }
+    const text = files.read(name);
+    return text === null ? send(req, res, 404, 'not found') : send(req, res, 200, text, { 'content-type': TYPES[extname(name)] ?? TYPES['.txt'] });
   }
 
   function state(req, res) {

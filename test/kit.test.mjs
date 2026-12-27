@@ -1,65 +1,19 @@
-// The kit as a whole: it works from a copy anywhere, says what to do when its one dependency is missing, holds nothing private, and
+// The kit as a whole: it needs nothing installed, holds nothing private, and
 // the finished example and the written instructions are true.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { cpSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { view } from '../core/view.mjs';
 import { MODULES, openProject, verify } from '../core/store.mjs';
 import { KIT, run, tmp } from './helpers.mjs';
 
-const copy = (to, filter = () => true) => cpSync(KIT, to, { recursive: true, filter: (src) => !relative(KIT, src).startsWith('.git') && filter(relative(KIT, src)) });
-
-test('the kit works after being copied to another folder', async (t) => {
-  const base = tmp(t);
-  const kit = join(base, 'somewhere else', 'ldgr');
-  copy(kit);
-  const cli = join(kit, 'bin', 'ldgr.mjs');
-  const dir = join(base, 'work');
-  const ask = (...a) => run(a, { cli, cwd: base });
-  const made = ask('init', '--project', dir, '--yes', '--runs', 'agents,jobs');
-  assert.equal(made.code, 0, made.out);
-  assert.equal(ask('task', 'From the copy', '--accept', 'ok', '--project', dir).code, 0);
-  assert.match(ask('check', '--project', dir).out, /2 lines.*contract intact/);
-  assert.match(ask('check', '--project', join(kit, 'examples', 'fixit')).out, /head pin holds; contract intact/);
-  for (const f of readdirSync(join(dir, '.ledger'), { recursive: true })) {
-    const file = join(dir, '.ledger', String(f));
-    if (statSync(file).isFile()) assert.ok(!readFileSync(file, 'utf8').includes(base), `${f} holds no path`);
-  }
-  const child = spawn(process.execPath, [cli, 'serve', '--port', '0', '--project', dir]);
-  t.after(() => child.kill());
-  const url = await new Promise((done, fail) => {
-    child.stdout.on('data', (d) => { const m = /http:\/\/127\.0\.0\.1:\d+/.exec(String(d)); if (m) done(m[0]); });
-    child.on('exit', (code) => fail(new Error(`serve exited ${code}`)));
-  });
-  const page = await fetch(url);
-  assert.equal(page.status, 200);
-  assert.equal((await (await fetch(`${url}/api/state`)).json()).counts.total, 1);
-});
-
-test('yaml is taken from the kit\'s own node_modules; when it is missing the kit says to run npm install', (t) => {
-  const base = tmp(t);
-  mkdirSync(join(base, 'node_modules', 'yaml'), { recursive: true });         // a folder above has its own: it must not be used
-  writeFileSync(join(base, 'node_modules', 'yaml', 'package.json'), '{"name":"yaml","main":"index.js"}');
-  writeFileSync(join(base, 'node_modules', 'yaml', 'index.js'), 'throw new Error("the wrong yaml was loaded")');
-  const kit = join(base, 'ldgr');
-  copy(kit, (rel) => !rel.startsWith('node_modules'));
-  const cli = join(kit, 'bin', 'ldgr.mjs');
-  for (const args of [['init', '--project', join(base, 'p'), '--yes'], ['check', '--project', join(kit, 'examples', 'fixit')]]) {
-    const r = run(args, { cli, cwd: base });
-    assert.equal(r.code, 1, r.out);
-    assert.match(r.out, /"yaml" package is not installed[\s\S]*fix: run npm install --prefix /);
-    assert.doesNotMatch(r.out, /wrong yaml|at .*\.mjs:\d+/);
-  }
-  assert.equal(run(['help'], { cli, cwd: base }).code, 0);
-});
-
 test('the package and command are named ldgr', () => {
   const pkg = JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8'));
   assert.equal(pkg.name, 'ldgr');
-  assert.deepEqual(pkg.bin, { ldgr: 'bin/ldgr.mjs' });
-  assert.deepEqual(Object.keys(pkg.dependencies), ['yaml']);
+  assert.deepEqual(pkg.bin, { ldgr: 'dist/ldgr.mjs' });
+  assert.equal(pkg.dependencies, undefined, 'the built tool needs nothing installed');
 });
 
 test('the kit holds no credential, model price or absolute path', () => {
@@ -76,6 +30,11 @@ test('the kit holds no credential, model price or absolute path', () => {
     if (body.includes(KIT)) hits.push(`${f}: the kit's own path`);
   }
   assert.deepEqual(hits, []);
+});
+
+test('every module file is listed, and every one listed is a file', () => {
+  const ids = readdirSync(join(KIT, 'modules')).filter((f) => f !== 'index.mjs').map((f) => f.replace('.mjs', ''));
+  assert.deepEqual(MODULES.map((m) => m.id), ids.sort());
 });
 
 test('the finished example has every module on, with something in each, and its contract intact', () => {

@@ -131,8 +131,6 @@ async function verifyAll({ project, st, config, who, append }) {
 
 export default {
   id: 'recheck',
-  title: 'Recheck',
-  pages: [],
   on: { recheck: ['yes'] },
   kinds: ['recheck'],
   dayOne: ['bad-rerun', 'no-claim', 'bad-recheck'],

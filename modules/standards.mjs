@@ -45,8 +45,6 @@ function list(st) {
 
 export default {
   id: 'standards',
-  title: 'Goals & practices',
-  pages: ['standards'],
   on: { runs: ['agents'] },
   kinds: ['aim', 'approach', 'practice'],
   dayOne: ['bad-standard'],

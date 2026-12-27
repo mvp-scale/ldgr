@@ -15,8 +15,6 @@ function fileHash(path) {
 
 export default {
   id: 'sources',
-  title: 'Sources',
-  pages: ['sources'],
   on: { research: ['yes'] },
   kinds: ['source'],
   dayOne: ['bad-source-line', 'duplicate-source'],

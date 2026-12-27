@@ -1,8 +1,35 @@
-# ldgr
+# Ledger
 
-A project ledger. One append-only file records who did what, when, and the evidence, so any person or agent can pick up where the last one stopped. A local console shows it. Work is judged by someone who did not do it.
+**Agents come and go. The work stays.** Ledger is one file in your project that remembers the goal, the plan, the proof and what was learned, so any person or AI agent can pick up where the last one stopped.
 
-It runs on your machine: Node 20 or later, one dependency (`yaml`), no network.
+It needs Node 20 or later and nothing else: no install, no account, no network.
+
+```bash
+git clone https://github.com/mvp-scale/ldgr                  # once, anywhere
+node ldgr/dist/ldgr.mjs init --project ~/my-project          # asks a few questions, then puts the tool in the project
+cd ~/my-project
+alias ldgr='node .ledger/ldgr.mjs'                           # optional: the rest of this page says ldgr for short
+ldgr task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"
+ldgr start T1 --who ana
+ldgr done T1 --who ana --evidence test:first.test.js
+ldgr verdict T1 --result pass --who ben --evidence test:first.test.js
+ldgr serve                                                   # the live console, at http://127.0.0.1:18766
+```
+
+What your project gets:
+
+```
+.ledger/
+  ldgr.mjs             the tool and the console, in one readable file
+  ledger.jsonl         the record: one line for each thing that happened
+  ledger.jsonl.head    its pin, which shows if a line was changed or lost
+  config.yaml          your settings
+  contract/            the rules, locked once released
+```
+
+Commit the whole folder. A fresh clone then runs as it is, and the tool and its data always match. A short `AGENTS.md` tells agents how to use it; if you already have one, it is kept and `init` prints the line to add. The console updates by itself while `ldgr serve` is running.
+
+**A newer version:** `git pull` in the clone, then `node ldgr/dist/ldgr.mjs upgrade --project ~/my-project`. Only the tool changes, and only if it can read your ledger.
 
 ## How this works
 
@@ -53,30 +80,6 @@ A task says what it touches: `ldgr task "..." --accept "..." --area money --move
 - **It cannot know** whether the evidence is good, or what a job cost if nobody recorded it. A good checker and honest cost lines still matter.
 
 Money, reruns and lessons come with modules, which `init` turns on from your answers.
-
-## Start
-
-```bash
-npm install                      # in this folder, once
-mkdir -p ~/.local/bin && ln -s "$PWD/bin/ldgr.mjs" ~/.local/bin/ldgr    # makes `ldgr` a command (else: node bin/ldgr.mjs)
-ldgr serve --project examples/fixit      # a finished example at http://127.0.0.1:18766/
-
-ldgr init --project ~/my-project # asks a few questions
-cd ~/my-project
-ldgr task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"
-ldgr start T1 --who ana
-ldgr step T1 1 --who ana
-ldgr step T1 2 --who ana
-ldgr done T1 --who ana --evidence test:first.test.js
-ldgr verdict T1 --result pass --who ben --evidence test:first.test.js
-ldgr serve
-```
-
-`~/.local/bin` must be on your `PATH`. `npm link` is not suggested: on many machines it needs root.
-
-A project where agents work also gets a short `AGENTS.md` telling them how to use the ledger; one that is already there is kept, and `init` prints the line to add.
-
-A project gets a `.ledger/` folder: `config.yaml`, `ledger.jsonl`, its head pin and the released contract. No code is copied into it. Commit that folder with the project. One copy of ldgr serves any number of projects; `--project <dir>` defaults to the nearest folder above you that holds `.ledger/`.
 
 ## The questions
 
@@ -157,11 +160,11 @@ The Claude guard blocks hand edits of the ledger and released versions, and shel
 
 ## Add a module
 
-Put one file in `modules/`; its name is the module id. The core loads every file there and never names one.
+Put one file in `modules/`, named after the module, and add it to `modules/index.mjs`. The core never names one.
 
 ```js
 export default {
-  id: 'risks', title: 'Risks', pages: ['risks'],
+  id: 'risks',
   on: { runs: ['agents'] },        // which setup answers switch it on
   kinds: ['risk'],                 // line kinds it owns
   dayOne: ['bad-risk'],            // rules always enforced;  rules: [...] for warn-first ones
@@ -178,6 +181,15 @@ A verb has `line(...)` to write one line, or `run({ project, args, flag, st, con
 
 Rules for a module: `commit` runs even when the module is off, so switching it back on loses nothing; `check` must not depend on today's settings when `replay` is true; history must always read back. A console page for it goes in `console/`.
 
-## Tests
+## Working on Ledger itself
 
-`npm test`.
+The source is split into small files; a project never sees them.
+
+```
+bin/  core/  modules/     the tool
+console/  template/       what it carries: the live view, and the starting rules
+dist/ldgr.mjs             all of it folded into one file, which is what projects get
+examples/fixit/           a finished example: node bin/ldgr.mjs serve --project examples/fixit
+```
+
+`npm install` once, then `npm test`. After any change run `npm run bundle`; a test fails while `dist/` is behind the source. `npm run test:built` runs the same tests against the one file.

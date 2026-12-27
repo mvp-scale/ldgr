@@ -23,8 +23,6 @@ const entry = (kind) => ({
 
 export default {
   id: 'knowledge',
-  title: 'Knowledge',
-  pages: ['lessons', 'assumptions'],
   on: { runs: ['agents'] },
   kinds: ['lesson', 'assumption'],
   dayOne: ['bad-entry'],

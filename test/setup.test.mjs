@@ -34,7 +34,7 @@ for (const [name, flags, want] of SETS) {
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(modulesOf(flagged), want);
     for (const id of want) assert.match(r.out, new RegExp(`${id} +because \\w+ = [\\w-]+`));
-    assert.match(r.out, /Next:\n( {2}ldgr [^\n]+\n){3}/);
+    assert.match(r.out, /Next:\n {2}cd [^\n]+\n( {2}node \.ledger\/ldgr\.mjs [^\n]+\n){3}/);
 
     const answers = join(base, 'answers.yaml');
     writeFileSync(answers, flags.reduce((out, x, i) => (x.startsWith('--') ? `${out}${x.slice(2)}: ${flags[i + 1]}\n` : out), ''));

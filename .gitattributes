@@ -1,0 +1,3 @@
+# The pin counts bytes and released files are fingerprinted, so line endings are left alone everywhere.
+* -text
+dist/ldgr.mjs linguist-generated

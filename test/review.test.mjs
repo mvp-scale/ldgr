@@ -486,12 +486,10 @@ test('printed commands survive a folder name with spaces and quotes', (t) => {
   const dir = join(tmp(t), "it's my $HOME `true` project");
   const r = run(['init', '--project', dir, '--yes', '--runs', 'people']);
   assert.equal(r.code, 0, r.out);
-  const next = [...r.out.matchAll(/^ {2}ldgr (.+)$/gm)].map((m) => m[1]).filter((c) => !c.startsWith('serve'));
-  assert.ok(next.length >= 2);
-  for (const c of next) {
-    const sh = spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }; ldgr ${c}`], { encoding: 'utf8' });
-    assert.equal(sh.status, 0, `${c}\n${sh.stdout}${sh.stderr}`);
-  }
+  const next = [...r.out.matchAll(/^ {2}(cd .+|node \.ledger\/ldgr\.mjs .+)$/gm)].map((m) => m[1]).filter((c) => !c.endsWith(' serve'));
+  assert.ok(next.length >= 3 && next[0].startsWith('cd '));
+  const sh = spawnSync('sh', ['-c', ['set -e', ...next].join('\n')], { encoding: 'utf8' });
+  assert.equal(sh.status, 0, `${next.join('\n')}\n${sh.stdout}${sh.stderr}`);
 });
 
 test('the command works through a link on the PATH, and add is in help', (t) => {

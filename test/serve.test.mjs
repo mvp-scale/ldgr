@@ -8,6 +8,7 @@ import { connect } from 'node:net';
 import { join, posix } from 'node:path';
 import { createLedgerServer, serve } from '../core/serve.mjs';
 import { openProject } from '../core/store.mjs';
+import { folder } from '../core/assets.mjs';
 import { KIT, project, tmp } from './helpers.mjs';
 
 async function serving(t, p, opts = {}) {
@@ -58,7 +59,7 @@ function fakeConsole(t) {
 }
 
 test('the console and its files are served, with their types', async (t) => {
-  const port = await serving(t, project(t), { consoleDir: fakeConsole(t) });
+  const port = await serving(t, project(t), { files: folder(fakeConsole(t)) });
   const home = await get(port, '/');
   assert.deepEqual([home.status, home.body], [200, '<title>console</title>']);
   assert.match(home.headers['content-type'], /text\/html/);
@@ -93,7 +94,7 @@ test('the finished example is served with every module on, and the console\'s fi
 });
 
 test('nothing outside console/ is reachable', async (t) => {
-  const port = await serving(t, project(t), { consoleDir: fakeConsole(t) });
+  const port = await serving(t, project(t), { files: folder(fakeConsole(t)) });
   const paths = ['/console/../secret.txt', '/console/%2e%2e/secret.txt', '/console/..%2fsecret.txt', '/console/%2e%2e%2fsecret.txt', '/console/pages/../../secret.txt',
     '/console/../console-other/x.txt', '/console/..\\secret.txt', '/console//etc/hostname', '/console/%2Fetc%2Fhostname', '/console/link.txt', '/console/%00', '/console/%zz',
     '/../secret.txt', '//etc/hostname'];

@@ -80,7 +80,7 @@ test('every hint the console shows runs as written', (t) => {
   fillDraft(first.dir);
   assert.equal(sh('ldgr release --by owner', first.dir).status, 0);
 
-  for (const verb of ['add', 'wave', 'run', 'handoff', 'cost', 'lesson', 'assumption', 'source', 'decision', 'done', 'draft', 'release', 'module', 'verify-all']) assert.ok(seen.has(verb), `${verb} is hinted somewhere`);
+  for (const verb of ['task', 'wave', 'run', 'handoff', 'cost', 'lesson', 'assumption', 'source', 'decision', 'done', 'draft', 'release', 'module', 'verify-all']) assert.ok(seen.has(verb), `${verb} is hinted somewhere`);
   assert.ok(ran > 20, `${ran}`);
 });
 
@@ -134,11 +134,11 @@ const inline = (text) => [...text.replace(/```[\s\S]*?```/g, '').matchAll(/`(ldg
 test('the README\'s first steps work, typed as written', (t) => {
   const [first] = blocks(readFileSync(join(KIT, 'README.md'), 'utf8'));
   const home = tmp(t);
-  const steps = first.filter((l) => !/^(npm |mkdir -p ~\/\.local)/.test(l) && !l.startsWith('ldgr serve'));
-  assert.ok(steps.length >= 8, String(steps));
-  // init asks its questions in a terminal; here there is none, so the defaults are taken with --yes.
-  const script = ['set -e', ...steps.map((l) => l.replace('~/my-project', '"$HOME/my-project"').replace(/^ldgr init /, 'ldgr init --yes '))].join('\n');
-  const r = sh(script, home, { HOME: home });
+  // The clone is this folder, the shorthand is a function here, and the console would never end.
+  const steps = first.filter((l) => !l.startsWith('git clone') && !l.endsWith(' serve') && !l.startsWith('alias ')).map((l) => l.replace('ldgr/dist/ldgr.mjs init', `"${join(KIT, 'dist', 'ldgr.mjs')}" init --yes`).replaceAll('~/', '"$HOME"/'));
+  assert.ok(first.some((l) => l === "alias ldgr='node .ledger/ldgr.mjs'") && steps.length >= 6, String(steps));
+  const script = ['set -e', 'ldgr() { node .ledger/ldgr.mjs "$@"; }', ...steps].join('\n');
+  const r = spawnSync('sh', ['-c', script], { cwd: home, encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home, LDGR_WHO: '' } });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   assert.match(r.stdout, /T1 verdict recorded/);
 });
@@ -196,7 +196,7 @@ test('every command in AGENTS.md and README.md runs', (t) => {
   const help = run(['help', '--project', base.dir]).out;
   for (const doc of commands) {
     const verb = doc.split(' ')[1];
-    if (['init', 'serve'].includes(verb)) continue;                // run by the first-steps test and the server tests
+    if (['init', 'serve', 'upgrade'].includes(verb)) continue;                // run by the first-steps test and the server tests
     // A verb named on its own, as in a table of which verb to use, is not a command to type: it has only to exist.
     if (doc === `ldgr ${verb}` && !BARE.includes(verb)) { assert.match(help, new RegExp(`^ {2}${verb}\\b`, 'm'), doc); continue; }
     const dir = join(tmp(t), 'p');

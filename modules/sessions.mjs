@@ -49,8 +49,6 @@ function brief(st, config, now) {
 
 export default {
   id: 'sessions',
-  title: 'Sessions',
-  pages: [],
   on: { runs: ['agents'] },
   kinds: ['handoff'],
   dayOne: ['bad-handoff'],

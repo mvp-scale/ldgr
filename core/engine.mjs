@@ -514,14 +514,6 @@ export function readyToEnforce(st) {
   return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
 }
 
-export const pool = (st) => {
-  const by = bare();
-  for (const o of Object.values(st.opps).filter((o) => o.status === 'pooled')) (by[`${o.cause}/${o.area ?? '-'}`] ??= []).push(o.id);
-  return Object.entries(by).map(([k, ids]) => ({ cause_area: k, count: ids.length, opportunities: ids })).sort((a, b) => b.count - a.count);
-};
-
-export const waves = (st) => Object.keys(st.waves).map((w) => ({ wave: w, status: waveStatus(st, w) }));
-
 /** A task's state in words a person reads at a glance. */
 export function say(st, t, staleIds = []) {
   const s = shown(st, t);

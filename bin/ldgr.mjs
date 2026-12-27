@@ -3,10 +3,12 @@
 //   ldgr <verb> [...] [--project <dir>]     the project defaults to the nearest folder at or above this one holding .ledger/
 import { createInterface } from 'node:readline/promises';
 import { READY_AFTER, brief, ready, readyToEnforce, Violation } from '../core/engine.mjs';
-import { MODULES, Refused, append, findProject, load, openProject, pinHead, readConfig, reconfigure, release, verify, versions, yaml } from '../core/store.mjs';
+import { MODULES, Refused, append, findProject, load, openProject, pinHead, readConfig, reconfigure, release, verify, versions } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
-import { QUESTIONS, Unanswered, claudeOn, draft, init, setModule } from '../core/setup.mjs';
+import { RUN, claudeOn } from '../core/agents.mjs';
+import { VERSION } from '../core/assets.mjs';
+import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help']);
 
@@ -104,6 +106,7 @@ const own = (o, key) => (o && key !== undefined && Object.hasOwn(o, key) ? o[key
 
 const READERS = [
   'init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up', 'module [on|off <id>]', 'claude on    add the Claude Code skill and guard',
+  'upgrade [--project <dir>]    put this version of the tool in the project',
   'ready    next tasks, in order',
   'brief <id>    everything to start one task', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
   'serve [--port 18766]    the console on 127.0.0.1', 'view    the console\'s data as JSON', 'rules    the released rules as text',
@@ -117,7 +120,8 @@ function help(config) {
   console.log(['usage: ldgr <verb> [...] [--project <dir>] [--who <name>]', '', ...READERS.map((r) => `  ${r}`), '',
     ...Object.entries(LINES).map(([v, d]) => `  ${d.usage}${extra(v)}`),
     ...on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `  ${v.usage}`))].join('\n'));
-  if (!config) console.log('\nModules add more verbs; run help inside a project to see its own.');
+  console.log(`\nLedger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
+  if (!config) console.log('Modules add more verbs; run help inside a project to see its own.');
 }
 
 /** A flag nothing reads is a typo or a module that is off: say which. */
@@ -214,7 +218,6 @@ async function main(argv) {
     help(config);
     return 0;
   }
-  yaml();
   if (cmd === 'init') {
     if (words.length) usage(`init takes no "${words[0]}"`, 'name the folder with --project <dir>');
     return runInit(flag);
@@ -253,6 +256,10 @@ async function main(argv) {
       onlyFlags(flag, ['--who'], cmd);
       if (words[0] !== 'on') usage('say: ldgr claude on');
       for (const line of claudeOn(project)) console.log(line);
+      return 0;
+    case 'upgrade':
+      onlyFlags(flag, [], cmd);
+      for (const line of upgrade(project)) console.log(line);
       return 0;
     case 'draft':
       onlyFlags(flag, [], cmd);

@@ -1,4 +1,4 @@
-// The view JSON the console reads built fresh from the ledger, the contract and the settings. It only reads:
+// The view JSON the console reads, built fresh from the ledger, the contract and the settings. It only reads:
 // no command recorded in the ledger is ever run from here.
 import { LANES, READY_AFTER, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, shown, stale, staleHours, waveStatus } from './engine.mjs';
 import { load, verify } from './store.mjs';

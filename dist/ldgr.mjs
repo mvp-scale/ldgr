@@ -1,0 +1,11925 @@
+#!/usr/bin/env node
+// ldgr 1.1.0
+// Ledger, in one file. Built by scripts/bundle.mjs: change the source, not this. Put a newer one in place with its "upgrade".
+var __defProp = Object.defineProperty;
+var __export = (target, all2) => {
+  for (var name in all2)
+    __defProp(target, name, { get: all2[name], enumerable: true });
+};
+
+// bin/ldgr.mjs
+import { createInterface } from "node:readline/promises";
+
+// core/engine.mjs
+import { createHash } from "node:crypto";
+var CAUSES = ["skill", "tool", "task-definition", "grouping", "language", "source", "budget", "evidence-gap", "other"];
+var CORE_KINDS = [
+  "wave",
+  "task",
+  "step",
+  "start",
+  "block",
+  "done",
+  "verdict",
+  "postmortem",
+  "opportunity",
+  "decision",
+  "ceremony",
+  "drop",
+  "note",
+  "focus",
+  "exception",
+  "warning",
+  "release"
+];
+var RESOLUTIONS = ["fixed", "retry", "pooled", "dropped"];
+var SEVERITIES = ["high", "medium", "low"];
+var BLASTS = ["code", "component", "container", "system"];
+var LIMITS = { title: 60, goal: 90, criterion: 200, criteria: 6, steps: 4, step: 60, width: 80, text: 200, field: 500, evidence: 10, notes: 5 };
+var PROSE = /* @__PURE__ */ new Set(["text", "why", "did", "next", "blocked", "what", "where", "scope", "pattern"]);
+var TOOL_WRITTEN = /* @__PURE__ */ new Set(["claim", "criteria"]);
+var LANES = [
+  { id: "needs", title: "Needs you" },
+  { id: "open", title: "Open" },
+  { id: "in_progress", title: "In progress" },
+  { id: "awaiting", title: "Awaiting verdict" },
+  { id: "passed", title: "Passed" }
+];
+var ID = { wave: /^W\d+$/, task: /^[TB]\d+$/, opportunity: /^I\d+$/, decision: /^D\d+$/, ceremony: /^C\d+$/ };
+var SHAPE = { wave: "W<number>", task: "T<number> (work) or B<number> (bug)", opportunity: "I<number>", decision: "D<number>", ceremony: "C<number>" };
+var ID_FIELD = { wave: "wave", task: "task", opportunity: "opp", decision: "decision", ceremony: "ceremony" };
+var DAY_ONE = /* @__PURE__ */ new Set([
+  "bad-kind",
+  "module-off",
+  "no-who",
+  "no-text",
+  "no-ts",
+  "bad-id",
+  "duplicate-wave",
+  "duplicate-task",
+  "duplicate-opportunity",
+  "duplicate-ceremony",
+  "unknown-task",
+  "unknown-wave",
+  "unknown-need",
+  "unknown-decision",
+  "bad-transition",
+  "chain-broken",
+  "no-evidence",
+  "self-verdict",
+  "bad-result",
+  "no-criteria",
+  "verdict-inconsistent",
+  "no-validation",
+  "settled",
+  "no-new-evidence",
+  "bad-mode",
+  "no-order",
+  "no-rule",
+  "too-long",
+  "duplicate-note",
+  "bad-release",
+  "duplicate-release",
+  "unknown-rule",
+  "unproven-rule"
+]);
+var WARN_RULES = /* @__PURE__ */ new Set([
+  "bad-skills",
+  "no-title",
+  "title-too-long",
+  "no-goal",
+  "goal-too-long",
+  "no-acceptance",
+  "acceptance-too-long",
+  "wave-closed",
+  "bad-steps",
+  "no-severity",
+  "no-blast",
+  "bug-no-evidence",
+  "bug-not-pooled",
+  "bad-source",
+  "step-order",
+  "needs-unmet",
+  "no-steps",
+  "not-owner",
+  "steps-unfinished",
+  "verdict-missing-criteria",
+  "too-many-notes",
+  "nothing-to-explain",
+  "bad-cause",
+  "bad-resolution",
+  "resolution-mismatch",
+  "no-source",
+  "wave-not-complete",
+  "pattern-mismatch",
+  "pattern-count",
+  "bad-retire"
+]);
+var READY_AFTER = 3;
+var Violation = class extends Error {
+  constructor(rule, message, fix) {
+    super(message);
+    this.rule = rule;
+    this.fix = fix;
+  }
+};
+var bad = (rule, message, fix) => {
+  throw new Violation(rule, message, fix);
+};
+var hashOf = (raw) => createHash("sha256").update(raw).digest("hex");
+var normWho = (w) => String(w ?? "").normalize("NFKC").toLowerCase().replace(/[\s\p{C}\p{Z}]+/gu, "");
+var isAmount = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+var toNumber = (s) => typeof s === "string" && /^(\d+(\.\d*)?|\.\d+)$/.test(s.trim()) ? Number(s) : s;
+var modeOf = (st, rule) => st.dayOne.has(rule) || st.modes[rule] === "enforce" ? "enforce" : "warn";
+var hasEvidence = (e, strict = true) => Array.isArray(e) && e.length > 0 && e.every((x) => x && [x.type, x.ref].every((v) => typeof v === "string" && (strict ? v.trim() : v) !== ""));
+var bare = () => /* @__PURE__ */ Object.create(null);
+var refs = (e) => new Set((e ?? []).map((x) => `${x.type}:${x.ref}`));
+function priorityOf(severity, blast) {
+  const wide = ["container", "system"].includes(blast);
+  if (severity === "high" && wide) return "P1";
+  if (severity === "high" || severity === "medium" && wide) return "P2";
+  return "P3";
+}
+function nextId(prefix, ids) {
+  let max = 0;
+  for (const id of ids) {
+    if (typeof id === "string" && id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))) max = Math.max(max, Number(id.slice(prefix.length)));
+  }
+  return `${prefix}${max + 1}`;
+}
+function empty({ modules = [], enabled = [], modes = {}, config = {}, contract: contract2 = null } = {}) {
+  const st = {
+    n: 0,
+    last: null,
+    lines: /* @__PURE__ */ new Map(),
+    tasks: bare(),
+    waves: bare(),
+    opps: bare(),
+    decisions: bare(),
+    releases: bare(),
+    decisionLog: [],
+    ceremonies: [],
+    postmortemIds: [],
+    warnings: [],
+    exceptions: [],
+    focus: [],
+    focusText: "",
+    pending: [],
+    modes: { ...modes },
+    baseModes: { ...modes },
+    all: modules,
+    on: modules.filter((m) => enabled.includes(m.id)),
+    dayOne: new Set(DAY_ONE),
+    mod: {},
+    config,
+    contract: contract2
+  };
+  for (const m of modules) {
+    for (const r of m.dayOne ?? []) st.dayOne.add(r);
+    st.mod[m.id] = m.init ? m.init({ config, contract: contract2 }) : {};
+  }
+  return st;
+}
+var owner = (st, kind) => st.all.find((m) => (m.kinds ?? []).includes(kind));
+function ruleIsOff(st, rule) {
+  const owns = (m) => (m.dayOne ?? []).includes(rule) || (m.rules ?? []).includes(rule);
+  return st.all.some(owns) && !st.on.some(owns);
+}
+function waveStatus(st, w) {
+  if (st.waves[w]?.closed) return "closed";
+  const members = Object.values(st.tasks).filter((t) => t.wave === w);
+  const settled2 = (t) => t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry;
+  return members.length > 0 && members.every((t) => settled2(t) && t.unexplained === 0) ? "completed" : "open";
+}
+function checkSize(l) {
+  if (l.kind === "warning") return;
+  for (const [field, value] of Object.entries(l)) {
+    if (TOOL_WRITTEN.has(field)) continue;
+    const max = PROSE.has(field) ? LIMITS.text : LIMITS.field;
+    for (const v of [value].flat()) {
+      for (const s of v && typeof v === "object" ? Object.values(v) : [v]) {
+        if (typeof s === "string" && s.length > max) bad("too-long", `${field} is ${s.length} characters, limit ${max}`, "say it in one or two sentences; put the detail in a file and name that file");
+      }
+    }
+  }
+  if (Array.isArray(l.evidence) && l.evidence.length > LIMITS.evidence) bad("too-long", `${l.evidence.length} evidence pointers, limit ${LIMITS.evidence}`, "cite the few that prove it, or one file that lists the rest");
+}
+var sameText = (a, b) => normWho(a) === normWho(b);
+function check(st, l, { replay: replay2 = false } = {}) {
+  const soft = (rule, message, fix) => {
+    if (modeOf(st, rule) === "enforce" && !l.imported) bad(rule, message, fix);
+    if (!l.imported) st.pending.push({ rule, text: message, fix });
+  };
+  const evidenceRule = (rule, message, fix) => l.imported ? void 0 : bad(rule, message, fix);
+  const proven2 = (e) => hasEvidence(e, !replay2);
+  const idOk = (kind, id) => {
+    if (!ID[kind].test(id ?? "")) bad("bad-id", `${kind} id "${id}"`, `${kind} ids look like ${SHAPE[kind]}`);
+  };
+  const short = (field, max) => {
+    const s = l[field];
+    if (typeof s !== "string" || !s.trim()) soft(`no-${field}`, `a ${l.kind} line needs a ${field}`, `add a ${field} (at most ${max} characters)`);
+    else if (s.length > max) soft(`${field}-too-long`, `${field} is ${s.length} characters, limit ${max}`, "shorten it; detail belongs in the acceptance criteria");
+  };
+  const mod = owner(st, l.kind);
+  if (!CORE_KINDS.includes(l.kind) && !mod) bad("bad-kind", `unknown kind "${l.kind}"`, `use one of: ${CORE_KINDS.join(", ")}`);
+  if (mod && !replay2 && !st.on.includes(mod)) bad("module-off", `a ${l.kind} line belongs to the ${mod.id} module, which is off`, `ldgr module on ${mod.id}`);
+  if (typeof l.who !== "string" || !normWho(l.who)) bad("no-who", "every line names who wrote it", "name the writer with --who");
+  if (!l.text && !l.title) bad("no-text", "every line carries one plain sentence", "add the sentence");
+  if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad("no-ts", "every line carries a UTC timestamp", 'add "ts"');
+  if (l.prev !== void 0 && l.prev !== st.last) bad("chain-broken", `line ${l.id} does not follow the line before it`, "a line is never edited, removed or moved; restore the file, then append a correcting line");
+  const t = l.task ? st.tasks[l.task] : void 0;
+  const mustTask = () => {
+    if (!t) bad("unknown-task", `no task "${l.task}"`, `file the task first (ldgr task ${l.task ?? "<id>"} ...)`);
+    return t;
+  };
+  const moveFrom = (...ok) => {
+    mustTask();
+    if (!ok.includes(t.status)) bad("bad-transition", `${l.kind} on ${l.task} while ${t.status}`, `${l.kind} is allowed only from: ${ok.join(", ")}`);
+  };
+  switch (l.kind) {
+    case "wave":
+      idOk("wave", l.wave);
+      if (st.waves[l.wave]) bad("duplicate-wave", `wave "${l.wave}" already exists`, "use a new wave id");
+      short("title", LIMITS.title);
+      short("goal", LIMITS.goal);
+      if (l.skills != null && (!Array.isArray(l.skills) || l.skills.some((s) => typeof s !== "string"))) soft("bad-skills", "skills is a list of skill names", "give each skill its own --skill");
+      break;
+    case "task": {
+      idOk("task", l.task);
+      if (st.tasks[l.task]) bad("duplicate-task", `task "${l.task}" already exists`, "use a new task id; to retry a task, start it again");
+      short("title", LIMITS.title);
+      if (!Array.isArray(l.acceptance) || !l.acceptance.length || l.acceptance.length > LIMITS.criteria || l.acceptance.some((a) => typeof a !== "string" || !a)) {
+        soft("no-acceptance", `a task lists 1 to ${LIMITS.criteria} acceptance criteria`, 'add --accept "what must be true", once per criterion');
+      } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft("acceptance-too-long", `a criterion is over ${LIMITS.criterion} characters`, "split it into two criteria");
+      for (const n of l.needs ?? []) if (!st.tasks[n]) bad("unknown-need", `needs ${n}, which does not exist`, `file the task ${n} first (this also makes a dependency cycle impossible)`);
+      if (l.wave) {
+        if (!st.waves[l.wave]) bad("unknown-wave", `no wave "${l.wave}"`, "open the wave first (ldgr wave)");
+        if (st.waves[l.wave].closed) soft("wave-closed", `wave ${l.wave} is closed by a ceremony`, "put the task in a new wave");
+      }
+      if (l.steps != null && (!Array.isArray(l.steps) || l.steps.length < 1 || l.steps.length > LIMITS.steps || l.steps.some((s) => typeof s !== "string" || !s || s.length > LIMITS.step))) {
+        soft("bad-steps", `steps are 1 to ${LIMITS.steps} outcomes of at most ${LIMITS.step} characters`, "shorten or split the steps");
+      }
+      if (/^B\d+$/.test(l.task)) {
+        if (!SEVERITIES.includes(l.severity)) soft("no-severity", "a bug states its severity first", `add --severity ${SEVERITIES.join(" | ")}`);
+        if (!BLASTS.includes(l.blast)) soft("no-blast", "a bug states its blast radius", `add --blast ${BLASTS.join(" | ")}`);
+        if (!proven2(l.evidence)) soft("bug-no-evidence", "a bug cites the evidence that it fails", "add --evidence (the failing test, command output or file:line)");
+        if (["low", "medium"].includes(l.severity)) soft("bug-not-pooled", `a ${l.severity} bug goes to the pool, not the work`, "file it as an opportunity; only a high bug becomes a task");
+      }
+      if (l.from && st.opps[l.from]?.status !== "pooled") soft("bad-source", `opportunity "${l.from}" is not pooled`, "promote only a pooled opportunity");
+      break;
+    }
+    case "step":
+      moveFrom("in_progress");
+      if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft("step-order", `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
+      else if (l.step !== t.step + 1) soft("step-order", `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
+      break;
+    case "start":
+      moveFrom("open", "failed", "blocked");
+      for (const n of t.needs) if (st.tasks[n].status !== "passed") soft("needs-unmet", `${l.task} needs ${n}, which is ${st.tasks[n].status}`, `finish ${n} (passed) first`);
+      if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, "give it 2 to 4 steps, each an outcome, so one agent works them in order");
+      break;
+    case "block":
+      moveFrom("in_progress");
+      break;
+    case "done":
+      moveFrom("in_progress");
+      if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, "only the agent that started it reports it completed");
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
+      if (t.validator && !(l.evidence ?? []).some((e) => e?.type === "validate") && !st.exceptions.some((x) => x.task === l.task && x.rule === "no-validation")) {
+        evidenceRule("no-validation", `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, "run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence");
+      }
+      if (t.steps.length && t.step < t.steps.length && !l.imported) soft("steps-unfinished", `${l.task} is done at step ${t.step} of ${t.steps.length}`, "close every step, or note why one no longer applies");
+      break;
+    case "verdict": {
+      moveFrom("completed");
+      if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad("self-verdict", "the Evaluator cannot be an agent that did the work", "have a different agent give the verdict");
+      if (!["pass", "fail"].includes(l.result)) bad("bad-result", "result is pass or fail", "add --result pass | fail");
+      if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !["pass", "fail"].includes(c.result))) {
+        bad("no-criteria", "a verdict lists each acceptance criterion with its result", "judge a task that has acceptance criteria");
+      }
+      const missing = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
+      if (missing.length) soft("verdict-missing-criteria", `no result for: ${missing.join("; ")}`, "judge every acceptance criterion the task listed, using its exact words");
+      if (l.result === "pass" !== l.criteria.every((c) => c.result === "pass")) bad("verdict-inconsistent", "pass requires every criterion to pass", "fix the result or the criteria");
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a verdict needs evidence", "add --evidence type:ref");
+      break;
+    }
+    case "postmortem":
+      mustTask();
+      if (!(t.fails > 0 && t.unexplained > 0)) soft("nothing-to-explain", `${l.task} has no unexplained failed verdict`, "a post-mortem follows a failed verdict, once");
+      if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
+      if (!RESOLUTIONS.includes(l.resolution)) soft("bad-resolution", `resolution "${l.resolution}"`, `use one of: ${RESOLUTIONS.join(", ")}`);
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a post-mortem records why, with evidence", "add --evidence type:ref");
+      if (l.resolution === "fixed" && t.status !== "passed") soft("resolution-mismatch", '"fixed" means the task now passed', `status is ${t.status}; use "retry" or "pooled"`);
+      if (l.resolution === "retry" && t.status !== "failed") soft("resolution-mismatch", '"retry" applies to a failed task', `status is ${t.status}`);
+      break;
+    case "note":
+      if (replay2) break;
+      mustTask();
+      if (l.imported) break;
+      if (t.notes.some((n) => sameText(n, l.text))) bad("duplicate-note", `${l.task} already has this note`, "nothing to do: it is recorded");
+      if ((t.noted.get(normWho(l.who)) ?? 0) >= LIMITS.notes) soft("too-many-notes", `${l.who} has written ${LIMITS.notes} notes on ${l.task} since it was started`, "note only what changes what the next agent does; put a running log in a file and cite it");
+      break;
+    case "drop":
+      mustTask();
+      if (t.status === "passed" || t.status === "dropped") bad("bad-transition", `cannot drop a ${t.status} task`, "passed work stays passed");
+      break;
+    case "opportunity":
+      idOk("opportunity", l.opp);
+      if (st.opps[l.opp]) bad("duplicate-opportunity", `opportunity "${l.opp}" exists`, "use a new id");
+      if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
+      if (!Array.isArray(l.from) || !l.from.length || l.from.some((id) => !st.postmortemIds.includes(id) && !st.lines.has(id))) soft("no-source", "an opportunity cites at least one post-mortem or bug line", "add --from <line id>");
+      break;
+    case "decision": {
+      idOk("decision", l.decision);
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a decision without evidence is a guess", "add --evidence type:ref");
+      const prior = st.decisions[l.decision];
+      if (prior) {
+        if (l.for !== prior.id) bad("settled", `${l.decision} is settled`, `to reopen it, name the line it reopens (--for ${prior.id}) and cite new evidence`);
+        const seen = refs(prior.evidence);
+        if (![...refs(l.evidence)].some((r) => !seen.has(r))) bad("no-new-evidence", "reopening needs evidence not already cited", "add a new evidence pointer");
+      }
+      for (const d of l.supersedes ?? []) if (!st.decisions[d]) bad("unknown-decision", `no decision "${d}" to supersede`, "name an existing decision id");
+      if (l.rule !== void 0 && !["warn", "enforce"].includes(l.mode)) bad("bad-mode", `mode "${l.mode}"`, "a decision on a rule sets --mode warn | enforce");
+      if (l.rule !== void 0 && !replay2) checkRule(st, l);
+      break;
+    }
+    case "release":
+      if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release");
+      if (st.releases[l.version]) bad("duplicate-release", `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
+      break;
+    case "ceremony":
+      idOk("ceremony", l.ceremony);
+      if (st.ceremonies.some((c) => c.ceremony === l.ceremony)) bad("duplicate-ceremony", "ceremony id used", "use a new id");
+      for (const w of l.closes ?? []) {
+        if (!st.waves[w]) bad("unknown-wave", `no wave "${w}"`, "close only existing waves");
+        const s = waveStatus(st, w);
+        if (s !== "completed") soft("wave-not-complete", `wave ${w} is ${s}`, "every member must be passed, dropped, or failed with a post-mortem and no retry pending");
+      }
+      for (const p of l.patterns ?? []) {
+        const ids = p.opportunities ?? [];
+        if (!CAUSES.includes(p.cause) || ids.some((id) => st.opps[id]?.cause !== p.cause)) soft("pattern-mismatch", `pattern "${p.cause}" cites an opportunity of another cause or an unknown one`, "list only opportunities with that cause");
+        if (p.count !== ids.length) soft("pattern-count", `count ${p.count} but ${ids.length} opportunities listed`, "count must equal the list");
+      }
+      for (const id of l.retires ?? []) if (st.opps[id]?.status !== "pooled") soft("bad-retire", `${id} is not pooled`, "retire only pooled opportunities");
+      break;
+    case "focus":
+      if (!Array.isArray(l.order) || !l.order.length) bad("no-order", "a focus line lists what comes first", "add --order <id>, first first");
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a change of focus says why, with evidence", "add --evidence type:ref");
+      break;
+    case "exception":
+      mustTask();
+      if (!l.rule) bad("no-rule", "an exception names the rule it excepts", "add --rule <name>");
+      if (!proven2(l.evidence)) evidenceRule("no-evidence", "an exception gives its reason with evidence", "add --evidence type:ref");
+      break;
+    case "warning":
+      if (!l.rule) bad("no-rule", "a warning names its rule", 'add "rule"');
+      break;
+  }
+  const ctx = { bad, config: st.config, contract: st.contract, replay: replay2, soft: replay2 ? () => {
+  } : soft };
+  for (const m of replay2 ? mod ? [mod] : [] : st.on) m.check?.(st, l, ctx);
+  if (!replay2 && !l.imported) checkSize(l);
+}
+function checkRule(st, l) {
+  if (st.dayOne.has(l.rule)) bad("unknown-rule", `"${l.rule}" is always enforced; no decision changes it`, "leave the rule out of the decision");
+  if (!WARN_RULES.has(l.rule) && !st.all.some((m) => (m.rules ?? []).includes(l.rule))) bad("unknown-rule", `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
+  if (l.mode !== "enforce") return;
+  const from = /* @__PURE__ */ new Set();
+  for (const e of l.evidence ?? []) {
+    if (e.type !== "line") continue;
+    const w = st.warnings.find((x) => x.id === e.ref && x.rule === l.rule);
+    if (!w) bad("unproven-rule", `line ${e.ref} is not a warning of "${l.rule}"`, "cite the warning lines ldgr ready lists");
+    from.add(w.task ?? w.about ?? w.id);
+  }
+  if (from.size < READY_AFTER) bad("unproven-rule", `enforcing "${l.rule}" cites its warnings from ${READY_AFTER} different tasks; this cites ${from.size}`, "run ldgr ready, which prints the command once the rule is ready");
+}
+function commit(st, l) {
+  const t = l.task ? st.tasks[l.task] : void 0;
+  if (t) t.lastTs = l.ts;
+  switch (l.kind) {
+    case "wave":
+      st.waves[l.wave] = {
+        id: l.wave,
+        title: l.title ?? "",
+        goal: l.goal ?? "",
+        skills: l.skills ?? [],
+        budget: l.budget ?? null,
+        closed: false,
+        closedBy: null,
+        stage: l.stage ?? null,
+        domain: l.domain ?? null
+      };
+      break;
+    case "task":
+      st.tasks[l.task] = {
+        id: l.task,
+        seq: st.n,
+        title: l.title ?? "",
+        why: l.why ?? "",
+        acceptance: l.acceptance ?? [],
+        skills: l.skills ?? [],
+        severity: l.severity ?? null,
+        blast: l.blast ?? null,
+        priority: /^B\d+$/.test(l.task) ? priorityOf(l.severity, l.blast) : null,
+        status: "open",
+        needs: l.needs ?? [],
+        wave: l.wave ?? null,
+        budget: l.budget ?? null,
+        attempts: 0,
+        fails: 0,
+        unexplained: 0,
+        pendingRetry: false,
+        who: null,
+        workers: /* @__PURE__ */ new Set(),
+        evidence: l.evidence ?? [],
+        verdict: null,
+        steps: l.steps ?? [],
+        step: 0,
+        validator: l.validator ?? null,
+        notes: [],
+        noted: /* @__PURE__ */ new Map(),
+        lastTs: l.ts,
+        stage: l.stage ?? null,
+        domain: l.domain ?? null,
+        capability: l.capability ?? null,
+        goal: l.goal ?? null
+      };
+      if (l.from && st.opps[l.from]) st.opps[l.from].status = "promoted";
+      break;
+    case "step":
+      if (Number.isInteger(l.step)) t.step = Math.max(t.step, l.step);
+      t.workers.add(normWho(l.who));
+      break;
+    case "start":
+      if (t.status !== "blocked") t.attempts += 1;
+      t.status = "in_progress";
+      t.noted = /* @__PURE__ */ new Map();
+      t.who = l.who;
+      t.pendingRetry = false;
+      t.workers.add(normWho(l.who));
+      break;
+    case "block":
+      t.status = "blocked";
+      t.blockedBy = l.text;
+      break;
+    case "done":
+      t.status = "completed";
+      t.evidence = l.evidence ?? [];
+      t.workers.add(normWho(l.who));
+      break;
+    case "verdict":
+      t.status = l.result === "pass" ? "passed" : "failed";
+      t.verdict = { result: l.result, who: l.who, ts: l.ts };
+      t.workers = /* @__PURE__ */ new Set();
+      if (l.result === "fail") {
+        t.fails += 1;
+        t.unexplained += 1;
+      }
+      break;
+    case "postmortem":
+      t.unexplained = 0;
+      t.pendingRetry = l.resolution === "retry";
+      st.postmortemIds.push(l.id);
+      break;
+    case "drop":
+      t.status = "dropped";
+      t.pendingRetry = false;
+      break;
+    case "opportunity":
+      st.opps[l.opp] = { id: l.opp, status: "pooled", cause: l.cause, area: l.capability ?? l.area ?? null, from: l.from, text: l.text };
+      break;
+    case "decision":
+      for (const d of st.decisionLog) if (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) d.superseded = true;
+      st.decisions[l.decision] = { id: l.id, evidence: l.evidence, rule: l.rule ?? null, mode: l.mode ?? null };
+      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? "", evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, superseded: false });
+      st.modes = { ...st.baseModes };
+      for (const d of st.decisionLog) if (d.rule && !d.superseded) st.modes[d.rule] = d.mode;
+      break;
+    case "release":
+      st.releases[l.version] = { files: l.files, ts: l.ts, who: l.who };
+      break;
+    case "ceremony":
+      for (const w of l.closes ?? []) {
+        st.waves[w].closed = true;
+        st.waves[w].closedBy = l.ceremony;
+      }
+      for (const id of l.retires ?? []) if (st.opps[id]) st.opps[id].status = "retired";
+      st.ceremonies.push(l);
+      break;
+    case "focus":
+      st.focus = l.order;
+      st.focusText = l.text ?? "";
+      break;
+    case "exception":
+      st.exceptions.push({ task: l.task, rule: l.rule, id: l.id, text: l.text });
+      break;
+    case "warning":
+      st.warnings.push({ id: l.id, rule: l.rule, about: l.about ?? null, task: l.task ?? null, text: l.text ?? "", fix: l.fix ?? "", ts: l.ts });
+      break;
+    case "note":
+      if (t) {
+        t.notes.push(l.text);
+        t.noted.set(normWho(l.who), (t.noted.get(normWho(l.who)) ?? 0) + 1);
+      }
+      break;
+  }
+  for (const m of st.all) m.commit?.(st, l, { config: st.config });
+}
+function withIds(st, line) {
+  const l = { ...line, id: line.id ?? `L${st.n + 1}` };
+  const field = ID_FIELD[l.kind];
+  if (field && !l[field]) {
+    const used = {
+      wave: () => Object.keys(st.waves),
+      task: () => Object.keys(st.tasks),
+      opportunity: () => Object.keys(st.opps),
+      decision: () => Object.keys(st.decisions),
+      ceremony: () => st.ceremonies.map((c) => c.ceremony)
+    }[l.kind]();
+    const prefix = { wave: "W", task: l.severity ? "B" : "T", opportunity: "I", decision: "D", ceremony: "C" }[l.kind];
+    l[field] = nextId(prefix, used);
+  }
+  owner(st, l.kind)?.assignId?.(st, l);
+  return l;
+}
+function take(st, l, raw) {
+  st.n += 1;
+  st.lines.set(l.id, l);
+  st.last = hashOf(raw);
+  commit(st, l);
+}
+function apply(st, line) {
+  const l = withIds(st, line);
+  st.pending = [];
+  check(st, l);
+  take(st, l, JSON.stringify(l));
+  const warnings = st.pending;
+  st.pending = [];
+  return { line: l, warnings };
+}
+function replay(text, opts = {}) {
+  const st = empty(opts);
+  const rows = text.split("\n");
+  if (rows.at(-1) === "") rows.pop();
+  rows.forEach((raw, i) => {
+    try {
+      if (!raw.trim()) bad("chain-broken", `line ${i + 1} is empty; the writer never leaves one`, "restore the ledger from version control");
+      let l = null;
+      try {
+        l = JSON.parse(raw);
+      } catch {
+      }
+      if (!l || typeof l !== "object" || Array.isArray(l)) bad("chain-broken", `line ${i + 1} is not one complete JSON record`, "restore the ledger from version control");
+      if (l.prev === void 0) bad("chain-broken", `line ${i + 1} has no prev`, "every line names the hash of the line before it");
+      st.pending = [];
+      check(st, l, { replay: true });
+      take(st, l, raw);
+    } catch (e) {
+      if (e instanceof Violation) e.line = i + 1;
+      throw e;
+    }
+  });
+  st.pending = [];
+  return st;
+}
+function serialise(st, line) {
+  return JSON.stringify({ ...withIds(st, line), prev: st.last });
+}
+var unmet = (st, t) => t.needs.filter((n) => st.tasks[n].status !== "passed");
+var shown = (st, t) => t.status === "open" ? unmet(st, t).length ? "waiting" : "ready" : t.status === "failed" && t.pendingRetry ? "retry" : t.status;
+var laneOf = (status) => ({
+  blocked: "needs",
+  failed: "needs",
+  ready: "open",
+  waiting: "open",
+  retry: "open",
+  in_progress: "in_progress",
+  completed: "awaiting",
+  passed: "passed",
+  dropped: "dropped"
+})[status];
+function orderKey(st, t) {
+  const f = [t.id, t.wave, t.capability, t.domain].map((x) => x ? st.focus.indexOf(x) : -1).filter((i) => i >= 0);
+  const ranks = st.on.map((m) => m.rank?.(st, t)).filter((r) => Number.isFinite(r));
+  return [f.length ? Math.min(...f) : st.focus.length, ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
+}
+var byOrder = (st) => (a, b) => {
+  const x = orderKey(st, a), y = orderKey(st, b);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+};
+var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !st.on.some((m) => m.holds?.(st, t))).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
+var stale = (st, now, hours = 48) => Object.values(st.tasks).filter((t) => t.status === "in_progress" && (Date.parse(now) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
+var staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hours ?? 48;
+function readyToEnforce(st) {
+  const by = bare();
+  for (const w of st.warnings) if (modeOf(st, w.rule) === "warn" && !ruleIsOff(st, w.rule)) (by[w.rule] ??= /* @__PURE__ */ new Set()).add(w.task ?? w.about ?? w.id);
+  return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
+}
+function say(st, t, staleIds = []) {
+  const s = shown(st, t);
+  if (staleIds.includes(t.id)) return { tone: "warn", label: "Stalled", detail: `no update since ${String(t.lastTs).slice(0, 10)}` };
+  if (s === "in_progress") return { tone: "live", label: "In progress", detail: t.steps.length ? `${t.step} of ${t.steps.length} steps done` : "no steps set" };
+  if (s === "blocked") return { tone: "stop", label: "Blocked", detail: t.blockedBy ?? "" };
+  if (s === "completed") return { tone: "warn", label: "Awaiting review", detail: "done, not yet judged" };
+  if (s === "passed") return { tone: "good", label: "Passed", detail: "" };
+  if (s === "retry") return { tone: "stop", label: "Failed, retrying", detail: "" };
+  if (s === "failed") return { tone: "stop", label: "Failed", detail: "" };
+  if (s === "waiting") return { tone: "quiet", label: "Waiting", detail: `on ${unmet(st, t).join(", ")}` };
+  if (s === "dropped") return { tone: "quiet", label: "Dropped", detail: "" };
+  return { tone: "ready", label: "Ready", detail: "" };
+}
+function attention(st, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
+  const tasks = Object.values(st.tasks);
+  const item = (tone, why, href, id) => ({ tone, why, href, id });
+  const task = (t, tone, why) => item(tone, why, `#/task/${t.id}`, t.id);
+  const late2 = stale(st, now, staleHours(st));
+  const out = [
+    ...tasks.filter((t) => t.status === "blocked").map((t) => task(t, "stop", `${t.id} is blocked: ${t.blockedBy}`)),
+    ...tasks.filter((t) => t.status === "failed" && t.unexplained > 0).map((t) => task(t, "warn", `${t.id} failed and has no post-mortem`)),
+    ...tasks.filter((t) => t.status === "completed").map((t) => task(t, "warn", `${t.id} is done, waiting for another agent's verdict`)),
+    ...tasks.filter((t) => late2.includes(t.id)).map((t) => task(t, "warn", `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
+    ...readyToEnforce(st).map((r) => item("info", `${r.rule} has warned on ${r.runs} tasks: ready to enforce`, "#/rules", r.rule)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => item("info", `Wave ${w} is complete: hold its ceremony`, "#/waves", w)),
+    ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: "", ...a }))
+  ];
+  const rank = { stop: 0, warn: 1, info: 2 };
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+var fit = (s, w) => s.length <= w ? s : `${s.slice(0, w - 1)}…`;
+function wrapped(label, text, most = LIMITS.text) {
+  const room = LIMITS.width - 9;
+  const out = [];
+  let cur = "";
+  for (let word of fit(String(text), most).split(/\s+/).filter(Boolean)) {
+    if (cur && cur.length + 1 + word.length > room) {
+      out.push(cur);
+      cur = "";
+    }
+    while (word.length > room) {
+      out.push(word.slice(0, room));
+      word = word.slice(room);
+    }
+    cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur) out.push(cur);
+  return out.map((s, i) => `${(i ? "" : label).padEnd(9)}${s}`);
+}
+function brief(st, id) {
+  const t = st.tasks[id];
+  if (!t) bad("unknown-task", `no task "${id}"`, "run ldgr ready to see task ids");
+  const wv = t.wave ? st.waves[t.wave] : null;
+  const skills = [.../* @__PURE__ */ new Set([...wv?.skills ?? [], ...t.skills])];
+  const out = [`${t.id}  ${t.title}${wv ? `   (wave ${wv.id}: ${wv.title})` : ""}`];
+  const where = [t.stage, t.domain, t.capability, t.goal].filter(Boolean).join(" › ");
+  if (where) out.push(`space    ${where}`);
+  if (wv) out.push(`goal     ${wv.goal}`);
+  if (skills.length) out.push(`skills   ${skills.join(", ")}`);
+  if (t.validator) out.push(`validate ${t.validator}`);
+  out.push(`state    ${shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
+  for (const m of st.on) out.push(...m.brief?.(st, t) ?? []);
+  if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
+  t.steps.forEach((s, i) => out.push(`${i === 0 ? "steps  " : "       "}  ${i + 1}. ${s}${i < t.step ? "  done" : ""}`));
+  t.acceptance.forEach((a, i) => out.push(...wrapped(i === 0 ? "accept" : "", `${i + 1}. ${a}`, LIMITS.field)));
+  if (!t.needs.length) out.push("needs    none");
+  t.needs.forEach((n, i) => {
+    const d = st.tasks[n];
+    const proof = d.status === "open" ? null : d.evidence[0];
+    out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${shown(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
+  });
+  for (const note of t.notes.slice(-3)) out.push(...wrapped("note", note));
+  return out.join("\n");
+}
+
+// core/store.mjs
+import { chmodSync, closeSync, existsSync as existsSync2, fsyncSync, linkSync, lstatSync, openSync, readFileSync as readFileSync3, readdirSync as readdirSync2, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash as createHash3 } from "node:crypto";
+import { basename, dirname as dirname2, join as join2, relative, resolve as resolve2, sep } from "node:path";
+
+// node_modules/yaml/browser/dist/index.js
+var dist_exports = {};
+__export(dist_exports, {
+  Alias: () => Alias,
+  CST: () => cst_exports,
+  Composer: () => Composer,
+  Document: () => Document,
+  Lexer: () => Lexer,
+  LineCounter: () => LineCounter,
+  Pair: () => Pair,
+  Parser: () => Parser,
+  Scalar: () => Scalar,
+  Schema: () => Schema,
+  YAMLError: () => YAMLError,
+  YAMLMap: () => YAMLMap,
+  YAMLParseError: () => YAMLParseError,
+  YAMLSeq: () => YAMLSeq,
+  YAMLWarning: () => YAMLWarning,
+  isAlias: () => isAlias,
+  isCollection: () => isCollection,
+  isDocument: () => isDocument,
+  isMap: () => isMap,
+  isNode: () => isNode,
+  isPair: () => isPair,
+  isScalar: () => isScalar,
+  isSeq: () => isSeq,
+  parse: () => parse,
+  parseAllDocuments: () => parseAllDocuments,
+  parseDocument: () => parseDocument,
+  stringify: () => stringify3,
+  visit: () => visit,
+  visitAsync: () => visitAsync
+});
+
+// node_modules/yaml/browser/dist/nodes/identity.js
+var ALIAS = /* @__PURE__ */ Symbol.for("yaml.alias");
+var DOC = /* @__PURE__ */ Symbol.for("yaml.document");
+var MAP = /* @__PURE__ */ Symbol.for("yaml.map");
+var PAIR = /* @__PURE__ */ Symbol.for("yaml.pair");
+var SCALAR = /* @__PURE__ */ Symbol.for("yaml.scalar");
+var SEQ = /* @__PURE__ */ Symbol.for("yaml.seq");
+var NODE_TYPE = /* @__PURE__ */ Symbol.for("yaml.node.type");
+var isAlias = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
+var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
+var isMap = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
+var isScalar = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+var isSeq = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+function isCollection(node) {
+  if (node && typeof node === "object")
+    switch (node[NODE_TYPE]) {
+      case MAP:
+      case SEQ:
+        return true;
+    }
+  return false;
+}
+function isNode(node) {
+  if (node && typeof node === "object")
+    switch (node[NODE_TYPE]) {
+      case ALIAS:
+      case MAP:
+      case SCALAR:
+      case SEQ:
+        return true;
+    }
+  return false;
+}
+var hasAnchor = (node) => (isScalar(node) || isCollection(node)) && !!node.anchor;
+
+// node_modules/yaml/browser/dist/visit.js
+var BREAK = /* @__PURE__ */ Symbol("break visit");
+var SKIP = /* @__PURE__ */ Symbol("skip children");
+var REMOVE = /* @__PURE__ */ Symbol("remove node");
+function visit(node, visitor) {
+  const visitor_ = initVisitor(visitor);
+  if (isDocument(node)) {
+    const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
+    if (cd === REMOVE)
+      node.contents = null;
+  } else
+    visit_(null, node, visitor_, Object.freeze([]));
+}
+visit.BREAK = BREAK;
+visit.SKIP = SKIP;
+visit.REMOVE = REMOVE;
+function visit_(key, node, visitor, path) {
+  const ctrl = callVisitor(key, node, visitor, path);
+  if (isNode(ctrl) || isPair(ctrl)) {
+    replaceNode(key, path, ctrl);
+    return visit_(key, ctrl, visitor, path);
+  }
+  if (typeof ctrl !== "symbol") {
+    if (isCollection(node)) {
+      path = Object.freeze(path.concat(node));
+      for (let i = 0; i < node.items.length; ++i) {
+        const ci = visit_(i, node.items[i], visitor, path);
+        if (typeof ci === "number")
+          i = ci - 1;
+        else if (ci === BREAK)
+          return BREAK;
+        else if (ci === REMOVE) {
+          node.items.splice(i, 1);
+          i -= 1;
+        }
+      }
+    } else if (isPair(node)) {
+      path = Object.freeze(path.concat(node));
+      const ck = visit_("key", node.key, visitor, path);
+      if (ck === BREAK)
+        return BREAK;
+      else if (ck === REMOVE)
+        node.key = null;
+      const cv = visit_("value", node.value, visitor, path);
+      if (cv === BREAK)
+        return BREAK;
+      else if (cv === REMOVE)
+        node.value = null;
+    }
+  }
+  return ctrl;
+}
+async function visitAsync(node, visitor) {
+  const visitor_ = initVisitor(visitor);
+  if (isDocument(node)) {
+    const cd = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
+    if (cd === REMOVE)
+      node.contents = null;
+  } else
+    await visitAsync_(null, node, visitor_, Object.freeze([]));
+}
+visitAsync.BREAK = BREAK;
+visitAsync.SKIP = SKIP;
+visitAsync.REMOVE = REMOVE;
+async function visitAsync_(key, node, visitor, path) {
+  const ctrl = await callVisitor(key, node, visitor, path);
+  if (isNode(ctrl) || isPair(ctrl)) {
+    replaceNode(key, path, ctrl);
+    return visitAsync_(key, ctrl, visitor, path);
+  }
+  if (typeof ctrl !== "symbol") {
+    if (isCollection(node)) {
+      path = Object.freeze(path.concat(node));
+      for (let i = 0; i < node.items.length; ++i) {
+        const ci = await visitAsync_(i, node.items[i], visitor, path);
+        if (typeof ci === "number")
+          i = ci - 1;
+        else if (ci === BREAK)
+          return BREAK;
+        else if (ci === REMOVE) {
+          node.items.splice(i, 1);
+          i -= 1;
+        }
+      }
+    } else if (isPair(node)) {
+      path = Object.freeze(path.concat(node));
+      const ck = await visitAsync_("key", node.key, visitor, path);
+      if (ck === BREAK)
+        return BREAK;
+      else if (ck === REMOVE)
+        node.key = null;
+      const cv = await visitAsync_("value", node.value, visitor, path);
+      if (cv === BREAK)
+        return BREAK;
+      else if (cv === REMOVE)
+        node.value = null;
+    }
+  }
+  return ctrl;
+}
+function initVisitor(visitor) {
+  if (typeof visitor === "object" && (visitor.Collection || visitor.Node || visitor.Value)) {
+    return Object.assign({
+      Alias: visitor.Node,
+      Map: visitor.Node,
+      Scalar: visitor.Node,
+      Seq: visitor.Node
+    }, visitor.Value && {
+      Map: visitor.Value,
+      Scalar: visitor.Value,
+      Seq: visitor.Value
+    }, visitor.Collection && {
+      Map: visitor.Collection,
+      Seq: visitor.Collection
+    }, visitor);
+  }
+  return visitor;
+}
+function callVisitor(key, node, visitor, path) {
+  if (typeof visitor === "function")
+    return visitor(key, node, path);
+  if (isMap(node))
+    return visitor.Map?.(key, node, path);
+  if (isSeq(node))
+    return visitor.Seq?.(key, node, path);
+  if (isPair(node))
+    return visitor.Pair?.(key, node, path);
+  if (isScalar(node))
+    return visitor.Scalar?.(key, node, path);
+  if (isAlias(node))
+    return visitor.Alias?.(key, node, path);
+  return void 0;
+}
+function replaceNode(key, path, node) {
+  const parent = path[path.length - 1];
+  if (isCollection(parent)) {
+    parent.items[key] = node;
+  } else if (isPair(parent)) {
+    if (key === "key")
+      parent.key = node;
+    else
+      parent.value = node;
+  } else if (isDocument(parent)) {
+    parent.contents = node;
+  } else {
+    const pt = isAlias(parent) ? "alias" : "scalar";
+    throw new Error(`Cannot replace node with ${pt} parent`);
+  }
+}
+
+// node_modules/yaml/browser/dist/doc/directives.js
+var escapeChars = {
+  "!": "%21",
+  ",": "%2C",
+  "[": "%5B",
+  "]": "%5D",
+  "{": "%7B",
+  "}": "%7D"
+};
+var escapeTagName = (tn) => tn.replace(/[!,[\]{}]/g, (ch) => escapeChars[ch]);
+var Directives = class _Directives {
+  constructor(yaml, tags) {
+    this.docStart = null;
+    this.docEnd = false;
+    this.yaml = Object.assign({}, _Directives.defaultYaml, yaml);
+    this.tags = Object.assign({}, _Directives.defaultTags, tags);
+  }
+  clone() {
+    const copy = new _Directives(this.yaml, this.tags);
+    copy.docStart = this.docStart;
+    return copy;
+  }
+  /**
+   * During parsing, get a Directives instance for the current document and
+   * update the stream state according to the current version's spec.
+   */
+  atDocument() {
+    const res = new _Directives(this.yaml, this.tags);
+    switch (this.yaml.version) {
+      case "1.1":
+        this.atNextDocument = true;
+        break;
+      case "1.2":
+        this.atNextDocument = false;
+        this.yaml = {
+          explicit: _Directives.defaultYaml.explicit,
+          version: "1.2"
+        };
+        this.tags = Object.assign({}, _Directives.defaultTags);
+        break;
+    }
+    return res;
+  }
+  /**
+   * @param onError - May be called even if the action was successful
+   * @returns `true` on success
+   */
+  add(line, onError) {
+    if (this.atNextDocument) {
+      this.yaml = { explicit: _Directives.defaultYaml.explicit, version: "1.1" };
+      this.tags = Object.assign({}, _Directives.defaultTags);
+      this.atNextDocument = false;
+    }
+    const parts2 = line.trim().split(/[ \t]+/);
+    const name = parts2.shift();
+    switch (name) {
+      case "%TAG": {
+        if (parts2.length !== 2) {
+          onError(0, "%TAG directive should contain exactly two parts");
+          if (parts2.length < 2)
+            return false;
+        }
+        const [handle, prefix] = parts2;
+        this.tags[handle] = prefix;
+        return true;
+      }
+      case "%YAML": {
+        this.yaml.explicit = true;
+        if (parts2.length !== 1) {
+          onError(0, "%YAML directive should contain exactly one part");
+          return false;
+        }
+        const [version] = parts2;
+        if (version === "1.1" || version === "1.2") {
+          this.yaml.version = version;
+          return true;
+        } else {
+          const isValid = /^\d+\.\d+$/.test(version);
+          onError(6, `Unsupported YAML version ${version}`, isValid);
+          return false;
+        }
+      }
+      default:
+        onError(0, `Unknown directive ${name}`, true);
+        return false;
+    }
+  }
+  /**
+   * Resolves a tag, matching handles to those defined in %TAG directives.
+   *
+   * @returns Resolved tag, which may also be the non-specific tag `'!'` or a
+   *   `'!local'` tag, or `null` if unresolvable.
+   */
+  tagName(source, onError) {
+    if (source === "!")
+      return "!";
+    if (source[0] !== "!") {
+      onError(`Not a valid tag: ${source}`);
+      return null;
+    }
+    if (source[1] === "<") {
+      const verbatim = source.slice(2, -1);
+      if (verbatim === "!" || verbatim === "!!") {
+        onError(`Verbatim tags aren't resolved, so ${source} is invalid.`);
+        return null;
+      }
+      if (source[source.length - 1] !== ">")
+        onError("Verbatim tags must end with a >");
+      return verbatim;
+    }
+    const [, handle, suffix] = source.match(/^(.*!)([^!]*)$/s);
+    if (!suffix)
+      onError(`The ${source} tag has no suffix`);
+    const prefix = this.tags[handle];
+    if (prefix) {
+      try {
+        return prefix + decodeURIComponent(suffix);
+      } catch (error) {
+        onError(String(error));
+        return null;
+      }
+    }
+    if (handle === "!")
+      return source;
+    onError(`Could not resolve tag: ${source}`);
+    return null;
+  }
+  /**
+   * Given a fully resolved tag, returns its printable string form,
+   * taking into account current tag prefixes and defaults.
+   */
+  tagString(tag) {
+    for (const [handle, prefix] of Object.entries(this.tags)) {
+      if (tag.startsWith(prefix))
+        return handle + escapeTagName(tag.substring(prefix.length));
+    }
+    return tag[0] === "!" ? tag : `!<${tag}>`;
+  }
+  toString(doc) {
+    const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
+    const tagEntries = Object.entries(this.tags);
+    let tagNames;
+    if (doc && tagEntries.length > 0 && isNode(doc.contents)) {
+      const tags = {};
+      visit(doc.contents, (_key, node) => {
+        if (isNode(node) && node.tag)
+          tags[node.tag] = true;
+      });
+      tagNames = Object.keys(tags);
+    } else
+      tagNames = [];
+    for (const [handle, prefix] of tagEntries) {
+      if (handle === "!!" && prefix === "tag:yaml.org,2002:")
+        continue;
+      if (!doc || tagNames.some((tn) => tn.startsWith(prefix)))
+        lines.push(`%TAG ${handle} ${prefix}`);
+    }
+    return lines.join("\n");
+  }
+};
+Directives.defaultYaml = { explicit: false, version: "1.2" };
+Directives.defaultTags = { "!!": "tag:yaml.org,2002:" };
+
+// node_modules/yaml/browser/dist/doc/anchors.js
+function anchorIsValid(anchor) {
+  if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
+    const sa = JSON.stringify(anchor);
+    const msg = `Anchor must not contain whitespace or control characters: ${sa}`;
+    throw new Error(msg);
+  }
+  return true;
+}
+function anchorNames(root) {
+  const anchors = /* @__PURE__ */ new Set();
+  visit(root, {
+    Value(_key, node) {
+      if (node.anchor)
+        anchors.add(node.anchor);
+    }
+  });
+  return anchors;
+}
+function findNewAnchor(prefix, exclude) {
+  for (let i = 1; true; ++i) {
+    const name = `${prefix}${i}`;
+    if (!exclude.has(name))
+      return name;
+  }
+}
+function createNodeAnchors(doc, prefix) {
+  const aliasObjects = [];
+  const sourceObjects = /* @__PURE__ */ new Map();
+  let prevAnchors = null;
+  return {
+    onAnchor: (source) => {
+      aliasObjects.push(source);
+      prevAnchors ?? (prevAnchors = anchorNames(doc));
+      const anchor = findNewAnchor(prefix, prevAnchors);
+      prevAnchors.add(anchor);
+      return anchor;
+    },
+    /**
+     * With circular references, the source node is only resolved after all
+     * of its child nodes are. This is why anchors are set only after all of
+     * the nodes have been created.
+     */
+    setAnchors: () => {
+      for (const source of aliasObjects) {
+        const ref = sourceObjects.get(source);
+        if (typeof ref === "object" && ref.anchor && (isScalar(ref.node) || isCollection(ref.node))) {
+          ref.node.anchor = ref.anchor;
+        } else {
+          const error = new Error("Failed to resolve repeated object (this should not happen)");
+          error.source = source;
+          throw error;
+        }
+      }
+    },
+    sourceObjects
+  };
+}
+
+// node_modules/yaml/browser/dist/doc/applyReviver.js
+function applyReviver(reviver, obj, key, val) {
+  if (val && typeof val === "object") {
+    if (Array.isArray(val)) {
+      for (let i = 0, len = val.length; i < len; ++i) {
+        const v0 = val[i];
+        const v1 = applyReviver(reviver, val, String(i), v0);
+        if (v1 === void 0)
+          delete val[i];
+        else if (v1 !== v0)
+          val[i] = v1;
+      }
+    } else if (val instanceof Map) {
+      for (const k of Array.from(val.keys())) {
+        const v0 = val.get(k);
+        const v1 = applyReviver(reviver, val, k, v0);
+        if (v1 === void 0)
+          val.delete(k);
+        else if (v1 !== v0)
+          val.set(k, v1);
+      }
+    } else if (val instanceof Set) {
+      for (const v0 of Array.from(val)) {
+        const v1 = applyReviver(reviver, val, v0, v0);
+        if (v1 === void 0)
+          val.delete(v0);
+        else if (v1 !== v0) {
+          val.delete(v0);
+          val.add(v1);
+        }
+      }
+    } else {
+      for (const [k, v0] of Object.entries(val)) {
+        const v1 = applyReviver(reviver, val, k, v0);
+        if (v1 === void 0)
+          delete val[k];
+        else if (v1 !== v0)
+          val[k] = v1;
+      }
+    }
+  }
+  return reviver.call(obj, key, val);
+}
+
+// node_modules/yaml/browser/dist/nodes/toJS.js
+function toJS(value, arg, ctx) {
+  if (Array.isArray(value))
+    return value.map((v, i) => toJS(v, String(i), ctx));
+  if (value && typeof value.toJSON === "function") {
+    if (!ctx || !hasAnchor(value))
+      return value.toJSON(arg, ctx);
+    const data = { aliasCount: 0, count: 1, res: void 0 };
+    ctx.anchors.set(value, data);
+    ctx.onCreate = (res2) => {
+      data.res = res2;
+      delete ctx.onCreate;
+    };
+    const res = value.toJSON(arg, ctx);
+    if (ctx.onCreate)
+      ctx.onCreate(res);
+    return res;
+  }
+  if (typeof value === "bigint" && !ctx?.keep)
+    return Number(value);
+  return value;
+}
+
+// node_modules/yaml/browser/dist/nodes/Node.js
+var NodeBase = class {
+  constructor(type) {
+    Object.defineProperty(this, NODE_TYPE, { value: type });
+  }
+  /** Create a copy of this node.  */
+  clone() {
+    const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
+    if (this.range)
+      copy.range = this.range.slice();
+    return copy;
+  }
+  /** A plain JavaScript representation of this node. */
+  toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
+    if (!isDocument(doc))
+      throw new TypeError("A document argument is required");
+    const ctx = {
+      anchors: /* @__PURE__ */ new Map(),
+      doc,
+      keep: true,
+      mapAsMap: mapAsMap === true,
+      mapKeyWarned: false,
+      maxAliasCount: typeof maxAliasCount === "number" ? maxAliasCount : 100
+    };
+    const res = toJS(this, "", ctx);
+    if (typeof onAnchor === "function")
+      for (const { count, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count);
+    return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
+  }
+};
+
+// node_modules/yaml/browser/dist/nodes/Alias.js
+var Alias = class extends NodeBase {
+  constructor(source) {
+    super(ALIAS);
+    this.source = source;
+    Object.defineProperty(this, "tag", {
+      set() {
+        throw new Error("Alias nodes cannot have tags");
+      }
+    });
+  }
+  /**
+   * Resolve the value of this alias within `doc`, finding the last
+   * instance of the `source` anchor before this node.
+   */
+  resolve(doc, ctx) {
+    if (ctx?.maxAliasCount === 0)
+      throw new ReferenceError("Alias resolution is disabled");
+    let nodes;
+    if (ctx?.aliasResolveCache) {
+      nodes = ctx.aliasResolveCache;
+    } else {
+      nodes = [];
+      visit(doc, {
+        Node: (_key, node) => {
+          if (isAlias(node) || hasAnchor(node))
+            nodes.push(node);
+        }
+      });
+      if (ctx)
+        ctx.aliasResolveCache = nodes;
+    }
+    let found = void 0;
+    for (const node of nodes) {
+      if (node === this)
+        break;
+      if (node.anchor === this.source)
+        found = node;
+    }
+    if (found && ctx) {
+      const { anchors, doc: doc2, maxAliasCount } = ctx;
+      let data = anchors.get(found);
+      if (!data) {
+        toJS(found, null, ctx);
+        data = anchors.get(found);
+      }
+      if (data?.res === void 0) {
+        const msg = "This should not happen: Alias anchor was not resolved?";
+        throw new ReferenceError(msg);
+      }
+      if (maxAliasCount >= 0) {
+        data.count += 1;
+        if (data.aliasCount === 0)
+          data.aliasCount = getAliasCount(doc2, found, anchors);
+        if (data.count * data.aliasCount > maxAliasCount) {
+          const msg = "Excessive alias count indicates a resource exhaustion attack";
+          throw new ReferenceError(msg);
+        }
+      }
+    }
+    return found;
+  }
+  toJSON(_arg, ctx) {
+    if (!ctx)
+      return { source: this.source };
+    const source = this.resolve(ctx.doc, ctx);
+    if (!source) {
+      const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
+      throw new ReferenceError(msg);
+    }
+    return ctx.anchors.get(source).res;
+  }
+  toString(ctx, _onComment, _onChompKeep) {
+    const src = `*${this.source}`;
+    if (ctx) {
+      anchorIsValid(this.source);
+      if (ctx.options.verifyAliasOrder && !ctx.anchors.has(this.source)) {
+        const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
+        throw new Error(msg);
+      }
+      if (ctx.implicitKey)
+        return `${src} `;
+    }
+    return src;
+  }
+};
+function getAliasCount(doc, node, anchors) {
+  if (isAlias(node)) {
+    const source = node.resolve(doc);
+    const anchor = anchors && source && anchors.get(source);
+    return anchor ? anchor.count * anchor.aliasCount : 0;
+  } else if (isCollection(node)) {
+    let count = 0;
+    for (const item of node.items) {
+      const c = getAliasCount(doc, item, anchors);
+      if (c > count)
+        count = c;
+    }
+    return count;
+  } else if (isPair(node)) {
+    const kc = getAliasCount(doc, node.key, anchors);
+    const vc = getAliasCount(doc, node.value, anchors);
+    return Math.max(kc, vc);
+  }
+  return 1;
+}
+
+// node_modules/yaml/browser/dist/nodes/Scalar.js
+var isScalarValue = (value) => !value || typeof value !== "function" && typeof value !== "object";
+var Scalar = class extends NodeBase {
+  constructor(value) {
+    super(SCALAR);
+    this.value = value;
+  }
+  toJSON(arg, ctx) {
+    return ctx?.keep ? this.value : toJS(this.value, arg, ctx);
+  }
+  toString() {
+    return String(this.value);
+  }
+};
+Scalar.BLOCK_FOLDED = "BLOCK_FOLDED";
+Scalar.BLOCK_LITERAL = "BLOCK_LITERAL";
+Scalar.PLAIN = "PLAIN";
+Scalar.QUOTE_DOUBLE = "QUOTE_DOUBLE";
+Scalar.QUOTE_SINGLE = "QUOTE_SINGLE";
+
+// node_modules/yaml/browser/dist/doc/createNode.js
+var defaultTagPrefix = "tag:yaml.org,2002:";
+function findTagObject(value, tagName, tags) {
+  if (tagName) {
+    const match = tags.filter((t) => t.tag === tagName);
+    const tagObj = match.find((t) => !t.format) ?? match[0];
+    if (!tagObj)
+      throw new Error(`Tag ${tagName} not found`);
+    return tagObj;
+  }
+  return tags.find((t) => t.identify?.(value) && !t.format);
+}
+function createNode(value, tagName, ctx) {
+  if (isDocument(value))
+    value = value.contents;
+  if (isNode(value))
+    return value;
+  if (isPair(value)) {
+    const map2 = ctx.schema[MAP].createNode?.(ctx.schema, null, ctx);
+    map2.items.push(value);
+    return map2;
+  }
+  if (value instanceof String || value instanceof Number || value instanceof Boolean || typeof BigInt !== "undefined" && value instanceof BigInt) {
+    value = value.valueOf();
+  }
+  const { aliasDuplicateObjects, onAnchor, onTagObj, schema: schema4, sourceObjects } = ctx;
+  let ref = void 0;
+  if (aliasDuplicateObjects && value && typeof value === "object") {
+    ref = sourceObjects.get(value);
+    if (ref) {
+      ref.anchor ?? (ref.anchor = onAnchor(value));
+      return new Alias(ref.anchor);
+    } else {
+      ref = { anchor: null, node: null };
+      sourceObjects.set(value, ref);
+    }
+  }
+  if (tagName?.startsWith("!!"))
+    tagName = defaultTagPrefix + tagName.slice(2);
+  let tagObj = findTagObject(value, tagName, schema4.tags);
+  if (!tagObj) {
+    if (value && typeof value.toJSON === "function") {
+      value = value.toJSON();
+    }
+    if (!value || typeof value !== "object") {
+      const node2 = new Scalar(value);
+      if (ref)
+        ref.node = node2;
+      return node2;
+    }
+    tagObj = value instanceof Map ? schema4[MAP] : Symbol.iterator in Object(value) ? schema4[SEQ] : schema4[MAP];
+  }
+  if (onTagObj) {
+    onTagObj(tagObj);
+    delete ctx.onTagObj;
+  }
+  const node = tagObj?.createNode ? tagObj.createNode(ctx.schema, value, ctx) : typeof tagObj?.nodeClass?.from === "function" ? tagObj.nodeClass.from(ctx.schema, value, ctx) : new Scalar(value);
+  if (tagName)
+    node.tag = tagName;
+  else if (!tagObj.default)
+    node.tag = tagObj.tag;
+  if (ref)
+    ref.node = node;
+  return node;
+}
+
+// node_modules/yaml/browser/dist/nodes/Collection.js
+function collectionFromPath(schema4, path, value) {
+  let v = value;
+  for (let i = path.length - 1; i >= 0; --i) {
+    const k = path[i];
+    if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
+      const a = [];
+      a[k] = v;
+      v = a;
+    } else {
+      v = /* @__PURE__ */ new Map([[k, v]]);
+    }
+  }
+  return createNode(v, void 0, {
+    aliasDuplicateObjects: false,
+    keepUndefined: false,
+    onAnchor: () => {
+      throw new Error("This should not happen, please report a bug.");
+    },
+    schema: schema4,
+    sourceObjects: /* @__PURE__ */ new Map()
+  });
+}
+var isEmptyPath = (path) => path == null || typeof path === "object" && !!path[Symbol.iterator]().next().done;
+var Collection = class extends NodeBase {
+  constructor(type, schema4) {
+    super(type);
+    Object.defineProperty(this, "schema", {
+      value: schema4,
+      configurable: true,
+      enumerable: false,
+      writable: true
+    });
+  }
+  /**
+   * Create a copy of this collection.
+   *
+   * @param schema - If defined, overwrites the original's schema
+   */
+  clone(schema4) {
+    const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
+    if (schema4)
+      copy.schema = schema4;
+    copy.items = copy.items.map((it) => isNode(it) || isPair(it) ? it.clone(schema4) : it);
+    if (this.range)
+      copy.range = this.range.slice();
+    return copy;
+  }
+  /**
+   * Adds a value to the collection. For `!!map` and `!!omap` the value must
+   * be a Pair instance or a `{ key, value }` object, which may not have a key
+   * that already exists in the map.
+   */
+  addIn(path, value) {
+    if (isEmptyPath(path))
+      this.add(value);
+    else {
+      const [key, ...rest] = path;
+      const node = this.get(key, true);
+      if (isCollection(node))
+        node.addIn(rest, value);
+      else if (node === void 0 && this.schema)
+        this.set(key, collectionFromPath(this.schema, rest, value));
+      else
+        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+    }
+  }
+  /**
+   * Removes a value from the collection.
+   * @returns `true` if the item was found and removed.
+   */
+  deleteIn(path) {
+    const [key, ...rest] = path;
+    if (rest.length === 0)
+      return this.delete(key);
+    const node = this.get(key, true);
+    if (isCollection(node))
+      return node.deleteIn(rest);
+    else
+      throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+  }
+  /**
+   * Returns item at `key`, or `undefined` if not found. By default unwraps
+   * scalar values from their surrounding node; to disable set `keepScalar` to
+   * `true` (collections are always returned intact).
+   */
+  getIn(path, keepScalar) {
+    const [key, ...rest] = path;
+    const node = this.get(key, true);
+    if (rest.length === 0)
+      return !keepScalar && isScalar(node) ? node.value : node;
+    else
+      return isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+  }
+  hasAllNullValues(allowScalar) {
+    return this.items.every((node) => {
+      if (!isPair(node))
+        return false;
+      const n = node.value;
+      return n == null || allowScalar && isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
+    });
+  }
+  /**
+   * Checks if the collection includes a value with the key `key`.
+   */
+  hasIn(path) {
+    const [key, ...rest] = path;
+    if (rest.length === 0)
+      return this.has(key);
+    const node = this.get(key, true);
+    return isCollection(node) ? node.hasIn(rest) : false;
+  }
+  /**
+   * Sets a value in this collection. For `!!set`, `value` needs to be a
+   * boolean to add/remove the item from the set.
+   */
+  setIn(path, value) {
+    const [key, ...rest] = path;
+    if (rest.length === 0) {
+      this.set(key, value);
+    } else {
+      const node = this.get(key, true);
+      if (isCollection(node))
+        node.setIn(rest, value);
+      else if (node === void 0 && this.schema)
+        this.set(key, collectionFromPath(this.schema, rest, value));
+      else
+        throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+    }
+  }
+};
+
+// node_modules/yaml/browser/dist/stringify/stringifyComment.js
+var stringifyComment = (str) => str.replace(/^(?!$)(?: $)?/gm, "#");
+function indentComment(comment, indent) {
+  if (/^\n+$/.test(comment))
+    return comment.substring(1);
+  return indent ? comment.replace(/^(?! *$)/gm, indent) : comment;
+}
+var lineComment = (str, indent, comment) => str.endsWith("\n") ? indentComment(comment, indent) : comment.includes("\n") ? "\n" + indentComment(comment, indent) : (str.endsWith(" ") ? "" : " ") + comment;
+
+// node_modules/yaml/browser/dist/stringify/foldFlowLines.js
+var FOLD_FLOW = "flow";
+var FOLD_BLOCK = "block";
+var FOLD_QUOTED = "quoted";
+function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+  if (!lineWidth || lineWidth < 0)
+    return text;
+  if (lineWidth < minContentWidth)
+    minContentWidth = 0;
+  const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
+  if (text.length <= endStep)
+    return text;
+  const folds = [];
+  const escapedFolds = {};
+  let end = lineWidth - indent.length;
+  if (typeof indentAtStart === "number") {
+    if (indentAtStart > lineWidth - Math.max(2, minContentWidth))
+      folds.push(0);
+    else
+      end = lineWidth - indentAtStart;
+  }
+  let split2 = void 0;
+  let prev = void 0;
+  let overflow = false;
+  let i = -1;
+  let escStart = -1;
+  let escEnd = -1;
+  if (mode === FOLD_BLOCK) {
+    i = consumeMoreIndentedLines(text, i, indent.length);
+    if (i !== -1)
+      end = i + endStep;
+  }
+  for (let ch; ch = text[i += 1]; ) {
+    if (mode === FOLD_QUOTED && ch === "\\") {
+      escStart = i;
+      switch (text[i + 1]) {
+        case "x":
+          i += 3;
+          break;
+        case "u":
+          i += 5;
+          break;
+        case "U":
+          i += 9;
+          break;
+        default:
+          i += 1;
+      }
+      escEnd = i;
+    }
+    if (ch === "\n") {
+      if (mode === FOLD_BLOCK)
+        i = consumeMoreIndentedLines(text, i, indent.length);
+      end = i + indent.length + endStep;
+      split2 = void 0;
+    } else {
+      if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
+        const next = text[i + 1];
+        if (next && next !== " " && next !== "\n" && next !== "	")
+          split2 = i;
+      }
+      if (i >= end) {
+        if (split2) {
+          folds.push(split2);
+          end = split2 + endStep;
+          split2 = void 0;
+        } else if (mode === FOLD_QUOTED) {
+          while (prev === " " || prev === "	") {
+            prev = ch;
+            ch = text[i += 1];
+            overflow = true;
+          }
+          const j = i > escEnd + 1 ? i - 2 : escStart - 1;
+          if (escapedFolds[j])
+            return text;
+          folds.push(j);
+          escapedFolds[j] = true;
+          end = j + endStep;
+          split2 = void 0;
+        } else {
+          overflow = true;
+        }
+      }
+    }
+    prev = ch;
+  }
+  if (overflow && onOverflow)
+    onOverflow();
+  if (folds.length === 0)
+    return text;
+  if (onFold)
+    onFold();
+  let res = text.slice(0, folds[0]);
+  for (let i2 = 0; i2 < folds.length; ++i2) {
+    const fold = folds[i2];
+    const end2 = folds[i2 + 1] || text.length;
+    if (fold === 0)
+      res = `
+${indent}${text.slice(0, end2)}`;
+    else {
+      if (mode === FOLD_QUOTED && escapedFolds[fold])
+        res += `${text[fold]}\\`;
+      res += `
+${indent}${text.slice(fold + 1, end2)}`;
+    }
+  }
+  return res;
+}
+function consumeMoreIndentedLines(text, i, indent) {
+  let end = i;
+  let start = i + 1;
+  let ch = text[start];
+  while (ch === " " || ch === "	") {
+    if (i < start + indent) {
+      ch = text[++i];
+    } else {
+      do {
+        ch = text[++i];
+      } while (ch && ch !== "\n");
+      end = i;
+      start = i + 1;
+      ch = text[start];
+    }
+  }
+  return end;
+}
+
+// node_modules/yaml/browser/dist/stringify/stringifyString.js
+var getFoldOptions = (ctx, isBlock2) => ({
+  indentAtStart: isBlock2 ? ctx.indent.length : ctx.indentAtStart,
+  lineWidth: ctx.options.lineWidth,
+  minContentWidth: ctx.options.minContentWidth
+});
+var containsDocumentMarker = (str) => /^(%|---|\.\.\.)/m.test(str);
+function lineLengthOverLimit(str, lineWidth, indentLength) {
+  if (!lineWidth || lineWidth < 0)
+    return false;
+  const limit = lineWidth - indentLength;
+  const strLen = str.length;
+  if (strLen <= limit)
+    return false;
+  for (let i = 0, start = 0; i < strLen; ++i) {
+    if (str[i] === "\n") {
+      if (i - start > limit)
+        return true;
+      start = i + 1;
+      if (strLen - start <= limit)
+        return false;
+    }
+  }
+  return true;
+}
+function doubleQuotedString(value, ctx) {
+  const json = JSON.stringify(value);
+  if (ctx.options.doubleQuotedAsJSON)
+    return json;
+  const { implicitKey } = ctx;
+  const minMultiLineLength = ctx.options.doubleQuotedMinMultiLineLength;
+  const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
+  let str = "";
+  let start = 0;
+  for (let i = 0, ch = json[i]; ch; ch = json[++i]) {
+    if (ch === " " && json[i + 1] === "\\" && json[i + 2] === "n") {
+      str += json.slice(start, i) + "\\ ";
+      i += 1;
+      start = i;
+      ch = "\\";
+    }
+    if (ch === "\\")
+      switch (json[i + 1]) {
+        case "u":
+          {
+            str += json.slice(start, i);
+            const code = json.substr(i + 2, 4);
+            switch (code) {
+              case "0000":
+                str += "\\0";
+                break;
+              case "0007":
+                str += "\\a";
+                break;
+              case "000b":
+                str += "\\v";
+                break;
+              case "001b":
+                str += "\\e";
+                break;
+              case "0085":
+                str += "\\N";
+                break;
+              case "00a0":
+                str += "\\_";
+                break;
+              case "2028":
+                str += "\\L";
+                break;
+              case "2029":
+                str += "\\P";
+                break;
+              default:
+                if (code.substr(0, 2) === "00")
+                  str += "\\x" + code.substr(2);
+                else
+                  str += json.substr(i, 6);
+            }
+            i += 5;
+            start = i + 1;
+          }
+          break;
+        case "n":
+          if (implicitKey || json[i + 2] === '"' || json.length < minMultiLineLength) {
+            i += 1;
+          } else {
+            str += json.slice(start, i) + "\n\n";
+            while (json[i + 2] === "\\" && json[i + 3] === "n" && json[i + 4] !== '"') {
+              str += "\n";
+              i += 2;
+            }
+            str += indent;
+            if (json[i + 2] === " ")
+              str += "\\";
+            i += 1;
+            start = i + 1;
+          }
+          break;
+        default:
+          i += 1;
+      }
+  }
+  str = start ? str + json.slice(start) : json;
+  return implicitKey ? str : foldFlowLines(str, indent, FOLD_QUOTED, getFoldOptions(ctx, false));
+}
+function singleQuotedString(value, ctx) {
+  if (ctx.options.singleQuote === false || ctx.implicitKey && value.includes("\n") || /[ \t]\n|\n[ \t]/.test(value))
+    return doubleQuotedString(value, ctx);
+  const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
+  const res = "'" + value.replace(/'/g, "''").replace(/\n+/g, `$&
+${indent}`) + "'";
+  return ctx.implicitKey ? res : foldFlowLines(res, indent, FOLD_FLOW, getFoldOptions(ctx, false));
+}
+function quotedString(value, ctx) {
+  const { singleQuote } = ctx.options;
+  let qs;
+  if (singleQuote === false)
+    qs = doubleQuotedString;
+  else {
+    const hasDouble = value.includes('"');
+    const hasSingle = value.includes("'");
+    if (hasDouble && !hasSingle)
+      qs = singleQuotedString;
+    else if (hasSingle && !hasDouble)
+      qs = doubleQuotedString;
+    else
+      qs = singleQuote ? singleQuotedString : doubleQuotedString;
+  }
+  return qs(value, ctx);
+}
+var blockEndNewlines;
+try {
+  blockEndNewlines = new RegExp("(^|(?<!\n))\n+(?!\n|$)", "g");
+} catch {
+  blockEndNewlines = /\n+(?!\n|$)/g;
+}
+function blockString({ comment, type, value }, ctx, onComment, onChompKeep) {
+  const { blockQuote, commentString, lineWidth } = ctx.options;
+  if (!blockQuote || /\n[\t ]+$/.test(value)) {
+    return quotedString(value, ctx);
+  }
+  const indent = ctx.indent || (ctx.forceBlockIndent || containsDocumentMarker(value) ? "  " : "");
+  const literal = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.BLOCK_FOLDED ? false : type === Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
+  if (!value)
+    return literal ? "|\n" : ">\n";
+  let chomp;
+  let endStart;
+  for (endStart = value.length; endStart > 0; --endStart) {
+    const ch = value[endStart - 1];
+    if (ch !== "\n" && ch !== "	" && ch !== " ")
+      break;
+  }
+  let end = value.substring(endStart);
+  const endNlPos = end.indexOf("\n");
+  if (endNlPos === -1) {
+    chomp = "-";
+  } else if (value === end || endNlPos !== end.length - 1) {
+    chomp = "+";
+    if (onChompKeep)
+      onChompKeep();
+  } else {
+    chomp = "";
+  }
+  if (end) {
+    value = value.slice(0, -end.length);
+    if (end[end.length - 1] === "\n")
+      end = end.slice(0, -1);
+    end = end.replace(blockEndNewlines, `$&${indent}`);
+  }
+  let startWithSpace = false;
+  let startEnd;
+  let startNlPos = -1;
+  for (startEnd = 0; startEnd < value.length; ++startEnd) {
+    const ch = value[startEnd];
+    if (ch === " ")
+      startWithSpace = true;
+    else if (ch === "\n")
+      startNlPos = startEnd;
+    else
+      break;
+  }
+  let start = value.substring(0, startNlPos < startEnd ? startNlPos + 1 : startEnd);
+  if (start) {
+    value = value.substring(start.length);
+    start = start.replace(/\n+/g, `$&${indent}`);
+  }
+  const indentSize = indent ? "2" : "1";
+  let header = (startWithSpace ? indentSize : "") + chomp;
+  if (comment) {
+    header += " " + commentString(comment.replace(/ ?[\r\n]+/g, " "));
+    if (onComment)
+      onComment();
+  }
+  if (!literal) {
+    const foldedValue = value.replace(/\n+/g, "\n$&").replace(/(?:^|\n)([\t ].*)(?:([\n\t ]*)\n(?![\n\t ]))?/g, "$1$2").replace(/\n+/g, `$&${indent}`);
+    let literalFallback = false;
+    const foldOptions = getFoldOptions(ctx, true);
+    if (blockQuote !== "folded" && type !== Scalar.BLOCK_FOLDED) {
+      foldOptions.onOverflow = () => {
+        literalFallback = true;
+      };
+    }
+    const body = foldFlowLines(`${start}${foldedValue}${end}`, indent, FOLD_BLOCK, foldOptions);
+    if (!literalFallback)
+      return `>${header}
+${indent}${body}`;
+  }
+  value = value.replace(/\n+/g, `$&${indent}`);
+  return `|${header}
+${indent}${start}${value}${end}`;
+}
+function plainString(item, ctx, onComment, onChompKeep) {
+  const { type, value } = item;
+  const { actualString, implicitKey, indent, indentStep, inFlow } = ctx;
+  if (implicitKey && value.includes("\n") || inFlow && /[[\]{},]/.test(value)) {
+    return quotedString(value, ctx);
+  }
+  if (/^[\n\t ,[\]{}#&*!|>'"%@`]|^[?-]$|^[?-][ \t]|[\n:][ \t]|[ \t]\n|[\n\t ]#|[\n\t :]$/.test(value)) {
+    return implicitKey || inFlow || !value.includes("\n") ? quotedString(value, ctx) : blockString(item, ctx, onComment, onChompKeep);
+  }
+  if (!implicitKey && !inFlow && type !== Scalar.PLAIN && value.includes("\n")) {
+    return blockString(item, ctx, onComment, onChompKeep);
+  }
+  if (containsDocumentMarker(value)) {
+    if (indent === "") {
+      ctx.forceBlockIndent = true;
+      return blockString(item, ctx, onComment, onChompKeep);
+    } else if (implicitKey && indent === indentStep) {
+      return quotedString(value, ctx);
+    }
+  }
+  const str = value.replace(/\n+/g, `$&
+${indent}`);
+  if (actualString) {
+    const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str);
+    const { compat, tags } = ctx.doc.schema;
+    if (tags.some(test) || compat?.some(test))
+      return quotedString(value, ctx);
+  }
+  return implicitKey ? str : foldFlowLines(str, indent, FOLD_FLOW, getFoldOptions(ctx, false));
+}
+function stringifyString(item, ctx, onComment, onChompKeep) {
+  const { implicitKey, inFlow } = ctx;
+  const ss = typeof item.value === "string" ? item : Object.assign({}, item, { value: String(item.value) });
+  let { type } = item;
+  if (type !== Scalar.QUOTE_DOUBLE) {
+    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u.test(ss.value))
+      type = Scalar.QUOTE_DOUBLE;
+  }
+  const _stringify = (_type) => {
+    switch (_type) {
+      case Scalar.BLOCK_FOLDED:
+      case Scalar.BLOCK_LITERAL:
+        return implicitKey || inFlow ? quotedString(ss.value, ctx) : blockString(ss, ctx, onComment, onChompKeep);
+      case Scalar.QUOTE_DOUBLE:
+        return doubleQuotedString(ss.value, ctx);
+      case Scalar.QUOTE_SINGLE:
+        return singleQuotedString(ss.value, ctx);
+      case Scalar.PLAIN:
+        return plainString(ss, ctx, onComment, onChompKeep);
+      default:
+        return null;
+    }
+  };
+  let res = _stringify(type);
+  if (res === null) {
+    const { defaultKeyType, defaultStringType } = ctx.options;
+    const t = implicitKey && defaultKeyType || defaultStringType;
+    res = _stringify(t);
+    if (res === null)
+      throw new Error(`Unsupported default string type ${t}`);
+  }
+  return res;
+}
+
+// node_modules/yaml/browser/dist/stringify/stringify.js
+function createStringifyContext(doc, options) {
+  const opt = Object.assign({
+    blockQuote: true,
+    commentString: stringifyComment,
+    defaultKeyType: null,
+    defaultStringType: "PLAIN",
+    directives: null,
+    doubleQuotedAsJSON: false,
+    doubleQuotedMinMultiLineLength: 40,
+    falseStr: "false",
+    flowCollectionPadding: true,
+    indentSeq: true,
+    lineWidth: 80,
+    minContentWidth: 20,
+    nullStr: "null",
+    simpleKeys: false,
+    singleQuote: null,
+    trailingComma: false,
+    trueStr: "true",
+    verifyAliasOrder: true
+  }, doc.schema.toStringOptions, options);
+  let inFlow;
+  switch (opt.collectionStyle) {
+    case "block":
+      inFlow = false;
+      break;
+    case "flow":
+      inFlow = true;
+      break;
+    default:
+      inFlow = null;
+  }
+  return {
+    anchors: /* @__PURE__ */ new Set(),
+    doc,
+    flowCollectionPadding: opt.flowCollectionPadding ? " " : "",
+    indent: "",
+    indentStep: typeof opt.indent === "number" ? " ".repeat(opt.indent) : "  ",
+    inFlow,
+    options: opt
+  };
+}
+function getTagObject(tags, item) {
+  if (item.tag) {
+    const match = tags.filter((t) => t.tag === item.tag);
+    if (match.length > 0)
+      return match.find((t) => t.format === item.format) ?? match[0];
+  }
+  let tagObj = void 0;
+  let obj;
+  if (isScalar(item)) {
+    obj = item.value;
+    let match = tags.filter((t) => t.identify?.(obj));
+    if (match.length > 1) {
+      const testMatch = match.filter((t) => t.test);
+      if (testMatch.length > 0)
+        match = testMatch;
+    }
+    tagObj = match.find((t) => t.format === item.format) ?? match.find((t) => !t.format);
+  } else {
+    obj = item;
+    tagObj = tags.find((t) => t.nodeClass && obj instanceof t.nodeClass);
+  }
+  if (!tagObj) {
+    const name = obj?.constructor?.name ?? (obj === null ? "null" : typeof obj);
+    throw new Error(`Tag not resolved for ${name} value`);
+  }
+  return tagObj;
+}
+function stringifyProps(node, tagObj, { anchors, doc }) {
+  if (!doc.directives)
+    return "";
+  const props = [];
+  const anchor = (isScalar(node) || isCollection(node)) && node.anchor;
+  if (anchor && anchorIsValid(anchor)) {
+    anchors.add(anchor);
+    props.push(`&${anchor}`);
+  }
+  const tag = node.tag ?? (tagObj.default ? null : tagObj.tag);
+  if (tag)
+    props.push(doc.directives.tagString(tag));
+  return props.join(" ");
+}
+function stringify(item, ctx, onComment, onChompKeep) {
+  if (isPair(item))
+    return item.toString(ctx, onComment, onChompKeep);
+  if (isAlias(item)) {
+    if (ctx.doc.directives)
+      return item.toString(ctx);
+    if (ctx.resolvedAliases?.has(item)) {
+      throw new TypeError(`Cannot stringify circular structure without alias nodes`);
+    } else {
+      if (ctx.resolvedAliases)
+        ctx.resolvedAliases.add(item);
+      else
+        ctx.resolvedAliases = /* @__PURE__ */ new Set([item]);
+      item = item.resolve(ctx.doc);
+    }
+  }
+  let tagObj = void 0;
+  const node = isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+  tagObj ?? (tagObj = getTagObject(ctx.doc.schema.tags, node));
+  const props = stringifyProps(node, tagObj, ctx);
+  if (props.length > 0)
+    ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
+  const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : isScalar(node) ? stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+  if (!props)
+    return str;
+  return isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+${ctx.indent}${str}`;
+}
+
+// node_modules/yaml/browser/dist/stringify/stringifyPair.js
+function stringifyPair({ key, value }, ctx, onComment, onChompKeep) {
+  const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
+  let keyComment = isNode(key) && key.comment || null;
+  if (simpleKeys) {
+    if (keyComment) {
+      throw new Error("With simple keys, key nodes cannot have comments");
+    }
+    if (isCollection(key) || !isNode(key) && typeof key === "object") {
+      const msg = "With simple keys, collection cannot be used as a key value";
+      throw new Error(msg);
+    }
+  }
+  let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || isCollection(key) || (isScalar(key) ? key.type === Scalar.BLOCK_FOLDED || key.type === Scalar.BLOCK_LITERAL : typeof key === "object"));
+  ctx = Object.assign({}, ctx, {
+    allNullValues: false,
+    implicitKey: !explicitKey && (simpleKeys || !allNullValues),
+    indent: indent + indentStep
+  });
+  let keyCommentDone = false;
+  let chompKeep = false;
+  let str = stringify(key, ctx, () => keyCommentDone = true, () => chompKeep = true);
+  if (!explicitKey && !ctx.inFlow && str.length > 1024) {
+    if (simpleKeys)
+      throw new Error("With simple keys, single line scalar must not span more than 1024 characters");
+    explicitKey = true;
+  }
+  if (ctx.inFlow) {
+    if (allNullValues || value == null) {
+      if (keyCommentDone && onComment)
+        onComment();
+      return str === "" ? "?" : explicitKey ? `? ${str}` : str;
+    }
+  } else if (allNullValues && !simpleKeys || value == null && explicitKey) {
+    str = `? ${str}`;
+    if (keyComment && !keyCommentDone) {
+      str += lineComment(str, ctx.indent, commentString(keyComment));
+    } else if (chompKeep && onChompKeep)
+      onChompKeep();
+    return str;
+  }
+  if (keyCommentDone)
+    keyComment = null;
+  if (explicitKey) {
+    if (keyComment)
+      str += lineComment(str, ctx.indent, commentString(keyComment));
+    str = `? ${str}
+${indent}:`;
+  } else {
+    str = `${str}:`;
+    if (keyComment)
+      str += lineComment(str, ctx.indent, commentString(keyComment));
+  }
+  let vsb, vcb, valueComment;
+  if (isNode(value)) {
+    vsb = !!value.spaceBefore;
+    vcb = value.commentBefore;
+    valueComment = value.comment;
+  } else {
+    vsb = false;
+    vcb = null;
+    valueComment = null;
+    if (value && typeof value === "object")
+      value = doc.createNode(value);
+  }
+  ctx.implicitKey = false;
+  if (!explicitKey && !keyComment && isScalar(value))
+    ctx.indentAtStart = str.length + 1;
+  chompKeep = false;
+  if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && isSeq(value) && !value.flow && !value.tag && !value.anchor) {
+    ctx.indent = ctx.indent.substring(2);
+  }
+  let valueCommentDone = false;
+  const valueStr = stringify(value, ctx, () => valueCommentDone = true, () => chompKeep = true);
+  let ws = " ";
+  if (keyComment || vsb || vcb) {
+    ws = vsb ? "\n" : "";
+    if (vcb) {
+      const cs = commentString(vcb);
+      ws += `
+${indentComment(cs, ctx.indent)}`;
+    }
+    if (valueStr === "" && !ctx.inFlow) {
+      if (ws === "\n" && valueComment)
+        ws = "\n\n";
+    } else {
+      ws += `
+${ctx.indent}`;
+    }
+  } else if (!explicitKey && isCollection(value)) {
+    const vs0 = valueStr[0];
+    const nl0 = valueStr.indexOf("\n");
+    const hasNewline = nl0 !== -1;
+    const flow = ctx.inFlow ?? value.flow ?? value.items.length === 0;
+    if (hasNewline || !flow) {
+      let hasPropsLine = false;
+      if (hasNewline && (vs0 === "&" || vs0 === "!")) {
+        let sp0 = valueStr.indexOf(" ");
+        if (vs0 === "&" && sp0 !== -1 && sp0 < nl0 && valueStr[sp0 + 1] === "!") {
+          sp0 = valueStr.indexOf(" ", sp0 + 1);
+        }
+        if (sp0 === -1 || nl0 < sp0)
+          hasPropsLine = true;
+      }
+      if (!hasPropsLine)
+        ws = `
+${ctx.indent}`;
+    }
+  } else if (valueStr === "" || valueStr[0] === "\n") {
+    ws = "";
+  }
+  str += ws + valueStr;
+  if (ctx.inFlow) {
+    if (valueCommentDone && onComment)
+      onComment();
+  } else if (valueComment && !valueCommentDone) {
+    str += lineComment(str, ctx.indent, commentString(valueComment));
+  } else if (chompKeep && onChompKeep) {
+    onChompKeep();
+  }
+  return str;
+}
+
+// node_modules/yaml/browser/dist/log.js
+function warn(logLevel, warning) {
+  if (logLevel === "debug" || logLevel === "warn") {
+    console.warn(warning);
+  }
+}
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/merge.js
+var MERGE_KEY = "<<";
+var merge = {
+  identify: (value) => value === MERGE_KEY || typeof value === "symbol" && value.description === MERGE_KEY,
+  default: "key",
+  tag: "tag:yaml.org,2002:merge",
+  test: /^<<$/,
+  resolve: () => Object.assign(new Scalar(Symbol(MERGE_KEY)), {
+    addToJSMap: addMergeToJSMap
+  }),
+  stringify: () => MERGE_KEY
+};
+var isMergeKey = (ctx, key) => (merge.identify(key) || isScalar(key) && (!key.type || key.type === Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+function addMergeToJSMap(ctx, map2, value) {
+  const source = resolveAliasValue(ctx, value);
+  if (isSeq(source))
+    for (const it of source.items)
+      mergeValue(ctx, map2, it);
+  else if (Array.isArray(source))
+    for (const it of source)
+      mergeValue(ctx, map2, it);
+  else
+    mergeValue(ctx, map2, source);
+}
+function mergeValue(ctx, map2, value) {
+  const source = resolveAliasValue(ctx, value);
+  if (!isMap(source))
+    throw new Error("Merge sources must be maps or map aliases");
+  const srcMap = source.toJSON(null, ctx, Map);
+  for (const [key, value2] of srcMap) {
+    if (map2 instanceof Map) {
+      if (!map2.has(key))
+        map2.set(key, value2);
+    } else if (map2 instanceof Set) {
+      map2.add(key);
+    } else if (!Object.prototype.hasOwnProperty.call(map2, key)) {
+      Object.defineProperty(map2, key, {
+        value: value2,
+        writable: true,
+        enumerable: true,
+        configurable: true
+      });
+    }
+  }
+  return map2;
+}
+function resolveAliasValue(ctx, value) {
+  return ctx && isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
+}
+
+// node_modules/yaml/browser/dist/nodes/addPairToJSMap.js
+function addPairToJSMap(ctx, map2, { key, value }) {
+  if (isNode(key) && key.addToJSMap)
+    key.addToJSMap(ctx, map2, value);
+  else if (isMergeKey(ctx, key))
+    addMergeToJSMap(ctx, map2, value);
+  else {
+    const jsKey = toJS(key, "", ctx);
+    if (map2 instanceof Map) {
+      map2.set(jsKey, toJS(value, jsKey, ctx));
+    } else if (map2 instanceof Set) {
+      map2.add(jsKey);
+    } else {
+      const stringKey = stringifyKey(key, jsKey, ctx);
+      const jsValue = toJS(value, stringKey, ctx);
+      if (stringKey in map2)
+        Object.defineProperty(map2, stringKey, {
+          value: jsValue,
+          writable: true,
+          enumerable: true,
+          configurable: true
+        });
+      else
+        map2[stringKey] = jsValue;
+    }
+  }
+  return map2;
+}
+function stringifyKey(key, jsKey, ctx) {
+  if (jsKey === null)
+    return "";
+  if (typeof jsKey !== "object")
+    return String(jsKey);
+  if (isNode(key) && ctx?.doc) {
+    const strCtx = createStringifyContext(ctx.doc, {});
+    strCtx.anchors = /* @__PURE__ */ new Set();
+    for (const node of ctx.anchors.keys())
+      strCtx.anchors.add(node.anchor);
+    strCtx.inFlow = true;
+    strCtx.inStringifyKey = true;
+    const strKey = key.toString(strCtx);
+    if (!ctx.mapKeyWarned) {
+      let jsonStr = JSON.stringify(strKey);
+      if (jsonStr.length > 40)
+        jsonStr = jsonStr.substring(0, 36) + '..."';
+      warn(ctx.doc.options.logLevel, `Keys with collection values will be stringified due to JS Object restrictions: ${jsonStr}. Set mapAsMap: true to use object keys.`);
+      ctx.mapKeyWarned = true;
+    }
+    return strKey;
+  }
+  return JSON.stringify(jsKey);
+}
+
+// node_modules/yaml/browser/dist/nodes/Pair.js
+function createPair(key, value, ctx) {
+  const k = createNode(key, void 0, ctx);
+  const v = createNode(value, void 0, ctx);
+  return new Pair(k, v);
+}
+var Pair = class _Pair {
+  constructor(key, value = null) {
+    Object.defineProperty(this, NODE_TYPE, { value: PAIR });
+    this.key = key;
+    this.value = value;
+  }
+  clone(schema4) {
+    let { key, value } = this;
+    if (isNode(key))
+      key = key.clone(schema4);
+    if (isNode(value))
+      value = value.clone(schema4);
+    return new _Pair(key, value);
+  }
+  toJSON(_, ctx) {
+    const pair = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+    return addPairToJSMap(ctx, pair, this);
+  }
+  toString(ctx, onComment, onChompKeep) {
+    return ctx?.doc ? stringifyPair(this, ctx, onComment, onChompKeep) : JSON.stringify(this);
+  }
+};
+
+// node_modules/yaml/browser/dist/stringify/stringifyCollection.js
+function stringifyCollection(collection, ctx, options) {
+  const flow = ctx.inFlow ?? collection.flow;
+  const stringify4 = flow ? stringifyFlowCollection : stringifyBlockCollection;
+  return stringify4(collection, ctx, options);
+}
+function stringifyBlockCollection({ comment, items }, ctx, { blockItemPrefix, flowChars, itemIndent, onChompKeep, onComment }) {
+  const { indent, options: { commentString } } = ctx;
+  const itemCtx = Object.assign({}, ctx, { indent: itemIndent, type: null });
+  let chompKeep = false;
+  const lines = [];
+  for (let i = 0; i < items.length; ++i) {
+    const item = items[i];
+    let comment2 = null;
+    if (isNode(item)) {
+      if (!chompKeep && item.spaceBefore)
+        lines.push("");
+      addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
+      if (item.comment)
+        comment2 = item.comment;
+    } else if (isPair(item)) {
+      const ik = isNode(item.key) ? item.key : null;
+      if (ik) {
+        if (!chompKeep && ik.spaceBefore)
+          lines.push("");
+        addCommentBefore(ctx, lines, ik.commentBefore, chompKeep);
+      }
+    }
+    chompKeep = false;
+    let str2 = stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
+    if (comment2)
+      str2 += lineComment(str2, itemIndent, commentString(comment2));
+    if (chompKeep && comment2)
+      chompKeep = false;
+    lines.push(blockItemPrefix + str2);
+  }
+  let str;
+  if (lines.length === 0) {
+    str = flowChars.start + flowChars.end;
+  } else {
+    str = lines[0];
+    for (let i = 1; i < lines.length; ++i) {
+      const line = lines[i];
+      str += line ? `
+${indent}${line}` : "\n";
+    }
+  }
+  if (comment) {
+    str += "\n" + indentComment(commentString(comment), indent);
+    if (onComment)
+      onComment();
+  } else if (chompKeep && onChompKeep)
+    onChompKeep();
+  return str;
+}
+function stringifyFlowCollection({ items }, ctx, { flowChars, itemIndent }) {
+  const { indent, indentStep, flowCollectionPadding: fcPadding, options: { commentString } } = ctx;
+  itemIndent += indentStep;
+  const itemCtx = Object.assign({}, ctx, {
+    indent: itemIndent,
+    inFlow: true,
+    type: null
+  });
+  let reqNewline = false;
+  let linesAtValue = 0;
+  const lines = [];
+  for (let i = 0; i < items.length; ++i) {
+    const item = items[i];
+    let comment = null;
+    if (isNode(item)) {
+      if (item.spaceBefore)
+        lines.push("");
+      addCommentBefore(ctx, lines, item.commentBefore, false);
+      if (item.comment)
+        comment = item.comment;
+    } else if (isPair(item)) {
+      const ik = isNode(item.key) ? item.key : null;
+      if (ik) {
+        if (ik.spaceBefore)
+          lines.push("");
+        addCommentBefore(ctx, lines, ik.commentBefore, false);
+        if (ik.comment)
+          reqNewline = true;
+      }
+      const iv = isNode(item.value) ? item.value : null;
+      if (iv) {
+        if (iv.comment)
+          comment = iv.comment;
+        if (iv.commentBefore)
+          reqNewline = true;
+      } else if (item.value == null && ik?.comment) {
+        comment = ik.comment;
+      }
+    }
+    if (comment)
+      reqNewline = true;
+    let str = stringify(item, itemCtx, () => comment = null);
+    reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
+    if (i < items.length - 1) {
+      str += ",";
+    } else if (ctx.options.trailingComma) {
+      if (ctx.options.lineWidth > 0) {
+        reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+      }
+      if (reqNewline) {
+        str += ",";
+      }
+    }
+    if (comment)
+      str += lineComment(str, itemIndent, commentString(comment));
+    lines.push(str);
+    linesAtValue = lines.length;
+  }
+  const { start, end } = flowChars;
+  if (lines.length === 0) {
+    return start + end;
+  } else {
+    if (!reqNewline) {
+      const len = lines.reduce((sum, line) => sum + line.length + 2, 2);
+      reqNewline = ctx.options.lineWidth > 0 && len > ctx.options.lineWidth;
+    }
+    if (reqNewline) {
+      let str = start;
+      for (const line of lines)
+        str += line ? `
+${indentStep}${indent}${line}` : "\n";
+      return `${str}
+${indent}${end}`;
+    } else {
+      return `${start}${fcPadding}${lines.join(" ")}${fcPadding}${end}`;
+    }
+  }
+}
+function addCommentBefore({ indent, options: { commentString } }, lines, comment, chompKeep) {
+  if (comment && chompKeep)
+    comment = comment.replace(/^\n+/, "");
+  if (comment) {
+    const ic = indentComment(commentString(comment), indent);
+    lines.push(ic.trimStart());
+  }
+}
+
+// node_modules/yaml/browser/dist/nodes/YAMLMap.js
+function findPair(items, key) {
+  const k = isScalar(key) ? key.value : key;
+  for (const it of items) {
+    if (isPair(it)) {
+      if (it.key === key || it.key === k)
+        return it;
+      if (isScalar(it.key) && it.key.value === k)
+        return it;
+    }
+  }
+  return void 0;
+}
+var YAMLMap = class extends Collection {
+  static get tagName() {
+    return "tag:yaml.org,2002:map";
+  }
+  constructor(schema4) {
+    super(MAP, schema4);
+    this.items = [];
+  }
+  /**
+   * A generic collection parsing method that can be extended
+   * to other node classes that inherit from YAMLMap
+   */
+  static from(schema4, obj, ctx) {
+    const { keepUndefined, replacer } = ctx;
+    const map2 = new this(schema4);
+    const add = (key, value) => {
+      if (typeof replacer === "function")
+        value = replacer.call(obj, key, value);
+      else if (Array.isArray(replacer) && !replacer.includes(key))
+        return;
+      if (value !== void 0 || keepUndefined)
+        map2.items.push(createPair(key, value, ctx));
+    };
+    if (obj instanceof Map) {
+      for (const [key, value] of obj)
+        add(key, value);
+    } else if (obj && typeof obj === "object") {
+      for (const key of Object.keys(obj))
+        add(key, obj[key]);
+    }
+    if (typeof schema4.sortMapEntries === "function") {
+      map2.items.sort(schema4.sortMapEntries);
+    }
+    return map2;
+  }
+  /**
+   * Adds a value to the collection.
+   *
+   * @param overwrite - If not set `true`, using a key that is already in the
+   *   collection will throw. Otherwise, overwrites the previous value.
+   */
+  add(pair, overwrite) {
+    let _pair;
+    if (isPair(pair))
+      _pair = pair;
+    else if (!pair || typeof pair !== "object" || !("key" in pair)) {
+      _pair = new Pair(pair, pair?.value);
+    } else
+      _pair = new Pair(pair.key, pair.value);
+    const prev = findPair(this.items, _pair.key);
+    const sortEntries = this.schema?.sortMapEntries;
+    if (prev) {
+      if (!overwrite)
+        throw new Error(`Key ${_pair.key} already set`);
+      if (isScalar(prev.value) && isScalarValue(_pair.value))
+        prev.value.value = _pair.value;
+      else
+        prev.value = _pair.value;
+    } else if (sortEntries) {
+      const i = this.items.findIndex((item) => sortEntries(_pair, item) < 0);
+      if (i === -1)
+        this.items.push(_pair);
+      else
+        this.items.splice(i, 0, _pair);
+    } else {
+      this.items.push(_pair);
+    }
+  }
+  delete(key) {
+    const it = findPair(this.items, key);
+    if (!it)
+      return false;
+    const del = this.items.splice(this.items.indexOf(it), 1);
+    return del.length > 0;
+  }
+  get(key, keepScalar) {
+    const it = findPair(this.items, key);
+    const node = it?.value;
+    return (!keepScalar && isScalar(node) ? node.value : node) ?? void 0;
+  }
+  has(key) {
+    return !!findPair(this.items, key);
+  }
+  set(key, value) {
+    this.add(new Pair(key, value), true);
+  }
+  /**
+   * @param ctx - Conversion context, originally set in Document#toJS()
+   * @param {Class} Type - If set, forces the returned collection type
+   * @returns Instance of Type, Map, or Object
+   */
+  toJSON(_, ctx, Type) {
+    const map2 = Type ? new Type() : ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+    if (ctx?.onCreate)
+      ctx.onCreate(map2);
+    for (const item of this.items)
+      addPairToJSMap(ctx, map2, item);
+    return map2;
+  }
+  toString(ctx, onComment, onChompKeep) {
+    if (!ctx)
+      return JSON.stringify(this);
+    for (const item of this.items) {
+      if (!isPair(item))
+        throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
+    }
+    if (!ctx.allNullValues && this.hasAllNullValues(false))
+      ctx = Object.assign({}, ctx, { allNullValues: true });
+    return stringifyCollection(this, ctx, {
+      blockItemPrefix: "",
+      flowChars: { start: "{", end: "}" },
+      itemIndent: ctx.indent || "",
+      onChompKeep,
+      onComment
+    });
+  }
+};
+
+// node_modules/yaml/browser/dist/schema/common/map.js
+var map = {
+  collection: "map",
+  default: true,
+  nodeClass: YAMLMap,
+  tag: "tag:yaml.org,2002:map",
+  resolve(map2, onError) {
+    if (!isMap(map2))
+      onError("Expected a mapping for this tag");
+    return map2;
+  },
+  createNode: (schema4, obj, ctx) => YAMLMap.from(schema4, obj, ctx)
+};
+
+// node_modules/yaml/browser/dist/nodes/YAMLSeq.js
+var YAMLSeq = class extends Collection {
+  static get tagName() {
+    return "tag:yaml.org,2002:seq";
+  }
+  constructor(schema4) {
+    super(SEQ, schema4);
+    this.items = [];
+  }
+  add(value) {
+    this.items.push(value);
+  }
+  /**
+   * Removes a value from the collection.
+   *
+   * `key` must contain a representation of an integer for this to succeed.
+   * It may be wrapped in a `Scalar`.
+   *
+   * @returns `true` if the item was found and removed.
+   */
+  delete(key) {
+    const idx = asItemIndex(key);
+    if (typeof idx !== "number")
+      return false;
+    const del = this.items.splice(idx, 1);
+    return del.length > 0;
+  }
+  get(key, keepScalar) {
+    const idx = asItemIndex(key);
+    if (typeof idx !== "number")
+      return void 0;
+    const it = this.items[idx];
+    return !keepScalar && isScalar(it) ? it.value : it;
+  }
+  /**
+   * Checks if the collection includes a value with the key `key`.
+   *
+   * `key` must contain a representation of an integer for this to succeed.
+   * It may be wrapped in a `Scalar`.
+   */
+  has(key) {
+    const idx = asItemIndex(key);
+    return typeof idx === "number" && idx < this.items.length;
+  }
+  /**
+   * Sets a value in this collection. For `!!set`, `value` needs to be a
+   * boolean to add/remove the item from the set.
+   *
+   * If `key` does not contain a representation of an integer, this will throw.
+   * It may be wrapped in a `Scalar`.
+   */
+  set(key, value) {
+    const idx = asItemIndex(key);
+    if (typeof idx !== "number")
+      throw new Error(`Expected a valid index, not ${key}.`);
+    const prev = this.items[idx];
+    if (isScalar(prev) && isScalarValue(value))
+      prev.value = value;
+    else
+      this.items[idx] = value;
+  }
+  toJSON(_, ctx) {
+    const seq2 = [];
+    if (ctx?.onCreate)
+      ctx.onCreate(seq2);
+    let i = 0;
+    for (const item of this.items)
+      seq2.push(toJS(item, String(i++), ctx));
+    return seq2;
+  }
+  toString(ctx, onComment, onChompKeep) {
+    if (!ctx)
+      return JSON.stringify(this);
+    return stringifyCollection(this, ctx, {
+      blockItemPrefix: "- ",
+      flowChars: { start: "[", end: "]" },
+      itemIndent: (ctx.indent || "") + "  ",
+      onChompKeep,
+      onComment
+    });
+  }
+  static from(schema4, obj, ctx) {
+    const { replacer } = ctx;
+    const seq2 = new this(schema4);
+    if (obj && Symbol.iterator in Object(obj)) {
+      let i = 0;
+      for (let it of obj) {
+        if (typeof replacer === "function") {
+          const key = obj instanceof Set ? it : String(i++);
+          it = replacer.call(obj, key, it);
+        }
+        seq2.items.push(createNode(it, void 0, ctx));
+      }
+    }
+    return seq2;
+  }
+};
+function asItemIndex(key) {
+  let idx = isScalar(key) ? key.value : key;
+  if (idx && typeof idx === "string")
+    idx = Number(idx);
+  return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
+}
+
+// node_modules/yaml/browser/dist/schema/common/seq.js
+var seq = {
+  collection: "seq",
+  default: true,
+  nodeClass: YAMLSeq,
+  tag: "tag:yaml.org,2002:seq",
+  resolve(seq2, onError) {
+    if (!isSeq(seq2))
+      onError("Expected a sequence for this tag");
+    return seq2;
+  },
+  createNode: (schema4, obj, ctx) => YAMLSeq.from(schema4, obj, ctx)
+};
+
+// node_modules/yaml/browser/dist/schema/common/string.js
+var string = {
+  identify: (value) => typeof value === "string",
+  default: true,
+  tag: "tag:yaml.org,2002:str",
+  resolve: (str) => str,
+  stringify(item, ctx, onComment, onChompKeep) {
+    ctx = Object.assign({ actualString: true }, ctx);
+    return stringifyString(item, ctx, onComment, onChompKeep);
+  }
+};
+
+// node_modules/yaml/browser/dist/schema/common/null.js
+var nullTag = {
+  identify: (value) => value == null,
+  createNode: () => new Scalar(null),
+  default: true,
+  tag: "tag:yaml.org,2002:null",
+  test: /^(?:~|[Nn]ull|NULL)?$/,
+  resolve: () => new Scalar(null),
+  stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullStr
+};
+
+// node_modules/yaml/browser/dist/schema/core/bool.js
+var boolTag = {
+  identify: (value) => typeof value === "boolean",
+  default: true,
+  tag: "tag:yaml.org,2002:bool",
+  test: /^(?:[Tt]rue|TRUE|[Ff]alse|FALSE)$/,
+  resolve: (str) => new Scalar(str[0] === "t" || str[0] === "T"),
+  stringify({ source, value }, ctx) {
+    if (source && boolTag.test.test(source)) {
+      const sv = source[0] === "t" || source[0] === "T";
+      if (value === sv)
+        return source;
+    }
+    return value ? ctx.options.trueStr : ctx.options.falseStr;
+  }
+};
+
+// node_modules/yaml/browser/dist/stringify/stringifyNumber.js
+function stringifyNumber({ format, minFractionDigits, tag, value }) {
+  if (typeof value === "bigint")
+    return String(value);
+  const num = typeof value === "number" ? value : Number(value);
+  if (!isFinite(num))
+    return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
+  let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
+  if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
+    let i = n.indexOf(".");
+    if (i < 0) {
+      i = n.length;
+      n += ".";
+    }
+    let d = minFractionDigits - (n.length - i - 1);
+    while (d-- > 0)
+      n += "0";
+  }
+  return n;
+}
+
+// node_modules/yaml/browser/dist/schema/core/float.js
+var floatNaN = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
+  resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+  stringify: stringifyNumber
+};
+var floatExp = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  format: "EXP",
+  test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
+  resolve: (str) => parseFloat(str),
+  stringify(node) {
+    const num = Number(node.value);
+    return isFinite(num) ? num.toExponential() : stringifyNumber(node);
+  }
+};
+var float = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  test: /^[-+]?(?:\.[0-9]+|[0-9]+\.[0-9]*)$/,
+  resolve(str) {
+    const node = new Scalar(parseFloat(str));
+    const dot = str.indexOf(".");
+    if (dot !== -1 && str[str.length - 1] === "0")
+      node.minFractionDigits = str.length - dot - 1;
+    return node;
+  },
+  stringify: stringifyNumber
+};
+
+// node_modules/yaml/browser/dist/schema/core/int.js
+var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
+var intResolve = (str, offset, radix, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str.substring(offset), radix);
+function intStringify(node, radix, prefix) {
+  const { value } = node;
+  if (intIdentify(value) && value >= 0)
+    return prefix + value.toString(radix);
+  return stringifyNumber(node);
+}
+var intOct = {
+  identify: (value) => intIdentify(value) && value >= 0,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "OCT",
+  test: /^0o[0-7]+$/,
+  resolve: (str, _onError, opt) => intResolve(str, 2, 8, opt),
+  stringify: (node) => intStringify(node, 8, "0o")
+};
+var int = {
+  identify: intIdentify,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  test: /^[-+]?[0-9]+$/,
+  resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
+  stringify: stringifyNumber
+};
+var intHex = {
+  identify: (value) => intIdentify(value) && value >= 0,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "HEX",
+  test: /^0x[0-9a-fA-F]+$/,
+  resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
+  stringify: (node) => intStringify(node, 16, "0x")
+};
+
+// node_modules/yaml/browser/dist/schema/core/schema.js
+var schema = [
+  map,
+  seq,
+  string,
+  nullTag,
+  boolTag,
+  intOct,
+  int,
+  intHex,
+  floatNaN,
+  floatExp,
+  float
+];
+
+// node_modules/yaml/browser/dist/schema/json/schema.js
+function intIdentify2(value) {
+  return typeof value === "bigint" || Number.isInteger(value);
+}
+var stringifyJSON = ({ value }) => JSON.stringify(value);
+var jsonScalars = [
+  {
+    identify: (value) => typeof value === "string",
+    default: true,
+    tag: "tag:yaml.org,2002:str",
+    resolve: (str) => str,
+    stringify: stringifyJSON
+  },
+  {
+    identify: (value) => value == null,
+    createNode: () => new Scalar(null),
+    default: true,
+    tag: "tag:yaml.org,2002:null",
+    test: /^null$/,
+    resolve: () => null,
+    stringify: stringifyJSON
+  },
+  {
+    identify: (value) => typeof value === "boolean",
+    default: true,
+    tag: "tag:yaml.org,2002:bool",
+    test: /^true$|^false$/,
+    resolve: (str) => str === "true",
+    stringify: stringifyJSON
+  },
+  {
+    identify: intIdentify2,
+    default: true,
+    tag: "tag:yaml.org,2002:int",
+    test: /^-?(?:0|[1-9][0-9]*)$/,
+    resolve: (str, _onError, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str, 10),
+    stringify: ({ value }) => intIdentify2(value) ? value.toString() : JSON.stringify(value)
+  },
+  {
+    identify: (value) => typeof value === "number",
+    default: true,
+    tag: "tag:yaml.org,2002:float",
+    test: /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?$/,
+    resolve: (str) => parseFloat(str),
+    stringify: stringifyJSON
+  }
+];
+var jsonError = {
+  default: true,
+  tag: "",
+  test: /^/,
+  resolve(str, onError) {
+    onError(`Unresolved plain scalar ${JSON.stringify(str)}`);
+    return str;
+  }
+};
+var schema2 = [map, seq].concat(jsonScalars, jsonError);
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/binary.js
+var binary = {
+  identify: (value) => value instanceof Uint8Array,
+  // Buffer inherits from Uint8Array
+  default: false,
+  tag: "tag:yaml.org,2002:binary",
+  /**
+   * Returns a Buffer in node and an Uint8Array in browsers
+   *
+   * To use the resulting buffer as an image, you'll want to do something like:
+   *
+   *   const blob = new Blob([buffer], { type: 'image/jpeg' })
+   *   document.querySelector('#photo').src = URL.createObjectURL(blob)
+   */
+  resolve(src, onError) {
+    if (typeof atob === "function") {
+      const str = atob(src.replace(/[\n\r]/g, ""));
+      const buffer = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; ++i)
+        buffer[i] = str.charCodeAt(i);
+      return buffer;
+    } else {
+      onError("This environment does not support reading binary tags; either Buffer or atob is required");
+      return src;
+    }
+  },
+  stringify({ comment, type, value }, ctx, onComment, onChompKeep) {
+    if (!value)
+      return "";
+    const buf = value;
+    let str;
+    if (typeof btoa === "function") {
+      let s = "";
+      for (let i = 0; i < buf.length; ++i)
+        s += String.fromCharCode(buf[i]);
+      str = btoa(s);
+    } else {
+      throw new Error("This environment does not support writing binary tags; either Buffer or btoa is required");
+    }
+    type ?? (type = Scalar.BLOCK_LITERAL);
+    if (type !== Scalar.QUOTE_DOUBLE) {
+      const lineWidth = Math.max(ctx.options.lineWidth - ctx.indent.length, ctx.options.minContentWidth);
+      const n = Math.ceil(str.length / lineWidth);
+      const lines = new Array(n);
+      for (let i = 0, o = 0; i < n; ++i, o += lineWidth) {
+        lines[i] = str.substr(o, lineWidth);
+      }
+      str = lines.join(type === Scalar.BLOCK_LITERAL ? "\n" : " ");
+    }
+    return stringifyString({ comment, type, value: str }, ctx, onComment, onChompKeep);
+  }
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/pairs.js
+function resolvePairs(seq2, onError) {
+  if (isSeq(seq2)) {
+    for (let i = 0; i < seq2.items.length; ++i) {
+      let item = seq2.items[i];
+      if (isPair(item))
+        continue;
+      else if (isMap(item)) {
+        if (item.items.length > 1)
+          onError("Each pair must have its own sequence indicator");
+        const pair = item.items[0] || new Pair(new Scalar(null));
+        if (item.commentBefore)
+          pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
+${pair.key.commentBefore}` : item.commentBefore;
+        if (item.comment) {
+          const cn = pair.value ?? pair.key;
+          cn.comment = cn.comment ? `${item.comment}
+${cn.comment}` : item.comment;
+        }
+        item = pair;
+      }
+      seq2.items[i] = isPair(item) ? item : new Pair(item);
+    }
+  } else
+    onError("Expected a sequence for this tag");
+  return seq2;
+}
+function createPairs(schema4, iterable, ctx) {
+  const { replacer } = ctx;
+  const pairs2 = new YAMLSeq(schema4);
+  pairs2.tag = "tag:yaml.org,2002:pairs";
+  let i = 0;
+  if (iterable && Symbol.iterator in Object(iterable))
+    for (let it of iterable) {
+      if (typeof replacer === "function")
+        it = replacer.call(iterable, String(i++), it);
+      let key, value;
+      if (Array.isArray(it)) {
+        if (it.length === 2) {
+          key = it[0];
+          value = it[1];
+        } else
+          throw new TypeError(`Expected [key, value] tuple: ${it}`);
+      } else if (it && it instanceof Object) {
+        const keys = Object.keys(it);
+        if (keys.length === 1) {
+          key = keys[0];
+          value = it[key];
+        } else {
+          throw new TypeError(`Expected tuple with one key, not ${keys.length} keys`);
+        }
+      } else {
+        key = it;
+      }
+      pairs2.items.push(createPair(key, value, ctx));
+    }
+  return pairs2;
+}
+var pairs = {
+  collection: "seq",
+  default: false,
+  tag: "tag:yaml.org,2002:pairs",
+  resolve: resolvePairs,
+  createNode: createPairs
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/omap.js
+var YAMLOMap = class _YAMLOMap extends YAMLSeq {
+  constructor() {
+    super();
+    this.add = YAMLMap.prototype.add.bind(this);
+    this.delete = YAMLMap.prototype.delete.bind(this);
+    this.get = YAMLMap.prototype.get.bind(this);
+    this.has = YAMLMap.prototype.has.bind(this);
+    this.set = YAMLMap.prototype.set.bind(this);
+    this.tag = _YAMLOMap.tag;
+  }
+  /**
+   * If `ctx` is given, the return type is actually `Map<unknown, unknown>`,
+   * but TypeScript won't allow widening the signature of a child method.
+   */
+  toJSON(_, ctx) {
+    if (!ctx)
+      return super.toJSON(_);
+    const map2 = /* @__PURE__ */ new Map();
+    if (ctx?.onCreate)
+      ctx.onCreate(map2);
+    for (const pair of this.items) {
+      let key, value;
+      if (isPair(pair)) {
+        key = toJS(pair.key, "", ctx);
+        value = toJS(pair.value, key, ctx);
+      } else {
+        key = toJS(pair, "", ctx);
+      }
+      if (map2.has(key))
+        throw new Error("Ordered maps must not include duplicate keys");
+      map2.set(key, value);
+    }
+    return map2;
+  }
+  static from(schema4, iterable, ctx) {
+    const pairs2 = createPairs(schema4, iterable, ctx);
+    const omap2 = new this();
+    omap2.items = pairs2.items;
+    return omap2;
+  }
+};
+YAMLOMap.tag = "tag:yaml.org,2002:omap";
+var omap = {
+  collection: "seq",
+  identify: (value) => value instanceof Map,
+  nodeClass: YAMLOMap,
+  default: false,
+  tag: "tag:yaml.org,2002:omap",
+  resolve(seq2, onError) {
+    const pairs2 = resolvePairs(seq2, onError);
+    const seenKeys = [];
+    for (const { key } of pairs2.items) {
+      if (isScalar(key)) {
+        if (seenKeys.includes(key.value)) {
+          onError(`Ordered maps must not include duplicate keys: ${key.value}`);
+        } else {
+          seenKeys.push(key.value);
+        }
+      }
+    }
+    return Object.assign(new YAMLOMap(), pairs2);
+  },
+  createNode: (schema4, iterable, ctx) => YAMLOMap.from(schema4, iterable, ctx)
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/bool.js
+function boolStringify({ value, source }, ctx) {
+  const boolObj = value ? trueTag : falseTag;
+  if (source && boolObj.test.test(source))
+    return source;
+  return value ? ctx.options.trueStr : ctx.options.falseStr;
+}
+var trueTag = {
+  identify: (value) => value === true,
+  default: true,
+  tag: "tag:yaml.org,2002:bool",
+  test: /^(?:Y|y|[Yy]es|YES|[Tt]rue|TRUE|[Oo]n|ON)$/,
+  resolve: () => new Scalar(true),
+  stringify: boolStringify
+};
+var falseTag = {
+  identify: (value) => value === false,
+  default: true,
+  tag: "tag:yaml.org,2002:bool",
+  test: /^(?:N|n|[Nn]o|NO|[Ff]alse|FALSE|[Oo]ff|OFF)$/,
+  resolve: () => new Scalar(false),
+  stringify: boolStringify
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/float.js
+var floatNaN2 = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
+  resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+  stringify: stringifyNumber
+};
+var floatExp2 = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  format: "EXP",
+  test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
+  resolve: (str) => parseFloat(str.replace(/_/g, "")),
+  stringify(node) {
+    const num = Number(node.value);
+    return isFinite(num) ? num.toExponential() : stringifyNumber(node);
+  }
+};
+var float2 = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  test: /^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*$/,
+  resolve(str) {
+    const node = new Scalar(parseFloat(str.replace(/_/g, "")));
+    const dot = str.indexOf(".");
+    if (dot !== -1) {
+      const f = str.substring(dot + 1).replace(/_/g, "");
+      if (f[f.length - 1] === "0")
+        node.minFractionDigits = f.length;
+    }
+    return node;
+  },
+  stringify: stringifyNumber
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/int.js
+var intIdentify3 = (value) => typeof value === "bigint" || Number.isInteger(value);
+function intResolve2(str, offset, radix, { intAsBigInt }) {
+  const sign = str[0];
+  if (sign === "-" || sign === "+")
+    offset += 1;
+  str = str.substring(offset).replace(/_/g, "");
+  if (intAsBigInt) {
+    switch (radix) {
+      case 2:
+        str = `0b${str}`;
+        break;
+      case 8:
+        str = `0o${str}`;
+        break;
+      case 16:
+        str = `0x${str}`;
+        break;
+    }
+    const n2 = BigInt(str);
+    return sign === "-" ? BigInt(-1) * n2 : n2;
+  }
+  const n = parseInt(str, radix);
+  return sign === "-" ? -1 * n : n;
+}
+function intStringify2(node, radix, prefix) {
+  const { value } = node;
+  if (intIdentify3(value)) {
+    const str = value.toString(radix);
+    return value < 0 ? "-" + prefix + str.substr(1) : prefix + str;
+  }
+  return stringifyNumber(node);
+}
+var intBin = {
+  identify: intIdentify3,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "BIN",
+  test: /^[-+]?0b[0-1_]+$/,
+  resolve: (str, _onError, opt) => intResolve2(str, 2, 2, opt),
+  stringify: (node) => intStringify2(node, 2, "0b")
+};
+var intOct2 = {
+  identify: intIdentify3,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "OCT",
+  test: /^[-+]?0[0-7_]+$/,
+  resolve: (str, _onError, opt) => intResolve2(str, 1, 8, opt),
+  stringify: (node) => intStringify2(node, 8, "0")
+};
+var int2 = {
+  identify: intIdentify3,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  test: /^[-+]?[0-9][0-9_]*$/,
+  resolve: (str, _onError, opt) => intResolve2(str, 0, 10, opt),
+  stringify: stringifyNumber
+};
+var intHex2 = {
+  identify: intIdentify3,
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "HEX",
+  test: /^[-+]?0x[0-9a-fA-F_]+$/,
+  resolve: (str, _onError, opt) => intResolve2(str, 2, 16, opt),
+  stringify: (node) => intStringify2(node, 16, "0x")
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/set.js
+var YAMLSet = class _YAMLSet extends YAMLMap {
+  constructor(schema4) {
+    super(schema4);
+    this.tag = _YAMLSet.tag;
+  }
+  add(key) {
+    let pair;
+    if (isPair(key))
+      pair = key;
+    else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
+      pair = new Pair(key.key, null);
+    else
+      pair = new Pair(key, null);
+    const prev = findPair(this.items, pair.key);
+    if (!prev)
+      this.items.push(pair);
+  }
+  /**
+   * If `keepPair` is `true`, returns the Pair matching `key`.
+   * Otherwise, returns the value of that Pair's key.
+   */
+  get(key, keepPair) {
+    const pair = findPair(this.items, key);
+    return !keepPair && isPair(pair) ? isScalar(pair.key) ? pair.key.value : pair.key : pair;
+  }
+  set(key, value) {
+    if (typeof value !== "boolean")
+      throw new Error(`Expected boolean value for set(key, value) in a YAML set, not ${typeof value}`);
+    const prev = findPair(this.items, key);
+    if (prev && !value) {
+      this.items.splice(this.items.indexOf(prev), 1);
+    } else if (!prev && value) {
+      this.items.push(new Pair(key));
+    }
+  }
+  toJSON(_, ctx) {
+    return super.toJSON(_, ctx, Set);
+  }
+  toString(ctx, onComment, onChompKeep) {
+    if (!ctx)
+      return JSON.stringify(this);
+    if (this.hasAllNullValues(true))
+      return super.toString(Object.assign({}, ctx, { allNullValues: true }), onComment, onChompKeep);
+    else
+      throw new Error("Set items must all have null values");
+  }
+  static from(schema4, iterable, ctx) {
+    const { replacer } = ctx;
+    const set2 = new this(schema4);
+    if (iterable && Symbol.iterator in Object(iterable))
+      for (let value of iterable) {
+        if (typeof replacer === "function")
+          value = replacer.call(iterable, value, value);
+        set2.items.push(createPair(value, null, ctx));
+      }
+    return set2;
+  }
+};
+YAMLSet.tag = "tag:yaml.org,2002:set";
+var set = {
+  collection: "map",
+  identify: (value) => value instanceof Set,
+  nodeClass: YAMLSet,
+  default: false,
+  tag: "tag:yaml.org,2002:set",
+  createNode: (schema4, iterable, ctx) => YAMLSet.from(schema4, iterable, ctx),
+  resolve(map2, onError) {
+    if (isMap(map2)) {
+      if (map2.hasAllNullValues(true))
+        return Object.assign(new YAMLSet(), map2);
+      else
+        onError("Set items must all have null values");
+    } else
+      onError("Expected a mapping for this tag");
+    return map2;
+  }
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/timestamp.js
+function parseSexagesimal(str, asBigInt) {
+  const sign = str[0];
+  const parts2 = sign === "-" || sign === "+" ? str.substring(1) : str;
+  const num = (n) => asBigInt ? BigInt(n) : Number(n);
+  const res = parts2.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
+  return sign === "-" ? num(-1) * res : res;
+}
+function stringifySexagesimal(node) {
+  let { value } = node;
+  let num = (n) => n;
+  if (typeof value === "bigint")
+    num = (n) => BigInt(n);
+  else if (isNaN(value) || !isFinite(value))
+    return stringifyNumber(node);
+  let sign = "";
+  if (value < 0) {
+    sign = "-";
+    value *= num(-1);
+  }
+  const _60 = num(60);
+  const parts2 = [value % _60];
+  if (value < 60) {
+    parts2.unshift(0);
+  } else {
+    value = (value - parts2[0]) / _60;
+    parts2.unshift(value % _60);
+    if (value >= 60) {
+      value = (value - parts2[0]) / _60;
+      parts2.unshift(value);
+    }
+  }
+  return sign + parts2.map((n) => String(n).padStart(2, "0")).join(":").replace(/000000\d*$/, "");
+}
+var intTime = {
+  identify: (value) => typeof value === "bigint" || Number.isInteger(value),
+  default: true,
+  tag: "tag:yaml.org,2002:int",
+  format: "TIME",
+  test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+$/,
+  resolve: (str, _onError, { intAsBigInt }) => parseSexagesimal(str, intAsBigInt),
+  stringify: stringifySexagesimal
+};
+var floatTime = {
+  identify: (value) => typeof value === "number",
+  default: true,
+  tag: "tag:yaml.org,2002:float",
+  format: "TIME",
+  test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*$/,
+  resolve: (str) => parseSexagesimal(str, false),
+  stringify: stringifySexagesimal
+};
+var timestamp = {
+  identify: (value) => value instanceof Date,
+  default: true,
+  tag: "tag:yaml.org,2002:timestamp",
+  // If the time zone is omitted, the timestamp is assumed to be specified in UTC. The time part
+  // may be omitted altogether, resulting in a date format. In such a case, the time part is
+  // assumed to be 00:00:00Z (start of day, UTC).
+  test: RegExp("^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \\t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\\.[0-9]+)?)(?:[ \\t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$"),
+  resolve(str) {
+    const match = str.match(timestamp.test);
+    if (!match)
+      throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
+    const [, year, month, day2, hour, minute, second] = match.map(Number);
+    const millisec = match[7] ? Number((match[7] + "00").substr(1, 3)) : 0;
+    let date = Date.UTC(year, month - 1, day2, hour || 0, minute || 0, second || 0, millisec);
+    const tz = match[8];
+    if (tz && tz !== "Z") {
+      let d = parseSexagesimal(tz, false);
+      if (Math.abs(d) < 30)
+        d *= 60;
+      date -= 6e4 * d;
+    }
+    return new Date(date);
+  },
+  stringify: ({ value }) => value?.toISOString().replace(/(T00:00:00)?\.000Z$/, "") ?? ""
+};
+
+// node_modules/yaml/browser/dist/schema/yaml-1.1/schema.js
+var schema3 = [
+  map,
+  seq,
+  string,
+  nullTag,
+  trueTag,
+  falseTag,
+  intBin,
+  intOct2,
+  int2,
+  intHex2,
+  floatNaN2,
+  floatExp2,
+  float2,
+  binary,
+  merge,
+  omap,
+  pairs,
+  set,
+  intTime,
+  floatTime,
+  timestamp
+];
+
+// node_modules/yaml/browser/dist/schema/tags.js
+var schemas = /* @__PURE__ */ new Map([
+  ["core", schema],
+  ["failsafe", [map, seq, string]],
+  ["json", schema2],
+  ["yaml11", schema3],
+  ["yaml-1.1", schema3]
+]);
+var tagsByName = {
+  binary,
+  bool: boolTag,
+  float,
+  floatExp,
+  floatNaN,
+  floatTime,
+  int,
+  intHex,
+  intOct,
+  intTime,
+  map,
+  merge,
+  null: nullTag,
+  omap,
+  pairs,
+  seq,
+  set,
+  timestamp
+};
+var coreKnownTags = {
+  "tag:yaml.org,2002:binary": binary,
+  "tag:yaml.org,2002:merge": merge,
+  "tag:yaml.org,2002:omap": omap,
+  "tag:yaml.org,2002:pairs": pairs,
+  "tag:yaml.org,2002:set": set,
+  "tag:yaml.org,2002:timestamp": timestamp
+};
+function getTags(customTags, schemaName, addMergeTag) {
+  const schemaTags = schemas.get(schemaName);
+  if (schemaTags && !customTags) {
+    return addMergeTag && !schemaTags.includes(merge) ? schemaTags.concat(merge) : schemaTags.slice();
+  }
+  let tags = schemaTags;
+  if (!tags) {
+    if (Array.isArray(customTags))
+      tags = [];
+    else {
+      const keys = Array.from(schemas.keys()).filter((key) => key !== "yaml11").map((key) => JSON.stringify(key)).join(", ");
+      throw new Error(`Unknown schema "${schemaName}"; use one of ${keys} or define customTags array`);
+    }
+  }
+  if (Array.isArray(customTags)) {
+    for (const tag of customTags)
+      tags = tags.concat(tag);
+  } else if (typeof customTags === "function") {
+    tags = customTags(tags.slice());
+  }
+  if (addMergeTag)
+    tags = tags.concat(merge);
+  return tags.reduce((tags2, tag) => {
+    const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
+    if (!tagObj) {
+      const tagName = JSON.stringify(tag);
+      const keys = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
+      throw new Error(`Unknown custom tag ${tagName}; use one of ${keys}`);
+    }
+    if (!tags2.includes(tagObj))
+      tags2.push(tagObj);
+    return tags2;
+  }, []);
+}
+
+// node_modules/yaml/browser/dist/schema/Schema.js
+var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+var Schema = class _Schema {
+  constructor({ compat, customTags, merge: merge2, resolveKnownTags, schema: schema4, sortMapEntries, toStringDefaults }) {
+    this.compat = Array.isArray(compat) ? getTags(compat, "compat") : compat ? getTags(null, compat) : null;
+    this.name = typeof schema4 === "string" && schema4 || "core";
+    this.knownTags = resolveKnownTags ? coreKnownTags : {};
+    this.tags = getTags(customTags, this.name, merge2);
+    this.toStringOptions = toStringDefaults ?? null;
+    Object.defineProperty(this, MAP, { value: map });
+    Object.defineProperty(this, SCALAR, { value: string });
+    Object.defineProperty(this, SEQ, { value: seq });
+    this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
+  }
+  clone() {
+    const copy = Object.create(_Schema.prototype, Object.getOwnPropertyDescriptors(this));
+    copy.tags = this.tags.slice();
+    return copy;
+  }
+};
+
+// node_modules/yaml/browser/dist/stringify/stringifyDocument.js
+function stringifyDocument(doc, options) {
+  const lines = [];
+  let hasDirectives = options.directives === true;
+  if (options.directives !== false && doc.directives) {
+    const dir = doc.directives.toString(doc);
+    if (dir) {
+      lines.push(dir);
+      hasDirectives = true;
+    } else if (doc.directives.docStart)
+      hasDirectives = true;
+  }
+  if (hasDirectives)
+    lines.push("---");
+  const ctx = createStringifyContext(doc, options);
+  const { commentString } = ctx.options;
+  if (doc.commentBefore) {
+    if (lines.length !== 1)
+      lines.unshift("");
+    const cs = commentString(doc.commentBefore);
+    lines.unshift(indentComment(cs, ""));
+  }
+  let chompKeep = false;
+  let contentComment = null;
+  if (doc.contents) {
+    if (isNode(doc.contents)) {
+      if (doc.contents.spaceBefore && hasDirectives)
+        lines.push("");
+      if (doc.contents.commentBefore) {
+        const cs = commentString(doc.contents.commentBefore);
+        lines.push(indentComment(cs, ""));
+      }
+      ctx.forceBlockIndent = !!doc.comment;
+      contentComment = doc.contents.comment;
+    }
+    const onChompKeep = contentComment ? void 0 : () => chompKeep = true;
+    let body = stringify(doc.contents, ctx, () => contentComment = null, onChompKeep);
+    if (contentComment)
+      body += lineComment(body, "", commentString(contentComment));
+    if ((body[0] === "|" || body[0] === ">") && lines[lines.length - 1] === "---") {
+      lines[lines.length - 1] = `--- ${body}`;
+    } else
+      lines.push(body);
+  } else {
+    lines.push(stringify(doc.contents, ctx));
+  }
+  if (doc.directives?.docEnd) {
+    if (doc.comment) {
+      const cs = commentString(doc.comment);
+      if (cs.includes("\n")) {
+        lines.push("...");
+        lines.push(indentComment(cs, ""));
+      } else {
+        lines.push(`... ${cs}`);
+      }
+    } else {
+      lines.push("...");
+    }
+  } else {
+    let dc = doc.comment;
+    if (dc && chompKeep)
+      dc = dc.replace(/^\n+/, "");
+    if (dc) {
+      if ((!chompKeep || contentComment) && lines[lines.length - 1] !== "")
+        lines.push("");
+      lines.push(indentComment(commentString(dc), ""));
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+// node_modules/yaml/browser/dist/doc/Document.js
+var Document = class _Document {
+  constructor(value, replacer, options) {
+    this.commentBefore = null;
+    this.comment = null;
+    this.errors = [];
+    this.warnings = [];
+    Object.defineProperty(this, NODE_TYPE, { value: DOC });
+    let _replacer = null;
+    if (typeof replacer === "function" || Array.isArray(replacer)) {
+      _replacer = replacer;
+    } else if (options === void 0 && replacer) {
+      options = replacer;
+      replacer = void 0;
+    }
+    const opt = Object.assign({
+      intAsBigInt: false,
+      keepSourceTokens: false,
+      logLevel: "warn",
+      prettyErrors: true,
+      strict: true,
+      stringKeys: false,
+      uniqueKeys: true,
+      version: "1.2"
+    }, options);
+    this.options = opt;
+    let { version } = opt;
+    if (options?._directives) {
+      this.directives = options._directives.atDocument();
+      if (this.directives.yaml.explicit)
+        version = this.directives.yaml.version;
+    } else
+      this.directives = new Directives({ version });
+    this.setSchema(version, options);
+    this.contents = value === void 0 ? null : this.createNode(value, _replacer, options);
+  }
+  /**
+   * Create a deep copy of this Document and its contents.
+   *
+   * Custom Node values that inherit from `Object` still refer to their original instances.
+   */
+  clone() {
+    const copy = Object.create(_Document.prototype, {
+      [NODE_TYPE]: { value: DOC }
+    });
+    copy.commentBefore = this.commentBefore;
+    copy.comment = this.comment;
+    copy.errors = this.errors.slice();
+    copy.warnings = this.warnings.slice();
+    copy.options = Object.assign({}, this.options);
+    if (this.directives)
+      copy.directives = this.directives.clone();
+    copy.schema = this.schema.clone();
+    copy.contents = isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+    if (this.range)
+      copy.range = this.range.slice();
+    return copy;
+  }
+  /** Adds a value to the document. */
+  add(value) {
+    if (assertCollection(this.contents))
+      this.contents.add(value);
+  }
+  /** Adds a value to the document. */
+  addIn(path, value) {
+    if (assertCollection(this.contents))
+      this.contents.addIn(path, value);
+  }
+  /**
+   * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
+   *
+   * If `node` already has an anchor, `name` is ignored.
+   * Otherwise, the `node.anchor` value will be set to `name`,
+   * or if an anchor with that name is already present in the document,
+   * `name` will be used as a prefix for a new unique anchor.
+   * If `name` is undefined, the generated anchor will use 'a' as a prefix.
+   */
+  createAlias(node, name) {
+    if (!node.anchor) {
+      const prev = anchorNames(this);
+      node.anchor = // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+      !name || prev.has(name) ? findNewAnchor(name || "a", prev) : name;
+    }
+    return new Alias(node.anchor);
+  }
+  createNode(value, replacer, options) {
+    let _replacer = void 0;
+    if (typeof replacer === "function") {
+      value = replacer.call({ "": value }, "", value);
+      _replacer = replacer;
+    } else if (Array.isArray(replacer)) {
+      const keyToStr = (v) => typeof v === "number" || v instanceof String || v instanceof Number;
+      const asStr = replacer.filter(keyToStr).map(String);
+      if (asStr.length > 0)
+        replacer = replacer.concat(asStr);
+      _replacer = replacer;
+    } else if (options === void 0 && replacer) {
+      options = replacer;
+      replacer = void 0;
+    }
+    const { aliasDuplicateObjects, anchorPrefix, flow, keepUndefined, onTagObj, tag } = options ?? {};
+    const { onAnchor, setAnchors, sourceObjects } = createNodeAnchors(
+      this,
+      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+      anchorPrefix || "a"
+    );
+    const ctx = {
+      aliasDuplicateObjects: aliasDuplicateObjects ?? true,
+      keepUndefined: keepUndefined ?? false,
+      onAnchor,
+      onTagObj,
+      replacer: _replacer,
+      schema: this.schema,
+      sourceObjects
+    };
+    const node = createNode(value, tag, ctx);
+    if (flow && isCollection(node))
+      node.flow = true;
+    setAnchors();
+    return node;
+  }
+  /**
+   * Convert a key and a value into a `Pair` using the current schema,
+   * recursively wrapping all values as `Scalar` or `Collection` nodes.
+   */
+  createPair(key, value, options = {}) {
+    const k = this.createNode(key, null, options);
+    const v = this.createNode(value, null, options);
+    return new Pair(k, v);
+  }
+  /**
+   * Removes a value from the document.
+   * @returns `true` if the item was found and removed.
+   */
+  delete(key) {
+    return assertCollection(this.contents) ? this.contents.delete(key) : false;
+  }
+  /**
+   * Removes a value from the document.
+   * @returns `true` if the item was found and removed.
+   */
+  deleteIn(path) {
+    if (isEmptyPath(path)) {
+      if (this.contents == null)
+        return false;
+      this.contents = null;
+      return true;
+    }
+    return assertCollection(this.contents) ? this.contents.deleteIn(path) : false;
+  }
+  /**
+   * Returns item at `key`, or `undefined` if not found. By default unwraps
+   * scalar values from their surrounding node; to disable set `keepScalar` to
+   * `true` (collections are always returned intact).
+   */
+  get(key, keepScalar) {
+    return isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+  }
+  /**
+   * Returns item at `path`, or `undefined` if not found. By default unwraps
+   * scalar values from their surrounding node; to disable set `keepScalar` to
+   * `true` (collections are always returned intact).
+   */
+  getIn(path, keepScalar) {
+    if (isEmptyPath(path))
+      return !keepScalar && isScalar(this.contents) ? this.contents.value : this.contents;
+    return isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+  }
+  /**
+   * Checks if the document includes a value with the key `key`.
+   */
+  has(key) {
+    return isCollection(this.contents) ? this.contents.has(key) : false;
+  }
+  /**
+   * Checks if the document includes a value at `path`.
+   */
+  hasIn(path) {
+    if (isEmptyPath(path))
+      return this.contents !== void 0;
+    return isCollection(this.contents) ? this.contents.hasIn(path) : false;
+  }
+  /**
+   * Sets a value in this document. For `!!set`, `value` needs to be a
+   * boolean to add/remove the item from the set.
+   */
+  set(key, value) {
+    if (this.contents == null) {
+      this.contents = collectionFromPath(this.schema, [key], value);
+    } else if (assertCollection(this.contents)) {
+      this.contents.set(key, value);
+    }
+  }
+  /**
+   * Sets a value in this document. For `!!set`, `value` needs to be a
+   * boolean to add/remove the item from the set.
+   */
+  setIn(path, value) {
+    if (isEmptyPath(path)) {
+      this.contents = value;
+    } else if (this.contents == null) {
+      this.contents = collectionFromPath(this.schema, Array.from(path), value);
+    } else if (assertCollection(this.contents)) {
+      this.contents.setIn(path, value);
+    }
+  }
+  /**
+   * Change the YAML version and schema used by the document.
+   * A `null` version disables support for directives, explicit tags, anchors, and aliases.
+   * It also requires the `schema` option to be given as a `Schema` instance value.
+   *
+   * Overrides all previously set schema options.
+   */
+  setSchema(version, options = {}) {
+    if (typeof version === "number")
+      version = String(version);
+    let opt;
+    switch (version) {
+      case "1.1":
+        if (this.directives)
+          this.directives.yaml.version = "1.1";
+        else
+          this.directives = new Directives({ version: "1.1" });
+        opt = { resolveKnownTags: false, schema: "yaml-1.1" };
+        break;
+      case "1.2":
+      case "next":
+        if (this.directives)
+          this.directives.yaml.version = version;
+        else
+          this.directives = new Directives({ version });
+        opt = { resolveKnownTags: true, schema: "core" };
+        break;
+      case null:
+        if (this.directives)
+          delete this.directives;
+        opt = null;
+        break;
+      default: {
+        const sv = JSON.stringify(version);
+        throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv}`);
+      }
+    }
+    if (options.schema instanceof Object)
+      this.schema = options.schema;
+    else if (opt)
+      this.schema = new Schema(Object.assign(opt, options));
+    else
+      throw new Error(`With a null YAML version, the { schema: Schema } option is required`);
+  }
+  // json & jsonArg are only used from toJSON()
+  toJS({ json, jsonArg, mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
+    const ctx = {
+      anchors: /* @__PURE__ */ new Map(),
+      doc: this,
+      keep: !json,
+      mapAsMap: mapAsMap === true,
+      mapKeyWarned: false,
+      maxAliasCount: typeof maxAliasCount === "number" ? maxAliasCount : 100
+    };
+    const res = toJS(this.contents, jsonArg ?? "", ctx);
+    if (typeof onAnchor === "function")
+      for (const { count, res: res2 } of ctx.anchors.values())
+        onAnchor(res2, count);
+    return typeof reviver === "function" ? applyReviver(reviver, { "": res }, "", res) : res;
+  }
+  /**
+   * A JSON representation of the document `contents`.
+   *
+   * @param jsonArg Used by `JSON.stringify` to indicate the array index or
+   *   property name.
+   */
+  toJSON(jsonArg, onAnchor) {
+    return this.toJS({ json: true, jsonArg, mapAsMap: false, onAnchor });
+  }
+  /** A YAML representation of the document. */
+  toString(options = {}) {
+    if (this.errors.length > 0)
+      throw new Error("Document with errors cannot be stringified");
+    if ("indent" in options && (!Number.isInteger(options.indent) || Number(options.indent) <= 0)) {
+      const s = JSON.stringify(options.indent);
+      throw new Error(`"indent" option must be a positive integer, not ${s}`);
+    }
+    return stringifyDocument(this, options);
+  }
+};
+function assertCollection(contents) {
+  if (isCollection(contents))
+    return true;
+  throw new Error("Expected a YAML collection as document contents");
+}
+
+// node_modules/yaml/browser/dist/errors.js
+var YAMLError = class extends Error {
+  constructor(name, pos, code, message) {
+    super();
+    this.name = name;
+    this.code = code;
+    this.message = message;
+    this.pos = pos;
+  }
+};
+var YAMLParseError = class extends YAMLError {
+  constructor(pos, code, message) {
+    super("YAMLParseError", pos, code, message);
+  }
+};
+var YAMLWarning = class extends YAMLError {
+  constructor(pos, code, message) {
+    super("YAMLWarning", pos, code, message);
+  }
+};
+var prettifyError = (src, lc) => (error) => {
+  if (error.pos[0] === -1)
+    return;
+  error.linePos = error.pos.map((pos) => lc.linePos(pos));
+  const { line, col } = error.linePos[0];
+  error.message += ` at line ${line}, column ${col}`;
+  let ci = col - 1;
+  let lineStr = src.substring(lc.lineStarts[line - 1], lc.lineStarts[line]).replace(/[\n\r]+$/, "");
+  if (ci >= 60 && lineStr.length > 80) {
+    const trimStart = Math.min(ci - 39, lineStr.length - 79);
+    lineStr = "…" + lineStr.substring(trimStart);
+    ci -= trimStart - 1;
+  }
+  if (lineStr.length > 80)
+    lineStr = lineStr.substring(0, 79) + "…";
+  if (line > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
+    let prev = src.substring(lc.lineStarts[line - 2], lc.lineStarts[line - 1]);
+    if (prev.length > 80)
+      prev = prev.substring(0, 79) + "…\n";
+    lineStr = prev + lineStr;
+  }
+  if (/[^ ]/.test(lineStr)) {
+    let count = 1;
+    const end = error.linePos[1];
+    if (end?.line === line && end.col > col) {
+      count = Math.max(1, Math.min(end.col - col, 80 - ci));
+    }
+    const pointer = " ".repeat(ci) + "^".repeat(count);
+    error.message += `:
+
+${lineStr}
+${pointer}
+`;
+  }
+};
+
+// node_modules/yaml/browser/dist/compose/resolve-props.js
+function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
+  let spaceBefore = false;
+  let atNewline = startOnNewline;
+  let hasSpace = startOnNewline;
+  let comment = "";
+  let commentSep = "";
+  let hasNewline = false;
+  let reqSpace = false;
+  let tab = null;
+  let anchor = null;
+  let tag = null;
+  let newlineAfterProp = null;
+  let comma = null;
+  let found = null;
+  let start = null;
+  for (const token of tokens) {
+    if (reqSpace) {
+      if (token.type !== "space" && token.type !== "newline" && token.type !== "comma")
+        onError(token.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+      reqSpace = false;
+    }
+    if (tab) {
+      if (atNewline && token.type !== "comment" && token.type !== "newline") {
+        onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
+      }
+      tab = null;
+    }
+    switch (token.type) {
+      case "space":
+        if (!flow && (indicator !== "doc-start" || next?.type !== "flow-collection") && token.source.includes("	")) {
+          tab = token;
+        }
+        hasSpace = true;
+        break;
+      case "comment": {
+        if (!hasSpace)
+          onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+        const cb = token.source.substring(1) || " ";
+        if (!comment)
+          comment = cb;
+        else
+          comment += commentSep + cb;
+        commentSep = "";
+        atNewline = false;
+        break;
+      }
+      case "newline":
+        if (atNewline) {
+          if (comment)
+            comment += token.source;
+          else if (!found || indicator !== "seq-item-ind")
+            spaceBefore = true;
+        } else
+          commentSep += token.source;
+        atNewline = true;
+        hasNewline = true;
+        if (anchor || tag)
+          newlineAfterProp = token;
+        hasSpace = true;
+        break;
+      case "anchor":
+        if (anchor)
+          onError(token, "MULTIPLE_ANCHORS", "A node can have at most one anchor");
+        if (token.source.endsWith(":"))
+          onError(token.offset + token.source.length - 1, "BAD_ALIAS", "Anchor ending in : is ambiguous", true);
+        anchor = token;
+        start ?? (start = token.offset);
+        atNewline = false;
+        hasSpace = false;
+        reqSpace = true;
+        break;
+      case "tag": {
+        if (tag)
+          onError(token, "MULTIPLE_TAGS", "A node can have at most one tag");
+        tag = token;
+        start ?? (start = token.offset);
+        atNewline = false;
+        hasSpace = false;
+        reqSpace = true;
+        break;
+      }
+      case indicator:
+        if (anchor || tag)
+          onError(token, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token.source} indicator`);
+        if (found)
+          onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.source} in ${flow ?? "collection"}`);
+        found = token;
+        atNewline = indicator === "seq-item-ind" || indicator === "explicit-key-ind";
+        hasSpace = false;
+        break;
+      case "comma":
+        if (flow) {
+          if (comma)
+            onError(token, "UNEXPECTED_TOKEN", `Unexpected , in ${flow}`);
+          comma = token;
+          atNewline = false;
+          hasSpace = false;
+          break;
+        }
+      // else fallthrough
+      default:
+        onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.type} token`);
+        atNewline = false;
+        hasSpace = false;
+    }
+  }
+  const last = tokens[tokens.length - 1];
+  const end = last ? last.offset + last.source.length : offset;
+  if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
+    onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+  }
+  if (tab && (atNewline && tab.indent <= parentIndent || next?.type === "block-map" || next?.type === "block-seq"))
+    onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
+  return {
+    comma,
+    found,
+    spaceBefore,
+    comment,
+    hasNewline,
+    anchor,
+    tag,
+    newlineAfterProp,
+    end,
+    start: start ?? end
+  };
+}
+
+// node_modules/yaml/browser/dist/compose/util-contains-newline.js
+function containsNewline(key) {
+  if (!key)
+    return null;
+  switch (key.type) {
+    case "alias":
+    case "scalar":
+    case "double-quoted-scalar":
+    case "single-quoted-scalar":
+      if (key.source.includes("\n"))
+        return true;
+      if (key.end) {
+        for (const st of key.end)
+          if (st.type === "newline")
+            return true;
+      }
+      return false;
+    case "flow-collection":
+      for (const it of key.items) {
+        for (const st of it.start)
+          if (st.type === "newline")
+            return true;
+        if (it.sep) {
+          for (const st of it.sep)
+            if (st.type === "newline")
+              return true;
+        }
+        if (containsNewline(it.key) || containsNewline(it.value))
+          return true;
+      }
+      return false;
+    default:
+      return true;
+  }
+}
+
+// node_modules/yaml/browser/dist/compose/util-flow-indent-check.js
+function flowIndentCheck(indent, fc, onError) {
+  if (fc?.type === "flow-collection") {
+    const end = fc.end[0];
+    if (end.indent === indent && (end.source === "]" || end.source === "}") && containsNewline(fc)) {
+      const msg = "Flow end indicator should be more indented than parent";
+      onError(end, "BAD_INDENT", msg, true);
+    }
+  }
+}
+
+// node_modules/yaml/browser/dist/compose/util-map-includes.js
+function mapIncludes(ctx, items, search) {
+  const { uniqueKeys } = ctx.options;
+  if (uniqueKeys === false)
+    return false;
+  const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || isScalar(a) && isScalar(b) && a.value === b.value;
+  return items.some((pair) => isEqual(pair.key, search));
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-block-map.js
+var startColMsg = "All mapping items must start at the same column";
+function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeEmptyNode2 }, ctx, bm, onError, tag) {
+  const NodeClass = tag?.nodeClass ?? YAMLMap;
+  const map2 = new NodeClass(ctx.schema);
+  if (ctx.atRoot)
+    ctx.atRoot = false;
+  let offset = bm.offset;
+  let commentEnd = null;
+  for (const collItem of bm.items) {
+    const { start, key, sep: sep2, value } = collItem;
+    const keyProps = resolveProps(start, {
+      indicator: "explicit-key-ind",
+      next: key ?? sep2?.[0],
+      offset,
+      onError,
+      parentIndent: bm.indent,
+      startOnNewline: true
+    });
+    const implicitKey = !keyProps.found;
+    if (implicitKey) {
+      if (key) {
+        if (key.type === "block-seq")
+          onError(offset, "BLOCK_AS_IMPLICIT_KEY", "A block sequence may not be used as an implicit map key");
+        else if ("indent" in key && key.indent !== bm.indent)
+          onError(offset, "BAD_INDENT", startColMsg);
+      }
+      if (!keyProps.anchor && !keyProps.tag && !sep2) {
+        commentEnd = keyProps.end;
+        if (keyProps.comment) {
+          if (map2.comment)
+            map2.comment += "\n" + keyProps.comment;
+          else
+            map2.comment = keyProps.comment;
+        }
+        continue;
+      }
+      if (keyProps.newlineAfterProp || containsNewline(key)) {
+        onError(key ?? start[start.length - 1], "MULTILINE_IMPLICIT_KEY", "Implicit keys need to be on a single line");
+      }
+    } else if (keyProps.found?.indent !== bm.indent) {
+      onError(offset, "BAD_INDENT", startColMsg);
+    }
+    ctx.atKey = true;
+    const keyStart = keyProps.end;
+    const keyNode = key ? composeNode2(ctx, key, keyProps, onError) : composeEmptyNode2(ctx, keyStart, start, null, keyProps, onError);
+    if (ctx.schema.compat)
+      flowIndentCheck(bm.indent, key, onError);
+    ctx.atKey = false;
+    if (mapIncludes(ctx, map2.items, keyNode))
+      onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
+    const valueProps = resolveProps(sep2 ?? [], {
+      indicator: "map-value-ind",
+      next: value,
+      offset: keyNode.range[2],
+      onError,
+      parentIndent: bm.indent,
+      startOnNewline: !key || key.type === "block-scalar"
+    });
+    offset = valueProps.end;
+    if (valueProps.found) {
+      if (implicitKey) {
+        if (value?.type === "block-map" && !valueProps.hasNewline)
+          onError(offset, "BLOCK_AS_IMPLICIT_KEY", "Nested mappings are not allowed in compact mappings");
+        if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
+          onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
+      }
+      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : composeEmptyNode2(ctx, offset, sep2, null, valueProps, onError);
+      if (ctx.schema.compat)
+        flowIndentCheck(bm.indent, value, onError);
+      offset = valueNode.range[2];
+      const pair = new Pair(keyNode, valueNode);
+      if (ctx.options.keepSourceTokens)
+        pair.srcToken = collItem;
+      map2.items.push(pair);
+    } else {
+      if (implicitKey)
+        onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
+      if (valueProps.comment) {
+        if (keyNode.comment)
+          keyNode.comment += "\n" + valueProps.comment;
+        else
+          keyNode.comment = valueProps.comment;
+      }
+      const pair = new Pair(keyNode);
+      if (ctx.options.keepSourceTokens)
+        pair.srcToken = collItem;
+      map2.items.push(pair);
+    }
+  }
+  if (commentEnd && commentEnd < offset)
+    onError(commentEnd, "IMPOSSIBLE", "Map comment with trailing content");
+  map2.range = [bm.offset, offset, commentEnd ?? offset];
+  return map2;
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-block-seq.js
+function resolveBlockSeq({ composeNode: composeNode2, composeEmptyNode: composeEmptyNode2 }, ctx, bs, onError, tag) {
+  const NodeClass = tag?.nodeClass ?? YAMLSeq;
+  const seq2 = new NodeClass(ctx.schema);
+  if (ctx.atRoot)
+    ctx.atRoot = false;
+  if (ctx.atKey)
+    ctx.atKey = false;
+  let offset = bs.offset;
+  let commentEnd = null;
+  for (const { start, value } of bs.items) {
+    const props = resolveProps(start, {
+      indicator: "seq-item-ind",
+      next: value,
+      offset,
+      onError,
+      parentIndent: bs.indent,
+      startOnNewline: true
+    });
+    if (!props.found) {
+      if (props.anchor || props.tag || value) {
+        if (value?.type === "block-seq")
+          onError(props.end, "BAD_INDENT", "All sequence items must start at the same column");
+        else
+          onError(offset, "MISSING_CHAR", "Sequence item without - indicator");
+      } else {
+        commentEnd = props.end;
+        if (props.comment)
+          seq2.comment = props.comment;
+        continue;
+      }
+    }
+    const node = value ? composeNode2(ctx, value, props, onError) : composeEmptyNode2(ctx, props.end, start, null, props, onError);
+    if (ctx.schema.compat)
+      flowIndentCheck(bs.indent, value, onError);
+    offset = node.range[2];
+    seq2.items.push(node);
+  }
+  seq2.range = [bs.offset, offset, commentEnd ?? offset];
+  return seq2;
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-end.js
+function resolveEnd(end, offset, reqSpace, onError) {
+  let comment = "";
+  if (end) {
+    let hasSpace = false;
+    let sep2 = "";
+    for (const token of end) {
+      const { source, type } = token;
+      switch (type) {
+        case "space":
+          hasSpace = true;
+          break;
+        case "comment": {
+          if (reqSpace && !hasSpace)
+            onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+          const cb = source.substring(1) || " ";
+          if (!comment)
+            comment = cb;
+          else
+            comment += sep2 + cb;
+          sep2 = "";
+          break;
+        }
+        case "newline":
+          if (comment)
+            sep2 += source;
+          hasSpace = true;
+          break;
+        default:
+          onError(token, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
+      }
+      offset += source.length;
+    }
+  }
+  return { comment, offset };
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-flow-collection.js
+var blockMsg = "Block collections are not allowed within flow collections";
+var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
+function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: composeEmptyNode2 }, ctx, fc, onError, tag) {
+  const isMap2 = fc.start.source === "{";
+  const fcName = isMap2 ? "flow map" : "flow sequence";
+  const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap : YAMLSeq);
+  const coll = new NodeClass(ctx.schema);
+  coll.flow = true;
+  const atRoot = ctx.atRoot;
+  if (atRoot)
+    ctx.atRoot = false;
+  if (ctx.atKey)
+    ctx.atKey = false;
+  let offset = fc.offset + fc.start.source.length;
+  for (let i = 0; i < fc.items.length; ++i) {
+    const collItem = fc.items[i];
+    const { start, key, sep: sep2, value } = collItem;
+    const props = resolveProps(start, {
+      flow: fcName,
+      indicator: "explicit-key-ind",
+      next: key ?? sep2?.[0],
+      offset,
+      onError,
+      parentIndent: fc.indent,
+      startOnNewline: false
+    });
+    if (!props.found) {
+      if (!props.anchor && !props.tag && !sep2 && !value) {
+        if (i === 0 && props.comma)
+          onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
+        else if (i < fc.items.length - 1)
+          onError(props.start, "UNEXPECTED_TOKEN", `Unexpected empty item in ${fcName}`);
+        if (props.comment) {
+          if (coll.comment)
+            coll.comment += "\n" + props.comment;
+          else
+            coll.comment = props.comment;
+        }
+        offset = props.end;
+        continue;
+      }
+      if (!isMap2 && ctx.options.strict && containsNewline(key))
+        onError(
+          key,
+          // checked by containsNewline()
+          "MULTILINE_IMPLICIT_KEY",
+          "Implicit keys of flow sequence pairs need to be on a single line"
+        );
+    }
+    if (i === 0) {
+      if (props.comma)
+        onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
+    } else {
+      if (!props.comma)
+        onError(props.start, "MISSING_CHAR", `Missing , between ${fcName} items`);
+      if (props.comment) {
+        let prevItemComment = "";
+        loop: for (const st of start) {
+          switch (st.type) {
+            case "comma":
+            case "space":
+              break;
+            case "comment":
+              prevItemComment = st.source.substring(1);
+              break loop;
+            default:
+              break loop;
+          }
+        }
+        if (prevItemComment) {
+          let prev = coll.items[coll.items.length - 1];
+          if (isPair(prev))
+            prev = prev.value ?? prev.key;
+          if (prev.comment)
+            prev.comment += "\n" + prevItemComment;
+          else
+            prev.comment = prevItemComment;
+          props.comment = props.comment.substring(prevItemComment.length + 1);
+        }
+      }
+    }
+    if (!isMap2 && !sep2 && !props.found) {
+      const valueNode = value ? composeNode2(ctx, value, props, onError) : composeEmptyNode2(ctx, props.end, sep2, null, props, onError);
+      coll.items.push(valueNode);
+      offset = valueNode.range[2];
+      if (isBlock(value))
+        onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
+    } else {
+      ctx.atKey = true;
+      const keyStart = props.end;
+      const keyNode = key ? composeNode2(ctx, key, props, onError) : composeEmptyNode2(ctx, keyStart, start, null, props, onError);
+      if (isBlock(key))
+        onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
+      ctx.atKey = false;
+      const valueProps = resolveProps(sep2 ?? [], {
+        flow: fcName,
+        indicator: "map-value-ind",
+        next: value,
+        offset: keyNode.range[2],
+        onError,
+        parentIndent: fc.indent,
+        startOnNewline: false
+      });
+      if (valueProps.found) {
+        if (!isMap2 && !props.found && ctx.options.strict) {
+          if (sep2)
+            for (const st of sep2) {
+              if (st === valueProps.found)
+                break;
+              if (st.type === "newline") {
+                onError(st, "MULTILINE_IMPLICIT_KEY", "Implicit keys of flow sequence pairs need to be on a single line");
+                break;
+              }
+            }
+          if (props.start < valueProps.found.offset - 1024)
+            onError(valueProps.found, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit flow sequence key");
+        }
+      } else if (value) {
+        if ("source" in value && value.source?.[0] === ":")
+          onError(value, "MISSING_CHAR", `Missing space after : in ${fcName}`);
+        else
+          onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
+      }
+      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode2(ctx, valueProps.end, sep2, null, valueProps, onError) : null;
+      if (valueNode) {
+        if (isBlock(value))
+          onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
+      } else if (valueProps.comment) {
+        if (keyNode.comment)
+          keyNode.comment += "\n" + valueProps.comment;
+        else
+          keyNode.comment = valueProps.comment;
+      }
+      const pair = new Pair(keyNode, valueNode);
+      if (ctx.options.keepSourceTokens)
+        pair.srcToken = collItem;
+      if (isMap2) {
+        const map2 = coll;
+        if (mapIncludes(ctx, map2.items, keyNode))
+          onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
+        map2.items.push(pair);
+      } else {
+        const map2 = new YAMLMap(ctx.schema);
+        map2.flow = true;
+        map2.items.push(pair);
+        const endRange = (valueNode ?? keyNode).range;
+        map2.range = [keyNode.range[0], endRange[1], endRange[2]];
+        coll.items.push(map2);
+      }
+      offset = valueNode ? valueNode.range[2] : valueProps.end;
+    }
+  }
+  const expectedEnd = isMap2 ? "}" : "]";
+  const [ce, ...ee] = fc.end;
+  let cePos = offset;
+  if (ce?.source === expectedEnd)
+    cePos = ce.offset + ce.source.length;
+  else {
+    const name = fcName[0].toUpperCase() + fcName.substring(1);
+    const msg = atRoot ? `${name} must end with a ${expectedEnd}` : `${name} in block collection must be sufficiently indented and end with a ${expectedEnd}`;
+    onError(offset, atRoot ? "MISSING_CHAR" : "BAD_INDENT", msg);
+    if (ce && ce.source.length !== 1)
+      ee.unshift(ce);
+  }
+  if (ee.length > 0) {
+    const end = resolveEnd(ee, cePos, ctx.options.strict, onError);
+    if (end.comment) {
+      if (coll.comment)
+        coll.comment += "\n" + end.comment;
+      else
+        coll.comment = end.comment;
+    }
+    coll.range = [fc.offset, cePos, end.offset];
+  } else {
+    coll.range = [fc.offset, cePos, cePos];
+  }
+  return coll;
+}
+
+// node_modules/yaml/browser/dist/compose/compose-collection.js
+function resolveCollection(CN2, ctx, token, onError, tagName, tag) {
+  const coll = token.type === "block-map" ? resolveBlockMap(CN2, ctx, token, onError, tag) : token.type === "block-seq" ? resolveBlockSeq(CN2, ctx, token, onError, tag) : resolveFlowCollection(CN2, ctx, token, onError, tag);
+  const Coll = coll.constructor;
+  if (tagName === "!" || tagName === Coll.tagName) {
+    coll.tag = Coll.tagName;
+    return coll;
+  }
+  if (tagName)
+    coll.tag = tagName;
+  return coll;
+}
+function composeCollection(CN2, ctx, token, props, onError) {
+  const tagToken = props.tag;
+  const tagName = !tagToken ? null : ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg));
+  if (token.type === "block-seq") {
+    const { anchor, newlineAfterProp: nl } = props;
+    const lastProp = anchor && tagToken ? anchor.offset > tagToken.offset ? anchor : tagToken : anchor ?? tagToken;
+    if (lastProp && (!nl || nl.offset < lastProp.offset)) {
+      const message = "Missing newline after block sequence props";
+      onError(lastProp, "MISSING_CHAR", message);
+    }
+  }
+  const expType = token.type === "block-map" ? "map" : token.type === "block-seq" ? "seq" : token.start.source === "{" ? "map" : "seq";
+  if (!tagToken || !tagName || tagName === "!" || tagName === YAMLMap.tagName && expType === "map" || tagName === YAMLSeq.tagName && expType === "seq") {
+    return resolveCollection(CN2, ctx, token, onError, tagName);
+  }
+  let tag = ctx.schema.tags.find((t) => t.tag === tagName && t.collection === expType);
+  if (!tag) {
+    const kt = ctx.schema.knownTags[tagName];
+    if (kt?.collection === expType) {
+      ctx.schema.tags.push(Object.assign({}, kt, { default: false }));
+      tag = kt;
+    } else {
+      if (kt) {
+        onError(tagToken, "BAD_COLLECTION_TYPE", `${kt.tag} used for ${expType} collection, but expects ${kt.collection ?? "scalar"}`, true);
+      } else {
+        onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, true);
+      }
+      return resolveCollection(CN2, ctx, token, onError, tagName);
+    }
+  }
+  const coll = resolveCollection(CN2, ctx, token, onError, tagName, tag);
+  const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
+  const node = isNode(res) ? res : new Scalar(res);
+  node.range = coll.range;
+  node.tag = tagName;
+  if (tag?.format)
+    node.format = tag.format;
+  return node;
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-block-scalar.js
+function resolveBlockScalar(ctx, scalar, onError) {
+  const start = scalar.offset;
+  const header = parseBlockScalarHeader(scalar, ctx.options.strict, onError);
+  if (!header)
+    return { value: "", type: null, comment: "", range: [start, start, start] };
+  const type = header.mode === ">" ? Scalar.BLOCK_FOLDED : Scalar.BLOCK_LITERAL;
+  const lines = scalar.source ? splitLines(scalar.source) : [];
+  let chompStart = lines.length;
+  for (let i = lines.length - 1; i >= 0; --i) {
+    const content = lines[i][1];
+    if (content === "" || content === "\r")
+      chompStart = i;
+    else
+      break;
+  }
+  if (chompStart === 0) {
+    const value2 = header.chomp === "+" && lines.length > 0 ? "\n".repeat(Math.max(1, lines.length - 1)) : "";
+    let end2 = start + header.length;
+    if (scalar.source)
+      end2 += scalar.source.length;
+    return { value: value2, type, comment: header.comment, range: [start, end2, end2] };
+  }
+  let trimIndent = scalar.indent + header.indent;
+  let offset = scalar.offset + header.length;
+  let contentStart = 0;
+  for (let i = 0; i < chompStart; ++i) {
+    const [indent, content] = lines[i];
+    if (content === "" || content === "\r") {
+      if (header.indent === 0 && indent.length > trimIndent)
+        trimIndent = indent.length;
+    } else {
+      if (indent.length < trimIndent) {
+        const message = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
+        onError(offset + indent.length, "MISSING_CHAR", message);
+      }
+      if (header.indent === 0)
+        trimIndent = indent.length;
+      contentStart = i;
+      if (trimIndent === 0 && !ctx.atRoot) {
+        const message = "Block scalar values in collections must be indented";
+        onError(offset, "BAD_INDENT", message);
+      }
+      break;
+    }
+    offset += indent.length + content.length + 1;
+  }
+  for (let i = lines.length - 1; i >= chompStart; --i) {
+    if (lines[i][0].length > trimIndent)
+      chompStart = i + 1;
+  }
+  let value = "";
+  let sep2 = "";
+  let prevMoreIndented = false;
+  for (let i = 0; i < contentStart; ++i)
+    value += lines[i][0].slice(trimIndent) + "\n";
+  for (let i = contentStart; i < chompStart; ++i) {
+    let [indent, content] = lines[i];
+    offset += indent.length + content.length + 1;
+    const crlf = content[content.length - 1] === "\r";
+    if (crlf)
+      content = content.slice(0, -1);
+    if (content && indent.length < trimIndent) {
+      const src = header.indent ? "explicit indentation indicator" : "first line";
+      const message = `Block scalar lines must not be less indented than their ${src}`;
+      onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message);
+      indent = "";
+    }
+    if (type === Scalar.BLOCK_LITERAL) {
+      value += sep2 + indent.slice(trimIndent) + content;
+      sep2 = "\n";
+    } else if (indent.length > trimIndent || content[0] === "	") {
+      if (sep2 === " ")
+        sep2 = "\n";
+      else if (!prevMoreIndented && sep2 === "\n")
+        sep2 = "\n\n";
+      value += sep2 + indent.slice(trimIndent) + content;
+      sep2 = "\n";
+      prevMoreIndented = true;
+    } else if (content === "") {
+      if (sep2 === "\n")
+        value += "\n";
+      else
+        sep2 = "\n";
+    } else {
+      value += sep2 + content;
+      sep2 = " ";
+      prevMoreIndented = false;
+    }
+  }
+  switch (header.chomp) {
+    case "-":
+      break;
+    case "+":
+      for (let i = chompStart; i < lines.length; ++i)
+        value += "\n" + lines[i][0].slice(trimIndent);
+      if (value[value.length - 1] !== "\n")
+        value += "\n";
+      break;
+    default:
+      value += "\n";
+  }
+  const end = start + header.length + scalar.source.length;
+  return { value, type, comment: header.comment, range: [start, end, end] };
+}
+function parseBlockScalarHeader({ offset, props }, strict, onError) {
+  if (props[0].type !== "block-scalar-header") {
+    onError(props[0], "IMPOSSIBLE", "Block scalar header not found");
+    return null;
+  }
+  const { source } = props[0];
+  const mode = source[0];
+  let indent = 0;
+  let chomp = "";
+  let error = -1;
+  for (let i = 1; i < source.length; ++i) {
+    const ch = source[i];
+    if (!chomp && (ch === "-" || ch === "+"))
+      chomp = ch;
+    else {
+      const n = Number(ch);
+      if (!indent && n)
+        indent = n;
+      else if (error === -1)
+        error = offset + i;
+    }
+  }
+  if (error !== -1)
+    onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source}`);
+  let hasSpace = false;
+  let comment = "";
+  let length = source.length;
+  for (let i = 1; i < props.length; ++i) {
+    const token = props[i];
+    switch (token.type) {
+      case "space":
+        hasSpace = true;
+      // fallthrough
+      case "newline":
+        length += token.source.length;
+        break;
+      case "comment":
+        if (strict && !hasSpace) {
+          const message = "Comments must be separated from other tokens by white space characters";
+          onError(token, "MISSING_CHAR", message);
+        }
+        length += token.source.length;
+        comment = token.source.substring(1);
+        break;
+      case "error":
+        onError(token, "UNEXPECTED_TOKEN", token.message);
+        length += token.source.length;
+        break;
+      /* istanbul ignore next should not happen */
+      default: {
+        const message = `Unexpected token in block scalar header: ${token.type}`;
+        onError(token, "UNEXPECTED_TOKEN", message);
+        const ts = token.source;
+        if (ts && typeof ts === "string")
+          length += ts.length;
+      }
+    }
+  }
+  return { mode, indent, chomp, comment, length };
+}
+function splitLines(source) {
+  const split2 = source.split(/\n( *)/);
+  const first = split2[0];
+  const m = first.match(/^( *)/);
+  const line0 = m?.[1] ? [m[1], first.slice(m[1].length)] : ["", first];
+  const lines = [line0];
+  for (let i = 1; i < split2.length; i += 2)
+    lines.push([split2[i], split2[i + 1]]);
+  return lines;
+}
+
+// node_modules/yaml/browser/dist/compose/resolve-flow-scalar.js
+function resolveFlowScalar(scalar, strict, onError) {
+  const { offset, type, source, end } = scalar;
+  let _type;
+  let value;
+  const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
+  switch (type) {
+    case "scalar":
+      _type = Scalar.PLAIN;
+      value = plainValue(source, _onError);
+      break;
+    case "single-quoted-scalar":
+      _type = Scalar.QUOTE_SINGLE;
+      value = singleQuotedValue(source, _onError);
+      break;
+    case "double-quoted-scalar":
+      _type = Scalar.QUOTE_DOUBLE;
+      value = doubleQuotedValue(source, _onError);
+      break;
+    /* istanbul ignore next should not happen */
+    default:
+      onError(scalar, "UNEXPECTED_TOKEN", `Expected a flow scalar value, but found: ${type}`);
+      return {
+        value: "",
+        type: null,
+        comment: "",
+        range: [offset, offset + source.length, offset + source.length]
+      };
+  }
+  const valueEnd = offset + source.length;
+  const re = resolveEnd(end, valueEnd, strict, onError);
+  return {
+    value,
+    type: _type,
+    comment: re.comment,
+    range: [offset, valueEnd, re.offset]
+  };
+}
+function plainValue(source, onError) {
+  let badChar = "";
+  switch (source[0]) {
+    /* istanbul ignore next should not happen */
+    case "	":
+      badChar = "a tab character";
+      break;
+    case ",":
+      badChar = "flow indicator character ,";
+      break;
+    case "%":
+      badChar = "directive indicator character %";
+      break;
+    case "|":
+    case ">": {
+      badChar = `block scalar indicator ${source[0]}`;
+      break;
+    }
+    case "@":
+    case "`": {
+      badChar = `reserved character ${source[0]}`;
+      break;
+    }
+  }
+  if (badChar)
+    onError(0, "BAD_SCALAR_START", `Plain value cannot start with ${badChar}`);
+  return unfoldLines(source);
+}
+function singleQuotedValue(source, onError) {
+  if (source[source.length - 1] !== "'" || source.length === 1)
+    onError(source.length, "MISSING_CHAR", "Missing closing 'quote");
+  return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
+}
+function unfoldLines(source) {
+  const line = /(.*?)\r?\n/sy;
+  let match = line.exec(source);
+  if (!match)
+    return source;
+  let trimEnd, trimBoth;
+  try {
+    trimEnd = new RegExp("(?<![ 	])[ 	]+$");
+    trimBoth = new RegExp("^[ 	]+|(?<![ 	])[ 	]+$", "g");
+  } catch {
+    trimEnd = /[ \t]+$/;
+    trimBoth = /^[ \t]+|[ \t]+$/g;
+  }
+  let res = match[1].replace(trimEnd, "");
+  let sep2 = " ";
+  let pos = line.lastIndex;
+  while (match = line.exec(source)) {
+    const lm = match[1].replace(trimBoth, "");
+    if (lm === "") {
+      if (sep2 === "\n")
+        res += sep2;
+      else
+        sep2 = "\n";
+    } else {
+      res += sep2 + lm;
+      sep2 = " ";
+    }
+    pos = line.lastIndex;
+  }
+  const last = /[ \t]*(.*)/sy;
+  last.lastIndex = pos;
+  match = last.exec(source);
+  return res + sep2 + (match?.[1] ?? "");
+}
+function doubleQuotedValue(source, onError) {
+  let res = "";
+  for (let i = 1; i < source.length - 1; ++i) {
+    const ch = source[i];
+    if (ch === "\r" && source[i + 1] === "\n")
+      continue;
+    if (ch === "\n") {
+      const { fold, offset } = foldNewline(source, i);
+      res += fold;
+      i = offset;
+    } else if (ch === "\\") {
+      let next = source[++i];
+      const cc = escapeCodes[next];
+      if (cc)
+        res += cc;
+      else if (next === "\n") {
+        next = source[i + 1];
+        while (next === " " || next === "	")
+          next = source[++i + 1];
+      } else if (next === "\r" && source[i + 1] === "\n") {
+        next = source[++i + 1];
+        while (next === " " || next === "	")
+          next = source[++i + 1];
+      } else if (next === "x" || next === "u" || next === "U") {
+        const length = next === "x" ? 2 : next === "u" ? 4 : 8;
+        res += parseCharCode(source, i + 1, length, onError);
+        i += length;
+      } else {
+        const raw = source.substr(i - 1, 2);
+        onError(i - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
+        res += raw;
+      }
+    } else if (ch === " " || ch === "	") {
+      const wsStart = i;
+      let next = source[i + 1];
+      while (next === " " || next === "	")
+        next = source[++i + 1];
+      if (next !== "\n" && !(next === "\r" && source[i + 2] === "\n"))
+        res += i > wsStart ? source.slice(wsStart, i + 1) : ch;
+    } else {
+      res += ch;
+    }
+  }
+  if (source[source.length - 1] !== '"' || source.length === 1)
+    onError(source.length, "MISSING_CHAR", 'Missing closing "quote');
+  return res;
+}
+function foldNewline(source, offset) {
+  let fold = "";
+  let ch = source[offset + 1];
+  while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
+    if (ch === "\r" && source[offset + 2] !== "\n")
+      break;
+    if (ch === "\n")
+      fold += "\n";
+    offset += 1;
+    ch = source[offset + 1];
+  }
+  if (!fold)
+    fold = " ";
+  return { fold, offset };
+}
+var escapeCodes = {
+  "0": "\0",
+  // null character
+  a: "\x07",
+  // bell character
+  b: "\b",
+  // backspace
+  e: "\x1B",
+  // escape character
+  f: "\f",
+  // form feed
+  n: "\n",
+  // line feed
+  r: "\r",
+  // carriage return
+  t: "	",
+  // horizontal tab
+  v: "\v",
+  // vertical tab
+  N: "",
+  // Unicode next line
+  _: " ",
+  // Unicode non-breaking space
+  L: "\u2028",
+  // Unicode line separator
+  P: "\u2029",
+  // Unicode paragraph separator
+  " ": " ",
+  '"': '"',
+  "/": "/",
+  "\\": "\\",
+  "	": "	"
+};
+function parseCharCode(source, offset, length, onError) {
+  const cc = source.substr(offset, length);
+  const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
+  const code = ok ? parseInt(cc, 16) : NaN;
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    const raw = source.substr(offset - 2, length + 2);
+    onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
+    return raw;
+  }
+}
+
+// node_modules/yaml/browser/dist/compose/compose-scalar.js
+function composeScalar(ctx, token, tagToken, onError) {
+  const { value, type, comment, range } = token.type === "block-scalar" ? resolveBlockScalar(ctx, token, onError) : resolveFlowScalar(token, ctx.options.strict, onError);
+  const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
+  let tag;
+  if (ctx.options.stringKeys && ctx.atKey) {
+    tag = ctx.schema[SCALAR];
+  } else if (tagName)
+    tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
+  else if (token.type === "scalar")
+    tag = findScalarTagByTest(ctx, value, token, onError);
+  else
+    tag = ctx.schema[SCALAR];
+  let scalar;
+  try {
+    const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
+    scalar = isScalar(res) ? res : new Scalar(res);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
+    scalar = new Scalar(value);
+  }
+  scalar.range = range;
+  scalar.source = value;
+  if (type)
+    scalar.type = type;
+  if (tagName)
+    scalar.tag = tagName;
+  if (tag.format)
+    scalar.format = tag.format;
+  if (comment)
+    scalar.comment = comment;
+  return scalar;
+}
+function findScalarTagByName(schema4, value, tagName, tagToken, onError) {
+  if (tagName === "!")
+    return schema4[SCALAR];
+  const matchWithTest = [];
+  for (const tag of schema4.tags) {
+    if (!tag.collection && tag.tag === tagName) {
+      if (tag.default && tag.test)
+        matchWithTest.push(tag);
+      else
+        return tag;
+    }
+  }
+  for (const tag of matchWithTest)
+    if (tag.test?.test(value))
+      return tag;
+  const kt = schema4.knownTags[tagName];
+  if (kt && !kt.collection) {
+    schema4.tags.push(Object.assign({}, kt, { default: false, test: void 0 }));
+    return kt;
+  }
+  onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
+  return schema4[SCALAR];
+}
+function findScalarTagByTest({ atKey, directives, schema: schema4 }, value, token, onError) {
+  const tag = schema4.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema4[SCALAR];
+  if (schema4.compat) {
+    const compat = schema4.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema4[SCALAR];
+    if (tag.tag !== compat.tag) {
+      const ts = directives.tagString(tag.tag);
+      const cs = directives.tagString(compat.tag);
+      const msg = `Value may be parsed as either ${ts} or ${cs}`;
+      onError(token, "TAG_RESOLVE_FAILED", msg, true);
+    }
+  }
+  return tag;
+}
+
+// node_modules/yaml/browser/dist/compose/util-empty-scalar-position.js
+function emptyScalarPosition(offset, before, pos) {
+  if (before) {
+    pos ?? (pos = before.length);
+    for (let i = pos - 1; i >= 0; --i) {
+      let st = before[i];
+      switch (st.type) {
+        case "space":
+        case "comment":
+        case "newline":
+          offset -= st.source.length;
+          continue;
+      }
+      st = before[++i];
+      while (st?.type === "space") {
+        offset += st.source.length;
+        st = before[++i];
+      }
+      break;
+    }
+  }
+  return offset;
+}
+
+// node_modules/yaml/browser/dist/compose/compose-node.js
+var CN = { composeNode, composeEmptyNode };
+function composeNode(ctx, token, props, onError) {
+  const atKey = ctx.atKey;
+  const { spaceBefore, comment, anchor, tag } = props;
+  let node;
+  let isSrcToken = true;
+  switch (token.type) {
+    case "alias":
+      node = composeAlias(ctx, token, onError);
+      if (anchor || tag)
+        onError(token, "ALIAS_PROPS", "An alias node must not specify any properties");
+      break;
+    case "scalar":
+    case "single-quoted-scalar":
+    case "double-quoted-scalar":
+    case "block-scalar":
+      node = composeScalar(ctx, token, tag, onError);
+      if (anchor)
+        node.anchor = anchor.source.substring(1);
+      break;
+    case "block-map":
+    case "block-seq":
+    case "flow-collection":
+      try {
+        node = composeCollection(CN, ctx, token, props, onError);
+        if (anchor)
+          node.anchor = anchor.source.substring(1);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        onError(token, "RESOURCE_EXHAUSTION", message);
+      }
+      break;
+    default: {
+      const message = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
+      onError(token, "UNEXPECTED_TOKEN", message);
+      isSrcToken = false;
+    }
+  }
+  node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
+  if (anchor && node.anchor === "")
+    onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
+  if (atKey && ctx.options.stringKeys && (!isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+    const msg = "With stringKeys, all keys must be strings";
+    onError(tag ?? token, "NON_STRING_KEY", msg);
+  }
+  if (spaceBefore)
+    node.spaceBefore = true;
+  if (comment) {
+    if (token.type === "scalar" && token.source === "")
+      node.comment = comment;
+    else
+      node.commentBefore = comment;
+  }
+  if (ctx.options.keepSourceTokens && isSrcToken)
+    node.srcToken = token;
+  return node;
+}
+function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
+  const token = {
+    type: "scalar",
+    offset: emptyScalarPosition(offset, before, pos),
+    indent: -1,
+    source: ""
+  };
+  const node = composeScalar(ctx, token, tag, onError);
+  if (anchor) {
+    node.anchor = anchor.source.substring(1);
+    if (node.anchor === "")
+      onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
+  }
+  if (spaceBefore)
+    node.spaceBefore = true;
+  if (comment) {
+    node.comment = comment;
+    node.range[2] = end;
+  }
+  return node;
+}
+function composeAlias({ options }, { offset, source, end }, onError) {
+  const alias = new Alias(source.substring(1));
+  if (alias.source === "")
+    onError(offset, "BAD_ALIAS", "Alias cannot be an empty string");
+  if (alias.source.endsWith(":"))
+    onError(offset + source.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
+  const valueEnd = offset + source.length;
+  const re = resolveEnd(end, valueEnd, options.strict, onError);
+  alias.range = [offset, valueEnd, re.offset];
+  if (re.comment)
+    alias.comment = re.comment;
+  return alias;
+}
+
+// node_modules/yaml/browser/dist/compose/compose-doc.js
+function composeDoc(options, directives, { offset, start, value, end }, onError) {
+  const opts = Object.assign({ _directives: directives }, options);
+  const doc = new Document(void 0, opts);
+  const ctx = {
+    atKey: false,
+    atRoot: true,
+    directives: doc.directives,
+    options: doc.options,
+    schema: doc.schema
+  };
+  const props = resolveProps(start, {
+    indicator: "doc-start",
+    next: value ?? end?.[0],
+    offset,
+    onError,
+    parentIndent: 0,
+    startOnNewline: true
+  });
+  if (props.found) {
+    doc.directives.docStart = true;
+    if (value && (value.type === "block-map" || value.type === "block-seq") && !props.hasNewline)
+      onError(props.end, "MISSING_CHAR", "Block collection cannot start on same line with directives-end marker");
+  }
+  doc.contents = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, start, null, props, onError);
+  const contentEnd = doc.contents.range[2];
+  const re = resolveEnd(end, contentEnd, false, onError);
+  if (re.comment)
+    doc.comment = re.comment;
+  doc.range = [offset, contentEnd, re.offset];
+  return doc;
+}
+
+// node_modules/yaml/browser/dist/compose/composer.js
+function getErrorPos(src) {
+  if (typeof src === "number")
+    return [src, src + 1];
+  if (Array.isArray(src))
+    return src.length === 2 ? src : [src[0], src[1]];
+  const { offset, source } = src;
+  return [offset, offset + (typeof source === "string" ? source.length : 1)];
+}
+function parsePrelude(prelude) {
+  let comment = "";
+  let atComment = false;
+  let afterEmptyLine = false;
+  for (let i = 0; i < prelude.length; ++i) {
+    const source = prelude[i];
+    switch (source[0]) {
+      case "#":
+        comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source.substring(1) || " ");
+        atComment = true;
+        afterEmptyLine = false;
+        break;
+      case "%":
+        if (prelude[i + 1]?.[0] !== "#")
+          i += 1;
+        atComment = false;
+        break;
+      default:
+        if (!atComment)
+          afterEmptyLine = true;
+        atComment = false;
+    }
+  }
+  return { comment, afterEmptyLine };
+}
+var Composer = class {
+  constructor(options = {}) {
+    this.doc = null;
+    this.atDirectives = false;
+    this.prelude = [];
+    this.errors = [];
+    this.warnings = [];
+    this.onError = (source, code, message, warning) => {
+      const pos = getErrorPos(source);
+      if (warning)
+        this.warnings.push(new YAMLWarning(pos, code, message));
+      else
+        this.errors.push(new YAMLParseError(pos, code, message));
+    };
+    this.directives = new Directives({ version: options.version || "1.2" });
+    this.options = options;
+  }
+  decorate(doc, afterDoc) {
+    const { comment, afterEmptyLine } = parsePrelude(this.prelude);
+    if (comment) {
+      const dc = doc.contents;
+      if (afterDoc) {
+        doc.comment = doc.comment ? `${doc.comment}
+${comment}` : comment;
+      } else if (afterEmptyLine || doc.directives.docStart || !dc) {
+        doc.commentBefore = comment;
+      } else if (isCollection(dc) && !dc.flow && dc.items.length > 0) {
+        let it = dc.items[0];
+        if (isPair(it))
+          it = it.key;
+        const cb = it.commentBefore;
+        it.commentBefore = cb ? `${comment}
+${cb}` : comment;
+      } else {
+        const cb = dc.commentBefore;
+        dc.commentBefore = cb ? `${comment}
+${cb}` : comment;
+      }
+    }
+    if (afterDoc) {
+      for (let i = 0; i < this.errors.length; ++i)
+        doc.errors.push(this.errors[i]);
+      for (let i = 0; i < this.warnings.length; ++i)
+        doc.warnings.push(this.warnings[i]);
+    } else {
+      doc.errors = this.errors;
+      doc.warnings = this.warnings;
+    }
+    this.prelude = [];
+    this.errors = [];
+    this.warnings = [];
+  }
+  /**
+   * Current stream status information.
+   *
+   * Mostly useful at the end of input for an empty stream.
+   */
+  streamInfo() {
+    return {
+      comment: parsePrelude(this.prelude).comment,
+      directives: this.directives,
+      errors: this.errors,
+      warnings: this.warnings
+    };
+  }
+  /**
+   * Compose tokens into documents.
+   *
+   * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
+   * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
+   */
+  *compose(tokens, forceDoc = false, endOffset = -1) {
+    for (const token of tokens)
+      yield* this.next(token);
+    yield* this.end(forceDoc, endOffset);
+  }
+  /** Advance the composer by one CST token. */
+  *next(token) {
+    switch (token.type) {
+      case "directive":
+        this.directives.add(token.source, (offset, message, warning) => {
+          const pos = getErrorPos(token);
+          pos[0] += offset;
+          this.onError(pos, "BAD_DIRECTIVE", message, warning);
+        });
+        this.prelude.push(token.source);
+        this.atDirectives = true;
+        break;
+      case "document": {
+        const doc = composeDoc(this.options, this.directives, token, this.onError);
+        if (this.atDirectives && !doc.directives.docStart)
+          this.onError(token, "MISSING_CHAR", "Missing directives-end/doc-start indicator line");
+        this.decorate(doc, false);
+        if (this.doc)
+          yield this.doc;
+        this.doc = doc;
+        this.atDirectives = false;
+        break;
+      }
+      case "byte-order-mark":
+      case "space":
+        break;
+      case "comment":
+      case "newline":
+        this.prelude.push(token.source);
+        break;
+      case "error": {
+        const msg = token.source ? `${token.message}: ${JSON.stringify(token.source)}` : token.message;
+        const error = new YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg);
+        if (this.atDirectives || !this.doc)
+          this.errors.push(error);
+        else
+          this.doc.errors.push(error);
+        break;
+      }
+      case "doc-end": {
+        if (!this.doc) {
+          const msg = "Unexpected doc-end without preceding document";
+          this.errors.push(new YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg));
+          break;
+        }
+        this.doc.directives.docEnd = true;
+        const end = resolveEnd(token.end, token.offset + token.source.length, this.doc.options.strict, this.onError);
+        this.decorate(this.doc, true);
+        if (end.comment) {
+          const dc = this.doc.comment;
+          this.doc.comment = dc ? `${dc}
+${end.comment}` : end.comment;
+        }
+        this.doc.range[2] = end.offset;
+        break;
+      }
+      default:
+        this.errors.push(new YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", `Unsupported token ${token.type}`));
+    }
+  }
+  /**
+   * Call at end of input to yield any remaining document.
+   *
+   * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
+   * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
+   */
+  *end(forceDoc = false, endOffset = -1) {
+    if (this.doc) {
+      this.decorate(this.doc, true);
+      yield this.doc;
+      this.doc = null;
+    } else if (forceDoc) {
+      const opts = Object.assign({ _directives: this.directives }, this.options);
+      const doc = new Document(void 0, opts);
+      if (this.atDirectives)
+        this.onError(endOffset, "MISSING_CHAR", "Missing directives-end indicator line");
+      doc.range = [0, endOffset, endOffset];
+      this.decorate(doc, false);
+      yield doc;
+    }
+  }
+};
+
+// node_modules/yaml/browser/dist/parse/cst.js
+var cst_exports = {};
+__export(cst_exports, {
+  BOM: () => BOM,
+  DOCUMENT: () => DOCUMENT,
+  FLOW_END: () => FLOW_END,
+  SCALAR: () => SCALAR2,
+  createScalarToken: () => createScalarToken,
+  isCollection: () => isCollection2,
+  isScalar: () => isScalar2,
+  prettyToken: () => prettyToken,
+  resolveAsScalar: () => resolveAsScalar,
+  setScalarValue: () => setScalarValue,
+  stringify: () => stringify2,
+  tokenType: () => tokenType,
+  visit: () => visit2
+});
+
+// node_modules/yaml/browser/dist/parse/cst-scalar.js
+function resolveAsScalar(token, strict = true, onError) {
+  if (token) {
+    const _onError = (pos, code, message) => {
+      const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
+      if (onError)
+        onError(offset, code, message);
+      else
+        throw new YAMLParseError([offset, offset + 1], code, message);
+    };
+    switch (token.type) {
+      case "scalar":
+      case "single-quoted-scalar":
+      case "double-quoted-scalar":
+        return resolveFlowScalar(token, strict, _onError);
+      case "block-scalar":
+        return resolveBlockScalar({ options: { strict } }, token, _onError);
+    }
+  }
+  return null;
+}
+function createScalarToken(value, context) {
+  const { implicitKey = false, indent, inFlow = false, offset = -1, type = "PLAIN" } = context;
+  const source = stringifyString({ type, value }, {
+    implicitKey,
+    indent: indent > 0 ? " ".repeat(indent) : "",
+    inFlow,
+    options: { blockQuote: true, lineWidth: -1 }
+  });
+  const end = context.end ?? [
+    { type: "newline", offset: -1, indent, source: "\n" }
+  ];
+  switch (source[0]) {
+    case "|":
+    case ">": {
+      const he = source.indexOf("\n");
+      const head = source.substring(0, he);
+      const body = source.substring(he + 1) + "\n";
+      const props = [
+        { type: "block-scalar-header", offset, indent, source: head }
+      ];
+      if (!addEndtoBlockProps(props, end))
+        props.push({ type: "newline", offset: -1, indent, source: "\n" });
+      return { type: "block-scalar", offset, indent, props, source: body };
+    }
+    case '"':
+      return { type: "double-quoted-scalar", offset, indent, source, end };
+    case "'":
+      return { type: "single-quoted-scalar", offset, indent, source, end };
+    default:
+      return { type: "scalar", offset, indent, source, end };
+  }
+}
+function setScalarValue(token, value, context = {}) {
+  let { afterKey = false, implicitKey = false, inFlow = false, type } = context;
+  let indent = "indent" in token ? token.indent : null;
+  if (afterKey && typeof indent === "number")
+    indent += 2;
+  if (!type)
+    switch (token.type) {
+      case "single-quoted-scalar":
+        type = "QUOTE_SINGLE";
+        break;
+      case "double-quoted-scalar":
+        type = "QUOTE_DOUBLE";
+        break;
+      case "block-scalar": {
+        const header = token.props[0];
+        if (header.type !== "block-scalar-header")
+          throw new Error("Invalid block scalar header");
+        type = header.source[0] === ">" ? "BLOCK_FOLDED" : "BLOCK_LITERAL";
+        break;
+      }
+      default:
+        type = "PLAIN";
+    }
+  const source = stringifyString({ type, value }, {
+    implicitKey: implicitKey || indent === null,
+    indent: indent !== null && indent > 0 ? " ".repeat(indent) : "",
+    inFlow,
+    options: { blockQuote: true, lineWidth: -1 }
+  });
+  switch (source[0]) {
+    case "|":
+    case ">":
+      setBlockScalarValue(token, source);
+      break;
+    case '"':
+      setFlowScalarValue(token, source, "double-quoted-scalar");
+      break;
+    case "'":
+      setFlowScalarValue(token, source, "single-quoted-scalar");
+      break;
+    default:
+      setFlowScalarValue(token, source, "scalar");
+  }
+}
+function setBlockScalarValue(token, source) {
+  const he = source.indexOf("\n");
+  const head = source.substring(0, he);
+  const body = source.substring(he + 1) + "\n";
+  if (token.type === "block-scalar") {
+    const header = token.props[0];
+    if (header.type !== "block-scalar-header")
+      throw new Error("Invalid block scalar header");
+    header.source = head;
+    token.source = body;
+  } else {
+    const { offset } = token;
+    const indent = "indent" in token ? token.indent : -1;
+    const props = [
+      { type: "block-scalar-header", offset, indent, source: head }
+    ];
+    if (!addEndtoBlockProps(props, "end" in token ? token.end : void 0))
+      props.push({ type: "newline", offset: -1, indent, source: "\n" });
+    for (const key of Object.keys(token))
+      if (key !== "type" && key !== "offset")
+        delete token[key];
+    Object.assign(token, { type: "block-scalar", indent, props, source: body });
+  }
+}
+function addEndtoBlockProps(props, end) {
+  if (end)
+    for (const st of end)
+      switch (st.type) {
+        case "space":
+        case "comment":
+          props.push(st);
+          break;
+        case "newline":
+          props.push(st);
+          return true;
+      }
+  return false;
+}
+function setFlowScalarValue(token, source, type) {
+  switch (token.type) {
+    case "scalar":
+    case "double-quoted-scalar":
+    case "single-quoted-scalar":
+      token.type = type;
+      token.source = source;
+      break;
+    case "block-scalar": {
+      const end = token.props.slice(1);
+      let oa = source.length;
+      if (token.props[0].type === "block-scalar-header")
+        oa -= token.props[0].source.length;
+      for (const tok of end)
+        tok.offset += oa;
+      delete token.props;
+      Object.assign(token, { type, source, end });
+      break;
+    }
+    case "block-map":
+    case "block-seq": {
+      const offset = token.offset + source.length;
+      const nl = { type: "newline", offset, indent: token.indent, source: "\n" };
+      delete token.items;
+      Object.assign(token, { type, source, end: [nl] });
+      break;
+    }
+    default: {
+      const indent = "indent" in token ? token.indent : -1;
+      const end = "end" in token && Array.isArray(token.end) ? token.end.filter((st) => st.type === "space" || st.type === "comment" || st.type === "newline") : [];
+      for (const key of Object.keys(token))
+        if (key !== "type" && key !== "offset")
+          delete token[key];
+      Object.assign(token, { type, indent, source, end });
+    }
+  }
+}
+
+// node_modules/yaml/browser/dist/parse/cst-stringify.js
+var stringify2 = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
+function stringifyToken(token) {
+  switch (token.type) {
+    case "block-scalar": {
+      let res = "";
+      for (const tok of token.props)
+        res += stringifyToken(tok);
+      return res + token.source;
+    }
+    case "block-map":
+    case "block-seq": {
+      let res = "";
+      for (const item of token.items)
+        res += stringifyItem(item);
+      return res;
+    }
+    case "flow-collection": {
+      let res = token.start.source;
+      for (const item of token.items)
+        res += stringifyItem(item);
+      for (const st of token.end)
+        res += st.source;
+      return res;
+    }
+    case "document": {
+      let res = stringifyItem(token);
+      if (token.end)
+        for (const st of token.end)
+          res += st.source;
+      return res;
+    }
+    default: {
+      let res = token.source;
+      if ("end" in token && token.end)
+        for (const st of token.end)
+          res += st.source;
+      return res;
+    }
+  }
+}
+function stringifyItem({ start, key, sep: sep2, value }) {
+  let res = "";
+  for (const st of start)
+    res += st.source;
+  if (key)
+    res += stringifyToken(key);
+  if (sep2)
+    for (const st of sep2)
+      res += st.source;
+  if (value)
+    res += stringifyToken(value);
+  return res;
+}
+
+// node_modules/yaml/browser/dist/parse/cst-visit.js
+var BREAK2 = /* @__PURE__ */ Symbol("break visit");
+var SKIP2 = /* @__PURE__ */ Symbol("skip children");
+var REMOVE2 = /* @__PURE__ */ Symbol("remove item");
+function visit2(cst, visitor) {
+  if ("type" in cst && cst.type === "document")
+    cst = { start: cst.start, value: cst.value };
+  _visit(Object.freeze([]), cst, visitor);
+}
+visit2.BREAK = BREAK2;
+visit2.SKIP = SKIP2;
+visit2.REMOVE = REMOVE2;
+visit2.itemAtPath = (cst, path) => {
+  let item = cst;
+  for (const [field, index] of path) {
+    const tok = item?.[field];
+    if (tok && "items" in tok) {
+      item = tok.items[index];
+    } else
+      return void 0;
+  }
+  return item;
+};
+visit2.parentCollection = (cst, path) => {
+  const parent = visit2.itemAtPath(cst, path.slice(0, -1));
+  const field = path[path.length - 1][0];
+  const coll = parent?.[field];
+  if (coll && "items" in coll)
+    return coll;
+  throw new Error("Parent collection not found");
+};
+function _visit(path, item, visitor) {
+  let ctrl = visitor(item, path);
+  if (typeof ctrl === "symbol")
+    return ctrl;
+  for (const field of ["key", "value"]) {
+    const token = item[field];
+    if (token && "items" in token) {
+      for (let i = 0; i < token.items.length; ++i) {
+        const ci = _visit(Object.freeze(path.concat([[field, i]])), token.items[i], visitor);
+        if (typeof ci === "number")
+          i = ci - 1;
+        else if (ci === BREAK2)
+          return BREAK2;
+        else if (ci === REMOVE2) {
+          token.items.splice(i, 1);
+          i -= 1;
+        }
+      }
+      if (typeof ctrl === "function" && field === "key")
+        ctrl = ctrl(item, path);
+    }
+  }
+  return typeof ctrl === "function" ? ctrl(item, path) : ctrl;
+}
+
+// node_modules/yaml/browser/dist/parse/cst.js
+var BOM = "\uFEFF";
+var DOCUMENT = "";
+var FLOW_END = "";
+var SCALAR2 = "";
+var isCollection2 = (token) => !!token && "items" in token;
+var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+function prettyToken(token) {
+  switch (token) {
+    case BOM:
+      return "<BOM>";
+    case DOCUMENT:
+      return "<DOC>";
+    case FLOW_END:
+      return "<FLOW_END>";
+    case SCALAR2:
+      return "<SCALAR>";
+    default:
+      return JSON.stringify(token);
+  }
+}
+function tokenType(source) {
+  switch (source) {
+    case BOM:
+      return "byte-order-mark";
+    case DOCUMENT:
+      return "doc-mode";
+    case FLOW_END:
+      return "flow-error-end";
+    case SCALAR2:
+      return "scalar";
+    case "---":
+      return "doc-start";
+    case "...":
+      return "doc-end";
+    case "":
+    case "\n":
+    case "\r\n":
+      return "newline";
+    case "-":
+      return "seq-item-ind";
+    case "?":
+      return "explicit-key-ind";
+    case ":":
+      return "map-value-ind";
+    case "{":
+      return "flow-map-start";
+    case "}":
+      return "flow-map-end";
+    case "[":
+      return "flow-seq-start";
+    case "]":
+      return "flow-seq-end";
+    case ",":
+      return "comma";
+  }
+  switch (source[0]) {
+    case " ":
+    case "	":
+      return "space";
+    case "#":
+      return "comment";
+    case "%":
+      return "directive-line";
+    case "*":
+      return "alias";
+    case "&":
+      return "anchor";
+    case "!":
+      return "tag";
+    case "'":
+      return "single-quoted-scalar";
+    case '"':
+      return "double-quoted-scalar";
+    case "|":
+    case ">":
+      return "block-scalar-header";
+  }
+  return null;
+}
+
+// node_modules/yaml/browser/dist/parse/lexer.js
+function isEmpty(ch) {
+  switch (ch) {
+    case void 0:
+    case " ":
+    case "\n":
+    case "\r":
+    case "	":
+      return true;
+    default:
+      return false;
+  }
+}
+var hexDigits = new Set("0123456789ABCDEFabcdef");
+var tagChars = new Set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-#;/?:@&=+$_.!~*'()");
+var flowIndicatorChars = new Set(",[]{}");
+var invalidAnchorChars = new Set(" ,[]{}\n\r	");
+var isNotAnchorChar = (ch) => !ch || invalidAnchorChars.has(ch);
+var Lexer = class {
+  constructor() {
+    this.atEnd = false;
+    this.blockScalarIndent = -1;
+    this.blockScalarKeep = false;
+    this.buffer = "";
+    this.flowKey = false;
+    this.flowLevel = 0;
+    this.indentNext = 0;
+    this.indentValue = 0;
+    this.lineEndPos = null;
+    this.next = null;
+    this.pos = 0;
+  }
+  /**
+   * Generate YAML tokens from the `source` string. If `incomplete`,
+   * a part of the last line may be left as a buffer for the next call.
+   *
+   * @returns A generator of lexical tokens
+   */
+  *lex(source, incomplete = false) {
+    if (source) {
+      if (typeof source !== "string")
+        throw TypeError("source is not a string");
+      this.buffer = this.buffer ? this.buffer + source : source;
+      this.lineEndPos = null;
+    }
+    this.atEnd = !incomplete;
+    let next = this.next ?? "stream";
+    while (next && (incomplete || this.hasChars(1)))
+      next = yield* this.parseNext(next);
+  }
+  atLineEnd() {
+    let i = this.pos;
+    let ch = this.buffer[i];
+    while (ch === " " || ch === "	")
+      ch = this.buffer[++i];
+    if (!ch || ch === "#" || ch === "\n")
+      return true;
+    if (ch === "\r")
+      return this.buffer[i + 1] === "\n";
+    return false;
+  }
+  charAt(n) {
+    return this.buffer[this.pos + n];
+  }
+  continueScalar(offset) {
+    let ch = this.buffer[offset];
+    if (this.indentNext > 0) {
+      let indent = 0;
+      while (ch === " ")
+        ch = this.buffer[++indent + offset];
+      if (ch === "\r") {
+        const next = this.buffer[indent + offset + 1];
+        if (next === "\n" || !next && !this.atEnd)
+          return offset + indent + 1;
+      }
+      return ch === "\n" || indent >= this.indentNext || !ch && !this.atEnd ? offset + indent : -1;
+    }
+    if (ch === "-" || ch === ".") {
+      const dt = this.buffer.substr(offset, 3);
+      if ((dt === "---" || dt === "...") && isEmpty(this.buffer[offset + 3]))
+        return -1;
+    }
+    return offset;
+  }
+  getLine() {
+    let end = this.lineEndPos;
+    if (typeof end !== "number" || end !== -1 && end < this.pos) {
+      end = this.buffer.indexOf("\n", this.pos);
+      this.lineEndPos = end;
+    }
+    if (end === -1)
+      return this.atEnd ? this.buffer.substring(this.pos) : null;
+    if (this.buffer[end - 1] === "\r")
+      end -= 1;
+    return this.buffer.substring(this.pos, end);
+  }
+  hasChars(n) {
+    return this.pos + n <= this.buffer.length;
+  }
+  setNext(state) {
+    this.buffer = this.buffer.substring(this.pos);
+    this.pos = 0;
+    this.lineEndPos = null;
+    this.next = state;
+    return null;
+  }
+  peek(n) {
+    return this.buffer.substr(this.pos, n);
+  }
+  *parseNext(next) {
+    switch (next) {
+      case "stream":
+        return yield* this.parseStream();
+      case "line-start":
+        return yield* this.parseLineStart();
+      case "block-start":
+        return yield* this.parseBlockStart();
+      case "doc":
+        return yield* this.parseDocument();
+      case "flow":
+        return yield* this.parseFlowCollection();
+      case "quoted-scalar":
+        return yield* this.parseQuotedScalar();
+      case "block-scalar":
+        return yield* this.parseBlockScalar();
+      case "plain-scalar":
+        return yield* this.parsePlainScalar();
+    }
+  }
+  *parseStream() {
+    let line = this.getLine();
+    if (line === null)
+      return this.setNext("stream");
+    if (line[0] === BOM) {
+      yield* this.pushCount(1);
+      line = line.substring(1);
+    }
+    if (line[0] === "%") {
+      let dirEnd = line.length;
+      let cs = line.indexOf("#");
+      while (cs !== -1) {
+        const ch = line[cs - 1];
+        if (ch === " " || ch === "	") {
+          dirEnd = cs - 1;
+          break;
+        } else {
+          cs = line.indexOf("#", cs + 1);
+        }
+      }
+      while (true) {
+        const ch = line[dirEnd - 1];
+        if (ch === " " || ch === "	")
+          dirEnd -= 1;
+        else
+          break;
+      }
+      const n = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
+      yield* this.pushCount(line.length - n);
+      this.pushNewline();
+      return "stream";
+    }
+    if (this.atLineEnd()) {
+      const sp = yield* this.pushSpaces(true);
+      yield* this.pushCount(line.length - sp);
+      yield* this.pushNewline();
+      return "stream";
+    }
+    yield DOCUMENT;
+    return yield* this.parseLineStart();
+  }
+  *parseLineStart() {
+    const ch = this.charAt(0);
+    if (!ch && !this.atEnd)
+      return this.setNext("line-start");
+    if (ch === "-" || ch === ".") {
+      if (!this.atEnd && !this.hasChars(4))
+        return this.setNext("line-start");
+      const s = this.peek(3);
+      if ((s === "---" || s === "...") && isEmpty(this.charAt(3))) {
+        yield* this.pushCount(3);
+        this.indentValue = 0;
+        this.indentNext = 0;
+        return s === "---" ? "doc" : "stream";
+      }
+    }
+    this.indentValue = yield* this.pushSpaces(false);
+    if (this.indentNext > this.indentValue && !isEmpty(this.charAt(1)))
+      this.indentNext = this.indentValue;
+    return yield* this.parseBlockStart();
+  }
+  *parseBlockStart() {
+    const [ch0, ch1] = this.peek(2);
+    if (!ch1 && !this.atEnd)
+      return this.setNext("block-start");
+    if ((ch0 === "-" || ch0 === "?" || ch0 === ":") && isEmpty(ch1)) {
+      const n = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true));
+      this.indentNext = this.indentValue + 1;
+      this.indentValue += n;
+      return "block-start";
+    }
+    return "doc";
+  }
+  *parseDocument() {
+    yield* this.pushSpaces(true);
+    const line = this.getLine();
+    if (line === null)
+      return this.setNext("doc");
+    let n = yield* this.pushIndicators();
+    switch (line[n]) {
+      case "#":
+        yield* this.pushCount(line.length - n);
+      // fallthrough
+      case void 0:
+        yield* this.pushNewline();
+        return yield* this.parseLineStart();
+      case "{":
+      case "[":
+        yield* this.pushCount(1);
+        this.flowKey = false;
+        this.flowLevel = 1;
+        return "flow";
+      case "}":
+      case "]":
+        yield* this.pushCount(1);
+        return "doc";
+      case "*":
+        yield* this.pushUntil(isNotAnchorChar);
+        return "doc";
+      case '"':
+      case "'":
+        return yield* this.parseQuotedScalar();
+      case "|":
+      case ">":
+        n += yield* this.parseBlockScalarHeader();
+        n += yield* this.pushSpaces(true);
+        yield* this.pushCount(line.length - n);
+        yield* this.pushNewline();
+        return yield* this.parseBlockScalar();
+      default:
+        return yield* this.parsePlainScalar();
+    }
+  }
+  *parseFlowCollection() {
+    let nl, sp;
+    let indent = -1;
+    do {
+      nl = yield* this.pushNewline();
+      if (nl > 0) {
+        sp = yield* this.pushSpaces(false);
+        this.indentValue = indent = sp;
+      } else {
+        sp = 0;
+      }
+      sp += yield* this.pushSpaces(true);
+    } while (nl + sp > 0);
+    const line = this.getLine();
+    if (line === null)
+      return this.setNext("flow");
+    if (indent !== -1 && indent < this.indentNext && line[0] !== "#" || indent === 0 && (line.startsWith("---") || line.startsWith("...")) && isEmpty(line[3])) {
+      const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line[0] === "]" || line[0] === "}");
+      if (!atFlowEndMarker) {
+        this.flowLevel = 0;
+        yield FLOW_END;
+        return yield* this.parseLineStart();
+      }
+    }
+    let n = 0;
+    while (line[n] === ",") {
+      n += yield* this.pushCount(1);
+      n += yield* this.pushSpaces(true);
+      this.flowKey = false;
+    }
+    n += yield* this.pushIndicators();
+    switch (line[n]) {
+      case void 0:
+        return "flow";
+      case "#":
+        yield* this.pushCount(line.length - n);
+        return "flow";
+      case "{":
+      case "[":
+        yield* this.pushCount(1);
+        this.flowKey = false;
+        this.flowLevel += 1;
+        return "flow";
+      case "}":
+      case "]":
+        yield* this.pushCount(1);
+        this.flowKey = true;
+        this.flowLevel -= 1;
+        return this.flowLevel ? "flow" : "doc";
+      case "*":
+        yield* this.pushUntil(isNotAnchorChar);
+        return "flow";
+      case '"':
+      case "'":
+        this.flowKey = true;
+        return yield* this.parseQuotedScalar();
+      case ":": {
+        const next = this.charAt(1);
+        if (this.flowKey || isEmpty(next) || next === ",") {
+          this.flowKey = false;
+          yield* this.pushCount(1);
+          yield* this.pushSpaces(true);
+          return "flow";
+        }
+      }
+      // fallthrough
+      default:
+        this.flowKey = false;
+        return yield* this.parsePlainScalar();
+    }
+  }
+  *parseQuotedScalar() {
+    const quote = this.charAt(0);
+    let end = this.buffer.indexOf(quote, this.pos + 1);
+    if (quote === "'") {
+      while (end !== -1 && this.buffer[end + 1] === "'")
+        end = this.buffer.indexOf("'", end + 2);
+    } else {
+      while (end !== -1) {
+        let n = 0;
+        while (this.buffer[end - 1 - n] === "\\")
+          n += 1;
+        if (n % 2 === 0)
+          break;
+        end = this.buffer.indexOf('"', end + 1);
+      }
+    }
+    const qb = this.buffer.substring(0, end);
+    let nl = qb.indexOf("\n", this.pos);
+    if (nl !== -1) {
+      while (nl !== -1) {
+        const cs = this.continueScalar(nl + 1);
+        if (cs === -1)
+          break;
+        nl = qb.indexOf("\n", cs);
+      }
+      if (nl !== -1) {
+        end = nl - (qb[nl - 1] === "\r" ? 2 : 1);
+      }
+    }
+    if (end === -1) {
+      if (!this.atEnd)
+        return this.setNext("quoted-scalar");
+      end = this.buffer.length;
+    }
+    yield* this.pushToIndex(end + 1, false);
+    return this.flowLevel ? "flow" : "doc";
+  }
+  *parseBlockScalarHeader() {
+    this.blockScalarIndent = -1;
+    this.blockScalarKeep = false;
+    let i = this.pos;
+    while (true) {
+      const ch = this.buffer[++i];
+      if (ch === "+")
+        this.blockScalarKeep = true;
+      else if (ch > "0" && ch <= "9")
+        this.blockScalarIndent = Number(ch) - 1;
+      else if (ch !== "-")
+        break;
+    }
+    return yield* this.pushUntil((ch) => isEmpty(ch) || ch === "#");
+  }
+  *parseBlockScalar() {
+    let nl = this.pos - 1;
+    let indent = 0;
+    let ch;
+    loop: for (let i2 = this.pos; ch = this.buffer[i2]; ++i2) {
+      switch (ch) {
+        case " ":
+          indent += 1;
+          break;
+        case "\n":
+          nl = i2;
+          indent = 0;
+          break;
+        case "\r": {
+          const next = this.buffer[i2 + 1];
+          if (!next && !this.atEnd)
+            return this.setNext("block-scalar");
+          if (next === "\n")
+            break;
+        }
+        // fallthrough
+        default:
+          break loop;
+      }
+    }
+    if (!ch && !this.atEnd)
+      return this.setNext("block-scalar");
+    if (indent >= this.indentNext) {
+      if (this.blockScalarIndent === -1)
+        this.indentNext = indent;
+      else {
+        this.indentNext = this.blockScalarIndent + (this.indentNext === 0 ? 1 : this.indentNext);
+      }
+      do {
+        const cs = this.continueScalar(nl + 1);
+        if (cs === -1)
+          break;
+        nl = this.buffer.indexOf("\n", cs);
+      } while (nl !== -1);
+      if (nl === -1) {
+        if (!this.atEnd)
+          return this.setNext("block-scalar");
+        nl = this.buffer.length;
+      }
+    }
+    let i = nl + 1;
+    ch = this.buffer[i];
+    while (ch === " ")
+      ch = this.buffer[++i];
+    if (ch === "	") {
+      while (ch === "	" || ch === " " || ch === "\r" || ch === "\n")
+        ch = this.buffer[++i];
+      nl = i - 1;
+    } else if (!this.blockScalarKeep) {
+      do {
+        let i2 = nl - 1;
+        let ch2 = this.buffer[i2];
+        if (ch2 === "\r")
+          ch2 = this.buffer[--i2];
+        const lastChar = i2;
+        while (ch2 === " ")
+          ch2 = this.buffer[--i2];
+        if (ch2 === "\n" && i2 >= this.pos && i2 + 1 + indent > lastChar)
+          nl = i2;
+        else
+          break;
+      } while (true);
+    }
+    yield SCALAR2;
+    yield* this.pushToIndex(nl + 1, true);
+    return yield* this.parseLineStart();
+  }
+  *parsePlainScalar() {
+    const inFlow = this.flowLevel > 0;
+    let end = this.pos - 1;
+    let i = this.pos - 1;
+    let ch;
+    while (ch = this.buffer[++i]) {
+      if (ch === ":") {
+        const next = this.buffer[i + 1];
+        if (isEmpty(next) || inFlow && flowIndicatorChars.has(next))
+          break;
+        end = i;
+      } else if (isEmpty(ch)) {
+        let next = this.buffer[i + 1];
+        if (ch === "\r") {
+          if (next === "\n") {
+            i += 1;
+            ch = "\n";
+            next = this.buffer[i + 1];
+          } else
+            end = i;
+        }
+        if (next === "#" || inFlow && flowIndicatorChars.has(next))
+          break;
+        if (ch === "\n") {
+          const cs = this.continueScalar(i + 1);
+          if (cs === -1)
+            break;
+          i = Math.max(i, cs - 2);
+        }
+      } else {
+        if (inFlow && flowIndicatorChars.has(ch))
+          break;
+        end = i;
+      }
+    }
+    if (!ch && !this.atEnd)
+      return this.setNext("plain-scalar");
+    yield SCALAR2;
+    yield* this.pushToIndex(end + 1, true);
+    return inFlow ? "flow" : "doc";
+  }
+  *pushCount(n) {
+    if (n > 0) {
+      yield this.buffer.substr(this.pos, n);
+      this.pos += n;
+      return n;
+    }
+    return 0;
+  }
+  *pushToIndex(i, allowEmpty) {
+    const s = this.buffer.slice(this.pos, i);
+    if (s) {
+      yield s;
+      this.pos += s.length;
+      return s.length;
+    } else if (allowEmpty)
+      yield "";
+    return 0;
+  }
+  *pushIndicators() {
+    let n = 0;
+    loop: while (true) {
+      switch (this.charAt(0)) {
+        case "!":
+          n += yield* this.pushTag();
+          n += yield* this.pushSpaces(true);
+          continue loop;
+        case "&":
+          n += yield* this.pushUntil(isNotAnchorChar);
+          n += yield* this.pushSpaces(true);
+          continue loop;
+        case "-":
+        // this is an error
+        case "?":
+        // this is an error outside flow collections
+        case ":": {
+          const inFlow = this.flowLevel > 0;
+          const ch1 = this.charAt(1);
+          if (isEmpty(ch1) || inFlow && flowIndicatorChars.has(ch1)) {
+            if (!inFlow)
+              this.indentNext = this.indentValue + 1;
+            else if (this.flowKey)
+              this.flowKey = false;
+            n += yield* this.pushCount(1);
+            n += yield* this.pushSpaces(true);
+            continue loop;
+          }
+        }
+      }
+      break loop;
+    }
+    return n;
+  }
+  *pushTag() {
+    if (this.charAt(1) === "<") {
+      let i = this.pos + 2;
+      let ch = this.buffer[i];
+      while (!isEmpty(ch) && ch !== ">")
+        ch = this.buffer[++i];
+      return yield* this.pushToIndex(ch === ">" ? i + 1 : i, false);
+    } else {
+      let i = this.pos + 1;
+      let ch = this.buffer[i];
+      while (ch) {
+        if (tagChars.has(ch))
+          ch = this.buffer[++i];
+        else if (ch === "%" && hexDigits.has(this.buffer[i + 1]) && hexDigits.has(this.buffer[i + 2])) {
+          ch = this.buffer[i += 3];
+        } else
+          break;
+      }
+      return yield* this.pushToIndex(i, false);
+    }
+  }
+  *pushNewline() {
+    const ch = this.buffer[this.pos];
+    if (ch === "\n")
+      return yield* this.pushCount(1);
+    else if (ch === "\r" && this.charAt(1) === "\n")
+      return yield* this.pushCount(2);
+    else
+      return 0;
+  }
+  *pushSpaces(allowTabs) {
+    let i = this.pos - 1;
+    let ch;
+    do {
+      ch = this.buffer[++i];
+    } while (ch === " " || allowTabs && ch === "	");
+    const n = i - this.pos;
+    if (n > 0) {
+      yield this.buffer.substr(this.pos, n);
+      this.pos = i;
+    }
+    return n;
+  }
+  *pushUntil(test) {
+    let i = this.pos;
+    let ch = this.buffer[i];
+    while (!test(ch))
+      ch = this.buffer[++i];
+    return yield* this.pushToIndex(i, false);
+  }
+};
+
+// node_modules/yaml/browser/dist/parse/line-counter.js
+var LineCounter = class {
+  constructor() {
+    this.lineStarts = [];
+    this.addNewLine = (offset) => this.lineStarts.push(offset);
+    this.linePos = (offset) => {
+      let low = 0;
+      let high = this.lineStarts.length;
+      while (low < high) {
+        const mid = low + high >> 1;
+        if (this.lineStarts[mid] < offset)
+          low = mid + 1;
+        else
+          high = mid;
+      }
+      if (this.lineStarts[low] === offset)
+        return { line: low + 1, col: 1 };
+      if (low === 0)
+        return { line: 0, col: offset };
+      const start = this.lineStarts[low - 1];
+      return { line: low, col: offset - start + 1 };
+    };
+  }
+};
+
+// node_modules/yaml/browser/dist/parse/parser.js
+function includesToken(list2, type) {
+  for (let i = 0; i < list2.length; ++i)
+    if (list2[i].type === type)
+      return true;
+  return false;
+}
+function findNonEmptyIndex(list2) {
+  for (let i = 0; i < list2.length; ++i) {
+    switch (list2[i].type) {
+      case "space":
+      case "comment":
+      case "newline":
+        break;
+      default:
+        return i;
+    }
+  }
+  return -1;
+}
+function isFlowToken(token) {
+  switch (token?.type) {
+    case "alias":
+    case "scalar":
+    case "single-quoted-scalar":
+    case "double-quoted-scalar":
+    case "flow-collection":
+      return true;
+    default:
+      return false;
+  }
+}
+function getPrevProps(parent) {
+  switch (parent.type) {
+    case "document":
+      return parent.start;
+    case "block-map": {
+      const it = parent.items[parent.items.length - 1];
+      return it.sep ?? it.start;
+    }
+    case "block-seq":
+      return parent.items[parent.items.length - 1].start;
+    /* istanbul ignore next should not happen */
+    default:
+      return [];
+  }
+}
+function getFirstKeyStartProps(prev) {
+  if (prev.length === 0)
+    return [];
+  let i = prev.length;
+  loop: while (--i >= 0) {
+    switch (prev[i].type) {
+      case "doc-start":
+      case "explicit-key-ind":
+      case "map-value-ind":
+      case "seq-item-ind":
+      case "newline":
+        break loop;
+    }
+  }
+  while (prev[++i]?.type === "space") {
+  }
+  return prev.splice(i, prev.length);
+}
+function arrayPushArray(target, source) {
+  if (source.length < 1e5)
+    Array.prototype.push.apply(target, source);
+  else
+    for (let i = 0; i < source.length; ++i)
+      target.push(source[i]);
+}
+function fixFlowSeqItems(fc) {
+  if (fc.start.type === "flow-seq-start") {
+    for (const it of fc.items) {
+      if (it.sep && !it.value && !includesToken(it.start, "explicit-key-ind") && !includesToken(it.sep, "map-value-ind")) {
+        if (it.key)
+          it.value = it.key;
+        delete it.key;
+        if (isFlowToken(it.value)) {
+          if (it.value.end)
+            arrayPushArray(it.value.end, it.sep);
+          else
+            it.value.end = it.sep;
+        } else
+          arrayPushArray(it.start, it.sep);
+        delete it.sep;
+      }
+    }
+  }
+}
+var Parser = class {
+  /**
+   * @param onNewLine - If defined, called separately with the start position of
+   *   each new line (in `parse()`, including the start of input).
+   */
+  constructor(onNewLine) {
+    this.atNewLine = true;
+    this.atScalar = false;
+    this.indent = 0;
+    this.offset = 0;
+    this.onKeyLine = false;
+    this.stack = [];
+    this.source = "";
+    this.type = "";
+    this.lexer = new Lexer();
+    this.onNewLine = onNewLine;
+  }
+  /**
+   * Parse `source` as a YAML stream.
+   * If `incomplete`, a part of the last line may be left as a buffer for the next call.
+   *
+   * Errors are not thrown, but yielded as `{ type: 'error', message }` tokens.
+   *
+   * @returns A generator of tokens representing each directive, document, and other structure.
+   */
+  *parse(source, incomplete = false) {
+    if (this.onNewLine && this.offset === 0)
+      this.onNewLine(0);
+    for (const lexeme of this.lexer.lex(source, incomplete))
+      yield* this.next(lexeme);
+    if (!incomplete)
+      yield* this.end();
+  }
+  /**
+   * Advance the parser by the `source` of one lexical token.
+   */
+  *next(source) {
+    this.source = source;
+    if (this.atScalar) {
+      this.atScalar = false;
+      yield* this.step();
+      this.offset += source.length;
+      return;
+    }
+    const type = tokenType(source);
+    if (!type) {
+      const message = `Not a YAML token: ${source}`;
+      yield* this.pop({ type: "error", offset: this.offset, message, source });
+      this.offset += source.length;
+    } else if (type === "scalar") {
+      this.atNewLine = false;
+      this.atScalar = true;
+      this.type = "scalar";
+    } else {
+      this.type = type;
+      yield* this.step();
+      switch (type) {
+        case "newline":
+          this.atNewLine = true;
+          this.indent = 0;
+          if (this.onNewLine)
+            this.onNewLine(this.offset + source.length);
+          break;
+        case "space":
+          if (this.atNewLine && source[0] === " ")
+            this.indent += source.length;
+          break;
+        case "explicit-key-ind":
+        case "map-value-ind":
+        case "seq-item-ind":
+          if (this.atNewLine)
+            this.indent += source.length;
+          break;
+        case "doc-mode":
+        case "flow-error-end":
+          return;
+        default:
+          this.atNewLine = false;
+      }
+      this.offset += source.length;
+    }
+  }
+  /** Call at end of input to push out any remaining constructions */
+  *end() {
+    while (this.stack.length > 0)
+      yield* this.pop();
+  }
+  get sourceToken() {
+    const st = {
+      type: this.type,
+      offset: this.offset,
+      indent: this.indent,
+      source: this.source
+    };
+    return st;
+  }
+  *step() {
+    const top = this.peek(1);
+    if (this.type === "doc-end" && top?.type !== "doc-end") {
+      while (this.stack.length > 0)
+        yield* this.pop();
+      this.stack.push({
+        type: "doc-end",
+        offset: this.offset,
+        source: this.source
+      });
+      return;
+    }
+    if (!top)
+      return yield* this.stream();
+    switch (top.type) {
+      case "document":
+        return yield* this.document(top);
+      case "alias":
+      case "scalar":
+      case "single-quoted-scalar":
+      case "double-quoted-scalar":
+        return yield* this.scalar(top);
+      case "block-scalar":
+        return yield* this.blockScalar(top);
+      case "block-map":
+        return yield* this.blockMap(top);
+      case "block-seq":
+        return yield* this.blockSequence(top);
+      case "flow-collection":
+        return yield* this.flowCollection(top);
+      case "doc-end":
+        return yield* this.documentEnd(top);
+    }
+    yield* this.pop();
+  }
+  peek(n) {
+    return this.stack[this.stack.length - n];
+  }
+  *pop(error) {
+    const token = error ?? this.stack.pop();
+    if (!token) {
+      const message = "Tried to pop an empty stack";
+      yield { type: "error", offset: this.offset, source: "", message };
+    } else if (this.stack.length === 0) {
+      yield token;
+    } else {
+      const top = this.peek(1);
+      if (token.type === "block-scalar") {
+        token.indent = "indent" in top ? top.indent : 0;
+      } else if (token.type === "flow-collection" && top.type === "document") {
+        token.indent = 0;
+      }
+      if (token.type === "flow-collection")
+        fixFlowSeqItems(token);
+      switch (top.type) {
+        case "document":
+          top.value = token;
+          break;
+        case "block-scalar":
+          top.props.push(token);
+          break;
+        case "block-map": {
+          const it = top.items[top.items.length - 1];
+          if (it.value) {
+            top.items.push({ start: [], key: token, sep: [] });
+            this.onKeyLine = true;
+            return;
+          } else if (it.sep) {
+            it.value = token;
+          } else {
+            Object.assign(it, { key: token, sep: [] });
+            this.onKeyLine = !it.explicitKey;
+            return;
+          }
+          break;
+        }
+        case "block-seq": {
+          const it = top.items[top.items.length - 1];
+          if (it.value)
+            top.items.push({ start: [], value: token });
+          else
+            it.value = token;
+          break;
+        }
+        case "flow-collection": {
+          const it = top.items[top.items.length - 1];
+          if (!it || it.value)
+            top.items.push({ start: [], key: token, sep: [] });
+          else if (it.sep)
+            it.value = token;
+          else
+            Object.assign(it, { key: token, sep: [] });
+          return;
+        }
+        /* istanbul ignore next should not happen */
+        default:
+          yield* this.pop();
+          yield* this.pop(token);
+      }
+      if ((top.type === "document" || top.type === "block-map" || top.type === "block-seq") && (token.type === "block-map" || token.type === "block-seq")) {
+        const last = token.items[token.items.length - 1];
+        if (last && !last.sep && !last.value && last.start.length > 0 && findNonEmptyIndex(last.start) === -1 && (token.indent === 0 || last.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
+          if (top.type === "document")
+            top.end = last.start;
+          else
+            top.items.push({ start: last.start });
+          token.items.splice(-1, 1);
+        }
+      }
+    }
+  }
+  *stream() {
+    switch (this.type) {
+      case "directive-line":
+        yield { type: "directive", offset: this.offset, source: this.source };
+        return;
+      case "byte-order-mark":
+      case "space":
+      case "comment":
+      case "newline":
+        yield this.sourceToken;
+        return;
+      case "doc-mode":
+      case "doc-start": {
+        const doc = {
+          type: "document",
+          offset: this.offset,
+          start: []
+        };
+        if (this.type === "doc-start")
+          doc.start.push(this.sourceToken);
+        this.stack.push(doc);
+        return;
+      }
+    }
+    yield {
+      type: "error",
+      offset: this.offset,
+      message: `Unexpected ${this.type} token in YAML stream`,
+      source: this.source
+    };
+  }
+  *document(doc) {
+    if (doc.value)
+      return yield* this.lineEnd(doc);
+    switch (this.type) {
+      case "doc-start": {
+        if (findNonEmptyIndex(doc.start) !== -1) {
+          yield* this.pop();
+          yield* this.step();
+        } else
+          doc.start.push(this.sourceToken);
+        return;
+      }
+      case "anchor":
+      case "tag":
+      case "space":
+      case "comment":
+      case "newline":
+        doc.start.push(this.sourceToken);
+        return;
+    }
+    const bv = this.startBlockValue(doc);
+    if (bv)
+      this.stack.push(bv);
+    else {
+      yield {
+        type: "error",
+        offset: this.offset,
+        message: `Unexpected ${this.type} token in YAML document`,
+        source: this.source
+      };
+    }
+  }
+  *scalar(scalar) {
+    if (this.type === "map-value-ind") {
+      const prev = getPrevProps(this.peek(2));
+      const start = getFirstKeyStartProps(prev);
+      let sep2;
+      if (scalar.end) {
+        sep2 = scalar.end;
+        sep2.push(this.sourceToken);
+        delete scalar.end;
+      } else
+        sep2 = [this.sourceToken];
+      const map2 = {
+        type: "block-map",
+        offset: scalar.offset,
+        indent: scalar.indent,
+        items: [{ start, key: scalar, sep: sep2 }]
+      };
+      this.onKeyLine = true;
+      this.stack[this.stack.length - 1] = map2;
+    } else
+      yield* this.lineEnd(scalar);
+  }
+  *blockScalar(scalar) {
+    switch (this.type) {
+      case "space":
+      case "comment":
+      case "newline":
+        scalar.props.push(this.sourceToken);
+        return;
+      case "scalar":
+        scalar.source = this.source;
+        this.atNewLine = true;
+        this.indent = 0;
+        if (this.onNewLine) {
+          let nl = this.source.indexOf("\n") + 1;
+          while (nl !== 0) {
+            this.onNewLine(this.offset + nl);
+            nl = this.source.indexOf("\n", nl) + 1;
+          }
+        }
+        yield* this.pop();
+        break;
+      /* istanbul ignore next should not happen */
+      default:
+        yield* this.pop();
+        yield* this.step();
+    }
+  }
+  *blockMap(map2) {
+    const it = map2.items[map2.items.length - 1];
+    switch (this.type) {
+      case "newline":
+        this.onKeyLine = false;
+        if (it.value) {
+          const end = "end" in it.value ? it.value.end : void 0;
+          const last = Array.isArray(end) ? end[end.length - 1] : void 0;
+          if (last?.type === "comment")
+            end?.push(this.sourceToken);
+          else
+            map2.items.push({ start: [this.sourceToken] });
+        } else if (it.sep) {
+          it.sep.push(this.sourceToken);
+        } else {
+          it.start.push(this.sourceToken);
+        }
+        return;
+      case "space":
+      case "comment":
+        if (it.value) {
+          map2.items.push({ start: [this.sourceToken] });
+        } else if (it.sep) {
+          it.sep.push(this.sourceToken);
+        } else {
+          if (this.atIndentedComment(it.start, map2.indent)) {
+            const prev = map2.items[map2.items.length - 2];
+            const end = prev?.value?.end;
+            if (Array.isArray(end)) {
+              arrayPushArray(end, it.start);
+              end.push(this.sourceToken);
+              map2.items.pop();
+              return;
+            }
+          }
+          it.start.push(this.sourceToken);
+        }
+        return;
+    }
+    if (this.indent >= map2.indent) {
+      const atMapIndent = !this.onKeyLine && this.indent === map2.indent;
+      const atNextItem = atMapIndent && (it.sep || it.explicitKey) && this.type !== "seq-item-ind";
+      let start = [];
+      if (atNextItem && it.sep && !it.value) {
+        const nl = [];
+        for (let i = 0; i < it.sep.length; ++i) {
+          const st = it.sep[i];
+          switch (st.type) {
+            case "newline":
+              nl.push(i);
+              break;
+            case "space":
+              break;
+            case "comment":
+              if (st.indent > map2.indent)
+                nl.length = 0;
+              break;
+            default:
+              nl.length = 0;
+          }
+        }
+        if (nl.length >= 2)
+          start = it.sep.splice(nl[1]);
+      }
+      switch (this.type) {
+        case "anchor":
+        case "tag":
+          if (atNextItem || it.value) {
+            start.push(this.sourceToken);
+            map2.items.push({ start });
+            this.onKeyLine = true;
+          } else if (it.sep) {
+            it.sep.push(this.sourceToken);
+          } else {
+            it.start.push(this.sourceToken);
+          }
+          return;
+        case "explicit-key-ind":
+          if (!it.sep && !it.explicitKey) {
+            it.start.push(this.sourceToken);
+            it.explicitKey = true;
+          } else if (atNextItem || it.value) {
+            start.push(this.sourceToken);
+            map2.items.push({ start, explicitKey: true });
+          } else {
+            this.stack.push({
+              type: "block-map",
+              offset: this.offset,
+              indent: this.indent,
+              items: [{ start: [this.sourceToken], explicitKey: true }]
+            });
+          }
+          this.onKeyLine = true;
+          return;
+        case "map-value-ind":
+          if (it.explicitKey) {
+            if (!it.sep) {
+              if (includesToken(it.start, "newline")) {
+                Object.assign(it, { key: null, sep: [this.sourceToken] });
+              } else {
+                const start2 = getFirstKeyStartProps(it.start);
+                this.stack.push({
+                  type: "block-map",
+                  offset: this.offset,
+                  indent: this.indent,
+                  items: [{ start: start2, key: null, sep: [this.sourceToken] }]
+                });
+              }
+            } else if (it.value) {
+              map2.items.push({ start: [], key: null, sep: [this.sourceToken] });
+            } else if (includesToken(it.sep, "map-value-ind")) {
+              this.stack.push({
+                type: "block-map",
+                offset: this.offset,
+                indent: this.indent,
+                items: [{ start, key: null, sep: [this.sourceToken] }]
+              });
+            } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
+              const start2 = getFirstKeyStartProps(it.start);
+              const key = it.key;
+              const sep2 = it.sep;
+              sep2.push(this.sourceToken);
+              delete it.key;
+              delete it.sep;
+              this.stack.push({
+                type: "block-map",
+                offset: this.offset,
+                indent: this.indent,
+                items: [{ start: start2, key, sep: sep2 }]
+              });
+            } else if (start.length > 0) {
+              it.sep = it.sep.concat(start, this.sourceToken);
+            } else {
+              it.sep.push(this.sourceToken);
+            }
+          } else {
+            if (!it.sep) {
+              Object.assign(it, { key: null, sep: [this.sourceToken] });
+            } else if (it.value || atNextItem) {
+              map2.items.push({ start, key: null, sep: [this.sourceToken] });
+            } else if (includesToken(it.sep, "map-value-ind")) {
+              this.stack.push({
+                type: "block-map",
+                offset: this.offset,
+                indent: this.indent,
+                items: [{ start: [], key: null, sep: [this.sourceToken] }]
+              });
+            } else {
+              it.sep.push(this.sourceToken);
+            }
+          }
+          this.onKeyLine = true;
+          return;
+        case "alias":
+        case "scalar":
+        case "single-quoted-scalar":
+        case "double-quoted-scalar": {
+          const fs = this.flowScalar(this.type);
+          if (atNextItem || it.value) {
+            map2.items.push({ start, key: fs, sep: [] });
+            this.onKeyLine = true;
+          } else if (it.sep) {
+            this.stack.push(fs);
+          } else {
+            Object.assign(it, { key: fs, sep: [] });
+            this.onKeyLine = true;
+          }
+          return;
+        }
+        default: {
+          const bv = this.startBlockValue(map2);
+          if (bv) {
+            if (bv.type === "block-seq") {
+              if (!it.explicitKey && it.sep && !includesToken(it.sep, "newline")) {
+                yield* this.pop({
+                  type: "error",
+                  offset: this.offset,
+                  message: "Unexpected block-seq-ind on same line with key",
+                  source: this.source
+                });
+                return;
+              }
+            } else if (atMapIndent) {
+              map2.items.push({ start });
+            }
+            this.stack.push(bv);
+            return;
+          }
+        }
+      }
+    }
+    yield* this.pop();
+    yield* this.step();
+  }
+  *blockSequence(seq2) {
+    const it = seq2.items[seq2.items.length - 1];
+    switch (this.type) {
+      case "newline":
+        if (it.value) {
+          const end = "end" in it.value ? it.value.end : void 0;
+          const last = Array.isArray(end) ? end[end.length - 1] : void 0;
+          if (last?.type === "comment")
+            end?.push(this.sourceToken);
+          else
+            seq2.items.push({ start: [this.sourceToken] });
+        } else
+          it.start.push(this.sourceToken);
+        return;
+      case "space":
+      case "comment":
+        if (it.value)
+          seq2.items.push({ start: [this.sourceToken] });
+        else {
+          if (this.atIndentedComment(it.start, seq2.indent)) {
+            const prev = seq2.items[seq2.items.length - 2];
+            const end = prev?.value?.end;
+            if (Array.isArray(end)) {
+              arrayPushArray(end, it.start);
+              end.push(this.sourceToken);
+              seq2.items.pop();
+              return;
+            }
+          }
+          it.start.push(this.sourceToken);
+        }
+        return;
+      case "anchor":
+      case "tag":
+        if (it.value || this.indent <= seq2.indent)
+          break;
+        it.start.push(this.sourceToken);
+        return;
+      case "seq-item-ind":
+        if (this.indent !== seq2.indent)
+          break;
+        if (it.value || includesToken(it.start, "seq-item-ind"))
+          seq2.items.push({ start: [this.sourceToken] });
+        else
+          it.start.push(this.sourceToken);
+        return;
+    }
+    if (this.indent > seq2.indent) {
+      const bv = this.startBlockValue(seq2);
+      if (bv) {
+        this.stack.push(bv);
+        return;
+      }
+    }
+    yield* this.pop();
+    yield* this.step();
+  }
+  *flowCollection(fc) {
+    const it = fc.items[fc.items.length - 1];
+    if (this.type === "flow-error-end") {
+      let top;
+      do {
+        yield* this.pop();
+        top = this.peek(1);
+      } while (top?.type === "flow-collection");
+    } else if (fc.end.length === 0) {
+      switch (this.type) {
+        case "comma":
+        case "explicit-key-ind":
+          if (!it || it.sep)
+            fc.items.push({ start: [this.sourceToken] });
+          else
+            it.start.push(this.sourceToken);
+          return;
+        case "map-value-ind":
+          if (!it || it.value)
+            fc.items.push({ start: [], key: null, sep: [this.sourceToken] });
+          else if (it.sep)
+            it.sep.push(this.sourceToken);
+          else
+            Object.assign(it, { key: null, sep: [this.sourceToken] });
+          return;
+        case "space":
+        case "comment":
+        case "newline":
+        case "anchor":
+        case "tag":
+          if (!it || it.value)
+            fc.items.push({ start: [this.sourceToken] });
+          else if (it.sep)
+            it.sep.push(this.sourceToken);
+          else
+            it.start.push(this.sourceToken);
+          return;
+        case "alias":
+        case "scalar":
+        case "single-quoted-scalar":
+        case "double-quoted-scalar": {
+          const fs = this.flowScalar(this.type);
+          if (!it || it.value)
+            fc.items.push({ start: [], key: fs, sep: [] });
+          else if (it.sep)
+            this.stack.push(fs);
+          else
+            Object.assign(it, { key: fs, sep: [] });
+          return;
+        }
+        case "flow-map-end":
+        case "flow-seq-end":
+          fc.end.push(this.sourceToken);
+          return;
+      }
+      const bv = this.startBlockValue(fc);
+      if (bv)
+        this.stack.push(bv);
+      else {
+        yield* this.pop();
+        yield* this.step();
+      }
+    } else {
+      const parent = this.peek(2);
+      if (parent.type === "block-map" && (this.type === "map-value-ind" && parent.indent === fc.indent || this.type === "newline" && !parent.items[parent.items.length - 1].sep)) {
+        yield* this.pop();
+        yield* this.step();
+      } else if (this.type === "map-value-ind" && parent.type !== "flow-collection") {
+        const prev = getPrevProps(parent);
+        const start = getFirstKeyStartProps(prev);
+        fixFlowSeqItems(fc);
+        const sep2 = fc.end.splice(1, fc.end.length);
+        sep2.push(this.sourceToken);
+        const map2 = {
+          type: "block-map",
+          offset: fc.offset,
+          indent: fc.indent,
+          items: [{ start, key: fc, sep: sep2 }]
+        };
+        this.onKeyLine = true;
+        this.stack[this.stack.length - 1] = map2;
+      } else {
+        yield* this.lineEnd(fc);
+      }
+    }
+  }
+  flowScalar(type) {
+    if (this.onNewLine) {
+      let nl = this.source.indexOf("\n") + 1;
+      while (nl !== 0) {
+        this.onNewLine(this.offset + nl);
+        nl = this.source.indexOf("\n", nl) + 1;
+      }
+    }
+    return {
+      type,
+      offset: this.offset,
+      indent: this.indent,
+      source: this.source
+    };
+  }
+  startBlockValue(parent) {
+    switch (this.type) {
+      case "alias":
+      case "scalar":
+      case "single-quoted-scalar":
+      case "double-quoted-scalar":
+        return this.flowScalar(this.type);
+      case "block-scalar-header":
+        return {
+          type: "block-scalar",
+          offset: this.offset,
+          indent: this.indent,
+          props: [this.sourceToken],
+          source: ""
+        };
+      case "flow-map-start":
+      case "flow-seq-start":
+        return {
+          type: "flow-collection",
+          offset: this.offset,
+          indent: this.indent,
+          start: this.sourceToken,
+          items: [],
+          end: []
+        };
+      case "seq-item-ind":
+        return {
+          type: "block-seq",
+          offset: this.offset,
+          indent: this.indent,
+          items: [{ start: [this.sourceToken] }]
+        };
+      case "explicit-key-ind": {
+        this.onKeyLine = true;
+        const prev = getPrevProps(parent);
+        const start = getFirstKeyStartProps(prev);
+        start.push(this.sourceToken);
+        return {
+          type: "block-map",
+          offset: this.offset,
+          indent: this.indent,
+          items: [{ start, explicitKey: true }]
+        };
+      }
+      case "map-value-ind": {
+        this.onKeyLine = true;
+        const prev = getPrevProps(parent);
+        const start = getFirstKeyStartProps(prev);
+        return {
+          type: "block-map",
+          offset: this.offset,
+          indent: this.indent,
+          items: [{ start, key: null, sep: [this.sourceToken] }]
+        };
+      }
+    }
+    return null;
+  }
+  atIndentedComment(start, indent) {
+    if (this.type !== "comment")
+      return false;
+    if (this.indent <= indent)
+      return false;
+    return start.every((st) => st.type === "newline" || st.type === "space");
+  }
+  *documentEnd(docEnd) {
+    if (this.type !== "doc-mode") {
+      if (docEnd.end)
+        docEnd.end.push(this.sourceToken);
+      else
+        docEnd.end = [this.sourceToken];
+      if (this.type === "newline")
+        yield* this.pop();
+    }
+  }
+  *lineEnd(token) {
+    switch (this.type) {
+      case "comma":
+      case "doc-start":
+      case "doc-end":
+      case "flow-seq-end":
+      case "flow-map-end":
+      case "map-value-ind":
+        yield* this.pop();
+        yield* this.step();
+        break;
+      case "newline":
+        this.onKeyLine = false;
+      // fallthrough
+      case "space":
+      case "comment":
+      default:
+        if (token.end)
+          token.end.push(this.sourceToken);
+        else
+          token.end = [this.sourceToken];
+        if (this.type === "newline")
+          yield* this.pop();
+    }
+  }
+};
+
+// node_modules/yaml/browser/dist/public-api.js
+function parseOptions(options) {
+  const prettyErrors = options.prettyErrors !== false;
+  const lineCounter = options.lineCounter || prettyErrors && new LineCounter() || null;
+  return { lineCounter, prettyErrors };
+}
+function parseAllDocuments(source, options = {}) {
+  const { lineCounter, prettyErrors } = parseOptions(options);
+  const parser = new Parser(lineCounter?.addNewLine);
+  const composer = new Composer(options);
+  const docs = Array.from(composer.compose(parser.parse(source)));
+  if (prettyErrors && lineCounter)
+    for (const doc of docs) {
+      doc.errors.forEach(prettifyError(source, lineCounter));
+      doc.warnings.forEach(prettifyError(source, lineCounter));
+    }
+  if (docs.length > 0)
+    return docs;
+  return Object.assign([], { empty: true }, composer.streamInfo());
+}
+function parseDocument(source, options = {}) {
+  const { lineCounter, prettyErrors } = parseOptions(options);
+  const parser = new Parser(lineCounter?.addNewLine);
+  const composer = new Composer(options);
+  let doc = null;
+  for (const _doc of composer.compose(parser.parse(source), true, source.length)) {
+    if (!doc)
+      doc = _doc;
+    else if (doc.options.logLevel !== "silent") {
+      doc.errors.push(new YAMLParseError(_doc.range.slice(0, 2), "MULTIPLE_DOCS", "Source contains multiple documents; please use YAML.parseAllDocuments()"));
+      break;
+    }
+  }
+  if (prettyErrors && lineCounter) {
+    doc.errors.forEach(prettifyError(source, lineCounter));
+    doc.warnings.forEach(prettifyError(source, lineCounter));
+  }
+  return doc;
+}
+function parse(src, reviver, options) {
+  let _reviver = void 0;
+  if (typeof reviver === "function") {
+    _reviver = reviver;
+  } else if (options === void 0 && reviver && typeof reviver === "object") {
+    options = reviver;
+  }
+  const doc = parseDocument(src, options);
+  if (!doc)
+    return null;
+  doc.warnings.forEach((warning) => warn(doc.options.logLevel, warning));
+  if (doc.errors.length > 0) {
+    if (doc.options.logLevel !== "silent")
+      throw doc.errors[0];
+    else
+      doc.errors = [];
+  }
+  return doc.toJS(Object.assign({ reviver: _reviver }, options));
+}
+function stringify3(value, replacer, options) {
+  let _replacer = null;
+  if (typeof replacer === "function" || Array.isArray(replacer)) {
+    _replacer = replacer;
+  } else if (options === void 0 && replacer) {
+    options = replacer;
+  }
+  if (typeof options === "string")
+    options = options.length;
+  if (typeof options === "number") {
+    const indent = Math.round(options);
+    options = indent < 1 ? void 0 : indent > 8 ? { indent: 8 } : { indent };
+  }
+  if (value === void 0) {
+    const { keepUndefined } = options ?? replacer ?? {};
+    if (!keepUndefined)
+      return void 0;
+  }
+  if (isDocument(value) && !_replacer)
+    return value.toString(options);
+  return new Document(value, _replacer, options).toString(options);
+}
+
+// node_modules/yaml/browser/index.js
+var browser_default = dist_exports;
+
+// core/assets.mjs
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// core/embedded.mjs
+var embedded_default = { version: "1.1.0", console: {
+  "app.css": `/* Tokens, shell, cards, board and drawer: the look of the owner's console. */
+:root{color-scheme:light;--bg:#f3f5f9;--panel:#ffffff;--panel2:#f6f7fb;--ink:#0f172a;--ink2:#475569;--ink3:#64748b;--line:#e2e8f0;
+--side:#101d3a;--side2:#101d3a;--idle:#b6c1d2;--sidei:#c7d2fe;--accent:#2a78d6;--good:#0ca30c;--amber:#e09b00;--red:#d03b3b;
+--c-research:#2a78d6;--c-live:#eb6834;--q3:#6da7ec;--amber-ink:#8a5f00;
+--shadow:0 1px 2px rgba(15,23,42,.05)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1020;--panel:#141a2e;--panel2:#1b2340;--ink:#e8ecf6;--ink2:#a9b3cc;--ink3:#8c99bd;--line:#26304f;
+--side:#080e20;--side2:#080e20;--idle:#46527a;--accent:#5598e7;--c-research:#3987e5;--c-live:#d95926;--amber-ink:#e09b00;--shadow:none}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:13px/1.4 Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+.app{display:flex;height:100vh;height:100dvh;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}a{color:var(--accent);text-decoration:none}
+:focus-visible{outline:2px solid #6da7ec;outline-offset:2px}
+code{background:var(--panel2);border:1px solid var(--line);padding:0 5px;border-radius:5px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+pre.code{background:var(--panel2);padding:10px 12px;border-radius:10px;overflow:auto;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+button{font:inherit;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:9px;padding:5px 10px;cursor:pointer}
+button.link{border:0;background:none;padding:0 2px;color:var(--accent)}
+select{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:5px 10px;box-shadow:var(--shadow)}
+
+/* sidebar: accordion groups (icon at group level only) + rail mode */
+aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e2e8f0;display:flex;flex-direction:column;padding:18px 12px;gap:4px;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
+aside.rail{width:68px;flex-basis:68px;padding-left:10px;padding-right:10px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:0 2px;color:#fff;min-width:0}
+.brand .logo{flex:0 0 26px;height:26px}.brand .logo svg{display:block;width:26px;height:26px}
+.brand .bt{flex:1;min-width:0;white-space:nowrap}
+.proj{margin:14px 2px 12px;padding:8px 11px;border:1px solid rgba(255,255,255,.13);border-radius:9px;color:#fff;font-weight:600;font-size:13.500px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.proj:has(.lbl:empty){visibility:hidden}
+.nav{overflow-y:auto;min-height:0}
+.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#a9b8de}
+.railbtn:hover{background:rgba(255,255,255,.09);color:#fff}.railbtn:focus-visible{outline:2px solid #6da7ec}
+.railbtn svg,.grph svg,.chev{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.railbtn svg{width:19px;height:19px}
+a.grph.on{background:rgba(42,120,214,.28);color:#fff}
+.grp+.grp{margin-top:2px}
+.grph{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:9px;color:#cbd5f5;font-weight:600;font-size:13px;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
+.grph:hover{background:rgba(255,255,255,.06)}.grph:focus-visible{outline:2px solid #6da7ec;outline-offset:1px}
+.grph .gi{width:18px;height:18px;flex:0 0 18px;opacity:.85}
+.grph .lbl{flex:1}.grph .chev{width:14px;height:14px;opacity:.55;transition:transform .18s ease}
+.grp.open .grph .chev{transform:rotate(90deg)}
+.grp.has-on>.grph{color:#fff}.grp.has-on>.grph .gi{color:#6da7ec;opacity:1}
+.grpb{display:grid;grid-template-rows:0fr;visibility:hidden}
+.grp.open>.grpb{grid-template-rows:1fr;visibility:visible}
+.grpb>div{overflow:hidden;min-height:0;margin:0 0 0 19px;padding-left:10px;border-left:1px solid rgba(255,255,255,.1)}
+.grpb a{display:block;color:#aebbe0;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(42,120,214,.28);color:#fff}
+.grpb a:focus-visible{outline-offset:-2px}
+aside.rail .bt,aside.rail .logo,aside.rail .proj,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
+aside.rail .brand{justify-content:center;padding:0 0 14px}aside.rail .grph{justify-content:center;padding:10px 0}
+.side-foot{margin-top:auto;font-size:12px;color:#8ea0c9;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
+
+/* main */
+main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
+header{display:flex;align-items:center;gap:12px;padding:9px 20px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow);z-index:2;min-height:49px}
+header h1{font-size:16px;margin:0;font-weight:700;white-space:nowrap}
+.crumb{display:flex;align-items:baseline;gap:8px;min-width:0}.crumb span{color:var(--ink2);font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crumb span:not(:empty)::after{content:"/";margin-left:8px;color:var(--ink3)}
+.health{display:flex;align-items:center;gap:8px;color:var(--ink2);min-width:0}
+.dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px;background:var(--ink3)}.dot.green{background:var(--good)}.dot.amber{background:var(--amber)}.dot.red{background:var(--red)}
+.hsent{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink2);background:var(--panel2);white-space:nowrap;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+a.pill:hover{border-color:var(--accent)}
+.pill.lead{display:inline-block;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pill.bad{border-color:var(--red);color:var(--red);font-weight:600}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good);animation:pulse 2s infinite}
+.pill.stale::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(12,163,12,.45)}70%{box-shadow:0 0 0 7px rgba(12,163,12,0)}100%{box-shadow:0 0 0 0 rgba(12,163,12,0)}}
+#chain .brief,#menubtn{display:none}
+.content{flex:1;overflow:auto;padding:16px 20px 28px}
+.title{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;flex-wrap:wrap;min-width:0}.title h2{margin:0;font-size:19px}.title .sub{color:var(--ink2)}
+#view .title h2{display:none}#view .title:has(>h2:only-child){display:none}#view .title select{margin-left:auto}   /* the header already names the page */
+
+/* cards and grids */
+.grid{display:grid;gap:10px}.grid>*{min-width:0}
+.stack{display:flex;flex-direction:column;gap:10px}
+.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.tiles.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lead2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.card.fold>h3{margin:0}.foldh{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:2px 0;border-radius:6px}.foldh:focus-visible{outline:2px solid #6da7ec;outline-offset:3px}
+.foldh .aside{color:var(--ink2);font-weight:400;font-size:12.500px;margin-left:auto}.foldh:hover .chev{color:var(--accent)}
+.foldh .chev,.wv .chev{width:15px;height:15px;flex:0 0 15px;color:var(--ink3);transition:transform .15s}[aria-expanded=true]>.chev,[aria-expanded=true] .wst .chev{transform:rotate(90deg)}
+.fold>div{margin-top:10px}
+.thirds{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.halves{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 14px;box-shadow:var(--shadow);min-width:0;overflow-wrap:break-word}
+.card h3{margin:0 0 8px;font-size:13.500px;color:var(--ink);font-weight:650}.tiles .card h3{color:var(--ink2);font-weight:500}
+.card h3 .aside{font-weight:400}
+.card h4{margin:6px 0 4px;font-size:12px;color:var(--ink3);font-weight:500}
+.card h4.name{font-size:15px;color:var(--ink);margin-top:0}
+.card h5{margin:10px 0 3px;font-size:11px;color:var(--ink3)}
+.big{font-size:22px;font-weight:700;line-height:1.1}.unit{font-size:15px;font-weight:600;color:var(--ink2)}
+.small{font-size:11.5px;color:var(--ink2)}.faint{color:var(--ink3)}
+.split{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.split>span:first-child{min-width:0;overflow-wrap:anywhere}.split .big{white-space:nowrap}.spark{flex:0 0 56px}
+.bar{position:relative;height:8px;border-radius:99px;background:var(--panel2);display:flex;margin:10px 0 6px}
+.bar span{height:100%}.bar span:first-child{border-radius:99px 0 0 99px}.bar span+span{border-left:2px solid var(--panel)}
+.bar span:last-of-type{border-top-right-radius:99px;border-bottom-right-radius:99px}
+.bar .guard{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--amber)}
+.strip{margin:10px 0;display:flex;gap:6px;flex-wrap:wrap}
+.empty{color:var(--ink2);padding:12px 0}
+.foot-note{margin-top:6px}.ruled{border-top:1px solid var(--line);padding-top:6px;margin-top:8px}
+.note{margin-bottom:10px}
+
+/* tables */
+.tw{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--ink3);text-align:left;font-weight:500;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.wrap{min-width:180px;overflow-wrap:anywhere}td.url{max-width:520px}
+.nw{white-space:nowrap}
+table.list td:first-child{overflow-wrap:anywhere}
+tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:var(--panel2)}
+tr.superseded td{opacity:.55;text-decoration:line-through}tr.superseded td:first-child .small{text-decoration:none}
+td.meter{min-width:140px}td.meter .bar{margin:4px 0 2px}
+
+/* attention, badges, chips */
+.att{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}.att:last-of-type{border:0}.att>div{min-width:0;overflow-wrap:anywhere}
+.sev{font-weight:700;flex:0 0 18px;text-align:center}.sev.red{color:var(--red)}.sev.amber{color:var(--amber)}.sev.blue{color:var(--accent)}
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;border-radius:999px;padding:1px 8px;border:1.5px solid var(--line);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.badge.t-good{border-color:var(--good)}.badge.t-stop{border-color:var(--red)}.badge.t-warn{border-color:var(--amber)}.badge.t-live{border-color:var(--accent)}.badge.t-ready,.badge.t-info{border-color:var(--q3)}.badge.t-quiet{border-style:dashed;border-color:var(--ink3)}
+.txt.t-stop{color:var(--red)}.txt.t-warn{color:var(--amber-ink)}.txt.t-live{color:var(--accent)}.txt.t-quiet,.txt.t-ready,.txt.t-info{color:var(--ink2)}.txt.t-good{color:var(--good)}
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink3);flex:0 0 9px}
+.sdot.t-good{background:var(--good)}.sdot.t-live{background:var(--accent)}.sdot.t-warn{background:var(--amber)}.sdot.t-stop{background:var(--red)}
+.chip{display:inline-block;border:1px solid var(--line);background:var(--panel2);border-radius:999px;padding:1px 9px;font-size:11.5px;color:var(--ink2);margin:1px 3px 1px 0;max-width:100%;overflow-wrap:anywhere}
+td .chip{overflow-wrap:break-word}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink2);align-items:center}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.legend i.sdot{border-radius:50%;margin:0}
+
+/* board */
+.kan{display:grid;grid-template-columns:repeat(5,minmax(200px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
+.col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
+.col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
+.col .empty{padding:12px 0 6px;color:var(--ink3)}
+.tcard{display:block;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:var(--shadow);overflow-wrap:anywhere}
+.tcard:hover{border-color:var(--accent)}.tcard b{display:block}
+.cline{margin-top:4px}
+.cfoot{margin-top:6px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.pips{display:inline-flex;gap:3px;flex-wrap:wrap}.pips b{display:inline-block;width:14px;height:5px;border-radius:3px;background:var(--line)}.pips b.d{background:var(--good)}
+
+/* waves */
+.wv{all:unset;box-sizing:border-box;display:grid;grid-template-columns:150px 56px minmax(0,1fr) 150px 130px 90px;gap:10px;align-items:center;width:100%;padding:10px 4px;border-bottom:1px solid var(--line)}
+.nospend .wv,.wv.nospend{grid-template-columns:150px 56px minmax(0,1fr) 180px 90px}
+button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focus-visible{outline:2px solid #6da7ec;outline-offset:-2px}
+.wvh{font-size:12px;color:var(--ink3)}.wst{display:flex;align-items:center;gap:7px}.wv.wvh>:first-child{padding-left:22px}.card.waves>.wv:last-child{border-bottom:0}
+.wvt,.wid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wvp{display:flex;align-items:center;gap:8px}.wvp .bar{flex:1;margin:0}
+.card.waves{margin-bottom:10px}
+.wvb{padding:8px 8px 10px 24px;border-bottom:1px solid var(--line);background:var(--panel2)}
+
+/* activity */
+.feed .day{font-size:12px;font-weight:700;color:var(--ink2);margin:16px 0 6px}.feed .day:first-child{margin-top:2px}
+.ev{display:grid;grid-template-columns:22px 92px minmax(0,1fr) fit-content(240px);gap:10px;padding:4px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.ev.sub{opacity:.75}.ev .t{overflow-wrap:anywhere}.ev .k,.hist .k{font-size:11px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
+.ev .who{text-align:right;overflow-wrap:anywhere}
+.newdiv{border-top:2px solid var(--accent);margin:12px 0 8px;position:relative}
+.newdiv::after{content:"new since your last look";position:absolute;right:0;top:-10px;background:var(--panel);color:var(--accent);font-size:11px;padding:0 6px}
+
+/* handoff, rules, lessons */
+.handoff{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow-wrap:anywhere}.handoff h4{margin:0 0 4px}
+.handoff .blocked h4{color:var(--red)}
+.five{margin:0;padding-left:20px}.five li{margin:4px 0}
+.statement{font-size:16px;line-height:1.45;margin-bottom:4px}
+.lesson .body{margin-top:6px}.lesson.superseded .body{opacity:.55;text-decoration:line-through}
+.vrow{margin:8px 0}.vrow .bar{margin:4px 0 0}
+
+/* charts */
+.xscroll{overflow-x:auto}
+.chart,.gantt{display:block}
+.chart text,.gantt text{fill:var(--ink2);font-size:11px}.chart .grid,.gantt .grid{stroke:var(--line)}
+.chart .hit{fill:transparent}.chart .pt:hover circle:not(.hit){r:6}
+.gantt .lab{fill:var(--ink);font-size:12px;font-weight:600}.gantt .lab.thin{font-weight:400}
+.gantt .today{stroke:var(--ink2);stroke-width:2}.gantt .gap{fill:var(--panel2)}.gantt .now{fill:var(--panel);font-weight:600}
+.gantt .tw-chev{fill:none;stroke:var(--ink3);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gantt .hot:focus-visible{outline:none}.gantt .hot:focus-visible .lab{fill:var(--accent);text-decoration:underline}
+.gantt .hot{cursor:pointer}.gantt a:hover .lab{fill:var(--accent)}
+
+/* journey and people */
+.sech{margin:6px 0 0;font-size:13px;color:var(--ink2)}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;align-items:start}
+.stage h4{font-size:16px;color:var(--ink);margin:0}.stage h3{margin-bottom:2px}
+.stage .q{color:var(--ink2);min-height:18px}
+.domain{background:var(--panel2);border-radius:10px;padding:8px;margin-top:8px}
+.domain .dn{font-size:11px;color:var(--ink3);font-weight:600;margin-bottom:4px}
+.cap{display:flex;align-items:center;gap:8px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin-top:4px}
+.cap:hover{border-color:var(--accent)}.cap .cn{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* how it works */
+.hrail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:6px 0 18px}
+.hstep{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;border-radius:9px;color:var(--ink2);font-size:14px;font-weight:600}
+.hstep:focus-visible{outline:2px solid #6da7ec}
+.hstep+.hstep::before{content:"";position:absolute;top:21px;right:calc(50% + 23px);width:calc(100% - 46px);height:2px;background:var(--line)}
+.hstep.past+.hstep::before{background:var(--accent)}
+.hnum{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line);background:var(--panel);font-variant-numeric:tabular-nums}
+.hstep:hover .hnum{border-color:var(--accent)}.hstep.past .hnum{border-color:var(--accent);color:var(--accent)}
+.hstep.on{color:var(--ink)}.hstep.on .hnum{background:#2a78d6;border-color:#2a78d6;color:#fff}
+.hbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px;align-items:start}.hbody>div{min-width:0}
+@media (min-width:821px){.hbody{min-height:170px}}
+.hflow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,6fr);gap:12px;border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
+.hpart{min-width:0}.hpart h4{color:var(--ink2)}.hpart pre.code{margin:0}
+.hcmd{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border-left:3px solid var(--line);border-radius:6px;padding:6px 9px;margin-bottom:6px;overflow-wrap:anywhere}.hcmd.on{border-left-color:var(--accent)}
+.hchecks{margin:0;padding-left:16px;color:var(--ink2)}.hchecks li{margin:3px 0}.hkey{color:var(--accent)}
+@media (min-width:1101px){.hflow{min-height:225px}}
+@media (max-width:1100px){.hflow{grid-template-columns:minmax(0,1fr)}}
+.hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px;max-width:62ch}
+.hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:#2a78d6;border-color:#2a78d6;color:#fff}
+.htask{box-shadow:none}.htask:hover{border-color:var(--line)}
+.hgoal{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:14px}
+.hwaves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:10px}
+.hwave{border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:10px;padding:9px 12px}.hwave>b{font-size:14px}.hnote{margin:2px 0 8px}
+.hbit{display:flex;gap:8px;align-items:baseline;padding:3px 0}
+
+/* drawer */
+.drawer{position:fixed;top:0;right:-560px;width:540px;max-width:100%;height:100vh;height:100dvh;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);transition:right .2s,visibility 0s .2s;z-index:6;overflow:auto;padding:22px;visibility:hidden;overflow-wrap:anywhere}
+.drawer.open{right:0;visibility:visible;transition:right .2s}   /* visible at once on the way in, so the close button can take focus */
+.drawer .x{float:right;margin:0 0 8px 8px}
+.drawer h2{margin:6px 0 8px;font-size:19px}
+.drawer h3{margin:18px 0 6px;font-size:11.5px;color:var(--ink2)}
+.drawer ul{margin:0;padding-left:18px}.drawer li{margin:4px 0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 4px}
+.stepline{display:flex;gap:8px;padding:2px 0}.stepline.done>span:first-child{color:var(--good);font-weight:700}
+.hist{display:grid;grid-template-columns:20px 72px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.scrim,.menuscrim{position:fixed;inset:0;background:rgba(10,16,32,.28);display:none;z-index:4}
+.scrim.open{display:block;z-index:5}
+
+/* broken chain */
+.broken{border:2px solid var(--red);max-width:760px;margin:12px auto;padding:20px 24px;font-size:14px}
+.broken h2{margin:0 0 8px;color:var(--red);font-size:20px}
+
+@media (max-width:1100px){
+  .tiles,.tiles.n3{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles.n3>:last-child{grid-column:1/-1}
+  .handoff{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lead2{grid-template-columns:minmax(0,1fr)}
+  .wv,.nospend .wv,.wv.nospend{grid-template-columns:130px 48px minmax(0,1fr) 110px 100px 70px}
+  .nospend .wv,.wv.nospend{grid-template-columns:130px 48px minmax(0,1fr) 130px 70px}
+}
+/* phone: the sidebar becomes a menu, the board stacks its lanes */
+@media (max-width:820px){
+  aside,aside.rail{position:fixed;inset:0 auto 0 0;width:256px;flex-basis:256px;padding:18px 12px;z-index:5;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  aside.menu{transform:none;visibility:visible}
+  aside.rail .bt,aside.rail .lbl{display:inline}aside.rail .logo,aside.rail .proj{display:block}aside.rail .chev{display:block}aside.rail .grpb{display:grid}aside.rail .side-foot{display:block}
+  .railbtn{display:none}
+  .menuscrim.open{display:block}
+  #menubtn{display:block;padding:4px 9px}
+  header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
+  #hproj,header .spacer{display:none}.crumb{flex:1 1 0}header h1{overflow:hidden;text-overflow:ellipsis}
+  .health{order:9;flex:1 0 100%;font-size:12px}
+  .content{padding:12px 12px 28px}
+  .kan{grid-template-columns:minmax(0,1fr)}
+  .col .empty{padding:0 4px 4px}.col h4{margin-bottom:6px}
+  .wv,.nospend .wv,.wv.nospend{display:flex;flex-wrap:wrap;gap:4px 10px;padding:8px 4px}
+  .wv.wvh{display:none}
+  .wvt{flex:1 0 100%;order:3;white-space:normal}.wvp{flex:1 1 120px;order:4}.wv>.num,.wv>.small:last-child{order:5}
+  .wvb{padding-left:8px}
+  .ev{grid-template-columns:18px minmax(0,1fr) fit-content(110px);gap:6px}.ev .k{display:none}
+  .spark{display:none}
+  .drawer{width:100%;right:-100%;padding:16px}.drawer.open{right:0}
+}
+@media (max-width:560px){
+  .tiles{gap:8px}.tiles .card{padding:10px}.big{font-size:20px}.unit{font-size:13px}
+  .handoff{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+`,
+  "app.js": `// The console in the browser: fetch the view, listen for changes, draw with the pure functions in render.js.
+import { ago, obj, str, arr } from './lib.js';
+import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, health, chainPill, footer, broken } from './render.js';
+
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('ledger.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ledger.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
+let page = 'overview', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
+const nav = { open: {}, ...obj(store.get('nav', {})) };
+let rail = !!nav.rail || location.search.includes('rail');
+const phone = () => matchMedia('(max-width:820px)').matches;
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), waveFilter: store.get('waves.filter', 'all'), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, folds: obj(store.get('folds', {})) });
+const actOpen = new Set();
+const seenKey = () => 'seen.' + str(S?.name);
+
+async function load() {
+  try {
+    const r = await fetch('/api/state', { headers: etag ? { 'If-None-Match': etag } : {}, cache: 'no-store' });
+    if (r.status !== 304) {
+      if (!r.ok) throw new Error(\`the server answered \${r.status}\`);
+      const next = await r.json();
+      etag = r.headers.get('ETag');
+      S = next;
+    }
+    fetched = Date.now(); failed = '';
+    if (mode === 'Offline') mode = 'Live';
+  } catch (e) {
+    failed = str(e?.message ?? e); mode = 'Offline';
+  }
+  render();
+}
+
+function connect() {
+  if (!window.EventSource || location.search.includes('static')) { mode = 'Static'; tick(); return; }
+  let fails = 0;
+  const es = new EventSource('/api/events');
+  const changed = () => load();
+  es.addEventListener('change', changed);
+  es.onmessage = (e) => { if (str(e.data).includes('change')) changed(); };
+  es.onopen = () => { fails = 0; mode = 'Live'; load(); };
+  es.onerror = () => { mode = 'Reconnecting'; tick(); if (++fails >= 3) { es.close(); poll(); } };
+}
+function poll() { mode = 'Live (polling)'; if (!polling) polling = setInterval(load, 10000); }
+
+/** Replace markup only when it changed, and give the keyboard its place back afterwards. */
+function paint(el, html) {
+  if (el.dataset.html === html) return false;
+  const a = el.contains(document.activeElement) ? document.activeElement : null;
+  const key = a && (a.getAttribute('data-act') ? \`[data-act="\${CSS.escape(a.getAttribute('data-act'))}"]\${a.hasAttribute('data-id') ? \`[data-id="\${CSS.escape(a.getAttribute('data-id'))}"]\` : ''}\` : a.getAttribute('href') ? \`[href="\${CSS.escape(a.getAttribute('href'))}"]\` : null);
+  el.innerHTML = html;
+  el.dataset.html = html;
+  if (key) el.querySelector(key)?.focus({ preventScroll: true });
+  return true;
+}
+
+function tick() {
+  const pill = $('#live');
+  const live = mode.startsWith('Live');
+  pill.className = 'pill num ' + (live ? 'live' : 'stale');
+  const detail = S ? \` · updated \${ago(S.last)} · checked \${ago(fetched ? new Date(fetched).toISOString() : null)}\` : '';
+  pill.title = mode + detail;
+  paint(pill, mode);
+}
+
+function chrome() {
+  const h = health(S), c = chainPill(S);
+  $('#hdot').className = 'dot ' + (failed ? 'amber' : h.level);
+  const sentence = failed ? (S ? 'Server not reachable · showing the last update' : 'Server not reachable') : h.sentence;
+  $('#hsent').textContent = sentence;
+  $('#hsent').title = sentence;
+  const chain = $('#chain');
+  chain.className = S ? c.cls : 'pill';
+  chain.title = c.tip;
+  paint(chain, S ? \`<span class="long"></span><span class="brief"></span>\` : 'chain —');
+  if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
+  const name = str(S?.name);
+  $('#brand').textContent = name;
+  $('#proj').title = name ? \`Ledger is tracking \${name}\` : '';
+  $('#hproj').textContent = name;
+  document.title = [PAGES[page].title, name, 'Ledger'].filter(Boolean).join(' · ');
+  paint($('#nav'), sidebar(S, page, nav.open, rail));
+  paint($('#foot'), footer(S));
+  $('#side').classList.toggle('rail', rail);
+  const label = rail ? 'Expand sidebar' : 'Collapse sidebar';
+  $('#railbtn').setAttribute('aria-label', label);
+  $('#railbtn').title = label;
+  tick();
+}
+
+function view() {
+  $('#htitle').textContent = PAGES[page].title;
+  const el = $('#view');
+  if (!S) { paint(el, failed ? '<div class="card broken" role="alert"><h2>The ledger server is not reachable</h2><p>Start it with <code>ldgr serve</code>, then reload this page.</p></div>' : '<div class="empty">Loading…</div>'); return; }
+  const top = el.scrollTop, left = el.querySelector('.kan')?.scrollLeft ?? 0;
+  if (paint(el, renderPage(S, page, ui()))) { el.scrollTop = top; const k = el.querySelector('.kan'); if (k) k.scrollLeft = left; }
+}
+
+function panel() {
+  const d = $('#drawer'), html = drawer && S ? renderDrawer(S, drawer, ui()) : '';
+  const wasOpen = d.classList.contains('open');
+  if (html) {
+    const key = str(drawer.task ?? drawer.cap), same = d.dataset.key === key;
+    if (paint($('#dbody'), html) && !same) d.scrollTop = 0;
+    d.dataset.key = key;
+  }
+  d.classList.toggle('open', !!html);
+  d.inert = !html;
+  $('#scrim').classList.toggle('open', !!html);
+  $('#app').inert = !!html;
+  if (html && !wasOpen) d.querySelector('.x')?.focus({ preventScroll: true });
+  if (!html && wasOpen) { (opener && document.contains(opener) ? opener : document.querySelector(\`#view [href="\${CSS.escape(opener?.getAttribute?.('href') ?? '#none')}"]\`))?.focus({ preventScroll: true }); delete d.dataset.key; }
+}
+
+function render() { chrome(); view(); panel(); }
+
+function route() {
+  const r = parseRoute(location.hash);
+  menu(false);
+  if (r.page) {
+    const moved = r.page !== page;
+    drawer = null; depth = 0;
+    if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
+    page = r.page;
+    const group = PAGES[page].group;
+    if (moved) { nav.open[group] = true; saveNav(); }
+    render();
+    if (moved) $('#view').scrollTop = 0;
+    if (page === 'activity' && arr(S?.feed)[0]) store.set(seenKey(), str(S.feed[0].id));
+  } else {
+    drawer = r;
+    depth += 1;
+    render();
+  }
+}
+
+function closeDrawer() {
+  if (!drawer) return;
+  if (depth > 0 && history.length > depth) { history.go(-depth); depth = 0; } else location.hash = '#/' + page;
+}
+
+const saveNav = () => store.set('nav', { open: nav.open, rail });
+function menu(open) {
+  $('#side').classList.toggle('menu', open);
+  $('#menubtn').setAttribute('aria-expanded', String(open));
+  $('#menuscrim').classList.toggle('open', open);
+}
+function toggle(key, id) { const s = new Set(store.get(key, [])); s.has(id) ? s.delete(id) : s.add(id); store.set(key, [...s]); }
+
+const ACTS = {
+  nav(el) {
+    const id = el.dataset.id, section = el.closest('.grp');
+    if (rail) { rail = false; nav.open[id] = true; } else nav.open[id] = !section.classList.contains('open');
+    saveNav(); chrome();
+  },
+  rail() { rail = !rail; saveNav(); chrome(); },
+  menu() { menu(!$('#side').classList.contains('menu')); },
+  close: closeDrawer,
+  fold(el) { store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view(); },
+  how(el) { how = Number(el.dataset.id); view(); },
+  wave(el) { toggle('waves.open', el.dataset.id); view(); },
+  group(el) { const id = el.dataset.id; actOpen.has(id) ? actOpen.delete(id) : actOpen.add(id); view(); },
+  timeline(el) {
+    const id = el.dataset.id, s = new Set(store.get('tl.open', []));
+    s.delete(id); s.delete('-' + id); s.add(el.dataset.open === 'true' ? '-' + id : id);
+    store.set('tl.open', [...s]); view();
+  },
+  theme() {
+    const r = document.documentElement;
+    r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+    store.set('theme', r.dataset.theme);
+  },
+};
+
+function start() {
+  const theme = store.get('theme', null) ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  document.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]');
+    if (act && act.tagName !== 'SELECT') { ACTS[act.dataset.act]?.(act); return; }
+    if (e.target.id === 'scrim') return closeDrawer();
+    if (e.target.id === 'menuscrim') return menu(false);
+    const link = e.target.closest('a[href^="#/"]');
+    if (link) { if (!drawer) opener = link; if (link.getAttribute('href') === location.hash) menu(false); return; }
+    const row = e.target.closest('[data-href]');
+    if (row && !e.target.closest('a,button')) { opener = row.querySelector('a'); location.hash = row.dataset.href; }
+  });
+  document.addEventListener('change', (e) => { if (e.target.dataset?.act === 'wavefilter') { store.set('waves.filter', e.target.value); view(); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (drawer) closeDrawer(); else menu(false); }
+    const act = e.target.closest?.('g[data-act]');
+    if (act && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACTS[act.dataset.act]?.(act); }
+  });
+  window.addEventListener('hashchange', route);
+  matchMedia('(max-width:820px)').addEventListener('change', () => render());   // the charts are drawn for the width
+  setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
+  setInterval(() => { if (mode === 'Live') load(); }, 60000);
+  const first = parseRoute(location.hash);
+  if (first.page) page = first.page; else drawer = first;
+  if (page === 'activity') seenAtEntry = store.get('seen.last', '');
+  nav.open[PAGES[page].group] ??= true;
+  chrome(); view();
+  load().then(() => {
+    if (page === 'activity' && arr(S?.feed)[0]) { seenAtEntry = store.get(seenKey(), ''); view(); store.set(seenKey(), str(S.feed[0].id)); }
+    connect();
+  });
+}
+
+start();
+`,
+  "index.html": `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ledger</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/console/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside id="side">
+    <div class="brand"><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button><span class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#2a78d6"/><path d="M8 5v16M10.500 5v16" stroke="#fff" stroke-opacity=".55" stroke-width="1.200"/><path d="M14 9h6M14 13h6M14 17h4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span class="bt">Ledger</span></div>
+    <div class="proj" id="proj"><span class="lbl" id="brand"></span></div>
+    <nav class="nav" id="nav" aria-label="Console"></nav>
+    <div class="side-foot" id="foot">—</div>
+  </aside>
+  <div class="menuscrim" id="menuscrim"></div>
+  <main>
+    <header>
+      <button id="menubtn" type="button" data-act="menu" aria-label="Menu" aria-controls="side" aria-expanded="false">☰</button>
+      <div class="crumb"><span id="hproj"></span><h1 id="htitle">Overview</h1></div>
+      <div class="health"><span class="dot" id="hdot" aria-hidden="true"></span><span class="hsent" id="hsent">Loading…</span></div>
+      <div class="spacer"></div>
+      <span class="pill" id="chain">chain —</span>
+      <span class="pill stale num" id="live">Connecting</span>
+      <button id="theme" type="button" data-act="theme" title="Light / dark" aria-label="Switch light or dark">◐</button>
+    </header>
+    <div class="content" id="view"><noscript>The console needs JavaScript.</noscript></div>
+  </main>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle" inert><div id="dbody"></div></div>
+<script type="module" src="/console/app.js"></script>
+</body>
+</html>
+`,
+  "lib.js": `// Small pure helpers shared by every page. No DOM here: pages return strings, so tests can render them in node.
+export const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const arr = (x) => (Array.isArray(x) ? x : []);
+export const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+export const num = (x, d = 0) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? d : Number(x));
+export const isNum = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x));
+export const str = (x) => (x === null || x === undefined ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x));
+export const short = (s, n) => { const t = str(s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+export const plural = (n, one, many = one + 's') => \`\${n} \${n === 1 ? one : many}\`;
+/** A tiny cost is shown with its own figures, never as zero. */
+export const money = (v) => {
+  if (!isNum(v)) return '—';
+  const n = Number(v), size = Math.abs(n);
+  return '$' + (n !== 0 && size < 0.001 ? String(Number(n.toPrecision(3))) : n.toFixed(size < 1 && n !== 0 ? 3 : 2));
+};
+export const words = (s) => str(s).replace(/_/g, ' ');
+
+const time = (t) => { const n = t ? Date.parse(t) : NaN; return Number.isFinite(n) ? n : null; };
+export const ms = time;
+export function ago(t, now = Date.now()) {
+  const at = time(t);
+  if (at === null) return '—';
+  const s = (now - at) / 1000;
+  if (s < -60) return 'in ' + dur(-s);
+  return s < 60 ? 'just now' : s < 3600 ? \`\${Math.floor(s / 60)}m ago\` : s < 86400 ? \`\${Math.floor(s / 3600)}h ago\` : \`\${Math.floor(s / 86400)}d ago\`;
+}
+export const dur = (s) => (!Number.isFinite(s) ? '—' : s < 3600 ? \`\${Math.max(0, Math.round(s / 60))}m\` : s < 172800 ? \`\${(s / 3600).toFixed(1)}h\` : \`\${Math.round(s / 86400)}d\`);
+export const day = (t) => (time(t) === null ? '—' : new Date(t).toISOString().slice(0, 10));
+export const stamp = (t) => (time(t) === null ? '—' : new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC');
+
+export const on = (S, id) => arr(S?.modules_on).includes(id);
+export const mod = (S, id) => obj(obj(S?.modules)[id]);
+export const tasksOf = (S) => arr(S?.tasks);
+export const byId = (S) => new Map(tasksOf(S).map((t) => [str(t.id), t]));
+
+export const taskHref = (id) => '#/task/' + encodeURIComponent(str(id));
+export const capHref = (id) => '#/cap/' + encodeURIComponent(str(id));
+/** A link to a task when the view holds it, plain text when it does not. */
+export function taskLink(S, id, label = id) {
+  if (id === null || id === undefined || id === '') return '';
+  return tasksOf(S).some((t) => t.id === id) ? \`<a href="\${E(taskHref(id))}">\${E(label)}</a>\` : E(label);
+}
+
+export const TONES = ['good', 'live', 'stop', 'warn', 'ready', 'quiet', 'info'];
+export const tone = (t) => (TONES.includes(t) ? t : 'quiet');
+export const badge = (t, text) => \`<span class="badge t-\${tone(t)}">\${E(text)}</span>\`;
+export const dot = (t) => \`<i class="sdot t-\${tone(t)}" aria-hidden="true"></i>\`;
+
+export const cmd = (c) => \`<code>\${E(c)}</code>\`;
+
+/** The commands shown as hints. Each runs as written; the tests run every one. */
+export const HINT = {
+  task: 'ldgr task "Title of the work" --accept "what must be true"',
+  rerun: 'ldgr task "Title of the work" --accept "what must be true" --rerun "node check.mjs"',
+  wave: 'ldgr wave --title "Title" --goal "what it achieves"',
+  budgetWave: 'ldgr wave --title "Title" --goal "what it achieves" --budget 10',
+  run: 'ldgr run --what "what is running" --eta +1h',
+  handoff: 'ldgr handoff --did "what was done" --next "what comes next"',
+  cost: 'ldgr cost --usd 1.50 "what it paid for"',
+  lesson: 'ldgr lesson "what was learned" --pattern short-tag',
+  assumption: 'ldgr assumption "what you take to be true"',
+  source: 'ldgr source --url https://example.org/page --file saved-page.html',
+  goal: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"',
+  approach: 'ldgr approach "how we will do it" --tests "test first" --confidence new',
+  practice: 'ldgr practice "a rule to hold to" --check "how to test it" --area all',
+  standards: 'ldgr standards --start base',
+  decision: 'ldgr decision "what was decided" --evidence file:notes.txt',
+  verify: 'ldgr verify-all',
+  draft: 'ldgr draft',
+  release: 'ldgr release --by owner',
+};
+/** A word as typed in a shell. */
+export const shq = (s) => (/^[\\w.:-]+$/.test(str(s)) ? str(s) : \`'\${str(s).replace(/'/g, \`'\\\\''\`)}'\`);
+export const taskIn = (flag, id) => \`\${HINT.task} --\${flag} \${shq(id)}\`;
+/** An empty state always says which command fills it. \`say\` is trusted text written in this console. */
+export const empty = (say, command) => \`<div class="empty">\${E(say)}\${command ? \` \${cmd(command)}\` : ''}</div>\`;
+export const title = (name, sub = '', extra = '') => \`<div class="title"><h2>\${E(name)}</h2>\${sub ? \`<span class="sub">\${E(sub)}</span>\` : ''}\${extra}</div>\`;
+export const card = (heading, body, attrs = '') => \`<div class="card"\${attrs}>\${heading ? \`<h3>\${heading}</h3>\` : ''}\${body}</div>\`;
+/** A card that folds to its heading and a short summary. \`ui.folds\` remembers what the reader chose; \`open\` is how it starts. */
+export const fold = (ui, id, heading, summary, body, open = true, attrs = '') => {
+  const chosen = obj(ui?.folds)[id], show = typeof chosen === 'boolean' ? chosen : open;
+  return \`<section class="card fold"\${attrs}><h3><button type="button" class="foldh" data-act="fold" data-id="\${E(id)}" data-open="\${show}" aria-expanded="\${show}"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>\${E(heading)}</span><span class="aside">\${summary}</span></button></h3><div\${show ? '' : ' hidden'}>\${body}</div></section>\`;
+};
+export const table = (heads, rows) => \`<div class="tw"><table><thead><tr>\${heads.map((h) => \`<th scope="col">\${E(h)}</th>\`).join('')}</tr></thead><tbody>\${rows.join('')}</tbody></table></div>\`;
+export const bar = (segments, extra = '', label = '') => \`<div class="bar"\${label ? \` role="img" aria-label="\${E(label)}"\` : ''}>\${segments.map(([pct, color, tip]) => (num(pct) > 0 ? \`<span style="width:\${Math.min(100, num(pct)).toFixed(2)}%;background:\${color}"\${tip ? \` title="\${E(tip)}"\` : ''}></span>\` : '')).join('')}\${extra}</div>\`;
+
+/** Evidence arrives as {type, ref} objects or "type:ref" strings. */
+export const evidence = (e) => (e && typeof e === 'object' ? [e.type, e.ref].filter((x) => x !== null && x !== undefined && x !== '').map(str).join(':') : str(e));
+export const evidenceList = (x) => (Array.isArray(x) ? x : x ? [x] : []).map(evidence).filter(Boolean);
+/** Only plain web addresses become links. */
+export const webLink = (u, label = u) => (/^https?:\\/\\//i.test(str(u)) ? \`<a href="\${E(u)}" target="_blank" rel="noopener noreferrer">\${E(label)}</a>\` : E(label));
+
+export const runsOn = (S, id) => (on(S, 'runs') ? arr(mod(S, 'runs').running).filter((r) => r.task === id) : []);
+export const capsOf = (S) => arr(mod(S, 'journey').stages).flatMap((s) => arr(s.domains).flatMap((d) => arr(d.capabilities).map((c) => ({ ...c, stage: s, domain: d }))));
+export const capName = (S, id) => (on(S, 'journey') ? str(capsOf(S).find((c) => c.id === id)?.name ?? id ?? '') : '');
+`,
+  "pages/activity.js": `import { E, arr, str, short, ago, stamp, ms, title, card, empty, taskLink, plural, HINT } from '../lib.js';
+
+export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', recheck: '↻', verify: '↻', module: '⚙' };
+
+const dayName = (t) => (ms(t) === null ? 'Undated' : new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
+
+export default function activity(S, ui) {
+  const feed = arr(S.feed), groups = [];
+  for (const e of feed) {   // neighbours with the same kind, task and text fold into one row
+    const k = \`\${str(e.kind)}|\${str(e.task)}|\${str(e.text)}\`, g = groups[groups.length - 1];
+    if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
+  }
+  const open = new Set(arr(ui.actOpen));
+  const row = (e, n, key, sub) => \`<div class="ev\${sub ? ' sub' : ''}"><span aria-hidden="true">\${E(GLYPH[e.kind] ?? '·')}</span><span class="k">\${E(e.kind)}</span><span class="t">\${e.task ? \`<b>\${taskLink(S, e.task)}</b> \` : ''}<span title="\${E(e.text)}">\${E(short(e.text, 160))}</span>\${n > 1 ? \` <button type="button" class="link" data-act="group" data-id="\${E(key)}" aria-expanded="\${open.has(key)}">×\${n} \${open.has(key) ? '▾' : '▸'}</button>\` : ''}</span><span class="small num who" title="\${E(stamp(e.ts))}">\${e.who ? E(e.who) + ' · ' : ''}\${E(ago(e.ts, ui.now))}</span></div>\`;
+  let day = '', out = '', divided = false;
+  groups.forEach((g) => {
+    const e = g.items[0], d = dayName(e.ts), key = str(e.id);
+    if (!divided && ui.seen && key === ui.seen && out) { out += '<div class="newdiv"></div>'; divided = true; }
+    if (d !== day) { out += \`<div class="day">\${E(d)}</div>\`; day = d; }
+    out += row(e, g.items.length, key, false);
+    if (g.items.length > 1 && open.has(key)) out += g.items.slice(1).map((x) => row(x, 1, '', true)).join('');
+  });
+  return title('Activity', feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '') + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
+}
+`,
+  "pages/board.js": `import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT } from '../lib.js';
+
+export const LANES = [{ id: 'needs', title: 'Needs you' }, { id: 'open', title: 'Open' }, { id: 'in_progress', title: 'In progress' }, { id: 'awaiting', title: 'Awaiting verdict' }, { id: 'passed', title: 'Passed' }];
+
+export function pips(steps) {
+  const s = arr(steps);
+  return s.length ? \`<span class="pips" role="img" aria-label="\${s.filter((x) => x.done).length} of \${s.length} steps done">\${s.map((x) => \`<b class="\${x.done ? 'd' : ''}" title="\${E(x.text)}"></b>\`).join('')}</span>\` : '<span></span>';
+}
+
+function taskCard(S, t) {
+  const meta = [t.id, t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : '')].filter(Boolean).map(str);
+  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'Stalled') && t.label && t.label !== 'Ready'
+    ? \`<div class="small cline t-\${tone(t.tone)} txt">\${E(short([t.label, t.detail].filter(Boolean).join(' · '), 90))}</div>\` : '';
+  const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
+  const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
+  const foot = arr(t.steps).length || usd || t.priority ? \`<div class="cfoot">\${pips(t.steps)}<span class="small num">\${t.priority ? \`<span class="badge t-\${tone(t.priority === 'P1' || t.priority === 'high' ? 'stop' : 'warn')}" title="bug priority">\${E(t.priority)}</span> \` : ''}\${E(usd)}</span></div>\` : '';
+  return \`<a class="tcard" href="\${E(taskHref(t.id))}"><div class="small">\${E(meta.join(' · '))}</div><b>\${E(t.title)}</b>\${status}\${runs}\${foot}</a>\`;
+}
+
+export default function board(S) {
+  const lanes = arr(S.lanes).length ? S.lanes : LANES;
+  const closed = new Set(arr(S.waves).filter((w) => w.status === 'closed').map((w) => w.id));
+  const all = tasksOf(S).filter((t) => lanes.some((l) => l.id === t.lane));
+  const live = all.filter((t) => !closed.has(t.wave));
+  const archived = all.length - live.length;
+  const chips = arr(S.waves).filter((w) => w.status !== 'closed').slice(0, 6).map((w) => \`<a class="pill" href="#/waves" title="\${E(w.goal || w.title || '')}">\${E(w.id)} \${num(w.passed)}/\${arr(w.tasks).length}\${on(S, 'spend') && num(w.usd) > 0 ? ' · ' + E(money(w.usd)) : ''}</a>\`).join(' ');
+  const head = \`<div class="title"><h2>Board</h2><span class="sub">\${plural(live.length, 'task')}</span>\${chips}\${archived ? \` <a class="small" href="#/waves">\${archived} in closed waves →</a>\` : ''}</div>\`;
+  const first = tasksOf(S).length ? '' : \`<div class="card note">\${empty('No tasks yet. File the first with', HINT.task)}</div>\`;
+  return head + first + \`<div class="kan">\${lanes.map((lane) => {
+    let ts = live.filter((t) => t.lane === lane.id);
+    const n = ts.length;
+    let hidden = 0;
+    if (lane.id === 'passed') { ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - 5); ts = ts.slice(0, 5); }
+    if (lane.id === 'open') { const order = arr(S.next); const at = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length); ts = [...ts].sort((a, b) => at(a) - at(b)); }
+    return \`<section class="col" aria-label="\${E(lane.title)}"><h4>\${E(lane.title)}<span>\${n}</span></h4>\${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}\${hidden ? \`<a class="small" href="#/waves">\${hidden} older passed →</a>\` : ''}</section>\`;
+  }).join('')}</div>\`;
+}
+`,
+  "pages/decisions.js": `import { E, arr, short, ago, stamp, title, card, table, empty, evidenceList, plural, HINT } from '../lib.js';
+
+export default function decisions(S, ui) {
+  const list = [...arr(S.decisions)].sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
+  const rows = list.map((d) => {
+    const ev = evidenceList(d.evidence).join(', ');
+    return \`<tr class="\${d.superseded ? 'superseded' : ''}"><td><b>\${E(d.id)}</b>\${d.superseded ? '<div class="small">superseded</div>' : ''}</td><td class="wrap">\${E(d.text)}</td><td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td><td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
+  });
+  return title('Decisions', list.length ? \`\${plural(list.length, 'decision')} · newest first\` : '')
+    + card('', rows.length ? table(['ID', 'Decision', 'Rule', 'Evidence', 'By', 'When'], rows) : empty('No decisions yet. Record one with', HINT.decision));
+}
+`,
+  "pages/drawer.js": `// The drawer: one task, or one capability when the journey is on.
+import { E, arr, num, isNum, str, money, ago, stamp, on, mod, tasksOf, byId, taskHref, taskLink, badge, dot, evidenceList, webLink, runsOn, capName, capsOf, empty, taskIn } from '../lib.js';
+import { GLYPH } from './activity.js';
+
+const close = '<button type="button" class="x" data-act="close" aria-label="Close">✕</button>';
+const sec = (name, body) => (body ? \`<h3>\${name}</h3>\${body}\` : '');
+const list = (items) => (items.length ? \`<ul>\${items.map((x) => \`<li>\${x}</li>\`).join('')}</ul>\` : '');
+
+export function taskDrawer(S, id, ui) {
+  const t = byId(S).get(id);
+  if (!t) return \`\${close}<h2 id="dtitle">Not found: \${E(id)}</h2><div class="small">No task in this ledger has that id.</div>\`;
+  const journey = on(S, 'journey');
+  const where = journey ? [arr(mod(S, 'journey').stages).find((s) => s.id === t.stage)?.name ?? t.stage, arr(mod(S, 'journey').stages).flatMap((s) => arr(s.domains)).find((d) => d.id === t.domain)?.name ?? t.domain, capName(S, t.capability), capsOf(S).find((c) => c.id === t.capability)?.goals?.find((g) => g.id === t.goal)?.title ?? t.goal].filter(Boolean).map(str).join(' › ') : '';
+  const v = t.verdict;
+  const badges = \`\${badge(t.tone, t.label || t.status)}\${v ? \` \${badge(v.result === 'pass' ? 'good' : 'stop', 'verdict ' + str(v.result))}\` : ''}\${t.priority ? \` \${badge('warn', 'bug ' + str(t.priority))}\` : ''}\${on(S, 'spend') && isNum(t.usd) ? \` <span class="small num">\${E(money(t.usd))}</span>\` : ''}\`;
+  const steps = arr(t.steps).map((s) => \`<div class="stepline\${s.done ? ' done' : ''}"><span aria-label="\${s.done ? 'done' : 'not done'}">\${s.done ? '✓' : '○'}</span><span>\${E(s.text)}</span></div>\`).join('');
+  const needs = list(arr(t.needs).map((n) => \`\${taskLink(S, n.id)} \${E(n.title ?? '')} <span class="small">\${E(n.label ?? '')}</span>\`));
+  const runs = list(runsOn(S, t.id).map((r) => \`\${r.late ? badge('stop', 'late') : badge('live', 'running')} <b>\${E(r.id)}</b> \${E(r.what ?? '')}\${r.where ? \` <span class="small">on \${E(r.where)}</span>\` : ''}\${r.collect ? \`<br><code>\${E(r.collect)}</code>\` : ''}\`));
+  const claim = on(S, 'recheck') && (t.rerun || t.claim) ? \`\${t.rerun ? \`<div class="small">Replayed with (from the command line only):</div><pre class="code">\${E(t.rerun)}</pre>\` : ''}\${t.claim ? \`<div class="small">Claimed output:</div><pre class="code">\${E(str(t.claim))}</pre>\` : ''}\${arr(mod(S, 'recheck').changed).includes(t.id) ? badge('warn', 'changed on the last replay') : ''}\` : '';
+  const srcs = on(S, 'sources') ? list(arr(mod(S, 'sources').items).filter((x) => x.task === t.id).map((x) => webLink(x.url))) : '';
+  const history = [...arr(t.history)].reverse().map((h) => {
+    const ev = evidenceList(h.evidence).join(', ');
+    return \`<div class="hist"><span aria-hidden="true">\${E(GLYPH[h.kind] ?? '·')}</span><span class="k">\${E(h.kind)}</span><span>\${E(h.text ?? '')}\${ev ? \`<div class="small">\${E(ev)}</div>\` : ''}<div class="small" title="\${E(stamp(h.ts))}">\${h.who ? E(h.who) + ' · ' : ''}\${E(ago(h.ts, ui.now))}</div></span></div>\`;
+  }).join('');
+  const owner = t.who ? \`\${E(t.who)}\${num(t.attempts) > 1 ? \` <span class="small">attempt \${num(t.attempts)}</span>\` : ''}\` : '';
+  return \`\${close}<div class="small">\${[t.id, t.wave].filter(Boolean).map(E).join(' · ')}</div><h2 id="dtitle">\${E(t.title)}</h2>\${where ? \`<div class="small">\${E(where)}</div>\` : ''}<div class="badges">\${badges}</div>\${t.detail ? \`<div class="small">\${E(t.detail)}</div>\` : ''}
+\${sec('Why', t.why ? \`<div>\${E(t.why)}</div>\` : '')}
+\${sec('Running', runs)}
+\${sec('Steps', steps)}
+\${sec('Done when', list(arr(t.acceptance).map(E)) || empty('No acceptance criteria.', ''))}
+\${sec('Needs first', needs)}
+\${sec('Notes', list(arr(t.notes).map((n) => E(typeof n === 'object' && n ? n.text : n))))}
+\${sec('Owner', owner)}
+\${sec('Validated by', t.validator ? \`<div>\${E(t.validator)}</div>\` : '')}
+\${sec('Bug', t.severity || t.blast ? \`<div>severity \${E(t.severity ?? '—')} · blast radius \${E(t.blast ?? '—')}</div>\` : '')}
+\${sec('Evidence', list(evidenceList(t.evidence).map((x) => \`<code>\${E(x)}</code>\`)))}
+\${sec('Verdict', v ? \`<div>\${E(v.result)}\${v.who ? ' by ' + E(v.who) : ''} · <span class="small" title="\${E(stamp(v.ts))}">\${E(ago(v.ts, ui.now))}</span></div>\` : '')}
+\${sec('Claim', claim)}
+\${sec('Sources', srcs)}
+\${sec('History', history || '<div class="empty">No activity yet.</div>')}\`;
+}
+
+export function capDrawer(S, id) {
+  const c = capsOf(S).find((x) => str(x.id) === id);
+  if (!c) return \`\${close}<h2 id="dtitle">Not found: \${E(id)}</h2><div class="small">The journey holds no capability with that id.</div>\`;
+  const tasks = byId(S);
+  const row = (tid) => { const t = tasks.get(str(tid)); return t ? \`<a href="\${E(taskHref(t.id))}">\${E(t.id)} \${E(t.title)}</a> \${badge(t.tone, t.label || t.status)}\` : E(tid); };
+  const goals = list(arr(c.goals).map((g) => \`<b>\${E(g.title ?? g.id)}</b>\${g.why ? \`<div class="small">\${E(g.why)}</div>\` : ''}\${arr(g.acceptance).length ? \`<div class="small">Holds when: \${arr(g.acceptance).map(E).join(' · ')}</div>\` : ''}\${arr(g.functions).length ? \`<div class="small">How: \${arr(g.functions).map((f) => E(typeof f === 'object' && f ? f.name ?? f.title : f)).join(' · ')}</div>\` : ''}\${g.future ? \`<div class="small">Later: \${E(g.future)}</div>\` : ''}\${arr(g.tasks).map((t) => \`<div>\${row(t)}</div>\`).join('')}\`));
+  const entities = arr(c.entities).map((e) => (typeof e === 'object' && e ? \`<span class="chip" title="\${E(e.note)}">\${E(e.name)}</span>\` : \`<span class="chip">\${E(e)}</span>\`)).join('');
+  return \`\${close}<div class="small">\${[c.stage.name, c.domain.name].filter(Boolean).map(E).join(' › ')}\${c.tier ? \` · \${E(c.tier)}\` : ''}</div><h2 id="dtitle">\${E(c.name ?? c.id)}</h2>\${c.definition ? \`<div>\${E(c.definition)}</div>\` : ''}
+\${sec('Work', list(arr(c.tasks).map(row)) || empty('No work filed. File a task with', taskIn('capability', c.id)))}
+\${sec('Goals', goals)}
+\${sec('Owns', entities)}
+\${sec('Stories', list(arr(c.stories).map((s) => E(typeof s === 'object' && s ? s.story : s))))}
+\${sec('In its domain', c.domain.definition || c.domain.goal ? \`<div class="small">\${E(c.domain.definition || c.domain.goal)}</div>\` : '')}\`;
+}
+`,
+  "pages/how.js": `// How it works: one task's story in five steps, how a large problem is broken down, and what this project shows right now.
+import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cmd, HINT, tasksOf, str, short } from '../lib.js';
+
+/** The story. Each step's commands run in order in one project and leave its task with this label. \`record\` is what the command at \`key\`
+ *  stores, without its time and its link to the line before; \`checks\` is what the tool looks at first. A test runs all of it. */
+export const STEPS = [
+  { id: 'Ask', who: 'You, or a planning agent', say: 'Say what you want, and how you will know you got it.',
+    why: 'The pass mark is set before anyone starts, so nobody can move it later to suit the result.',
+    type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'],
+    key: 0, checks: ['Is there a pass mark? If not, it warns', 'Is the title short? If not, it warns'],
+    record: { id: 'L2', kind: 'task', who: 'lead', task: 'T1', title: 'Make search fast', text: 'Make search fast', acceptance: ['95 of 100 searches finish within 1 second'], steps: ['find the slow part', 'fix and measure'] },
+    tone: 'ready', label: 'Ready', now: 'Waiting for someone to take it.' },
+  { id: 'Try', who: 'One agent, Ana', say: 'One agent takes the task, does it, and shows the proof.',
+    why: 'One name on each task means no two agents do the same work. No proof, no "done".',
+    type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:search-speed'],
+    key: 3, checks: ['Is the task started?', 'Is there proof? If not, it is refused'],
+    record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'search-speed' }] },
+    tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
+  { id: 'Check', who: 'A different agent, Ben', say: 'Someone who did not do the work tests it.',
+    why: 'Ben tries long searches too, and only 88 of 100 are fast enough. The mistake is caught here, not by a customer.',
+    type: ['ldgr verdict T1 --result fail --who ben --evidence test:search-speed "88 of 100, long searches are slow"'],
+    key: 0, checks: ['Did Ben do any of this work? Then it is refused', 'Is there proof? If not, it is refused'],
+    record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'fail', text: '88 of 100, long searches are slow', evidence: [{ type: 'test', ref: 'search-speed' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'fail' }] },
+    tone: 'stop', label: 'Failed', now: 'Not good enough yet, and everyone can see why.' },
+  { id: 'Choose', who: 'Ana, and whoever owns the goal', say: 'Find the cause, decide what to do, and write down why.',
+    why: 'Try again, change the approach or stop: each is a fair answer once the reason is on record.',
+    type: ['ldgr postmortem T1 --who ana --cause task-definition --resolution retry --evidence test:search-speed "Only short searches were tested"', 'ldgr decision "Speed up long searches too" --who lead --evidence test:search-speed'],
+    key: 1, checks: ['Is there evidence behind it? If not, it is refused', 'Was this already settled? Then it needs new evidence'],
+    record: { id: 'L9', kind: 'decision', who: 'lead', decision: 'D1', text: 'Speed up long searches too', evidence: [{ type: 'test', ref: 'search-speed' }] },
+    tone: 'stop', label: 'Failed, retrying', now: 'Going round again, with a better idea.' },
+  { id: 'Keep', who: 'Ana and Ben, then everyone who follows', say: 'The second try passes, and the lesson is saved.',
+    why: 'The next agent sees the lesson before starting, so the same mistake is not paid for twice.',
+    type: ['ldgr start T1 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches', 'ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"', 'ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'],
+    key: 3, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
+    record: { id: 'L13', kind: 'lesson', who: 'ana', lesson: 'K1', text: 'Test long searches as well as short ones', pattern: 'real-cases' },
+    tone: 'good', label: 'Passed', now: 'Proven by someone else, and the team knows more than before.' },
+];
+
+function story(at) {
+  const s = STEPS[at];
+  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${i < at ? '✓' : i + 1}</span><span class="hname">\${x.id}</span></button>\`).join('');
+  const go = (i, label, cls) => \`<button type="button" class="\${cls}" data-act="how" data-id="\${i}">\${label}</button>\`;
+  return card('Follow one task (an example)', \`<div class="hrail">\${rail}</div>
+<div class="hbody"><div><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
+<div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Start again', 'hbtn main')}</div></div>
+<div><h4>What everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">\${badge(s.tone, s.label)}</div><div class="small cline">\${E(s.now)}</div></div>
+</div></div>\${flow(s)}\`);
+}
+
+/** One field to a line, as a person reads it; the file holds the same record on a single line. */
+const pretty = (r) => \`{\\n\${Object.entries(r).map(([k, v]) => \`  <span class="hkey">"\${E(k)}"</span>: \${E(JSON.stringify(v))}\`).join(',\\n')}\\n}\`;
+function flow(s) {
+  const part = (n, name, body) => \`<div class="hpart"><h4>\${n}. \${name}</h4>\${body}</div>\`;
+  const typed = s.type.map((c, i) => \`<div class="hcmd\${i === s.key ? ' on' : ''}">\${E(c).replace(/ (--[a-z]+)/g, ' <span class="nw">$1</span>')}</div>\`).join('');
+  return \`<div class="hflow">\${part(1, 'The agent types a command', typed)}\${part(2, 'ldgr checks it', \`<ul class="hchecks">\${s.checks.map((c) => \`<li>\${E(c)}</li>\`).join('')}</ul>\`)}\${part(3, 'It is stored as JSON', \`<pre class="code">\${pretty(s.record)}</pre>\`)}</div>
+<div class="small foot-note">\${s.type.length > 1 ? \`Each command adds one line; the highlighted one is shown. \` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>\`;
+}
+
+const mark = (t, text) => \`<div class="hbit"><i class="sdot t-\${t}" aria-hidden="true"></i><span>\${E(text)}</span></div>\`;
+function large() {
+  const wave = (n, name, note, bits) => \`<div class="hwave"><div class="small">Wave \${n}</div><b>\${name}</b><div class="small hnote">\${note}</div>\${bits}</div>\`;
+  return card('A large problem is many small ones', \`<p class="hwhy">Split the goal into waves, and each wave into tasks that one agent can finish and one check can prove. The example below is made up.</p>
+<div class="hgoal"><span class="small">Goal</span> <b>Customers find what they need in one search</b></div>
+<div class="hwaves">\${wave(1, 'Can it work at all?', 'The biggest unknown goes first, while changing course is cheap.', mark('good', 'Try two search engines: passed') + mark('stop', 'Try a third: failed, and we know why'))}\${wave(2, 'Build it', 'Starts from what wave 1 proved.', mark('live', 'Connect the winner: in progress') + mark('ready', 'Handle spelling mistakes: ready'))}\${wave(3, 'Roll it out', 'Waits until there is something worth rolling out.', mark('quiet', 'One region first: waiting') + mark('quiet', 'Everyone: waiting'))}</div>
+<div class="small foot-note">A wave closes with a short review: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>\`);
+}
+
+const fact = (big, text) => \`<div class="big">\${big}</div><div class="small">\${text}</div>\`;
+function today(S) {
+  const tasks = tasksOf(S), count = (...lanes) => tasks.filter((t) => lanes.includes(t.lane)).length;
+  const kept = tasks.filter((t) => t.lane !== 'dropped');
+  const needs = count('needs'), awaiting = count('awaiting');
+  const next = tasks.find((t) => t.id === arr(S.next)[0]);
+  const spend = obj(mod(S, 'spend')), top = arr(mod(S, 'knowledge').patterns)[0];
+  const clarity = tasks.length ? fact(\`\${count('passed')} <span class="unit">of \${plural(kept.length, 'task')} passed</span>\`, next ? \`Next: <a href="#/board">\${E(short(next.title, 60))}</a>\` : 'See it all on the <a href="#/board">board</a>')
+    : fact('0 <span class="unit">tasks yet</span>', \`Start with \${cmd(HINT.task)}\`);
+  const control = fact(\`\${needs} <span class="unit">\${needs === 1 ? 'needs' : 'need'} a decision</span>\`, \`\${awaiting} waiting for a second pair of eyes. Nobody can pass their own work.\`);
+  const cost = on(S, 'spend') ? fact(\`\${money(num(spend.total))}\${isNum(spend.guard) ? \` <span class="unit">of \${money(spend.guard)}</span>\` : ' <span class="unit">recorded</span>'}\`, \`\${isNum(spend.guard) ? 'Planned spending over the limit is refused. ' : 'No limit is set. '}Only recorded costs are counted.\`)
+    : fact('Not tracked', \`Turn it on with \${cmd('ldgr module on spend')}\`);
+  const learning = on(S, 'knowledge') ? (top ? fact(\`\${num(top.count)} <span class="unit">\${num(top.count) === 1 ? 'lesson' : 'lessons'} on one theme</span>\`, \`“\${E(str(top.pattern))}” comes up most. Fix its cause first.\`) : fact('0 <span class="unit">lessons yet</span>', 'They collect here as work is checked.'))
+    : fact('Not tracked', \`Turn it on with \${cmd('ldgr module on knowledge')}\`);
+  return \`<h3 class="sech">This project, right now</h3><div class="grid tiles">\${card('Clarity', clarity)}\${card('Control', control)}\${card('Cost', cost)}\${card('Learning', learning)}</div>\`;
+}
+
+export default function how(S, ui = {}) {
+  const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
+  return title('How it works', 'Nobody says “it works” without showing it, and someone else checks.') + \`<div class="stack">\${story(at)}\${large()}\${today(S)}</div>\`;
+}
+`,
+  "pages/journey.js": `// The two value pages, journey and people: the content structure of the kit's viewer in the console's look.
+import { E, arr, obj, num, str, words, mod, title, card, table, bar, dot, capHref, capsOf, empty, plural, HINT, cmd } from '../lib.js';
+import { northStar } from './rules.js';
+
+export function capState(c) {
+  const n = arr(c.tasks).length, passed = num(c.passed);
+  if (!n) return ['quiet', 'no work filed'];
+  if (passed === n) return ['good', 'all passed'];
+  if (num(c.active)) return ['live', \`\${passed} of \${n} passed, in progress\`];
+  return ['warn', \`\${passed} of \${n} passed, waiting\`];
+}
+
+export function journey(S) {
+  const stages = arr(mod(S, 'journey').stages), head = title('Journey', stages.length ? 'stage, then domain, then capability' : '');
+  if (!stages.length) return head + \`<div class="stack">\${northStar(S)}\${card('', \`<div class="empty">The contract holds no journey yet. Open a version to fill in with \${cmd(HINT.draft)} then release it with \${cmd(HINT.release)}</div>\`)}</div>\`;
+  const cols = stages.map((s, i) => {
+    const caps = arr(s.domains).flatMap((d) => arr(d.capabilities));
+    const all = caps.reduce((n, c) => n + arr(c.tasks).length, 0), done = caps.reduce((n, c) => n + num(c.passed), 0);
+    return \`<section class="card stage"><h3>Stage \${i + 1}</h3><h4>\${E(s.name)}</h4><div class="q" title="\${E(s.goal)}">\${E(s.question ?? '')}</div>\${bar([[all ? (100 * done) / all : 0, 'var(--good)']], '', \`\${done} of \${all} tasks passed\`)}<div class="small num">\${done}/\${all} tasks passed</div>\${arr(s.domains).map((d) => \`<div class="domain"><div class="dn" title="\${E(d.definition || d.goal)}">\${E(d.name)}</div>\${arr(d.capabilities).map((c) => {
+      const [t, say] = capState(c);
+      return \`<a class="cap" href="\${E(capHref(c.id))}" aria-label="\${E(\`\${str(c.name)}: \${say}\`)}" title="\${E(say)}">\${dot(t)}<span class="cn">\${E(c.name)}</span><span class="small num">\${arr(c.tasks).length ? \`\${num(c.passed)}/\${arr(c.tasks).length}\` : ''}</span></a>\`;
+    }).join('') || '<div class="small faint">no capabilities</div>'}</div>\`).join('')}</section>\`;
+  }).join('');
+  const legend = '<div class="legend">' + [['good', 'all passed'], ['live', 'in progress'], ['warn', 'waiting'], ['quiet', 'no work filed']].map(([t, l]) => \`<span>\${dot(t)} \${l}</span>\`).join('') + '</div>';
+  return head + \`<div class="stack">\${northStar(S)}\${legend}<div class="stages">\${cols}</div></div>\`;
+}
+
+export function people(S) {
+  const p = obj(mod(S, 'journey').people), personas = arr(p.personas), outcomes = arr(p.outcomes), moments = arr(p.moments);
+  const names = new Map(personas.map((x) => [str(x.id), str(x.name ?? x.id)]));
+  const chips = (list) => arr(list).map((x) => \`<span class="chip">\${E(words(x))}</span>\`).join('');
+  const persona = (x) => {
+    const m = x.mental_state, state = typeof m === 'string' ? m : obj(m).state, basis = obj(m).basis;
+    return card('', \`<h4 class="name">\${E(x.name ?? x.id)}</h4>\${state ? \`<div>\${E(state)}\${basis ? \` <span class="small">(\${E(basis)})</span>\` : ''}</div>\` : ''}\${['drives', 'frictions', 'delights'].map((k) => (arr(x[k]).length ? \`<h5>\${k}</h5>\${chips(x[k])}\` : '')).join('')}\`);
+  };
+  const outcome = (o) => card('', \`<h4 class="name">\${E(o.name ?? o.id)}</h4>\${arr(o.personas).length ? \`<div class="small">for \${arr(o.personas).map((id) => E(names.get(str(id)) ?? id)).join(', ')}</div>\` : ''}\${arr(o.measures).length ? \`<h5>measured by</h5>\${chips(o.measures)}\` : ''}\`);
+  const stageName = (id) => arr(mod(S, 'journey').stages).find((s) => s.id === id)?.name ?? id;
+  const rows = moments.flatMap((m) => {
+    const views = Object.entries(obj(m.viewpoints));
+    return (views.length ? views : [['', {}]]).map(([who, v]) => \`<tr><td><b>\${E(m.id)}</b></td><td>\${E(stageName(m.stage) ?? '—')}</td><td>\${E(names.get(who) ?? who) || '—'}</td><td class="wrap">\${E(obj(v).needs ?? '—')}</td><td class="wrap">\${E(obj(v).friction ?? '—')}</td></tr>\`);
+  });
+  const any = personas.length || outcomes.length || moments.length;
+  return title('People', any ? \`\${plural(personas.length, 'persona')} · \${plural(outcomes.length, 'outcome')}\` : '')
+    + (any ? \`<div class="stack">\${personas.length ? \`<h3 class="sech">Who it serves</h3><div class="grid thirds">\${personas.map(persona).join('')}</div>\` : ''}\${outcomes.length ? \`<h3 class="sech">What they get</h3><div class="grid thirds">\${outcomes.map(outcome).join('')}</div>\` : ''}\${moments.length ? card('Moments', table(['Moment', 'Stage', 'Who', 'Needs', 'Friction'], rows)) : ''}</div>\`
+      : card('', \`<div class="empty">The contract has no experience overlay yet. Open a version with \${cmd(HINT.draft)} add experience.yaml to it, then \${cmd(HINT.release)}</div>\`));
+}
+
+export const findCap = (S, id) => capsOf(S).find((c) => str(c.id) === id);
+`,
+  "pages/knowledge.js": `// The two knowledge pages: lessons and assumptions.
+import { E, arr, num, ago, stamp, mod, title, card, table, empty, plural, HINT } from '../lib.js';
+
+const newest = (list) => [...arr(list)].sort((a, b) => Number(!!a.superseded) - Number(!!b.superseded) || String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
+
+export function lessons(S, ui) {
+  const k = mod(S, 'knowledge'), list = newest(k.lessons), patterns = [...arr(k.patterns)].sort((a, b) => num(b.count) - num(a.count));
+  const pat = patterns.length ? card(\`Patterns · \${patterns.length}\`, table(['Pattern', 'Lessons', 'Latest'], patterns.map((p) => {
+    const mine = list.filter((l) => l.pattern === p.pattern);
+    return \`<tr><td><span class="chip">\${E(p.pattern)}</span></td><td class="num">\${num(p.count)}\${mine.length ? ' · ' + mine.map((l) => E(l.id)).join(', ') : ''}</td><td class="wrap">\${mine[0] ? E(mine[0].text) : '—'}</td></tr>\`;
+  }))) : '';
+  const cards = list.map((l) => \`<div class="card lesson\${l.superseded ? ' superseded' : ''}"><div class="small">\${E(l.id)}\${l.scope ? ' · ' + E(l.scope) : ''}\${l.pattern ? \` · <span class="chip">\${E(l.pattern)}</span>\` : ''} · <span title="\${E(stamp(l.ts))}">\${E(ago(l.ts, ui.now))}</span>\${l.superseded ? ' · superseded' : ''}</div><div class="body">\${E(l.text)}</div></div>\`).join('');
+  return title('Lessons', list.length ? \`\${plural(list.length, 'lesson')} · newest first\` : '')
+    + \`<div class="stack">\${pat}\${list.length ? \`<div class="grid thirds">\${cards}</div>\` : card('', empty('No lessons yet. Record one with', HINT.lesson))}</div>\`;
+}
+
+export function assumptions(S, ui) {
+  const list = newest(mod(S, 'knowledge').assumptions);
+  const held = list.filter((a) => !a.superseded).length;
+  const rows = list.map((a) => \`<tr class="\${a.superseded ? 'superseded' : ''}"><td><b>\${E(a.id)}</b>\${a.superseded ? '<div class="small">superseded</div>' : ''}</td><td class="wrap">\${E(a.text)}</td><td class="small">\${E(a.scope ?? '')}</td><td class="small nw" title="\${E(stamp(a.ts))}">\${E(ago(a.ts, ui.now))}</td></tr>\`);
+  return title('Assumptions', list.length ? \`\${held} held · what the results depend on\` : '')
+    + card('', rows.length ? table(['ID', 'Assumption', 'Scope', 'When'], rows) : empty('No assumptions recorded yet. Record one with', HINT.assumption));
+}
+`,
+  "pages/overview.js": `import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, tone, capsOf, card, fold, table, bar, empty, cmd, HINT, shq } from '../lib.js';
+
+const DAY = 864e5;
+const tile = (name, big, unit, meter, note, tip = '') => card(E(name), \`<div class="big num">\${E(big)}\${unit ? \`<span class="unit">\${unit.startsWith('/') ? '' : ' '}\${E(unit)}</span>\` : ''}</div>\${meter}<div class="small"\${tip ? \` title="\${E(tip)}"\` : ''}>\${note}</div>\`);
+
+function progressTile(S) {
+  const c = obj(S.counts), total = num(c.total), passed = num(c.passed);
+  const lane = (id) => tasksOf(S).filter((t) => t.lane === id).length, pct = (n) => (total ? (100 * n) / total : 0);
+  const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(lane('awaiting')), 'var(--q3)', 'awaiting verdict'], [pct(lane('in_progress')), 'var(--accent)', 'in progress'], [pct(lane('needs')), 'var(--amber)', 'needs you']], '', \`\${passed} of \${total} tasks passed\`);
+  return tile('Progress', String(passed), \`/\${total} tasks passed\`, meter, total ? \`\${num(c.live)} in progress · \${lane('awaiting')} awaiting verdict\` : \`No tasks yet: \${cmd(HINT.task)}\`);
+}
+
+function needsTile(S) {
+  const c = obj(S.counts), n = num(c.needs_you);
+  return tile('Needs you', String(n), n === 1 ? 'task' : 'tasks', bar([[n ? 100 : 0, 'var(--amber)']]), \`\${num(c.ready)} ready to start · \${plural(arr(S.attention).length, 'item')} to look at\`);
+}
+
+function velocityTile(S, ui) {
+  const v = obj(S.velocity), last7 = num(v.last7), prev7 = num(v.prev7), now = ui.now;
+  const passed = tasksOf(S).filter((t) => t.status === 'passed' && t.verdict).map((t) => ms(t.verdict.ts)).filter((x) => x !== null);
+  const perDay = Array.from({ length: 14 }, (_, i) => passed.filter((e) => e > now - (14 - i) * DAY && e <= now - (13 - i) * DAY).length);
+  const max = Math.max(1, ...perDay), agrees = perDay.slice(7).reduce((a, x) => a + x, 0) === last7 && last7 + prev7 > 0;   // a sparkline that disagrees with the number is left out
+  const spark = agrees ? \`<svg class="spark" viewBox="0 0 56 16" width="56" height="16" role="img" aria-label="tasks passed per day, last 14 days">\${perDay.map((n, i) => \`<rect x="\${i * 4}" y="\${16 - (16 * n) / max}" width="3" height="\${(16 * n) / max}" fill="var(--accent)"><title>\${n}</title></rect>\`).join('')}</svg>\` : '';
+  return card('Velocity', \`<div class="split"><div class="big num">\${last7}<span class="unit"> \${last7 === 1 ? 'task' : 'tasks'} this week</span></div>\${spark}</div><div class="small">\${last7 === prev7 ? 'Same as' : \`\${Math.abs(last7 - prev7)} \${last7 > prev7 ? 'more' : 'fewer'} than\`} the week before</div>\`);
+}
+
+function trustTile(S, ui) {
+  const r = mod(S, 'recheck'), total = num(r.total), matched = num(r.matched), changed = arr(r.changed);
+  if (!total) {
+    // Claims are counted by the last replay, so work with claims that was never replayed is named from the tasks.
+    const claims = tasksOf(S).filter((t) => t.claim).length;
+    return tile('Trust', '0', 'claims', bar([]), claims ? \`\${plural(claims, 'claim')} never replayed: \${cmd(HINT.verify)}\`
+      : \`Give a task a rerun command so its result can be replayed: \${cmd(HINT.rerun)}\`);
+  }
+  const note = r.checked ? \`\${changed.length} changed · checked \${E(ago(r.checked, ui.now))}\` : \`Never replayed: \${cmd(HINT.verify)}\`;
+  return tile('Trust', String(matched), \`/\${total} claims replay\`, bar([[(100 * matched) / total, 'var(--good)'], [(100 * changed.length) / total, 'var(--amber)']], '', \`\${matched} of \${total} claims replay\`), note, changed.length ? 'changed: ' + changed.map(str).join(', ') : '');
+}
+
+function budgetTile(S, ui) {
+  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
+  const top = Math.max(guard ?? 0, total + reserved, 0.000001), pct = (n) => (100 * n) / top;
+  const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? \`<i class="guard" style="left:\${Math.min(99.4, pct(guard)).toFixed(2)}%" title="\${E('guard ' + money(guard))}"></i>\` : '', \`\${money(total)} spent of \${money(guard)}\`);
+  const left = guard === null ? 'no guard set' : guard - total >= 0 ? \`\${money(guard - total)} to guard\` : \`\${money(total - guard)} over guard\`;
+  return tile('Budget', money(total), '', meter, \`\${E(left)}\${reserved ? \`, \${E(money(reserved))} reserved\` : ''}\`);
+}
+
+function targetTile(S) {
+  const caps = capsOf(S), n = caps.length;
+  const done = caps.filter((c) => arr(c.tasks).length && num(c.passed) === arr(c.tasks).length).length;
+  const gap = caps.filter((c) => !arr(c.tasks).length).length, part = n - done - gap;
+  if (!n) return tile('Target', '0', 'capabilities', bar([]), 'The journey in the contract holds no capabilities yet');
+  return tile('Target', String(done), \`/\${n} capabilities done\`, bar([[(100 * done) / n, 'var(--good)'], [(100 * part) / n, 'var(--q3)']], '', \`\${done} of \${n} capabilities done\`), \`\${part} in work\${gap ? \`, \${gap} not started\` : ''} · <a href="#/journey">Journey</a>\`);
+}
+
+function running(S, ui) {
+  const list = arr(mod(S, 'runs').running);
+  const rows = list.slice(0, 10).map((r) => {
+    const start = ms(r.started), end = ms(r.est_end);
+    return \`<tr><td class="nw">\${r.late ? '<span class="t-stop txt">✕ Late</span>' : '● Running'}</td><td><b>\${E(r.id)}</b></td><td>\${E(short(r.what, 60))}</td><td>\${E(r.where ?? '—')}</td><td>\${r.task ? taskLink(S, r.task) : '—'}</td><td class="num nw">\${start === null ? '—' : E(ago(r.started, ui.now).replace(' ago', ''))}</td><td class="num nw">\${end === null ? '—' : E(end < ui.now ? 'was due ' + ago(r.est_end, ui.now) : ago(r.est_end, ui.now))}</td></tr>\`;
+  });
+  const body = list.length
+    ? table(['State', 'Run', 'What', 'Where', 'Task', 'Running', 'Est. end'], rows) + (list.length > 10 ? \`<div class="small">+\${list.length - 10} more</div>\` : '') + '<div class="small foot-note">Late = past its estimated end. The command that collects each run is on the <a href="#/timeline">Timeline</a>.</div>'
+    : empty('○ Idle · nothing running. Record a run with', HINT.run);
+  const late = list.filter((r) => r.late).length;
+  return fold(ui, 'ov.runs', 'Running now', list.length ? \`\${list.length} running\${late ? \`, <span class="txt t-stop">\${late} late</span>\` : ''}\` : 'nothing', body, !list.length, ' data-card="runs"');
+}
+
+// the engine writes the word none when nothing is in the way
+const waiting = (b) => (b && str(b).toLowerCase() !== 'none' ? b : '');
+
+function handoff(S, ui) {
+  const h = mod(S, 'sessions').handoff;
+  if (!h) return fold(ui, 'ov.stop', 'Where we stopped', 'nothing recorded', empty('No handoff recorded yet. Leave one with', HINT.handoff), true, ' data-card="sessions"');
+  const cell = (label, value, cls = '') => \`<div\${cls ? \` class="\${cls}"\` : ''}><h4>\${label}</h4><div>\${value ? E(value) : '<span class="faint">—</span>'}</div></div>\`;
+  const who = [h.who, ago(h.ts, ui.now)].filter(Boolean).map(E).join(', ');
+  return fold(ui, 'ov.stop', 'Where we stopped', who + (waiting(h.blocked) ? ', <span class="txt t-stop">blocked</span>' : ''), \`<div class="handoff">\${cell('Did', h.did)}\${cell('Next', h.next)}\${cell('Why', h.why)}\${cell('Blocked', waiting(h.blocked), waiting(h.blocked) ? 'blocked' : '')}</div>\${h.task ? \`<div class="small foot-note">On \${taskLink(S, h.task)}</div>\` : ''}\`, true, ' data-card="sessions"');
+}
+
+/** The reason without the task's own id in front of it, which the row already shows. */
+function reason(a) {
+  const why = str(a.why), id = str(a.id);
+  const rest = id && why.startsWith(id) ? why.slice(id.length).replace(/^\\s*(is|:)?\\s*/, '') : why;
+  return rest.replace(/^./, (x) => x.toUpperCase());
+}
+
+function attention(S) {
+  const all = arr(S.attention), tasks = byId(S);
+  const sev = { stop: ['red', '✕'], warn: ['amber', '!'], info: ['blue', 'i'] };
+  const rows = all.slice(0, 5).map((a) => {
+    const [cls, glyph] = sev[a.tone] ?? sev.info;
+    const href = str(a.href).startsWith('#/') ? str(a.href) : tasks.has(str(a.id)) ? taskHref(a.id) : '';
+    const name = tasks.get(str(a.id))?.title;
+    return \`<div class="att"><span class="sev \${cls}" aria-label="\${cls === 'red' ? 'stop' : cls === 'amber' ? 'warning' : 'note'}">\${glyph}</span><div>\${name ? \`<a href="\${E(href)}"><b>\${E(a.id)}</b> \${E(short(name, 60))}</a><div class="small">\${E(short(reason(a), 110))}</div>\` : href ? \`<a href="\${E(href)}">\${E(short(a.why, 110))}</a>\` : E(short(a.why, 110))}</div></div>\`;
+  });
+  const patterns = on(S, 'knowledge') ? arr(mod(S, 'knowledge').patterns).filter((p) => num(p.count) > 1) : [];
+  const recurring = patterns.length ? \`<div class="small foot-note ruled">Recurring: \${patterns.slice(0, 5).map((p) => \`\${E(p.pattern)} ×\${num(p.count)}\`).join(' · ')}</div>\` : '';
+  return card('Needs attention', (rows.length ? \`<div>\${rows.join('')}</div>\` + (all.length > 5 ? \`<div class="small foot-note">+\${all.length - 5} more on the <a href="#/board">Board</a></div>\` : '') : '<div class="empty">✓ Clear</div>') + recurring);
+}
+
+/** The command that would finish the work in hand, or, with none in hand, the one that files some. */
+function nothingFinished(S) {
+  const live = tasksOf(S).find((t) => t.status === 'in_progress');
+  return live ? empty('Nothing finished yet. Close the task in hand with', \`ldgr done \${shq(live.id)} --evidence test:file-that-proves-it\`) : empty('Nothing finished yet. File work with', HINT.task);
+}
+
+function finished(S, ui) {
+  const list = tasksOf(S).filter((t) => t.status === 'passed' || t.status === 'completed')
+    .map((t) => ({ t, at: t.verdict?.ts ?? t.last })).sort((a, b) => (ms(b.at) ?? 0) - (ms(a.at) ?? 0)).slice(0, 5);
+  const spend = on(S, 'spend');
+  const rows = list.map(({ t, at }) => \`<tr data-href="\${E(taskHref(t.id))}"><td><a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b></a> \${E(short(t.title, 52))}<div class="small">\${E(t.status === 'passed' ? 'passed' : 'awaiting verdict')}\${t.who ? ' · ' + E(t.who) : ''}</div></td>\${spend ? \`<td class="num">\${isNum(t.usd) && num(t.usd) > 0 ? E(money(t.usd)) : ''}</td>\` : ''}<td class="num small nw">\${E(ago(at, ui.now))}</td></tr>\`);
+  return fold(ui, 'ov.done', 'Recently finished', list.length ? \`latest \${E(list[0].t.id)}, \${E(ago(list[0].at, ui.now))}\` : 'nothing yet', rows.length ? \`<table class="list"><tbody>\${rows.join('')}</tbody></table>\` : nothingFinished(S), !list.length);
+}
+
+function upNext(S) {
+  const tasks = byId(S), next = arr(S.next).map((id) => tasks.get(str(id))).filter(Boolean);
+  const rows = next.slice(0, 5).map((t) => \`<tr data-href="\${E(taskHref(t.id))}"><td><a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b></a> \${E(short(t.title, 60))}</td><td class="num small nw">\${E(short(t.wave ?? '', 16))}</td></tr>\`);
+  const foot = next.length ? \`<div class="small foot-note">\${plural(next.length, 'task')} ready · <a href="#/board">Board →</a></div>\` : '';
+  return card('Up next', (rows.length ? \`<table class="list"><tbody>\${rows.join('')}</tbody></table>\` : empty('Nothing is ready. File work with', HINT.task)) + foot);
+}
+
+export default function overview(S, ui) {
+  const tiles = [on(S, 'journey') ? targetTile(S) : progressTile(S), on(S, 'recheck') ? trustTile(S, ui) : needsTile(S), velocityTile(S, ui), ...(on(S, 'spend') ? [budgetTile(S, ui)] : [])];
+  const first = byId(S).get(str(arr(S.next)[0]));
+  const lead = S.focus?.text ? \`Focus · \${str(S.focus.text)}\` : first ? \`Next · \${str(first.id)} \${str(first.title)}\` : '';
+  return \`<div class="title"><h2>Overview</h2>\${lead ? \`<span class="pill lead" title="\${E(lead)}">\${E(short(lead, 90))}</span>\` : ''}</div>
+<div class="stack"><div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
+<div class="grid lead2">\${attention(S)}\${upNext(S)}</div>
+\${on(S, 'sessions') ? handoff(S, ui) : ''}\${on(S, 'runs') ? running(S, ui) : ''}\${finished(S, ui)}</div>\`;
+}
+`,
+  "pages/rules.js": `import { E, arr, obj, num, plural, title, card, table, badge, taskLink, empty, HINT, cmd } from '../lib.js';
+
+export function northStar(S) {
+  const n = obj(S.north_star);
+  if (!n.statement && !n.positioning) return '';
+  return card('North star', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`);
+}
+
+export default function rules(S) {
+  const r = obj(S.rules), warnings = arr(r.warnings), enforced = arr(r.enforced), dayOne = arr(r.day_one);
+  const five = card('The rules of the ledger', arr(r.five).length ? \`<ol class="five">\${arr(r.five).map((x) => \`<li>\${E(x)}</li>\`).join('')}</ol>\` : \`<div class="empty">No released contract holds the rules yet. Open one with \${cmd(HINT.draft)} then release it with \${cmd(HINT.release)}</div>\`);
+  const chips = (list) => list.map((x) => \`<span class="chip">\${E(x)}</span>\`).join('');
+  const hard = card('Enforced', \`<h4>From day one · \${dayOne.length}</h4>\${dayOne.length ? chips(dayOne) : '<div class="small">none listed</div>'}<h4>By decision · \${enforced.length}</h4>\${enforced.length ? chips(enforced) : '<div class="small">none yet: a decision citing warnings turns a rule on</div>'}\`);
+  const rows = warnings.map((w) => \`<tr><td><b>\${E(w.rule)}</b></td><td class="num">\${num(w.count)}</td><td class="wrap">\${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">\${E(w.text ?? '')}\${w.fix ? \`<div class="small">Fix: \${E(w.fix)}</div>\` : ''}</td><td>\${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}</td></tr>\`);
+  const warn = card('Warnings', (rows.length ? table(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>')
+    + \`<div class="small foot-note">A rule in warn mode lets the work through and records why. After it warns on \${plural(num(r.ready_after, 3), 'separate task')} it is ready to enforce.</div>\`);
+  return title('Rules & path') + \`<div class="stack">\${northStar(S)}<div class="grid halves">\${five}\${hard}</div>\${warn}</div>\`;
+}
+`,
+  "pages/sources.js": `import { E, arr, num, short, ago, stamp, mod, title, card, table, empty, taskLink, webLink, plural, HINT } from '../lib.js';
+
+export default function sources(S, ui) {
+  const s = mod(S, 'sources'), items = [...arr(s.items)].sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? ''))), total = num(s.total, items.length);
+  const rows = items.map((x) => \`<tr><td class="wrap url">\${x.url ? webLink(x.url) : '—'}</td><td>\${x.hash ? \`<code title="\${E(x.hash)}">\${E(short(x.hash, 20))}</code>\` : '—'}</td><td>\${x.task ? taskLink(S, x.task) : '—'}</td><td class="small nw" title="\${E(stamp(x.ts))}">\${E(ago(x.ts, ui.now))}</td></tr>\`);
+  return title('Sources', total ? \`\${plural(total, 'source')}\${total > items.length ? \` · newest \${items.length} shown\` : ''}\` : '')
+    + card('', rows.length ? table(['Address', 'Content hash', 'Task', 'When'], rows) + '<div class="small foot-note">A content hash is recorded once; a duplicate is refused.</div>' : empty('No sources yet. Record one with', HINT.source));
+}
+`,
+  "pages/spend.js": `import { E, arr, num, isNum, str, money, day, ms, mod, title, card, table, bar, empty, HINT } from '../lib.js';
+
+/** Words for the latest day of spend, from the series, so the label can never claim a window it did not measure. */
+export function latestSpend(S, ui) {
+  const s = mod(S, 'spend');
+  const series = [...arr(s.series)].sort((a, b) => str(a.date).localeCompare(str(b.date)));
+  const last = series[series.length - 1];
+  if (isNum(s.day)) return \`\${money(s.day)} today\`;
+  if (!last) return 'nothing spent yet';
+  return str(last.date).slice(0, 10) === day(new Date(ui.now).toISOString()) ? \`\${money(last.usd)} today\` : \`\${money(last.usd)} on \${str(last.date).slice(0, 10)}\`;
+}
+
+function chart(series, guard, narrow) {
+  const pts = series.map((r) => ({ t: ms(r.date), date: str(r.date).slice(0, 10), usd: num(r.usd), cum: num(r.cum) })).filter((r) => r.t !== null).sort((a, b) => a.t - b.t);
+  if (!pts.length) return empty('No spend recorded yet. Record a cost with', HINT.cost);
+  const W = narrow ? 380 : 1000, H = narrow ? 210 : 240, L = 58, R = 20, T = 16, B = 30;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t, max = Math.max(guard ?? 0, ...pts.map((r) => r.cum), 0.01) * 1.08;
+  const X = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((W - L - R) * (t - t0)) / (t1 - t0)), Y = (v) => H - B - ((H - T - B) * v) / max;
+  const line = pts.map((r) => \`\${X(r.t).toFixed(1)},\${Y(r.cum).toFixed(1)}\`).join(' ');
+  const grid = [0, 0.5, 1].map((f) => { const v = (max / 1.08) * f; return \`<line class="grid" x1="\${L}" x2="\${W - R}" y1="\${Y(v).toFixed(1)}" y2="\${Y(v).toFixed(1)}"/><text x="\${L - 8}" y="\${(Y(v) + 4).toFixed(1)}" text-anchor="end">\${E(money(v))}</text>\`; }).join('');
+  const guardLine = guard === null ? '' : \`<line x1="\${L}" x2="\${W - R}" y1="\${Y(guard).toFixed(1)}" y2="\${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="\${W - R}" y="\${(Y(guard) - 6).toFixed(1)}" text-anchor="end">guard \${E(money(guard))}</text>\`;
+  const dots = pts.map((r) => \`<g class="pt"><circle class="hit" cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="12"/><circle cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="4" fill="var(--accent)"/><title>\${E(r.date)} · \${E(money(r.usd))} that day · \${E(money(r.cum))} in total</title></g>\`).join('');
+  return \`<div class="xscroll"><svg class="chart" viewBox="0 0 \${W} \${H}" width="100%" role="img" aria-label="Cumulative spend by day">\${grid}\${guardLine}<polyline points="\${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>\${dots}<text x="\${L}" y="\${H - 8}">\${E(pts[0].date)}</text>\${t1 !== t0 ? \`<text x="\${W - R}" y="\${H - 8}" text-anchor="end">\${E(pts[pts.length - 1].date)}</text>\` : ''}</svg></div>\`;
+}
+
+export default function spend(S, ui) {
+  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
+  const tile = (name, big, note) => card(E(name), \`<div class="big num">\${E(big)}</div><div class="small">\${E(note)}</div>\`);
+  const tiles = \`<div class="grid tiles n4">
+\${tile('Spent', money(total), latestSpend(S, ui))}
+\${tile('Guard', money(guard), guard === null ? 'no spending limit set' : 'the spending limit')}
+\${tile('Reserved', money(reserved), 'held by open plan lines')}
+\${tile(guard !== null && guard - total - reserved < 0 ? 'Over guard' : 'Left', guard === null ? '—' : money(Math.abs(guard - total - reserved)), guard === null ? 'set a guard to see what is left' : 'guard minus spent and reserved')}</div>\`;
+  const vendors = [...arr(s.by_vendor)].sort((a, b) => num(b.usd) - num(a.usd)), vmax = Math.max(0.000001, ...vendors.map((v) => num(v.usd)));
+  const byVendor = card('By vendor', vendors.length ? vendors.map((v) => \`<div class="vrow"><div class="split"><span>\${E(v.vendor || 'unnamed')}</span><span class="num">\${E(money(v.usd))}</span></div>\${bar([[(100 * num(v.usd)) / vmax, 'var(--accent)']])}</div>\`).join('') : empty('No vendor yet. Record a cost with', HINT.cost));
+  const waves = arr(s.by_wave);
+  const byWave = card('By wave', waves.length ? table(['Wave', 'Spent', 'Budget', 'Used'], waves.map((w) => {
+    const usd = num(w.usd), budget = isNum(w.budget) ? num(w.budget) : null, over = budget !== null && usd > budget;
+    return \`<tr><td><b>\${E(w.wave ?? 'no wave')}</b></td><td class="num">\${E(money(usd))}</td><td class="num">\${E(money(budget))}</td><td class="meter">\${budget ? bar([[(100 * usd) / budget, over ? 'var(--red)' : 'var(--good)']]) + \`<span class="small num\${over ? ' t-stop txt' : ''}">\${Math.round((100 * usd) / budget)}%\${over ? ' over' : ''}</span>\` : '<span class="small">no budget</span>'}</td></tr>\`;
+  })) : empty('No wave has spend yet. Give a wave a budget with', HINT.budgetWave));
+  return title('Spend', guard === null ? \`\${money(total)} spent\` : \`\${money(total)} of \${money(guard)} guard\`) + \`<div class="stack">\${tiles}\${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}<div class="grid halves">\${byVendor}\${byWave}</div></div>\`;
+}
+`,
+  "pages/standards.js": `// Goals & practices: what the project is measured on, the approach it takes, and the rules it holds to, with how each has done.
+import { E, arr, obj, num, str, plural, on, mod, title, card, fold, table, empty, cmd, HINT, badge } from '../lib.js';
+
+const CONFIDENCE = { here: ['good', 'Proven here'], elsewhere: ['info', 'Proven elsewhere'], new: ['warn', 'New: try it first'] };
+
+function goals(list) {
+  if (!list.length) return card('Goals', empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal));
+  return card('Goals', table(['', 'What must be true', 'Counted', 'Now', 'Target'], list.map((g) => \`<tr><td><b>\${E(g.id)}</b></td><td class="wrap">\${E(g.text)}</td><td class="wrap">\${E(g.measure)}</td><td class="nw">\${g.now ? \`<b>\${E(g.now)}</b>\` : '<span class="small">not measured yet</span>'}</td><td class="nw">\${E(g.target)}</td></tr>\`)));
+}
+
+function approach(a) {
+  if (!a) return card('Approach', empty('Not stated yet. Say how it will be done, and how you will know:', HINT.approach));
+  const [tone, word] = CONFIDENCE[a.confidence] ?? ['quiet', 'Not stated'];
+  const unknown = arr(a.unknown).map((u) => \`<div>\${E(u)}</div>\`).join('');
+  return card('Approach', \`<div class="handoff"><div><h4>How</h4><div>\${E(a.text)}</div></div><div><h4>Tests</h4><div>\${E(a.tests)}</div></div><div><h4>Confidence</h4><div>\${badge(tone, word)}</div></div><div><h4>Not decided</h4>\${unknown || '<div class="faint">Nothing open</div>'}</div></div>\`);
+}
+
+const record = (p) => (num(p.judged) ? \`\${num(p.first)} of \${plural(num(p.judged), 'task')} passed first time\` : E(p.basis));
+const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ? a.toUpperCase() : str(a).replace(/-/g, ' ').replace(/^./, (x) => x.toUpperCase()));
+
+function practices(S, ui, all) {
+  const live = all.filter((p) => !p.superseded), gone = all.filter((p) => p.superseded);
+  if (!live.length) return card('Practices', empty('None held yet. Start from a tested few:', HINT.standards));
+  const areas = [...new Set(live.map((p) => str(p.area)))].sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
+  const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : ''}><td><b>\${E(p.id)}</b></td><td class="wrap">\${E(p.text)}\${p.from ? \`<div class="small">from lesson \${E(p.from)}</div>\` : ''}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(p)}</td></tr>\`));
+  return areas.map((a) => { const mine = live.filter((p) => str(p.area) === a); return fold(ui, \`st.\${a}\`, areaName(a), plural(mine.length, 'practice'), rows(mine), a === 'all' || areas.length < 4); }).join('')
+    + (gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), rows(gone), false) : '');
+}
+
+/** Lessons that keep coming back and are not a practice yet: what the project has learned but not acted on. */
+function learned(S, all) {
+  if (!on(S, 'knowledge')) return '';
+  const k = mod(S, 'knowledge'), used = new Set(all.map((p) => p.from).filter(Boolean));
+  const lessons = arr(k.lessons).filter((l) => !l.superseded);
+  const due = arr(k.patterns).filter((p) => num(p.count) > 1 && !lessons.some((l) => l.pattern === p.pattern && used.has(l.id)));
+  if (!due.length) return '';
+  return card('Learned, not yet a practice', table(['Pattern', 'Times', 'Latest lesson'], due.map((p) => { const l = obj(lessons.filter((x) => x.pattern === p.pattern).sort((a, b) => str(b.ts).localeCompare(str(a.ts)))[0]); return \`<tr><td><span class="chip">\${E(p.pattern)}</span></td><td class="num">\${num(p.count)}</td><td class="wrap">\${E(l.text)} <span class="small">\${E(l.id)}</span></td></tr>\`; }))
+    + \`<div class="small foot-note">Give one a check and it reaches every task it applies to: \${cmd(HINT.practice)}</div>\`);
+}
+
+export default function standards(S, ui) {
+  const m = mod(S, 'standards'), all = arr(m.practices);
+  return title('Goals & practices', 'Every task starts with the goals it moves and the practices for its area')
+    + \`<div class="stack">\${goals(arr(m.goals).filter((g) => !g.superseded))}\${approach(m.approach ? obj(m.approach) : null)}\${practices(S, ui, all)}\${learned(S, all)}</div>\`;
+}
+`,
+  "pages/timeline.js": `import { E, arr, num, str, short, money, isNum, ago, stamp, ms, on, mod, tasksOf, taskHref, taskLink, title, card, fold, plural, table, badge, empty, HINT } from '../lib.js';
+
+const TONE = { running: 'live', done: 'good', failed: 'stop', stopped: 'warn' };
+
+/** Waves, their tasks and the runs on one time axis. Idle gaps longer than two hours are compressed. */
+function gantt(S, ui) {
+  const open = new Set(arr(ui.tlOpen)), built = ms(S.built) ?? ui.now, rows = [];
+  const span = (t) => {
+    const h = arr(t.history).map((x) => ms(x.ts)).filter((x) => x !== null).sort((a, b) => a - b);
+    const start = h[0] ?? ms(t.last);
+    const end = t.status === 'passed' ? (ms(t.verdict?.ts) ?? ms(t.last)) : built;
+    return start === null ? null : [start, Math.max(start, end ?? start)];
+  };
+  // Colour says how it stands. Groups start folded, so the first look is the waves and nothing else.
+  const COLOR = { passed: 'var(--good)', in_progress: 'var(--accent)', awaiting: 'var(--q3)', needs: 'var(--amber)' };
+  const begun = (t) => num(t.attempts) > 0;            // failed and being tried again is work in hand, not work not started
+  const color = (t) => COLOR[t.lane] ?? (t.lane === 'open' && begun(t) ? COLOR.in_progress : 'var(--idle)');
+  const group = (id, name, note, items, tint, tip) => {
+    if (!items.length) return;
+    const exp = open.has(id);
+    rows.push({ label: name, note, wave: id, exp, start: Math.min(...items.map((x) => x.start)), end: Math.max(...items.map((x) => x.end)), color: tint, tip });
+    if (exp) rows.push(...items);
+  };
+  const line = (t) => { const s = span(t); return s && { label: \`\${str(t.id)} \${str(t.title)}\`, start: s[0], end: s[1], color: color(t), href: taskHref(t.id), thin: true, tip: \`\${str(t.id)} · \${str(t.label)}\` }; };
+  for (const w of arr(S.waves)) {
+    const ts = tasksOf(S).filter((t) => arr(w.tasks).includes(t.id));
+    const tint = w.status === 'closed' ? COLOR.passed : ts.some((t) => t.lane === 'needs') ? COLOR.needs : ts.some((t) => ['in_progress', 'awaiting', 'passed'].includes(t.lane)) ? COLOR.in_progress : 'var(--idle)';
+    group(w.id, \`\${str(w.id)} \${str(w.title)}\`, \`\${num(w.passed)} of \${ts.length}\`, ts.map(line).filter(Boolean), tint, str(w.goal || w.title));
+  }
+  const loose = tasksOf(S).filter((x) => !arr(S.waves).some((w) => arr(w.tasks).includes(x.id)));
+  group('~none', 'Not in a wave', plural(loose.length, 'task'), loose.map(line).filter(Boolean), 'var(--idle)', 'Tasks filed outside any wave');
+  const r = mod(S, 'runs'), runs = [];
+  for (const x of [...arr(r.recent), ...arr(r.running)].filter((v, i, a) => a.findIndex((o) => o.id === v.id) === i)) {
+    const live = arr(r.running).find((o) => o.id === x.id);
+    const start = ms(x.started ?? live?.started);
+    if (start === null) continue;
+    const bad = x.state === 'failed' || live?.late;
+    runs.push({ label: \`\${str(x.id)} \${str(x.what)}\`, start, end: Math.max(start, ms(x.ended) ?? built), color: bad ? 'var(--red)' : live ? COLOR.in_progress : COLOR.passed, bad, thin: true, href: x.task && tasksOf(S).some((t) => t.id === x.task) ? taskHref(x.task) : '', tip: \`\${str(x.id)} · \${live?.late ? 'late' : str(x.state ?? 'running')}\` });
+  }
+  const badRuns = runs.filter((x) => x.bad).length;
+  group('~runs', 'Runs', badRuns ? plural(badRuns, 'problem') : plural(runs.length, 'run'), runs, badRuns ? 'var(--red)' : 'var(--idle)', 'Work that runs elsewhere');
+  if (!rows.length) return empty('No timeline yet. It draws from tasks and runs; record a run with', HINT.run);
+
+  const iv = rows.map((x) => [x.start, Math.max(x.end, x.start + 60000)]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of iv) { const l = merged[merged.length - 1]; if (l && s <= l[1] + 2 * 3600e3) l[1] = Math.max(l[1], e); else merged.push([s, e]); }
+  if (merged.length > 9) { while (merged.length > 9) { let k = 1; for (let i = 2; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] < merged[k][0] - merged[k - 1][1]) k = i; merged.splice(k - 1, 2, [merged[k - 1][0], merged[k][1]]); } }
+  // a phone gets a narrower drawing with shorter names, so the text stays readable without scrolling sideways
+  const W = ui.narrow ? 440 : 1000, labelW = ui.narrow ? 170 : 330, gapW = ui.narrow ? 14 : 26, padR = ui.narrow ? 74 : 110, active = Math.max(1, merged.reduce((a, [s, e]) => a + (e - s), 0));
+  const avail = W - labelW - padR - gapW * (merged.length - 1), minW = Math.min(90, avail / merged.length);
+  const segW = merged.map(([s, e]) => minW + ((avail - minW * merged.length) * (e - s)) / active);
+  const X = (t) => { let x = labelW; for (let i = 0; i < merged.length; i++) { const [s, e] = merged[i]; if (t <= e) return x + (segW[i] * Math.max(0, t - s)) / Math.max(1, e - s); x += segW[i] + gapW; } return W - padR; };
+  const rowH = 30, top = 40, H = top + rows.length * rowH + 30;
+  let svg = \`<svg class="gantt" viewBox="0 0 \${W} \${H}" width="100%" role="group" aria-label="Project timeline">\`;
+  let x = labelW;
+  merged.forEach(([s], i) => {
+    const w = segW[i];
+    if (w >= (ui.narrow ? 45 : 80)) svg += \`<text x="\${(x + 2).toFixed(1)}" y="18">\${E(new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}</text>\`;
+    svg += \`<line class="grid" x1="\${x.toFixed(1)}" y1="24" x2="\${x.toFixed(1)}" y2="\${H - 24}"/>\`;
+    x += w;
+    if (i < merged.length - 1) { svg += \`<rect class="gap" x="\${(x + 3).toFixed(1)}" y="24" width="\${gapW - 6}" height="\${H - 48}" rx="4"/><text x="\${(x + gapW / 2).toFixed(1)}" y="\${H - 10}" text-anchor="middle">⋯</text>\`; x += gapW; }
+  });
+  rows.forEach((row, i) => {
+    const y = top + i * rowH, x1 = X(row.start), x2 = Math.max(x1 + 6, X(row.end)), h = row.thin ? 8 : 12;
+    const label = \`<text class="lab\${row.thin ? ' thin' : ''}" x="\${row.thin ? 34 : 20}" y="\${y + rowH / 2 + 4}">\${E(short(row.label, ui.narrow ? 19 : 42))}</text>\${row.thin ? '' : \`<path class="tw-chev" d="\${row.exp ? \`M4 \${y + 13}l4 4 4-4\` : \`M6 \${y + 11}l4 4-4 4\`}"/>\`}\`;
+    const shape = \`<rect class="bar" x="\${x1.toFixed(1)}" y="\${y + (rowH - h) / 2}" width="\${(x2 - x1).toFixed(1)}" height="\${h}" rx="4" fill="\${row.color}"><title>\${E(row.tip)}\\n\${E(stamp(new Date(row.start).toISOString()))}</title></rect>\`;
+    if (row.wave !== undefined) svg += \`<g class="hot" tabindex="0" role="button" aria-expanded="\${row.exp}" data-act="timeline" data-id="\${E(row.wave)}" data-open="\${row.exp}">\${label}\${shape}</g>\`;
+    else svg += row.href ? \`<a href="\${E(row.href)}">\${label}\${shape}</a>\` : label + shape;
+    if (row.note) svg += \`<text x="\${W - padR + 10}" y="\${y + rowH / 2 + 4}">\${E(row.note)}</text>\`;
+  });
+  const now = X(built);
+  svg += \`<line class="today" x1="\${now.toFixed(1)}" y1="24" x2="\${now.toFixed(1)}" y2="\${H - 24}"/><rect x="\${(now - 22).toFixed(1)}" y="\${H - 24}" width="44" height="16" rx="4" fill="var(--ink2)"/><text x="\${now.toFixed(1)}" y="\${H - 12}" text-anchor="middle" class="now">Now</text>\`;
+  const first = merged[0][0], byDay = new Map();
+  arr(S.decisions).forEach((d) => { const t = ms(d.ts); if (t !== null && t >= first) { const k = str(d.ts).slice(0, 10); byDay.set(k, [...(byDay.get(k) ?? []), d]); } });
+  for (const ds of byDay.values()) svg += \`<path d="M\${X(ms(ds[0].ts)).toFixed(1)} 26 l5 5 l-5 5 l-5 -5z" fill="var(--ink)"><title>\${E(ds.length === 1 ? 'decision ' + str(ds[0].id) : \`\${ds.length} decisions: \${ds.slice(0, 5).map((d) => str(d.id)).join(', ')}\`)}</title></path>\`;
+  return \`<div class="xscroll">\${svg}</svg></div><div class="legend"><span><i style="background:var(--good)"></i>Passed</span><span><i style="background:var(--accent)"></i>In progress</span><span><i style="background:var(--q3)"></i>Awaiting review</span><span><i style="background:var(--amber)"></i>Needs you</span><span><i style="background:var(--idle)"></i>Not started</span><span><i style="background:var(--red)"></i>Late or failed run</span><span>◆ Decision</span></div>\`;
+}
+
+export default function timeline(S, ui) {
+  const r = mod(S, 'runs'), running = arr(r.running), recent = arr(r.recent), spend = on(S, 'spend');
+  const live = running.map((x) => \`<tr><td>\${x.late ? badge('stop', 'late') : badge('live', 'running')}</td><td><b>\${E(x.id)}</b></td><td class="wrap">\${E(x.what ?? '')}</td><td>\${E(x.where ?? '—')}</td><td>\${x.task ? taskLink(S, x.task) : '—'}</td><td class="num nw" title="\${E(stamp(x.started))}">\${E(ago(x.started, ui.now))}</td><td class="num nw" title="\${E(stamp(x.est_end))}">\${E(ago(x.est_end, ui.now))}</td><td class="wrap">\${x.collect ? \`<code>\${E(x.collect)}</code>\` : '—'}</td></tr>\`);
+  const done = recent.map((x) => \`<tr><td>\${badge(TONE[x.state] ?? 'quiet', x.state ?? 'unknown')}</td><td><b>\${E(x.id)}</b></td><td class="wrap">\${E(x.what ?? '')}</td><td>\${E(x.where ?? '—')}</td><td>\${x.task ? taskLink(S, x.task) : '—'}</td><td class="num nw" title="\${E(stamp(x.started))}">\${E(ago(x.started, ui.now))}</td><td class="num nw" title="\${E(stamp(x.ended))}">\${E(ago(x.ended, ui.now))}</td>\${spend ? \`<td class="num">\${isNum(x.usd) ? E(money(x.usd)) : '—'}</td>\` : ''}</tr>\`);
+  const late = running.filter((x) => x.late).length;
+  return title('Timeline', 'Open a wave to see its tasks')
+    + \`<div class="stack">\${card('', gantt(S, ui))}\${fold(ui, 'tl.now', 'Running now', running.length ? \`\${running.length} running\${late ? \`, <span class="txt t-stop">\${late} late</span>\` : ''}\` : 'nothing', live.length ? table(['State', 'Run', 'What', 'Where', 'Task', 'Started', 'Est. end', 'Collect with'], live) + '<div class="small foot-note">The collect command is shown to copy. The console never runs it.</div>' : empty('Nothing is running. Record a run with', HINT.run))}\${fold(ui, 'tl.done', 'Finished runs', plural(recent.length, 'run'), done.length ? table(['State', 'Run', 'What', 'Where', 'Task', 'Started', 'Ended', ...(spend ? ['Cost'] : [])], done) : empty('No finished run yet. Close one with', HINT.run), !recent.length)}</div>\`;
+}
+`,
+  "pages/waves.js": `import { E, arr, num, short, plural, dot, money, isNum, ago, ms, on, tasksOf, taskHref, badge, bar, card, title, table, empty, HINT, taskIn } from '../lib.js';
+
+const WORD = { open: 'Open', completed: 'Done, not closed', closed: 'Closed', none: 'Not in a wave' };
+const TONE = { open: 'live', completed: 'warn', closed: 'good', none: 'quiet' };
+
+function taskRows(S, list) {
+  const spend = on(S, 'spend');
+  return table(['Task', 'Title', 'State', ...(spend ? ['Cost'] : [])], list.map((t) => \`<tr data-href="\${E(taskHref(t.id))}"><td><a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b></a></td><td>\${E(short(t.title, 90))}</td><td>\${badge(t.tone, t.label || t.status)}</td>\${spend ? \`<td class="num">\${isNum(t.usd) && num(t.usd) > 0 ? E(money(t.usd)) : '—'}</td>\` : ''}</tr>\`));
+}
+
+function row(S, ui, w, kind) {
+  const spend = on(S, 'spend');
+  const ids = arr(w.tasks), ts = tasksOf(S).filter((t) => ids.includes(t.id));
+  const open = arr(ui.waveOpen).includes(w.id);
+  const passed = isNum(w.passed) ? num(w.passed) : ts.filter((t) => t.status === 'passed').length;
+  const last = ts.map((t) => t.last).filter((x) => ms(x) !== null).sort().pop();
+  const cost = !spend ? '' : \`<span class="num" title="\${E(isNum(w.budget) ? 'budget ' + money(w.budget) : 'no budget')}">\${isNum(w.usd) && num(w.usd) > 0 ? E(money(w.usd)) : '—'}\${isNum(w.budget) ? \`<span class="small"> / \${E(money(w.budget))}</span>\` : ''}</span>\`;
+  const head = \`<button type="button" class="wv click" data-act="wave" data-id="\${E(w.id)}" aria-expanded="\${open}"><span class="nw wst"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>\${dot(TONE[kind])}\${WORD[kind]}</span><b class="wid">\${E(kind === 'none' ? '—' : w.id)}</b><span class="wvt" title="\${E(w.title)}">\${E(w.title || '')}</span><span class="wvp">\${bar([[ids.length ? (100 * passed) / ids.length : 0, 'var(--good)']])}<span class="small num">\${passed}/\${ids.length}</span></span>\${cost}<span class="small">\${last ? E(ago(last, ui.now)) : '—'}</span></button>\`;
+  if (!open) return head;
+  return head + \`<div class="wvb">\${w.goal ? \`<div class="small"><b>Goal:</b> \${E(w.goal)}</div>\` : ''}\${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>\`;
+}
+
+export default function waves(S, ui) {
+  const all = arr(S.waves), filter = ui.waveFilter || 'all', spend = on(S, 'spend');
+  const kind = (w) => (w.status === 'closed' || w.status === 'completed' ? w.status : 'open');
+  const loose = tasksOf(S).filter((t) => !all.some((w) => arr(w.tasks).includes(t.id)));
+  const select = \`<select data-act="wavefilter" aria-label="Show waves">\${['all', 'open', 'completed', 'closed'].map((k) => \`<option value="\${k}"\${k === filter ? ' selected' : ''}>\${k === 'all' ? 'All waves' : WORD[k]} (\${k === 'all' ? all.length : all.filter((w) => kind(w) === k).length})</option>\`).join('')}</select>\`;
+  const head = \`<div class="wv wvh\${spend ? '' : ' nospend'}" aria-hidden="true"><span>State</span><span>Wave</span><span>Title</span><span>Tasks passed</span>\${spend ? '<span>Spend / budget</span>' : ''}<span>Last change</span></div>\`;
+  const rows = ['open', 'completed', 'closed'].flatMap((k) => all.filter((w) => kind(w) === k && (filter === 'all' || filter === k)).map((w) => row(S, ui, w, k)));
+  if (loose.length && filter === 'all') rows.push(row(S, ui, { id: '~none', title: 'Tasks filed outside any wave', tasks: loose.map((t) => t.id) }, 'none'));
+  const nothing = !all.length ? card('', empty('No waves yet. Open one with', HINT.wave)) : !rows.length ? card('', '<div class="empty">No wave matches this filter.</div>') : '';
+  return title('Waves', 'Open a wave to see its tasks', all.length ? select : '') + nothing + (rows.length ? \`<div class="card waves\${spend ? '' : ' nospend'}">\${head}\${rows.join('')}</div>\` : '');
+}
+`,
+  "render.js": `// Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
+import { E, arr, obj, num, str, short, plural, money, on, mod, byId, card, cmd } from './lib.js';
+import how from './pages/how.js';
+import overview from './pages/overview.js';
+import board from './pages/board.js';
+import waves from './pages/waves.js';
+import activity from './pages/activity.js';
+import spend from './pages/spend.js';
+import timeline from './pages/timeline.js';
+import decisions from './pages/decisions.js';
+import standards from './pages/standards.js';
+import rules from './pages/rules.js';
+import { lessons, assumptions } from './pages/knowledge.js';
+import sources from './pages/sources.js';
+import { journey, people } from './pages/journey.js';
+import { taskDrawer, capDrawer } from './pages/drawer.js';
+
+export const PAGES = {
+  how: { title: 'How it works', group: 'guide', fn: how },
+  overview: { title: 'Overview', group: 'pipeline', fn: overview },
+  timeline: { title: 'Timeline', group: 'pipeline', module: 'runs', fn: timeline },
+  board: { title: 'Board', group: 'pipeline', fn: board },
+  waves: { title: 'Waves', group: 'pipeline', fn: waves },
+  activity: { title: 'Activity', group: 'pipeline', fn: activity },
+  spend: { title: 'Spend', group: 'pipeline', module: 'spend', fn: spend },
+  journey: { title: 'Journey', group: 'value', module: 'journey', fn: journey },
+  people: { title: 'People', group: 'value', module: 'journey', fn: people },
+  standards: { title: 'Goals & practices', group: 'governance', module: 'standards', fn: standards },
+  decisions: { title: 'Decisions', group: 'governance', fn: decisions },
+  lessons: { title: 'Lessons', group: 'governance', module: 'knowledge', fn: lessons },
+  assumptions: { title: 'Assumptions', group: 'governance', module: 'knowledge', fn: assumptions },
+  sources: { title: 'Sources', group: 'governance', module: 'sources', fn: sources },
+  rules: { title: 'Rules & path', group: 'governance', fn: rules },
+};
+const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards' };
+
+const ICON = (d, cls) => \`<svg class="\${cls}" viewBox="0 0 24 24" aria-hidden="true">\${d}</svg>\`;
+const CHEV = ICON('<path d="m9 6 6 6-6 6"/>', 'chev');
+export const GROUPS = [
+  { id: 'guide', title: 'Guide', icon: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>' },
+  { id: 'pipeline', title: 'Pipeline', icon: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>' },
+  { id: 'value', title: 'Value', icon: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12"/>' },
+  { id: 'governance', title: 'Governance', icon: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0z"/><path d="m19 7-3 6a3 3 0 0 0 6 0z"/>' },
+];
+
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+/** "#/board" is a page; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
+export function parseRoute(hash) {
+  const h = str(hash).replace(/^#\\/?/, '');
+  if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };
+  if (h.startsWith('cap/')) return { cap: safeDecode(h.slice(4)) };
+  const page = h.split('/')[0];
+  return { page: Object.hasOwn(PAGES, page) ? page : 'overview' };
+}
+
+export const broken = (S) => !!S && S.chain?.ok === false;
+
+export function brokenPage(S) {
+  const c = obj(S.chain);
+  return \`<div class="card broken" role="alert"><h2>The ledger does not replay</h2><p>No work is shown, because what the file says can no longer be trusted.</p>\${c.error ? \`<pre class="code">\${E(c.error)}</pre>\` : ''}<p>Run \${cmd('ldgr check')} to find the line. If a write was cut off between the append and the head pin, \${cmd('ldgr pin-head')} repairs it; anything else is refused until the file is restored.</p><div class="small">\${plural(num(c.lines), 'line')}\${c.head ? \` · last good head \${E(c.head)}\` : ''}</div></div>\`;
+}
+
+export function renderPage(S, page, ui) {
+  const p = PAGES[Object.hasOwn(PAGES, page) ? page : 'overview'];
+  if (broken(S)) return brokenPage(S);
+  if (p.module && !on(S, p.module)) return card('', \`<div class="empty">The \${E(MODULE_TITLES[p.module])} module is off for this project. Turn it on with \${cmd('ldgr module on ' + p.module)}</div>\`);
+  return p.fn(S, ui);
+}
+
+export function renderDrawer(S, route, ui) {
+  if (!S || broken(S)) return '';
+  if (route.task !== undefined) return taskDrawer(S, route.task, ui);
+  if (route.cap !== undefined) return on(S, 'journey') ? capDrawer(S, route.cap) : \`<button type="button" class="x" data-act="close" aria-label="Close">✕</button><h2 id="dtitle">Journey is off</h2><div class="small">The Journey module is off for this project.</div>\`;
+  return '';
+}
+
+export function navGroups(S) {
+  return GROUPS.map((g) => ({ ...g, pages: Object.entries(PAGES).filter(([, p]) => p.group === g.id && (!p.module || on(S, p.module))).map(([id, p]) => ({ id, title: p.title })) })).filter((g) => g.pages.length);
+}
+
+export function sidebar(S, page, open = {}, rail = false) {
+  return navGroups(S).map((g) => {
+    if (g.pages.length === 1) { const [p] = g.pages, on = p.id === page; return \`<section class="grp one"><a class="grph\${on ? ' on' : ''}" href="#/\${p.id}" title="\${E(p.title)}"\${on ? ' aria-current="page"' : ''}>\${ICON(g.icon, 'gi')}<span class="lbl">\${E(p.title)}</span></a></section>\`; }
+    const here = g.pages.some((p) => p.id === page), isOpen = Object.hasOwn(open, g.id) ? open[g.id] : here;
+    return \`<section class="grp\${isOpen ? ' open' : ''}\${here ? ' has-on' : ''}" data-g="\${g.id}"><button class="grph" type="button" data-act="nav" data-id="\${g.id}" aria-expanded="\${isOpen && !rail}" aria-controls="g-\${g.id}" title="\${g.title}">\${ICON(g.icon, 'gi')}<span class="lbl">\${g.title}</span>\${CHEV}</button><div class="grpb" id="g-\${g.id}"><div>\${g.pages.map((p) => \`<a href="#/\${p.id}"\${p.id === page ? ' class="on" aria-current="page"' : ''}>\${E(p.title)}</a>\`).join('')}</div></div></section>\`;
+  }).join('');
+}
+
+/** The status light and sentence in the header. */
+export function health(S) {
+  if (!S) return { level: 'amber', sentence: 'Loading…' };
+  if (broken(S)) return { level: 'red', sentence: 'Ledger broken · work is hidden until it replays' };
+  const attention = arr(S.attention), tasks = byId(S);
+  const level = attention.some((a) => a.tone === 'stop') ? 'red' : attention.some((a) => a.tone === 'warn') ? 'amber' : 'green';
+  const live = [...tasks.values()].find((t) => t.lane === 'in_progress'), next = tasks.get(str(arr(S.next)[0]));
+  const doing = live ? \`Working · \${str(live.id)} \${str(live.title)}\` : next ? \`Idle · next \${str(next.id)} \${str(next.title)}\` : !tasks.size ? 'New project · no tasks yet' : 'Idle · nothing ready';
+  const n = attention.filter((a) => a.tone !== 'info').length;
+  return { level, sentence: short(doing, 90) + (n ? \` · \${n} need attention\` : ' · all clear') };
+}
+
+export function chainPill(S) {
+  const c = obj(S?.chain);
+  return broken(S) ? { cls: 'pill bad', long: \`✕ chain broken · \${plural(num(c.lines), 'line')}\`, short: '✕ broken', tip: str(c.error) }
+    : { cls: 'pill', long: '✓ Intact', short: '✓ Intact', tip: \`\${plural(num(c.lines), 'entry', 'entries')}, none changed or missing. Last: \${str(c.head)}\` };
+}
+
+export function footer(S) {
+  if (!S) return '—';
+  const s = mod(S, 'spend');
+  const spent = on(S, 'spend') && !broken(S) ? \` · \${money(s.total)}\${s.guard === null || s.guard === undefined ? '' : ' of ' + money(s.guard)}\` : '';
+  return \`\${plural(num(S.chain?.lines), 'entry', 'entries')}\${E(spent)}\`;
+}
+`
+}, template: {
+  "claude/guard.mjs": `#!/usr/bin/env node
+// Claude Code PreToolUse guard: the ledger is written only by the ldgr tool, and a released contract version is never edited.
+// Exit 2 blocks the call and shows the reason. It stops accidents, not a determined writer: code run by an interpreter is not read.
+// The hash chain, head pin and release records are what detect tampering.
+//
+// Protected: a .ledger/ folder and everything in it. Writable by hand: config.yaml and contract versions not yet released (but
+// neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+
+// ---------- which paths ----------
+
+function judge(path, destructive) {
+  const parts = path.replaceAll('\\\\', '/').split('/');
+  const at = parts.lastIndexOf('.ledger');
+  // Removing or moving a folder that holds a ledger takes the ledger with it.
+  if (at < 0) return destructive && existsSync(join(path, '.ledger'));
+  const rest = parts.slice(at + 1).filter(Boolean);
+  if (rest[0] === 'contract' && /^v\\d+\\.\\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(parts.slice(0, at + 3).join('/'), 'release.yaml'));
+  if (rest.length === 1 && rest[0] === 'config.yaml') return destructive;
+  return true;
+}
+
+/** Judged as written and as the links lead. */
+function isProtected(path, destructive) {
+  if (judge(path, destructive)) return true;
+  let head = path;
+  const tail = [];
+  while (!existsSync(head) && head !== dirname(head)) { tail.unshift(basename(head)); head = dirname(head); }
+  try { return judge(join(realpathSync(head), ...tail), destructive); } catch { return false; }
+}
+
+const braces = (word) => {
+  const m = /^(.*?)\\{([^{}]*,[^{}]*)\\}(.*)$/.exec(word);
+  return m ? m[2].split(',').slice(0, 32).flatMap((x) => braces(m[1] + x + m[3])) : [word];
+};
+
+/** What a shell would make of a path argument: braces, ~ and globs, from the folder the command runs in. */
+function paths(word, dir) {
+  return braces(word).flatMap((w) => {
+    const full = resolve(dir, w.replace(/^~(?=\\/|$)/, homedir()));
+    if (!/[*?[]/.test(full)) return [full];
+    let found = [''];
+    for (const segment of full.split('/').slice(1)) {
+      if (!/[*?[]/.test(segment)) { found = found.map((f) => \`\${f}/\${segment}\`); continue; }
+      const re = new RegExp(\`^\${segment.replace(/[.+^\${}()|\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\?/g, '.')}$\`);
+      found = found.flatMap((f) => {
+        try { return readdirSync(f || '/').filter((n) => re.test(n) && (segment.startsWith('.') || !n.startsWith('.'))).map((n) => \`\${f}/\${n}\`); } catch { return []; }
+      }).slice(0, 500);
+    }
+    return found.length ? found : [full];
+  });
+}
+
+// ---------- the shell, as far as it matters here ----------
+
+/** Reads a script into simple commands: their words and redirections, heredoc bodies, and any command substitutions. */
+function parse(src) {
+  const commands = [];
+  const inner = [];
+  let command = { words: [], writes: [], bodies: [] };
+  let word = null, redirect = null, i = 0;
+  const waiting = [];
+  const add = (s) => { word = (word ?? '') + s; };
+  const push = () => {
+    if (word === null) return;
+    if (redirect === '<<<') command.bodies.push(word);
+    else if (redirect && redirect !== '<' && !(redirect.endsWith('&') && /^(\\d+|-)$/.test(word))) command.writes.push(word);
+    else if (!redirect) command.words.push(word);
+    redirect = null;
+    word = null;
+  };
+  const end = () => {
+    push();
+    if (command.words.length || command.writes.length) commands.push(command);
+    command = { words: [], writes: [], bodies: [] };
+  };
+  /** The text inside $( ... ) or ( ... ) starting at \`from\`, stepping over quotes and heredocs; returns it and where it ends. */
+  const group = (from) => {
+    let depth = 0, j = from;
+    const docs = [];
+    for (; j < src.length; j++) {
+      const c = src[j];
+      if (c === '\\\\') j++;
+      else if (c === "'") { const k = src.indexOf("'", j + 1); j = k < 0 ? src.length : k; }
+      else if (c === '"') { for (j++; j < src.length && src[j] !== '"'; j++) if (src[j] === '\\\\') j++; }
+      else if (c === '<' && src[j + 1] === '<' && src[j + 2] !== '<') {
+        const m = /^<<-?[ \\t]*(['"]?)([^\\s'";&|<>()]+)\\1/.exec(src.slice(j));
+        if (m) { docs.push(m[2]); j += m[0].length - 1; }
+      } else if (c === '\\n' && docs.length) {
+        while (docs.length) {
+          const delim = docs.shift();
+          let k = j + 1;
+          for (;;) {
+            const stop = src.indexOf('\\n', k);
+            const line = src.slice(k, stop < 0 ? src.length : stop);
+            k = stop < 0 ? src.length : stop + 1;
+            if (line.trim() === delim || stop < 0) break;
+          }
+          j = k - 1;
+        }
+      } else if (c === '(') depth++;
+      else if (c === ')' && --depth === 0) break;
+    }
+    return [src.slice(from + 1, j), j + 1];
+  };
+  const substitution = () => {
+    if (src[i] === '$' && src[i + 1] === '(') { const [text, next] = group(i + 1); inner.push(text); add('$()'); i = next; return true; }
+    if (src[i] === '\`') { const k = src.indexOf('\`', i + 1); const stop = k < 0 ? src.length : k; inner.push(src.slice(i + 1, stop)); add('$()'); i = stop + 1; return true; }
+    return false;
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '\\\\') { if (src[i + 1] !== '\\n') add(src[i + 1] ?? ''); i += 2; }
+    else if (c === "'") { const k = src.indexOf("'", i + 1); const stop = k < 0 ? src.length : k; add(src.slice(i + 1, stop)); i = stop + 1; }
+    else if (c === '"') {
+      add('');
+      for (i++; i < src.length && src[i] !== '"';) {
+        if (src[i] === '\\\\' && '"\\\\$\`\\n'.includes(src[i + 1])) { add(src[i + 1] === '\\n' ? '' : src[i + 1]); i += 2; }
+        else if (!substitution()) add(src[i++]);
+      }
+      i++;
+    } else if (substitution()) continue;
+    else if (c === '#' && word === null) { while (i < src.length && src[i] !== '\\n') i++; }
+    else if (c === '\\n') {
+      end();
+      i++;
+      while (waiting.length) {
+        const { delim, owner } = waiting.shift();
+        const body = [];
+        while (i < src.length) {
+          const stop = src.indexOf('\\n', i);
+          const line = src.slice(i, stop < 0 ? src.length : stop);
+          i = stop < 0 ? src.length : stop + 1;
+          if (line.trim() === delim) break;
+          body.push(line);
+        }
+        owner.bodies.push(body.join('\\n'));
+      }
+    } else if (c === ' ' || c === '\\t' || c === '\\r') { push(); i++; }
+    else if (c === '<' && src[i + 1] === '<' && src[i + 2] !== '<') {
+      push();
+      const m = /^<<-?[ \\t]*(['"]?)([^\\s'";&|<>()]+)\\1/.exec(src.slice(i));
+      if (m) waiting.push({ delim: m[2], owner: command });
+      i += m ? m[0].length : 2;
+    } else if (c === '<' || c === '>' || (c === '&' && src[i + 1] === '>')) {
+      if (/^\\d+$/.test(word ?? '')) word = null;
+      push();
+      const op = /^(<<<|&>>|&>|>>|>\\||>&|<>|<&|<|>)/.exec(src.slice(i))[0];
+      redirect = op === '<&' ? '<' : op;
+      i += op.length;
+    } else if (';|&()'.includes(c)) { end(); i++; }
+    else { add(c); i++; }
+  }
+  end();
+  return { commands, inner };
+}
+
+// ---------- which commands write ----------
+
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+const WRAPPERS = new Set(['sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nohup', 'nice', 'ionice', 'time', 'timeout', 'stdbuf', 'setsid', 'xargs']);
+const KEYWORDS = new Set(['{', '}', '!', 'if', 'then', 'else', 'elif', 'while', 'until', 'do']);
+
+/** The program and its arguments, past shell keywords, settings and programs that only run another. */
+function program(words) {
+  let w = [...words];
+  for (;;) {
+    while (w.length && (KEYWORDS.has(w[0]) || /^[A-Za-z_]\\w*\\+?=/.test(w[0]))) w.shift();
+    const name = basename(w[0] ?? '');
+    if (!WRAPPERS.has(name)) return [name, w.slice(1)];
+    w.shift();
+    while (w.length && (w[0].startsWith('-') || /^[A-Za-z_]\\w*=/.test(w[0]) || (name === 'timeout' && /^\\d+(\\.\\d+)?[smhd]?$/.test(w[0])))) {
+      const flag = w.shift();
+      if ((name === 'sudo' && /^-[ugpC]$/.test(flag)) || (name === 'nice' && flag === '-n')) w.shift();
+    }
+  }
+}
+
+const plain = (args) => {
+  const stop = args.indexOf('--');
+  return [...args.slice(0, stop < 0 ? args.length : stop).filter((a) => !a.startsWith('-')), ...(stop < 0 ? [] : args.slice(stop + 1))];
+};
+const has = (args, letter, long) => args.some((a) => (a.startsWith('--') ? long && a.split('=')[0] === long : new RegExp(\`^-[A-Za-z]*\${letter}\`).test(a)));
+const target = (args) => {
+  const t = args.findIndex((a) => a === '-t' || a === '--target-directory');
+  const eq = args.find((a) => a.startsWith('--target-directory='));
+  return t >= 0 ? args[t + 1] : eq ? eq.slice(eq.indexOf('=') + 1) : plain(args).at(-1);
+};
+
+const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (existsSync(join(d, '.ledger'))) return true; if (d === dirname(d)) return false; } };
+
+/** 'restore' for a git command that would roll the ledger back, true for one that would write it, else false. */
+function git(args, cwd) {
+  let dir = cwd;
+  let i = 0;
+  for (; i < args.length && args[i].startsWith('-'); i++) {
+    if (args[i] === '-C') dir = resolve(dir, args[++i] ?? '.');
+    else if (args[i] === '-c') i++;
+  }
+  const [verb, ...rest] = args.slice(i);
+  const hits = (list) => list.some((a) => paths(a.replace(/^:\\/:?/, ''), dir).some((p) => isProtected(p, true)));
+  const stop = rest.indexOf('--');
+  const named = stop >= 0 ? rest.slice(stop + 1) : plain(rest).filter((a) => a === '.' || a.startsWith(':/') || /[*?[]/.test(a) || existsSync(resolve(dir, a)));
+  if (verb === 'rm' || verb === 'mv') return !rest.includes('--cached') && hits(plain(rest));
+  if (verb === 'checkout' || verb === 'switch') {
+    if ((has(rest, 'f', '--force') || rest.includes('--discard-changes')) && ledgerAbove(dir)) return 'restore';
+    return verb === 'checkout' && !has(rest, 'b') && !has(rest, 'B') && hits(named) ? 'restore' : false;
+  }
+  if (verb === 'restore') return !((has(rest, 'S', '--staged')) && !has(rest, 'W', '--worktree')) && hits(plain(rest)) ? 'restore' : false;
+  if (verb === 'reset') return ['--hard', '--merge', '--keep'].some((f) => rest.includes(f)) && ledgerAbove(dir) ? 'restore' : false;
+  if (verb === 'clean') {
+    if (!has(rest, 'f', '--force') || has(rest, 'n', '--dry-run')) return false;
+    if (plain(rest).length) return hits(plain(rest));
+    return (has(rest, 'd') || has(rest, 'x') || has(rest, 'X')) && ledgerAbove(dir);
+  }
+  if (verb === 'stash') {
+    const sub = rest.find((a) => !a.startsWith('-'));
+    if (sub && !['push', 'save'].includes(sub)) return false;
+    return (stop >= 0 ? hits(rest.slice(stop + 1)) : ledgerAbove(dir)) ? 'restore' : false;
+  }
+  return false;
+}
+
+/** Why a script would change the ledger or a released contract, or null. Follows cd, shells given a script, and substitutions. */
+function writes(script, cwd, depth = 0) {
+  if (depth > 6) return 'it is nested too deeply to read';
+  const { commands, inner } = parse(script);
+  for (const s of inner) { const why = writes(s, cwd, depth + 1); if (why) return why; }
+  let dir = cwd;
+  for (const command of commands) {
+    const change = (list, destructive = false) => list.filter((a) => a !== undefined).flatMap((a) => paths(a, dir)).some((p) => isProtected(p, destructive));
+    const no = 'this command would change the ledger or a released contract';
+    if (change(command.writes)) return no;
+    const [name, args] = program(command.words);
+    if (name === 'cd' || name === 'pushd') {
+      dir = paths(args.find((a) => !a.startsWith('-')) ?? '~', dir)[0];
+      continue;
+    }
+    if (SHELLS.has(name) || name === 'eval') {
+      const c = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
+      const scripts = name === 'eval' ? [args.join(' ')] : c >= 0 ? [args[c + 1] ?? ''] : command.bodies;
+      for (const s of scripts) { const why = writes(s, dir, depth + 1); if (why) return why; }
+      continue;
+    }
+    let bad = false;
+    if (['rm', 'rmdir', 'unlink', 'shred'].includes(name)) bad = change(plain(args), true);
+    else if (name === 'mv') bad = change(plain(args).slice(0, -1), true) || change([target(args)]);
+    else if (['cp', 'install', 'rsync', 'scp', 'ln'].includes(name)) {
+      const to = target(args);
+      // Copying a .ledger folder onto a project that has one replaces its ledger.
+      bad = change([to], args.includes('--delete')) || (to !== undefined && plain(args).some((a) => basename(a) === '.ledger' && a !== to && existsSync(join(resolve(dir, to), '.ledger'))));
+    } else if (name === 'tee' || name === 'truncate') bad = change(plain(args));
+    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') bad = change(plain(args).slice(1));
+    else if (name === 'dd') bad = change(args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)));
+    else if (name === 'sed' || name === 'perl') {
+      if (has(args, 'i', '--in-place')) {
+        const scripted = args.some((a) => /^-[A-Za-z]*[ef]$/.test(a) || a.startsWith('--expression') || a.startsWith('--file'));
+        bad = change(plain(args).slice(scripted ? 0 : 1));
+      }
+    } else if ((name === 'awk' || name === 'gawk') && args.includes('inplace')) bad = change(plain(args).slice(1));
+    else if (name === 'find' && (args.includes('-delete') || args.some((a, i) => /^-(exec|ok)/.test(a) && /^(rm|mv|truncate|shred)$/.test(basename(args[i + 1] ?? ''))))) {
+      const first = args.findIndex((a) => a.startsWith('-') || a === '!' || a === '(');
+      const from = args.slice(0, first < 0 ? args.length : first);
+      const inside = from.filter((a) => resolve(dir, a).split('/').includes('.ledger'));
+      const named = args.some((a) => /ledger/.test(a)) && !args.includes('-prune');
+      bad = change(inside, true) || (named && from.some((a) => ledgerAbove(resolve(dir, a))));
+    } else if (name === 'git') {
+      const kind = git(args, dir);
+      if (kind === 'restore') return 'restoring from git would roll the ledger back. If that is what is wanted, a person runs it in their own terminal';
+      bad = Boolean(kind);
+    }
+    if (bad) return no;
+  }
+  return null;
+}
+
+// ---------- the hook ----------
+
+const deny = (why) => {
+  console.error(\`ldgr guard: \${why}. Write through ldgr (ldgr help); a released contract changes only as a new version (ldgr draft). \`
+    + 'Restoring .ledger/ from version control is for a person to run, not an agent.');
+  process.exit(2);
+};
+
+try {
+  const input = JSON.parse(readFileSync(0, 'utf8'));
+  const given = input.tool_input ?? {};
+  const cwd = input.cwd ?? process.cwd();
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+    const path = given.file_path ?? given.notebook_path;
+    if (path && isProtected(resolve(cwd, path), false)) deny(\`\${path} is not edited by hand\`);
+  } else if (input.tool_name === 'Bash') {
+    const why = writes(String(given.command ?? ''), cwd);
+    if (why) deny(why);
+  }
+  process.exit(0);
+} catch (e) {
+  deny(\`the tool call could not be read (\${e.message})\`);
+}
+`,
+  "contract-v1.0/capabilities/first-capability.yaml": `# Template: one capability per file; the file name is its id. Replace every value.
+id: first-capability
+name: First capability
+definition: what this capability does, in one line
+tier: v1 must
+confirmed: null
+entities:
+  - {name: First entity, note: the business record this capability owns}
+goals:
+  - id: first-capability.first-goal
+    title: What a customer can do once this goal is met
+    why: why it matters to them
+    acceptance: [What must be true to call it met]
+    serves_via: []
+    functions: []
+`,
+  "contract-v1.0/experience.yaml": `# Template: the experience overlay. OPTIONAL. Cohorts and personas gather requirements (needs at each moment), awareness (their
+# state of mind) and delight (what would surprise them well). Every mental-state claim carries its basis: sourced, inferred or hypothesis.
+cohorts:
+  C01: {name: Your main cohort, basis: hypothesis, reasoning: "Why you believe they behave this way"}
+personas:
+  P01: {name: Your main persona, cohorts: [C01], drives: [what_they_want], frictions: [what_puts_them_off], delights: [what_would_surprise_them_well]}
+moments:
+  M01: {stage: first-stage, viewpoints: {P01: {needs: "What they need here", friction: "What would make them leave"}}}
+outcomes:
+  O01: {name: The outcome they get, moments: [M01], personas: [P01], measures: [a_number_you_can_count]}
+stories:
+  S01: {outcome: O01, area: first-capability, story: "As <persona>, I <do this>, so <I get this>.", domains: [D01], acceptance: ["How you know it is true"]}
+measure_records:
+  a_number_you_can_count: {task: T1}
+`,
+  "contract-v1.0/journey.yaml": `# Template: the customer journey, used when the journey module is on.
+# Keep it when you want work to line up with value. Each level's goal serves the level above, so a task can say which customer moment it
+# serves (requirements), where the customer is when it matters (awareness) and, with experience.yaml, what would surprise them well (delight).
+# Replace every value below with your own; examples/fixit/ shows a finished one. Then: ldgr release v1.1 --by <you>
+definitions:
+  stage: A step in the customer's whole journey with you, from first contact until they leave; named simply, from a standard journey model.
+  domain: A bucket of work inside one stage, named as a noun, never a goal; it holds the records its work produces, first to last.
+  capability: What your product can do inside one domain; it owns its entities, and its goals serve the domain's goal.
+  function: The way a capability achieves one of its goals; never a list of create, read, update and delete.
+lifecycle: name the journey model your stages follow
+stages:
+  - {id: first-stage, name: First stage, question: The question the customer is asking here, goal: What must be true before they move on}
+domains:
+  - {id: D01, stage: first-stage, name: First domain, goal: What this bucket of work achieves for the stage, definition: "Holds <records>, from <first record> to <last record>. Not <the neighbouring domain's work>.", capabilities: [first-capability]}
+`,
+  "contract-v1.0/north-star.yaml": `# Template: the north star, in the owner's own words. Every goal is checked against it. OPTIONAL.
+name: Your project
+statement: Who you serve, what you give them back, and how you will know.
+positioning: What you are not sold as, and what you are.
+`,
+  "contract-v1.0/rules/ledger.yaml": `# The ledger's rules. The engine (core/engine.mjs) enforces the day-one list; a test holds the two equal. Change them in a new version.
+# Modules add their own rules while they are on; \`ldgr view\` lists what is in force.
+purpose: One append-only file records who did what, where, when, and the evidence. Any agent or person can pick up from it.
+structure:
+  wave: W<n>, a batch of tasks worked with one agent's context; closed only by a ceremony
+  task: T<n>, with title, acceptance criteria, needs and optional steps
+  step: a small ordered piece of a task, done by the same agent
+  bug: B<n>, a task plus severity, blast radius and the evidence that it fails
+  ceremony: C<n>, reviews a finished wave (patterns, stale work, opportunities, focus) and closes it
+  opportunity: I<n>, a pooled improvement; becomes work only when a task cites it
+  decision: D<n>, settled with evidence; reopened only with new evidence
+  line: L<n>, one record; everything above is told in lines
+focus:
+  focus: by default the order filed; a ceremony may append a focus line that moves work up, with the reason and evidence
+  order: the next task is computed; there is no typed task priority
+bugs:
+  severity: [high, medium, low]
+  blast: [code, component, container, system]
+  priority: computed, never typed; P1 only when severity is high and blast is container or wider; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
+  block_is_not_a_bug: a block is the reason work stopped; it becomes a bug only when evidence shows a defect
+  routing: a high bug becomes a task; low and medium go to the pool
+done_and_validators:
+  done: cites evidence; a task that names a validator needs that validator's receipt
+  exception: a failing validator refuses done unless an exception line gives the reason and evidence
+enforcement:
+  modes: [warn, enforce]
+  warn: the line goes through and a warning line is appended with the rule, what was wrong and the fix
+  promotion: after warning on 3 separate tasks a rule shows ready to enforce; a decision line citing those warnings turns it on
+  ready_after: 3
+  day_one:
+    why: letting these through costs more to undo than stopping now
+    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule]
+  imported: a line imported from an older ledger records history; it never warns and is not refused for missing evidence
+limits:
+  why: a line is read by every agent after it; detail lives in a file the line names
+  text: 200
+  field: 500
+  evidence: 10
+  notes: 5
+  over: text, a field or evidence over its limit is refused and nothing is written; an agent's notes past the limit, counted per task since it was last started, warn
+stale:
+  rule: a task in progress with no new line past the window is flagged, so another agent may take it over; a ceremony decides whether it still matters
+  window_hours: 48
+five_rules:
+  - One line per fact, appended, never edited.
+  - No evidence, no decision.
+  - Completed is not closed; only a ceremony closes a wave.
+  - A miss is a post-mortem, not an automatic new task.
+  - Never read the whole file; the reader answers one question.
+line:
+  always: [id, ts, kind, who, text, prev]
+  prev: the sha256 of the line before it exactly as written, so an edited, removed or moved line breaks the chain
+  head_pin: ledger.jsonl.head holds the line count, the last line's hash and the file size, so a truncated file is refused
+  release: each released contract version is recorded here with the fingerprint of every file, and checked against it
+  ts: ISO 8601 UTC with milliseconds and Z
+states:
+  task: open, in_progress, completed (done, not yet judged), passed, failed; also blocked, retry, dropped
+  wave: open until every member is passed, dropped, or failed with its post-mortem; then completed; closed only by a ceremony
+`
+} };
+
+// core/assets.mjs
+function folder(root) {
+  const names = (dir = "") => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? names(`${dir}${e.name}/`) : e.isFile() ? [`${dir}${e.name}`] : []).sort();
+  return { names, read: (name) => names().includes(name) ? readFileSync(join(root, name), "utf8") : null };
+}
+var memory = (files) => ({ names: () => Object.keys(files), read: (name) => Object.hasOwn(files, name) ? files[name] : null });
+var HERE = dirname(fileURLToPath(import.meta.url));
+var KIT = resolve(HERE, "..");
+var CONSOLE = embedded_default ? memory(embedded_default.console) : folder(join(KIT, "console"));
+var TEMPLATE = embedded_default ? memory(embedded_default.template) : folder(join(KIT, "template"));
+var VERSION = embedded_default ? embedded_default.version : JSON.parse(readFileSync(join(KIT, "package.json"), "utf8")).version;
+var TOOL = embedded_default ? fileURLToPath(import.meta.url) : join(KIT, "dist", "ldgr.mjs");
+var toolText = () => existsSync(TOOL) ? readFileSync(TOOL, "utf8") : null;
+
+// modules/journey.mjs
+var COVERAGE = ["full", "partial", "unknown"];
+function spaceOf(c) {
+  if (!c?.journey.domains?.length) return null;
+  return {
+    stages: new Set(c.journey.stages.map((s) => s.id)),
+    domains: new Map(c.journey.domains.map((d) => [d.id, d.stage])),
+    capabilities: new Map(c.journey.domains.flatMap((d) => (d.capabilities ?? []).map((id) => [id, d.id]))),
+    goals: new Map(Object.values(c.capabilities).flatMap((x) => (x.goals ?? []).map((g) => [g.id, x.id]))),
+    order: c.order
+  };
+}
+function checkSpace(st, l, S3, { bad: bad2, soft }) {
+  const unknown = (what, id, where) => bad2("unknown-space", `${what} "${id}" is not in the contract`, `use a ${what} id from ${where}`);
+  if (l.kind === "focus") {
+    for (const x of l.order) if (!S3.domains.has(x) && !S3.capabilities.has(x) && !st.tasks[x] && !st.waves[x]) unknown("domain or capability", x, "the contract");
+    return;
+  }
+  const goal = l.kind === "wave" ? void 0 : l.goal;
+  if (l.stage && !S3.stages.has(l.stage)) unknown("stage", l.stage, "the contract journey");
+  if (l.domain && !S3.domains.has(l.domain)) unknown("domain", l.domain, "the contract journey");
+  for (const c of [l.capability, ...l.capabilities ?? []].filter(Boolean)) if (!S3.capabilities.has(c)) unknown("capability", c, "the contract");
+  if (goal && !S3.goals.has(goal)) unknown("goal", goal, "a capability in the contract");
+  if (!["wave", "task"].includes(l.kind)) return;
+  if (goal && l.capability && S3.goals.get(goal) !== l.capability) soft("space-mismatch", `goal ${goal} belongs to ${S3.goals.get(goal)}, not ${l.capability}`, "name the goal's own capability");
+  if (l.capability && l.domain && S3.capabilities.get(l.capability) !== l.domain) soft("space-mismatch", `capability ${l.capability} sits in ${S3.capabilities.get(l.capability)}, not ${l.domain}`, "name the capability's own domain");
+  if (l.domain && l.stage && S3.domains.get(l.domain) !== l.stage) soft("space-mismatch", `domain ${l.domain} sits in stage ${S3.domains.get(l.domain)}, not ${l.stage}`, "name the domain's own stage");
+}
+function capability(st, c, id) {
+  const k = c.capabilities[id] ?? {};
+  const work = Object.values(st.tasks).filter((t) => t.capability === id);
+  return {
+    id,
+    name: k.name ?? id,
+    definition: k.definition ?? "",
+    tier: k.tier ?? "",
+    entities: k.entities ?? [],
+    goals: (k.goals ?? []).map((g) => ({
+      id: g.id,
+      title: g.title ?? g.id,
+      why: g.why ?? "",
+      acceptance: g.acceptance ?? [],
+      future: st.mod.journey.drafts[g.id]?.future ?? g.future ?? "",
+      functions: g.functions ?? [],
+      tasks: work.filter((t) => t.goal === g.id).map((t) => t.id)
+    })),
+    tasks: work.map((t) => t.id),
+    passed: work.filter((t) => t.status === "passed").length,
+    active: work.filter((t) => ["in_progress", "blocked"].includes(shown(st, t))).length,
+    stories: Object.entries(c.experience.stories ?? {}).filter(([, s]) => s.area === id).map(([sid, s]) => ({ id: sid, story: s.story ?? "", outcome: s.outcome ?? "" }))
+  };
+}
+var flags = (names) => ({
+  flags: names.map((n) => `--${n}`),
+  usage: names.map((n) => `[--${n} <id>]`).join(" "),
+  line: ({ flag }) => Object.fromEntries(names.map((n) => [n, flag.one(`--${n}`)]))
+});
+var journey_default = {
+  id: "journey",
+  on: { journey: ["yes"] },
+  kinds: ["goal", "draft", "proof", "answer"],
+  dayOne: ["unknown-space", "bad-coverage"],
+  rules: ["space-mismatch", "spans-capabilities", "wave-spans-domains", "no-area", "no-future"],
+  // Contract files this module needs. Setup copies them from the template into a new, unreleased contract version to be filled in.
+  seeds: ["journey.yaml", "capabilities", "experience.yaml", "north-star.yaml"],
+  init: ({ contract: contract2 }) => ({ space: spaceOf(contract2), goals: bare(), drafts: bare(), proof: bare(), answers: null }),
+  check(st, l, ctx) {
+    const { bad: bad2, soft, replay: replay2 } = ctx;
+    if (l.kind === "goal" || l.kind === "draft") {
+      if (!l.goal) bad2("unknown-space", `a ${l.kind} line names its goal`, "add the goal id");
+      if (l.coverage !== void 0 && !COVERAGE.includes(l.coverage)) bad2("bad-coverage", `coverage "${l.coverage}"`, `use one of: ${COVERAGE.join(", ")}`);
+    }
+    if (replay2) return;
+    if (l.kind === "draft" && !l.draft?.future) soft("no-future", "a draft needs a future", "say what the goal looks like when it is met");
+    if (l.kind === "task") {
+      if (/^B\d+$/.test(l.task) && !l.capability) soft("no-area", "a bug names the capability it is in", "add --capability <id>");
+      if ((l.capabilities ?? []).length > 1) soft("spans-capabilities", `${l.task} spans ${l.capabilities.join(", ")}`, "split it into one task per capability");
+      const wave = l.wave && st.waves[l.wave]?.domain;
+      if (wave && l.domain && wave !== l.domain) soft("wave-spans-domains", `${l.task} is in ${l.domain} but wave ${l.wave} works in ${wave}`, "put it in a wave for its own domain");
+    }
+    const S3 = st.mod.journey.space;
+    if (S3 && ["wave", "task", "opportunity", "goal", "draft", "focus"].includes(l.kind)) checkSpace(st, l, S3, ctx);
+  },
+  commit(st, l) {
+    const m = st.mod.journey;
+    if (l.kind === "goal") {
+      const g = m.goals[l.goal] ??= { current: "", tasks: [], coverage: "unknown" };
+      for (const k of ["current", "tasks", "coverage", "coverage_note"]) if (l[k] !== void 0) g[k] = l[k];
+    }
+    if (l.kind === "draft") m.drafts[l.goal] = l.draft;
+    if (l.kind === "proof") m.proof[l.title] = l.tasks ?? [];
+    if (l.kind === "answer") m.answers = l.answers;
+  },
+  // Work is taken in journey order (stage, domain, capability) unless a focus line says otherwise.
+  rank(st, t) {
+    const i = st.mod.journey.space?.order.indexOf(t.capability) ?? -1;
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  },
+  extend: {
+    task: flags(["stage", "domain", "capability", "goal"]),
+    wave: flags(["stage", "domain"]),
+    opportunity: flags(["capability"])
+  },
+  verbs: {},
+  view(st, { contract: c }) {
+    const x = c?.experience ?? {};
+    const list2 = (o) => Object.entries(o ?? {}).map(([id, v]) => ({ id, ...v }));
+    return {
+      stages: st.mod.journey.space ? c.journey.stages.map((s) => ({
+        id: s.id,
+        name: s.name ?? s.id,
+        question: s.question ?? "",
+        goal: s.goal ?? "",
+        domains: c.journey.domains.filter((d) => d.stage === s.id).map((d) => ({
+          id: d.id,
+          name: d.name ?? d.id,
+          goal: d.goal ?? "",
+          definition: d.definition ?? "",
+          capabilities: (d.capabilities ?? []).map((id) => capability(st, c, id))
+        }))
+      })) : [],
+      people: { personas: list2(x.personas), outcomes: list2(x.outcomes), moments: list2(x.moments) }
+    };
+  },
+  attention: (st) => st.mod.journey.space ? [] : [{ tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release", href: "#/journey" }]
+};
+
+// modules/knowledge.mjs
+var REPEATED = 3;
+var LISTED = 10;
+var TYPES = { lesson: { list: "lessons", prefix: "K" }, assumption: { list: "assumptions", prefix: "A" } };
+var active = (rows) => rows.filter((r) => !r.superseded);
+function patterns(st) {
+  const n = /* @__PURE__ */ new Map();
+  for (const l of active(st.mod.knowledge.lessons)) if (l.pattern) n.set(l.pattern, (n.get(l.pattern) ?? 0) + 1);
+  return [...n].map(([pattern, count]) => ({ pattern, count })).sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
+}
+var entry = (kind) => ({
+  usage: `${kind} "one sentence"${kind === "lesson" ? " --pattern <tag>" : ""} [--scope <where>] [--supersedes ${TYPES[kind].prefix}1]`,
+  flags: ["--pattern", "--scope", "--supersedes"].filter((f) => kind === "lesson" || f !== "--pattern"),
+  id: new RegExp(`^${TYPES[kind].prefix}\\d+$`),
+  line: ({ id, who, text, flag }) => ({
+    kind,
+    who,
+    [kind]: id,
+    text,
+    pattern: flag.one("--pattern"),
+    scope: flag.one("--scope"),
+    supersedes: flag("--supersedes").length ? flag("--supersedes") : void 0
+  })
+});
+var knowledge_default = {
+  id: "knowledge",
+  on: { runs: ["agents"] },
+  kinds: ["lesson", "assumption"],
+  dayOne: ["bad-entry"],
+  rules: ["no-pattern"],
+  init: () => ({ lessons: [], assumptions: [] }),
+  assignId(st, l) {
+    const t = TYPES[l.kind];
+    if (t && !l[l.kind]) l[l.kind] = nextId(t.prefix, st.mod.knowledge[t.list].map((r) => r.id));
+  },
+  check(st, l, { bad: bad2, soft }) {
+    const t = TYPES[l.kind];
+    if (!t) return;
+    const rows = st.mod.knowledge[t.list];
+    const id = l[l.kind];
+    if (!new RegExp(`^${t.prefix}\\d+$`).test(id) || rows.some((r) => r.id === id)) bad2("bad-entry", `${l.kind} id "${id}" is taken or not ${t.prefix}<number>`, "leave the id out");
+    for (const old of l.supersedes ?? []) if (!rows.some((r) => r.id === old)) bad2("bad-entry", `no ${l.kind} "${old}" to supersede`, `name an existing ${l.kind} id`);
+    if (l.kind === "lesson" && !l.pattern) soft("no-pattern", "a lesson names the pattern it shows, so repeats can be counted", "add --pattern <short-tag>");
+  },
+  commit(st, l) {
+    const t = TYPES[l.kind];
+    if (!t) return;
+    const rows = st.mod.knowledge[t.list];
+    for (const r of rows) if ((l.supersedes ?? []).includes(r.id)) r.superseded = true;
+    rows.push({ id: l[l.kind], ts: l.ts, text: l.text, ...l.kind === "lesson" ? { pattern: l.pattern ?? "" } : {}, scope: l.scope ?? "project", superseded: false });
+  },
+  verbs: {
+    lesson: entry("lesson"),
+    assumption: entry("assumption"),
+    lessons: {
+      usage: `lessons [word]    what was learned, newest first (at most ${LISTED}); a word narrows it by pattern, scope or text`,
+      run: ({ st, args }) => {
+        const word = args.join(" ").toLowerCase();
+        const hits = active(st.mod.knowledge.lessons).filter((l) => [l.pattern, l.scope, l.text].some((x) => String(x).toLowerCase().includes(word))).reverse();
+        for (const l of hits.slice(0, LISTED)) console.log(`${l.id}  [${l.pattern || "no pattern"}] ${l.text.slice(0, LIMITS.text)}${l.scope === "project" ? "" : ` (${l.scope})`}`);
+        if (hits.length > LISTED) console.log(`and ${hits.length - LISTED} more: narrow it with a word`);
+        if (!hits.length) console.log("no lesson matches");
+        return 0;
+      }
+    }
+  },
+  brief: (st, t) => active(st.mod.knowledge.lessons).filter((l) => ["project", t.id, t.capability, t.domain].includes(l.scope)).slice(-3).flatMap((l) => wrapped("lesson", `${l.id} ${l.text}`)),
+  go: (st) => {
+    const top = patterns(st).slice(0, 3);
+    return top.length ? [`Lesson patterns: ${top.map((p) => `${p.pattern} x${p.count}`).join(", ")}`] : [];
+  },
+  view(st) {
+    const { lessons, assumptions } = st.mod.knowledge;
+    return { lessons: [...lessons].reverse(), assumptions: [...assumptions].reverse(), patterns: patterns(st) };
+  },
+  attention: (st) => patterns(st).filter((p) => p.count >= REPEATED).map((p) => ({ tone: "info", why: `The "${p.pattern}" lesson has repeated ${p.count} times: fix the cause or make it a rule`, href: "#/lessons", id: p.pattern }))
+};
+
+// modules/recheck.mjs
+import { spawn } from "node:child_process";
+var CLAIM_MAX = 4e3;
+var OUTPUT_MAX = 1024 * 1024;
+var TIMEOUT_MAX_S = 2147483;
+var INSIDE = "LDGR_IN_RERUN";
+var SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
+var refuse = (message, fix) => {
+  throw new Violation("rerun", message, fix);
+};
+var outside = (verb) => {
+  if (process.env[INSIDE]) refuse(`${verb} was called from inside a rerun command`, "a rerun command only looks and prints; report work done from the session");
+};
+function words(command) {
+  const out = [];
+  let cur = null, quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (quote === '"' && c === "\\" && '"\\'.includes(command[i + 1] ?? "")) cur += command[++i];
+      else cur += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      cur ??= "";
+    } else if (c === "\\" && i + 1 < command.length) cur = (cur ?? "") + command[++i];
+    else if (/\s/.test(c)) {
+      if (cur !== null) out.push(cur);
+      cur = null;
+    } else cur = (cur ?? "") + c;
+  }
+  if (quote) refuse(`the command has an unclosed quote: ${command}`, "close the quote");
+  if (cur !== null) out.push(cur);
+  return out;
+}
+function parts(command) {
+  const args = words(command);
+  const env = {};
+  while (args.length && /^[A-Za-z_]\w*=/.test(args[0])) {
+    const a = args.shift();
+    env[a.slice(0, a.indexOf("="))] = a.slice(a.indexOf("=") + 1);
+  }
+  if (!args[0] || args.some((a) => a.includes("\0"))) refuse("the rerun command names no program", "give a command that prints one JSON line");
+  return { args, env };
+}
+var canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
+function runRerun(command, { cwd, timeoutMs = 3e5 }) {
+  const { args, env } = parts(command);
+  const fix = "fix the command: exit 0 and print exactly one line holding a JSON object (send other output to stderr)";
+  return new Promise((done, fail) => {
+    const group = process.platform !== "win32";
+    let child;
+    try {
+      child = spawn(args[0], args.slice(1), { cwd, env: { ...process.env, ...env, [INSIDE]: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: group });
+    } catch (e) {
+      fail(new Violation("rerun", `'${command}' could not run: ${e.message}`, fix));
+      return;
+    }
+    let out = "", err = "", size = 0, over = false, settled2 = false;
+    const kill = () => {
+      if (!child.pid) return;
+      try {
+        if (group) process.kill(-child.pid, "SIGKILL");
+        else child.kill("SIGKILL");
+      } catch {
+      }
+    };
+    const signalled = (name) => {
+      kill();
+      process.exit(128 + SIGNALS[name]);
+    };
+    for (const name of Object.keys(SIGNALS)) process.on(name, signalled);
+    process.on("exit", kill);
+    const finish = (error, value) => {
+      if (settled2) return;
+      settled2 = true;
+      clearTimeout(timer);
+      kill();
+      for (const name of Object.keys(SIGNALS)) process.removeListener(name, signalled);
+      process.removeListener("exit", kill);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+      if (error) fail(new Violation("rerun", error, fix));
+      else done(value);
+    };
+    const judge = (code, signal) => {
+      if (over) return finish(`'${command}' printed more than ${OUTPUT_MAX} bytes`);
+      if (code !== 0) return finish(`'${command}' ${signal ? `was stopped by ${signal}` : `exited ${code}`}${err.trim() ? `: ${err.trim().split("\n").at(-1).slice(0, 200)}` : ""}`);
+      const lines = out.split("\n").filter((l) => l.trim());
+      if (lines.length !== 1) return finish(`'${command}' printed ${lines.length} lines; it must print exactly one JSON line`);
+      let value = null;
+      try {
+        value = JSON.parse(lines[0]);
+      } catch {
+      }
+      if (!value || typeof value !== "object" || Array.isArray(value)) return finish(`'${command}' printed a line that is not a JSON object`);
+      const claim = JSON.stringify(canonical(value));
+      if (claim.length > CLAIM_MAX) return finish(`'${command}' printed ${claim.length} characters, limit ${CLAIM_MAX}`);
+      return finish(null, claim);
+    };
+    const timer = setTimeout(() => finish(`'${command}' did not finish within ${timeoutMs / 1e3} s and was stopped`), timeoutMs);
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (d) => {
+      size += Buffer.byteLength(d);
+      if (size > OUTPUT_MAX) {
+        over = true;
+        out = "";
+        kill();
+      } else out += d;
+    });
+    child.stderr?.on("data", (d) => {
+      err = (err + d).slice(-4e3);
+    });
+    child.on("error", (e) => finish(`'${command}' could not run: ${e.message}`));
+    child.on("close", judge);
+    child.on("exit", (code, signal) => setTimeout(() => judge(code, signal), 1e3).unref());
+  });
+}
+var timeoutOf = (config) => Math.min(Number(config.rerun_timeout_s) > 0 ? Number(config.rerun_timeout_s) : 300, TIMEOUT_MAX_S) * 1e3;
+async function verifyAll({ project, st, config, who, append: append2 }) {
+  outside("verify-all");
+  const { commands, claims } = st.mod.recheck;
+  const ids = Object.keys(claims).filter((id) => commands[id] && st.tasks[id] && st.tasks[id].status !== "dropped");
+  const changed = [];
+  for (const id of ids) {
+    try {
+      const now = await runRerun(commands[id], { cwd: project.root, timeoutMs: timeoutOf(config) });
+      if (now !== claims[id]) {
+        changed.push(id);
+        console.log(`changed: ${id}
+  claimed ${claims[id]}
+  now     ${now}`);
+      }
+    } catch (e) {
+      if (!(e instanceof Violation)) throw e;
+      changed.push(id);
+      console.log(`changed: ${id}
+  ${e.message}`);
+    }
+  }
+  const matched = ids.length - changed.length;
+  const r = append2(project, { kind: "recheck", who, total: ids.length, matched, changed, text: `verify-all: ${matched} of ${ids.length} claims hold` });
+  if (!r.ok) {
+    console.log(`refused: ${r.why}`);
+    return 1;
+  }
+  console.log(JSON.stringify({ total: ids.length, matched, changed }));
+  return changed.length ? 1 : 0;
+}
+var recheck_default = {
+  id: "recheck",
+  on: { recheck: ["yes"] },
+  kinds: ["recheck"],
+  dayOne: ["bad-rerun", "no-claim", "bad-recheck"],
+  init: () => ({ commands: bare(), claims: bare(), doneAt: bare(), last: null }),
+  check(st, l, { bad: bad2, replay: replay2 }) {
+    if (l.rerun !== void 0 && (typeof l.rerun !== "string" || !l.rerun.trim())) bad2("bad-rerun", "rerun is a command", 'add --rerun "<command printing one JSON line>"');
+    if (l.rerun !== void 0 && !replay2) parts(l.rerun);
+    if (l.kind === "done" && !replay2 && !l.imported && st.mod.recheck.commands[l.task] && typeof l.claim !== "string") {
+      bad2("no-claim", `${l.task} has a rerun command and this done carries no claim`, "report it with ldgr done, which runs the command");
+    }
+    if (l.kind === "recheck" && !(Number.isInteger(l.total) && Number.isInteger(l.matched) && Array.isArray(l.changed))) bad2("bad-recheck", "a recheck line holds total, matched and changed", "run ldgr verify-all");
+  },
+  commit(st, l) {
+    const m = st.mod.recheck;
+    if (l.kind === "task" && l.rerun) m.commands[l.task] = l.rerun;
+    if (l.kind === "done" && typeof l.claim === "string") {
+      m.claims[l.task] = l.claim;
+      m.doneAt[l.task] = st.n;
+    }
+    if (l.kind === "recheck") m.last = { total: l.total, matched: l.matched, changed: l.changed, checked: l.ts, n: st.n };
+  },
+  extend: {
+    task: {
+      flags: ["--rerun"],
+      usage: '[--rerun "<command printing one JSON line>"]',
+      line: ({ flag }) => ({ rerun: flag.one("--rerun") })
+    },
+    done: {
+      // Runs before the line is written, outside the lock: only when the line would otherwise be accepted.
+      async prepare({ project, st, config, id, ev }) {
+        outside("done");
+        const command = st.mod.recheck.commands[id];
+        if (!command || st.tasks[id]?.status !== "in_progress" || !ev.length) return {};
+        return { claim: await runRerun(command, { cwd: project.root, timeoutMs: timeoutOf(config) }) };
+      }
+    }
+  },
+  verbs: {
+    "verify-all": { usage: "verify-all    run every rerun command again and list the claims that changed", run: verifyAll }
+  },
+  task: (st, t) => ({ rerun: st.mod.recheck.commands[t.id] ?? null, claim: st.mod.recheck.claims[t.id] ?? null }),
+  brief: (st, t) => st.mod.recheck.commands[t.id] ? [`rerun    ${st.mod.recheck.commands[t.id]}`] : [],
+  view(st) {
+    const l = st.mod.recheck.last;
+    return { total: l?.total ?? 0, matched: l?.matched ?? 0, changed: l?.changed ?? [], checked: l?.checked ?? null };
+  },
+  attention(st) {
+    const { last, doneAt } = st.mod.recheck;
+    if (!last) return [];
+    return last.changed.filter((id) => (doneAt[id] ?? 0) < last.n).map((id) => ({ tone: "stop", why: `${id}: its claim no longer holds (last verify-all)`, href: `#/task/${id}`, id }));
+  }
+};
+
+// modules/runs.mjs
+var FAR = 100 * 365 * 864e5;
+var STATES = ["running", "done", "failed", "stopped"];
+var ended = (r) => r.state !== "running";
+var late = (r, now) => !ended(r) && r.est_end != null && Date.parse(r.est_end) < Date.parse(now);
+var all = (st) => Object.values(st.mod.runs.runs);
+function eta(x) {
+  if (x === void 0) return void 0;
+  const rel = /^\+(\d+)([mhd])$/.exec(x);
+  if (rel) {
+    const after = Number(rel[1]) * { m: 6e4, h: 36e5, d: 864e5 }[rel[2]];
+    return after <= FAR ? new Date(Date.now() + after).toISOString() : x;
+  }
+  return Number.isNaN(Date.parse(x)) ? x : new Date(x).toISOString();
+}
+var runs_default = {
+  id: "runs",
+  on: { runs: ["jobs", "paid-models"] },
+  kinds: ["run"],
+  dayOne: ["bad-run"],
+  init: () => ({ runs: bare(), usd: bare() }),
+  assignId(st, l) {
+    if (l.kind === "run" && !l.run) l.run = nextId("R", Object.keys(st.mod.runs.runs));
+  },
+  check(st, l, { bad: bad2 }) {
+    if (l.kind !== "run") return;
+    const known = st.mod.runs.runs[l.run];
+    if (typeof l.run !== "string" || !/^\S{1,60}$/.test(l.run)) bad2("bad-run", "a run id is one word of at most 60 characters", "give an id without spaces, or leave it out");
+    if (!STATES.includes(l.state)) bad2("bad-run", `run state "${l.state}"`, `use one of: ${STATES.join(", ")}`);
+    if (known && ended(known)) bad2("bad-run", `run ${l.run} already ended (${known.state})`, "record a new run with a new id");
+    if (!known && (typeof l.what !== "string" || !l.what.trim())) bad2("bad-run", "a new run says what runs", 'add --what "..."');
+    if (l.est_end !== void 0 && Number.isNaN(Date.parse(l.est_end))) bad2("bad-run", `"${l.est_end}" is not a time`, "use --eta +30m, +2h, +1d or a date-time");
+    if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
+  },
+  commit(st, l) {
+    const m = st.mod.runs;
+    if (l.kind === "run") {
+      const r = m.runs[l.run] ??= { id: l.run, what: "", where: "", task: null, state: "running", started: l.ts, ended: null, est_end: null, collect: null };
+      for (const k of ["what", "where", "task", "est_end", "collect"]) if (l[k] !== void 0) r[k] = l[k];
+      r.state = l.state;
+      if (ended(r)) r.ended = l.ts;
+    }
+    if (l.kind !== "plan" && l.run && isAmount(l.usd)) m.usd[l.run] = Number(((m.usd[l.run] ?? 0) + l.usd).toPrecision(12));
+  },
+  verbs: {
+    run: {
+      usage: 'run [id] --what "..." [--where "..."] [--state running|done|failed|stopped] [--eta +30m] [--collect "cmd"] [--task T1]',
+      flags: ["--what", "--where", "--state", "--eta", "--collect", "--task"],
+      id: /^\S+$/,
+      line: ({ id, who, text, flag, st }) => {
+        const known = st.mod.runs.runs[id];
+        const state = flag.one("--state") ?? known?.state ?? "running";
+        return {
+          kind: "run",
+          who,
+          run: id,
+          what: flag.one("--what") ?? (known ? void 0 : text || void 0),
+          where: flag.one("--where"),
+          state,
+          est_end: eta(flag.one("--eta")),
+          collect: flag.one("--collect"),
+          task: flag.one("--task"),
+          text: text || `run ${id ? `${id} ` : ""}${state}`
+        };
+      }
+    },
+    runs: {
+      usage: "runs    what is running now, and what is late",
+      run: ({ st }) => {
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        const live = all(st).filter((r) => !ended(r));
+        for (const r of live) console.log(`${r.id}  ${late(r, now) ? "LATE" : "running"}  ${r.what}${r.where ? ` (${r.where})` : ""}${r.collect ? `  collect: ${r.collect}` : ""}`);
+        if (!live.length) console.log("nothing is running");
+        return 0;
+      }
+    }
+  },
+  brief: (st, t) => all(st).filter((r) => r.task === t.id && !ended(r)).map((r) => `running  ${r.id} ${r.what}${r.collect ? `; collect: ${r.collect}` : ""}`),
+  go: (st, { now }) => {
+    const live = all(st).filter((r) => !ended(r));
+    return live.length ? ["Running now", ...live.map((r) => `  - ${r.id} ${late(r, now) ? "(late) " : ""}${r.what}${r.collect ? `; collect: ${r.collect}` : ""}`)] : [];
+  },
+  view(st, { now }) {
+    const running = all(st).filter((r) => !ended(r)).map((r) => ({ id: r.id, what: r.what, where: r.where, task: r.task, started: r.started, est_end: r.est_end, late: late(r, now), collect: r.collect }));
+    const recent = all(st).filter(ended).sort((a, b) => b.ended.localeCompare(a.ended)).slice(0, 20).map((r) => ({ id: r.id, what: r.what, where: r.where, task: r.task, state: r.state, started: r.started, ended: r.ended, usd: st.mod.runs.usd[r.id] ?? null }));
+    return { running, recent };
+  },
+  attention(st, { now }) {
+    return [
+      ...all(st).filter((r) => late(r, now)).map((r) => ({ tone: "warn", why: `Run ${r.id} is late: ${r.what}`, href: "#/timeline", id: r.id })),
+      ...all(st).filter((r) => r.state === "failed" && Date.parse(now) - Date.parse(r.ended) < 864e5).map((r) => ({ tone: "warn", why: `Run ${r.id} failed: ${r.what}`, href: "#/timeline", id: r.id }))
+    ];
+  }
+};
+
+// modules/sessions.mjs
+var LIMIT = 5;
+var cut = (s, n = 100) => String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s);
+var isBlocked = (h) => h.blocked && h.blocked.toLowerCase() !== "none";
+var fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ["step", "done", "verdict", "drop"].includes(l.kind)));
+function nextStep(st, h) {
+  if (fresh(st, h)) return `${h.task ? `${h.task}: ` : ""}${h.next}`;
+  const tasks = Object.values(st.tasks);
+  const waiting = tasks.find((t) => t.status === "completed");
+  if (waiting) return `${waiting.id} is done and needs a verdict from another agent (ldgr verdict ${waiting.id} --result pass|fail --evidence type:ref)`;
+  const stuck = tasks.find((t) => t.status === "blocked" || t.status === "failed" && !t.pendingRetry);
+  if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === "blocked" ? stuck.blockedBy : "record a post-mortem, then decide"}`;
+  const live = tasks.find((t) => t.status === "in_progress");
+  if (live) return `${live.id}: ${live.steps[live.step] ? `step ${live.step + 1}, ${live.steps[live.step]}` : `finish it (ldgr done ${live.id} --evidence type:ref)`}`;
+  const first = ready(st)[0];
+  if (first) return `${first.task}: ${first.title} (ldgr brief ${first.task}, then ldgr start ${first.task})`;
+  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed");
+  if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
+  return 'nothing is open: file the next piece of work (ldgr task "..." --accept "...")';
+}
+function brief2(st, config, now) {
+  const h = st.mod.sessions.handoff;
+  const out = [`${config.name}: session brief`, "", "Next step", `  ${nextStep(st, h)}`];
+  const stops = attention(st, { now }).filter((a) => a.tone !== "info");
+  out.push("", "Blocked", ...stops.length ? stops.slice(0, LIMIT).map((a) => `  - ${cut(a.why)}`) : ["  nothing"]);
+  if (stops.length > LIMIT) out.push(`  and ${stops.length - LIMIT} more`);
+  out.push("", "Where we stopped");
+  if (h) out.push(`  handoff by ${h.who}, ${h.ts.slice(0, 10)}${h.task ? `, on ${h.task}` : ""}: did ${cut(h.did)}; next ${cut(h.next)}${h.why ? `; why ${cut(h.why)}` : ""}${isBlocked(h) ? `; blocked ${cut(h.blocked)}` : ""}`);
+  const work = [...st.lines.values()].filter((l) => ["start", "step", "done", "verdict", "block"].includes(l.kind)).slice(-3);
+  out.push(...work.map((l) => `  - ${l.ts.slice(0, 10)} ${l.who}: ${cut(l.task && !String(l.text).startsWith(l.task) ? `${l.task} ${l.text}` : l.text, 90)}`));
+  if (!h && !work.length) out.push("  no work recorded yet");
+  const open = Object.values(st.tasks).filter((t) => !["passed", "dropped"].includes(t.status));
+  out.push("", "Open tasks", ...open.length ? open.slice(0, LIMIT + 1).map((t) => `  - ${t.id} [${shown(st, t).replace("_", " ")}] ${cut(t.title, 70)}`) : ["  none"]);
+  if (open.length > LIMIT + 1) out.push(`  and ${open.length - LIMIT - 1} more (ldgr ready)`);
+  const decisions = st.decisionLog.filter((d) => !d.superseded).slice(-LIMIT).reverse();
+  out.push("", "Active decisions", ...decisions.length ? decisions.map((d) => `  - ${d.id} ${cut(d.text)}`) : ["  none"]);
+  for (const m of st.on) {
+    const section = m.go?.(st, { config, now }) ?? [];
+    if (section.length) out.push("", ...section);
+  }
+  return out.join("\n");
+}
+var sessions_default = {
+  id: "sessions",
+  on: { runs: ["agents"] },
+  kinds: ["handoff"],
+  dayOne: ["bad-handoff"],
+  init: () => ({ handoff: null }),
+  check(st, l, { bad: bad2 }) {
+    if (l.kind !== "handoff") return;
+    for (const f of ["did", "next"]) if (typeof l[f] !== "string" || !l[f].trim()) bad2("bad-handoff", `a handoff says what was done and what comes next; "${f}" is missing`, 'ldgr handoff [T1] --did "..." --next "..."');
+    if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
+  },
+  commit(st, l) {
+    if (l.kind !== "handoff") return;
+    st.mod.sessions.handoff = { ts: l.ts, who: l.who, task: l.task ?? null, did: l.did, next: l.next, why: l.why ?? "", blocked: l.blocked ?? "none", n: st.n };
+  },
+  verbs: {
+    handoff: {
+      usage: 'handoff [T1] --did "..." --next "..." [--why "..."] [--blocked "..."]',
+      flags: ["--did", "--next", "--why", "--blocked"],
+      id: /^[TB]\d+$/,
+      line: ({ id, who, flag }) => ({
+        kind: "handoff",
+        who,
+        task: id,
+        did: flag.one("--did"),
+        next: flag.one("--next"),
+        why: flag.one("--why"),
+        blocked: flag.one("--blocked") ?? "none",
+        text: cut(`handoff: ${flag.one("--next") ?? ""}`)
+      })
+    },
+    go: {
+      usage: "go    one screen: next step, blocked, where we stopped, open tasks, decisions",
+      run: ({ st, config }) => {
+        console.log(brief2(st, config, (/* @__PURE__ */ new Date()).toISOString()));
+        return 0;
+      }
+    }
+  },
+  view(st) {
+    const h = st.mod.sessions.handoff;
+    if (!h) return { handoff: null };
+    const { n, ...handoff } = h;
+    return { handoff };
+  },
+  attention(st) {
+    const h = st.mod.sessions.handoff;
+    if (!h || !isBlocked(h) || !fresh(st, h)) return [];
+    return [{ tone: "stop", why: `Waiting: ${h.blocked}`, href: h.task ? `#/task/${h.task}` : "#/overview", id: h.task ?? "" }];
+  }
+};
+
+// modules/sources.mjs
+import { createHash as createHash2 } from "node:crypto";
+import { readFileSync as readFileSync2 } from "node:fs";
+var norm = (h) => String(h ?? "").trim().toLowerCase();
+function fileHash(path) {
+  try {
+    return createHash2("sha256").update(readFileSync2(path)).digest("hex");
+  } catch (e) {
+    throw new Violation("bad-source", `cannot read ${path}: ${e.code}`, "give a readable file, or --hash");
+  }
+}
+var sources_default = {
+  id: "sources",
+  on: { research: ["yes"] },
+  kinds: ["source"],
+  dayOne: ["bad-source-line", "duplicate-source"],
+  init: () => ({ items: [] }),
+  check(st, l, { bad: bad2 }) {
+    if (l.kind !== "source") return;
+    if (typeof l.url !== "string" || !l.url.trim()) bad2("bad-source-line", "a source line states its address", "add --url <address>");
+    if (typeof l.content_hash !== "string" || !norm(l.content_hash)) bad2("bad-source-line", "a source line holds a hash of its content", "add --hash <hash> or --file <path>");
+    const same2 = st.mod.sources.items.find((s) => norm(s.hash) === norm(l.content_hash));
+    if (same2) bad2("duplicate-source", `this content is already recorded (${same2.url}, ${same2.ts.slice(0, 10)})`, "use the recorded source; do not collect it again");
+    if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
+  },
+  commit(st, l) {
+    if (l.kind === "source") st.mod.sources.items.push({ ts: l.ts, url: l.url, hash: l.content_hash, task: l.task ?? null });
+  },
+  verbs: {
+    source: {
+      usage: 'source --url <address> (--hash <h> | --file <path>) [--task T1] ["note"]',
+      flags: ["--url", "--hash", "--file", "--task"],
+      line: ({ who, text, flag }) => {
+        const url = flag.one("--url");
+        const hash = flag.one("--hash") ?? (flag.one("--file") ? fileHash(flag.one("--file")) : void 0);
+        return { kind: "source", who, url, content_hash: hash, task: flag.one("--task"), text: text || `source ${url ?? ""}`.slice(0, LIMITS.text) };
+      }
+    },
+    "has-source": {
+      usage: "has-source <address|hash>    exit 0 when already recorded, 1 when not",
+      run: ({ st, args }) => {
+        if (!args[0]) {
+          console.log("usage: ldgr has-source <address|hash>");
+          return 2;
+        }
+        const hits = st.mod.sources.items.filter((s) => s.url === args[0] || norm(s.hash) === norm(args[0]));
+        for (const s of hits) console.log(`yes  ${s.url}  ${s.hash}  ${s.ts.slice(0, 10)}${s.task ? `  ${s.task}` : ""}`);
+        if (!hits.length) console.log("no");
+        return hits.length ? 0 : 1;
+      }
+    }
+  },
+  view(st) {
+    const items = [...st.mod.sources.items].reverse();
+    return { total: items.length, items };
+  }
+};
+
+// modules/spend.mjs
+var MONEY = ["usd", "est_usd", "budget", "cost"];
+var EPS = 1e-9;
+var round = (x) => Number(x.toPrecision(12));
+var usd = (x) => `$${x !== 0 && Math.abs(x) < 1e-3 ? Number(x.toPrecision(3)) : x.toFixed(x && Math.abs(x) < 1 ? 3 : 2)}`;
+var orNone = (x) => x == null ? "none" : usd(x);
+var day = (ts) => new Date(ts).toISOString().slice(0, 10);
+var total = (rows, key = "usd") => round(rows.reduce((a, r) => a + r[key], 0));
+var S = (st) => st.mod.spend;
+var spent = (st, keep = () => true) => total(S(st).entries.filter(keep));
+var reserved = (st, keep = () => true) => total(Object.values(S(st).plans).filter((p) => p.open && keep(p)), "est");
+var taskSpent = (st, id) => spent(st, (e) => e.task === id);
+var exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
+var guardOf = (st) => S(st).guard !== void 0 ? S(st).guard : st.config.budget ?? null;
+var settled = (st, l) => l.kind !== "cost" ? [] : Object.values(S(st).plans).filter((p) => p.open && (p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
+function origin(st, l) {
+  const m = S(st);
+  const plan = l.kind === "cost" && l.plan ? m.plans[l.plan] ?? null : null;
+  const ofRun = l.kind === "cost" && !plan && l.run ? Object.values(m.plans).filter((p) => p.run === l.run) : [];
+  const open = ofRun.filter((p) => p.open);
+  const mine = (open.length ? open : ofRun).filter((p) => !l.task || p.task === l.task);
+  const only = (key) => {
+    const all2 = [...new Set(mine.map((p) => p[key]))];
+    return all2.length === 1 ? all2[0] : null;
+  };
+  const runTask = l.run ? only("task") ?? m.runTasks[l.run] ?? null : null;
+  const task = l.task ?? plan?.task ?? runTask;
+  const wave = task && st.tasks[task] ? st.tasks[task].wave : l.wave ?? plan?.wave ?? only("wave");
+  return { plan, ofRun, mine, runTask, task: task ?? null, wave: wave ?? null };
+}
+function checkOrigin(st, l, bad2) {
+  const o = origin(st, l);
+  if (o.plan?.task && l.task !== o.plan.task) bad2("bad-plan", `plan ${o.plan.id} is for ${o.plan.task}, not ${l.task}`, "leave --task out: the plan names it");
+  if (l.run && !o.plan) {
+    if (o.ofRun.length && !o.mine.length) bad2("bad-plan", `run ${l.run} was not planned for ${l.task}`, "leave --task out, or name the plan with --plan");
+    if (new Set(o.mine.filter((p) => p.open).map((p) => `${p.task}/${p.wave}`)).size > 1) bad2("bad-plan", `run ${l.run} has open plans for more than one task or wave`, "name the plan with --plan");
+    if (o.runTask && l.task && l.task !== o.runTask) bad2("bad-plan", `run ${l.run} is for ${o.runTask}, not ${l.task}`, "leave --task out: the run names it");
+  }
+  const t = o.task ? st.tasks[o.task] : null;
+  if (t && l.wave && l.wave !== t.wave) bad2("wave-mismatch", `${o.task} is ${t.wave ? `in wave ${t.wave}` : "in no wave"}, not ${l.wave}`, "leave --wave out: the task decides it");
+  if (o.plan?.wave && o.wave !== o.plan.wave) bad2("wave-mismatch", `plan ${o.plan.id} is for wave ${o.plan.wave}, not ${o.wave ?? "no wave"}`, "leave --wave and --task out: the plan names them");
+  if (!t && !o.plan && l.wave && o.wave !== l.wave) bad2("wave-mismatch", `this money belongs to wave ${o.wave}, not ${l.wave}`, "leave --wave out");
+}
+function checkPlan(st, l, bad2) {
+  const recorded = S(st).guard ?? null;
+  const set2 = st.config.budget ?? null;
+  if (recorded !== set2) bad2("guard-unrecorded", `config.yaml sets the spending guard to ${orNone(set2)} and the ledger records ${orNone(recorded)}`, "the owner says which is right: ldgr budget <usd|none> records it");
+  const fits = (rule, what, committed2, limit, fix) => {
+    if (limit != null && committed2 + l.est_usd > limit + EPS) bad2(rule, `${what}: ${usd(committed2)} committed and ${usd(l.est_usd)} more is over ${usd(limit)}`, fix);
+  };
+  const o = origin(st, l);
+  fits("plan-over-guard", "project guard", spent(st) + reserved(st), guardOf(st), "plan less, settle an open plan with its real cost, or have the owner raise the guard (ldgr budget)");
+  fits("plan-over-wave", `wave ${o.wave} budget`, spent(st, (e) => e.wave === o.wave) + reserved(st, (p) => p.wave === o.wave), st.waves[o.wave]?.budget, "plan less, or file the work in a wave with room");
+  fits("plan-over-task", `task ${o.task} budget`, taskSpent(st, o.task) + reserved(st, (p) => p.task === o.task), st.tasks[o.task]?.budget, "plan less, or file the rest as its own task");
+}
+function warnCost(st, l, soft) {
+  const o = origin(st, l);
+  const gone = new Set(settled(st, l).map((p) => p.id));
+  const after = (keep) => round(spent(st, keep) + reserved(st, (p) => !gone.has(p.id) && keep(p)) + l.usd);
+  const over = (rule, what, keep, limit, fix) => {
+    if (limit != null && after(keep) > limit + EPS) soft(rule, `${what}: ${usd(after(keep))} spent and reserved is over ${usd(limit)}`, fix);
+  };
+  over("cost-over-guard", "project guard", () => true, guardOf(st), "stop paid work until the owner raises the guard");
+  if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, "stop paid work on this wave and tell the owner");
+  if (o.task) over("cost-over-task", `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, "block the task with the cause and write a post-mortem");
+  const plan = S(st).plans[l.plan];
+  if (plan && l.usd > plan.est * 1.2 + EPS) soft("over-estimate", `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, "estimate the next plan from this real figure");
+}
+var spend_default = {
+  id: "spend",
+  on: { runs: ["paid-models"] },
+  kinds: ["cost", "plan"],
+  dayOne: ["bad-amount", "bad-tokens", "bad-plan", "wave-mismatch", "guard-unrecorded", "plan-over-guard", "plan-over-wave", "plan-over-task"],
+  rules: ["budget-exhausted", "over-budget", "cost-over-guard", "cost-over-wave", "cost-over-task", "over-estimate"],
+  init: () => ({ entries: [], plans: bare(), runTasks: bare(), guard: void 0 }),
+  /** What a decision that switches this module on, or a new project, records about its settings. */
+  opening: (config) => ({ guard: config.budget ?? null }),
+  assignId(st, l) {
+    if (l.kind === "plan" && !l.plan) l.plan = nextId("P", Object.keys(S(st).plans));
+    if (l.kind !== "plan" && l.kind !== "cost") return;
+    const o = origin(st, l);
+    if (o.task && !l.task) l.task = o.task;
+    if (o.wave && !l.wave) l.wave = o.wave;
+  },
+  check(st, l, { bad: bad2, soft, replay: replay2 }) {
+    for (const f of MONEY) if (l[f] !== void 0 && !isAmount(l[f])) bad2("bad-amount", `${f} must be a number of zero or more, not ${JSON.stringify(l[f])}`, "give a plain figure in USD, such as 0.25");
+    if (l.guard !== void 0 && l.guard !== null && !isAmount(l.guard)) bad2("bad-amount", `the guard is a number of zero or more, or none, not ${JSON.stringify(l.guard)}`, "ldgr budget <usd|none>");
+    if (l.tokens !== void 0 && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad2("bad-tokens", `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, "give --tokens as a count");
+    if (l.kind === "cost" || l.kind === "plan") {
+      if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
+      if (l.wave && !st.waves[l.wave]) bad2("unknown-wave", `no wave "${l.wave}"`, "name a wave that exists, or none");
+    }
+    if (l.kind === "cost") {
+      if (l.usd === void 0) bad2("bad-amount", "a cost line states what was paid", "add --usd <amount>");
+      if (l.plan && !S(st).plans[l.plan]) bad2("bad-plan", `no plan "${l.plan}"`, "name the plan the cost settles, or none");
+    }
+    if (l.kind === "plan") {
+      if (!(l.est_usd > 0)) bad2("bad-amount", "a plan reserves more than zero", "add --est <amount>");
+      if (!/^P\d+$/.test(l.plan) || S(st).plans[l.plan]) bad2("bad-plan", `plan id "${l.plan}" is taken or not P<number>`, "leave the id out");
+    }
+    if (replay2) return;
+    if (l.kind === "cost" || l.kind === "plan") checkOrigin(st, l, bad2);
+    if (l.kind === "plan") checkPlan(st, l, bad2);
+    if (l.kind === "cost") warnCost(st, l, soft);
+    const t = st.tasks[l.task];
+    if (l.kind === "start" && t && exhausted(st, t)) soft("budget-exhausted", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, "block it with the cause and write a post-mortem; do not keep spending");
+    if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, "fail a budget criterion, or record a decision that raises the budget");
+  },
+  commit(st, l) {
+    const m = S(st);
+    if (l.kind === "decision" && l.guard !== void 0) m.guard = l.guard;
+    if (l.run && l.task && l.kind !== "cost") m.runTasks[l.run] = l.task;
+    if (l.kind === "plan") {
+      if (!isAmount(l.est_usd)) return;
+      const o2 = origin(st, l);
+      m.plans[l.plan] = { id: l.plan, est: l.est_usd, task: o2.task, wave: o2.wave, run: l.run ?? null, open: true };
+      return;
+    }
+    const paid = l.usd ?? l.cost;
+    const o = origin(st, l);
+    const releases = settled(st, l);
+    if (isAmount(paid)) m.entries.push({ usd: paid, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task });
+    for (const p of releases) p.open = false;
+  },
+  extend: {
+    task: { flags: ["--budget"], usage: "[--budget <usd>]", line: ({ flag }) => ({ budget: toNumber(flag.one("--budget")) }) },
+    wave: { flags: ["--budget"], usage: "[--budget <usd>]", line: ({ flag }) => ({ budget: toNumber(flag.one("--budget")) }) }
+  },
+  verbs: {
+    cost: {
+      usage: 'cost --usd <n> [--task T1] [--wave W1] [--vendor name] [--tokens n] [--plan P1] [--run R1] ["what"]',
+      flags: ["--usd", "--task", "--wave", "--vendor", "--tokens", "--plan", "--run"],
+      line: ({ who, text, flag }) => ({
+        kind: "cost",
+        who,
+        usd: toNumber(flag.one("--usd")),
+        task: flag.one("--task"),
+        wave: flag.one("--wave"),
+        vendor: flag.one("--vendor"),
+        tokens: toNumber(flag.one("--tokens")),
+        plan: flag.one("--plan"),
+        run: flag.one("--run"),
+        text: text || `cost ${flag.one("--usd") ?? ""}`
+      })
+    },
+    plan: {
+      usage: 'plan --est <usd> [--task T1] [--wave W1] [--run R1] ["what"]    reserve before spending',
+      flags: ["--est", "--task", "--wave", "--run"],
+      id: /^P\d+$/,
+      line: ({ id, who, text, flag }) => ({
+        kind: "plan",
+        who,
+        plan: id,
+        est_usd: toNumber(flag.one("--est")),
+        task: flag.one("--task"),
+        wave: flag.one("--wave"),
+        run: flag.one("--run"),
+        text: text || `plan ${flag.one("--est") ?? ""}`
+      })
+    },
+    budget: {
+      usage: 'budget <usd|none> ["why"]    set the spending guard, recorded as a decision (ask the owner first)',
+      flags: ["--evidence"],
+      run: ({ args, who, evidence: evidence2, reconfigure: reconfigure2 }) => {
+        const [value, ...why] = args;
+        const amount = value === "none" ? null : toNumber(value);
+        if (amount !== null && !isAmount(amount)) throw new Violation("bad-amount", `"${value ?? ""}" is not an amount of zero or more`, "ldgr budget 50, or ldgr budget none");
+        return reconfigure2(({ commit: commit2 }) => {
+          const said = amount === null ? "removed" : `set to ${usd(amount)}`;
+          const r = commit2({ budget: amount ?? void 0 }, {
+            kind: "decision",
+            who,
+            guard: amount,
+            text: `spending guard ${said}${why.length ? `: ${why.join(" ")}` : ""}`,
+            evidence: [{ type: "config", ref: `budget=${amount ?? "none"}` }, ...evidence2]
+          });
+          console.log(`${r.lines[0].decision}: spending guard ${said}`);
+          return 0;
+        });
+      }
+    }
+  },
+  task: (st, t) => ({ usd: S(st).entries.some((e) => e.task === t.id) ? taskSpent(st, t.id) : null }),
+  wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
+  holds: exhausted,
+  brief: (st, t) => t.budget != null || S(st).entries.some((e) => e.task === t.id) ? [`spend    ${usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ""}`] : [],
+  go: (st) => [`Spend: ${usd(spent(st))}${guardOf(st) != null ? ` of ${usd(guardOf(st))} guard` : ""}, ${usd(reserved(st))} reserved`],
+  view(st, { now }) {
+    const { entries } = S(st);
+    const waves = [...Object.values(st.waves), { id: null, budget: null }].map((w) => ({ wave: w.id ?? "no wave", usd: spent(st, (e) => e.wave === w.id), budget: w.budget ?? null })).filter((w) => w.usd > 0 || w.budget != null);
+    const sumBy = (key) => entries.reduce((m, e) => m.set(key(e), round((m.get(key(e)) ?? 0) + e.usd)), /* @__PURE__ */ new Map());
+    let cum = 0;
+    const series = [...sumBy((e) => e.date)].sort((a, b) => a[0].localeCompare(b[0])).map(([date, x]) => ({ date, usd: x, cum: cum = round(cum + x) }));
+    return {
+      total: spent(st),
+      guard: guardOf(st),
+      reserved: reserved(st),
+      day: spent(st, (e) => e.date === day(now)),
+      by_wave: waves,
+      by_vendor: [...sumBy((e) => e.vendor ?? "unspecified")].map(([vendor, x]) => ({ vendor, usd: x })).sort((a, b) => b.usd - a.usd),
+      series
+    };
+  },
+  attention(st) {
+    const out = [];
+    const guard = guardOf(st);
+    const set2 = st.config.budget ?? null;
+    if ((S(st).guard ?? null) !== set2) out.push({ tone: "stop", why: `The spending limit in config.yaml (${orNone(set2)}) is not the recorded one (${orNone(S(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: "#/spend" });
+    const committed2 = round(spent(st) + reserved(st));
+    if (guard != null && committed2 > guard + EPS) out.push({ tone: "stop", why: `Spend and reservations are over the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
+    else if (guard > 0 && committed2 >= guard * 0.9) out.push({ tone: "warn", why: `Spend and reservations are near the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
+    for (const w of Object.values(st.waves)) {
+      const x = spent(st, (e) => e.wave === w.id);
+      if (w.budget != null && x > w.budget + EPS) out.push({ tone: "warn", why: `Wave ${w.id} is over budget: ${usd(x)} of ${usd(w.budget)}`, href: "#/spend", id: w.id });
+    }
+    for (const t of Object.values(st.tasks)) {
+      const x = taskSpent(st, t.id);
+      if (t.budget != null && x > t.budget + EPS) out.push({ tone: "warn", why: `${t.id} is over budget: ${usd(x)} of ${usd(t.budget)}`, href: `#/task/${t.id}`, id: t.id });
+    }
+    return out;
+  }
+};
+
+// modules/standards.mjs
+var MANY = 7;
+var CONFIDENCE = { here: "proven here", elsewhere: "proven elsewhere", new: "new: try it first" };
+var LAB = "tried once, in a lab";
+var START = "starting point";
+var PACKS = {
+  base: ["all", LAB, [
+    ["The spec decides. Report a gap as an unknown; never fill it with a rule or a gate of your own", "every refusal traces to the spec"],
+    ["A failure, a repeat, or two at once never leaves a wrong or a double record", "fail a save, repeat a request, send two together; count the records"],
+    ["Anything about people or money can be explained later: who, what, when", "do each action once; find its entry"],
+    ["Refuse bad input with a clear reason and save nothing", "try missing, empty, wrong and impossible values"],
+    ["Prove it from an empty start, using only what the spec gives, as a stranger would", "the first test sets nothing up by hand"]
+  ]],
+  money: ["money", LAB, [["Count money in whole cents", "add 0.10 and 0.20 a hundred times"], ["Every balance can be rebuilt from its records", "add up the records; compare to the cent"]]],
+  ui: ["ui", START, [["One main action on each screen", "a stranger says what to do in five seconds"], ["Works by keyboard, on a phone and in dark mode", "do the main task each way"], ["Empty, loading and error states say what to do next", "force each one and read it"]]],
+  database: ["database", START, [["A change to a live table can be undone", "apply it, undo it, compare"], ["Rules that must hold live in the database", "write a bad row directly; it is refused"]]],
+  architecture: ["architecture", START, [["A new part needs a recorded decision", "compare what runs with the decisions"], ["Parts talk through an agreed contract", "break one side; its contract test fails first"]]],
+  ai: ["ai", START, [["Judge quality on cases never used for tuning", "count the cases both sets share: 0"], ["Every answer points to its source", "find each quote word for word"], ["Running it again never pays twice", "rerun finished items; count paid calls: 0"]]],
+  "new-ground": ["new-ground", START, [["Answer first the question that could end the project", "wave 1 is one trial with a limit"], ["No, because: a failed idea is a result", "each miss has its figure and its cause"]]]
+};
+var S2 = (st) => st.mod.standards;
+var active2 = (rows) => rows.filter((r) => !r.superseded);
+var area = (x) => String(x).trim().toLowerCase().replace(/\s+/g, "-");
+var same = (a, b) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
+var applying = (st, id) => active2(S2(st).practices).filter((p) => p.area === "all" || (S2(st).tasks[id]?.areas ?? []).includes(p.area));
+var some = (list2) => list2.length ? list2 : void 0;
+var evidence = (flag) => some(flag("--evidence").map((x) => {
+  const at = x.indexOf(":");
+  return at > 0 ? { type: x.slice(0, at), ref: x.slice(at + 1) } : { type: x, ref: "" };
+}));
+var proven = (e) => Array.isArray(e) && e.length > 0 && e.every((x) => x?.type && x.ref);
+var figure = (g) => `${g.measure}: ${g.now ?? "not measured yet"}, target ${g.target}`;
+var record = (p) => p.judged ? `held on ${p.judged} checked ${p.judged === 1 ? "task" : "tasks"}, ${p.first} passed first time` : p.basis;
+function list(st) {
+  const { goals, approach: a } = S2(st), out = [];
+  out.push("Goals", ...active2(goals).length ? active2(goals).map((g) => `  ${g.id}  ${g.text}
+      ${figure(g)}`) : ['  none yet: ldgr goal "..." --measure "what is counted" --target "0 of 200"']);
+  out.push("", "Approach", a ? `  ${a.text} (${CONFIDENCE[a.confidence]})
+  tests: ${a.tests}${a.unknown.map((u) => `
+  unknown: ${u}`).join("")}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
+  out.push("", "Practices", ...active2(S2(st).practices).length ? active2(S2(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
+      check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
+  return out.join("\n");
+}
+var standards_default = {
+  id: "standards",
+  on: { runs: ["agents"] },
+  kinds: ["aim", "approach", "practice"],
+  dayOne: ["bad-standard"],
+  rules: ["many-practices", "no-aim"],
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, used: {} }),
+  assignId(st, l) {
+    if (l.kind === "aim" && !l.aim) l.aim = nextId("G", S2(st).goals.map((g) => g.id));
+    if (l.kind === "practice" && !l.practice) l.practice = nextId("S", S2(st).practices.map((p) => p.id));
+  },
+  check(st, l, { bad: bad2, soft, replay: replay2 }) {
+    const { goals, practices } = S2(st);
+    const wrong = (why, fix) => bad2("bad-standard", why, fix);
+    const need = (field, why, fix) => {
+      if (typeof l[field] !== "string" || !l[field].trim()) wrong(why, fix);
+    };
+    if (l.kind === "aim") {
+      if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, "leave the id out, or use G<number>");
+      const known = goals.find((g) => g.id === l.aim);
+      if (known) {
+        need("now", `${l.aim} exists; what is its latest figure?`, `ldgr goal ${l.aim} --now "0 of 200" --evidence type:ref (to change the goal itself, file a new one with --supersedes ${l.aim})`);
+        if (l.measure || l.target) wrong(`the measure of ${l.aim} does not move`, `file a new goal with --supersedes ${l.aim}`);
+      } else {
+        need("measure", "a goal says what is counted", 'add --measure "wrong balances"');
+        need("target", "a goal says what is good enough", 'add --target "0 of 200"');
+      }
+      if (l.now !== void 0 && !proven(l.evidence)) wrong("a figure needs evidence", "add --evidence type:ref");
+      for (const id of l.supersedes ?? []) if (!goals.some((g) => g.id === id)) wrong(`no goal "${id}" to supersede`, "name an existing goal");
+    }
+    if (l.kind === "practice") {
+      if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, "leave the id out");
+      need("check", "a practice nobody can check is only a wish", 'add --check "how someone else would test it"');
+      need("area", "a practice says where it applies", "add --area <area>, or --area all");
+      for (const id of l.supersedes ?? []) if (!practices.some((p) => p.id === id)) wrong(`no practice "${id}" to supersede`, "name an existing practice");
+      if (l.from && !st.mod.knowledge?.lessons?.some((k) => k.id === l.from)) wrong(`no lesson "${l.from}"`, "name the lesson it came from, or none");
+      const twin = active2(practices).find((p) => p.area === l.area && same(p.text, l.text) && !(l.supersedes ?? []).includes(p.id));
+      if (twin && !replay2) wrong(`${twin.id} already says this`, "nothing to do: it is held");
+      if (active2(practices).filter((p) => p.area === l.area && !(l.supersedes ?? []).includes(p.id)).length >= MANY) soft("many-practices", `"${l.area}" already holds ${MANY} practices`, "supersede one that has not helped; a short list gets followed");
+    }
+    if (l.kind === "approach") {
+      need("tests", "an approach says how it will be tested", 'add --tests "test first", "trial with a limit", "old against new" or "people try it"');
+      if (!Object.hasOwn(CONFIDENCE, l.confidence ?? "")) wrong(`confidence "${l.confidence ?? ""}"`, `use one of: ${Object.keys(CONFIDENCE).join(", ")}`);
+    }
+    if (l.kind === "task" && !replay2) {
+      for (const id of l.moves ?? []) if (!active2(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
+      if (active2(goals).length && !l.moves?.length) soft("no-aim", "a task names the goal it moves", `add --moves ${active2(goals)[0].id}, or ask why the task is here`);
+    }
+  },
+  commit(st, l) {
+    const m = S2(st), retire = (rows) => {
+      for (const r of rows) if ((l.supersedes ?? []).includes(r.id)) r.superseded = true;
+    };
+    if (l.kind === "aim") {
+      const known = m.goals.find((g) => g.id === l.aim);
+      if (known) Object.assign(known, { now: l.now, measured: l.ts });
+      else {
+        retire(m.goals);
+        m.goals.push({ id: l.aim, text: l.text, measure: l.measure, target: l.target, now: l.now ?? null, measured: l.now ? l.ts : null, superseded: false });
+      }
+    } else if (l.kind === "practice") {
+      retire(m.practices);
+      m.practices.push({ id: l.practice, text: l.text, check: l.check, area: l.area, basis: l.basis ?? "from this project", from: l.from ?? null, judged: 0, first: 0, superseded: false });
+    } else if (l.kind === "approach") m.approach = { text: l.text, tests: l.tests, confidence: l.confidence, unknown: l.unknown ?? [], ts: l.ts, who: l.who };
+    else if (l.kind === "task") m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], judged: false };
+    else if (l.kind === "start") m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
+    else if (l.kind === "verdict" && m.tasks[l.task] && !m.tasks[l.task].judged) {
+      m.tasks[l.task].judged = true;
+      for (const p of m.practices) if ((m.used[l.task] ?? []).includes(p.id)) {
+        p.judged += 1;
+        if (l.result === "pass") p.first += 1;
+      }
+    }
+  },
+  extend: {
+    task: {
+      flags: ["--area", "--moves"],
+      usage: "[--area money --moves G1]",
+      line: ({ flag }) => ({ areas: some(flag.list("--area").map(area)), moves: some(flag.list("--moves")) })
+    }
+  },
+  verbs: {
+    goal: {
+      usage: 'goal "what must be true" --measure "what is counted" --target "0 of 200" [--supersedes G1]   |   goal G1 --now "3 of 200" --evidence type:ref',
+      flags: ["--measure", "--target", "--now", "--evidence", "--supersedes"],
+      id: /^G\d+$/,
+      line: ({ id, who, text, flag }) => ({
+        kind: "aim",
+        who,
+        aim: id,
+        text: text || (id ? `${id} is now ${flag.one("--now") ?? ""}` : ""),
+        measure: flag.one("--measure"),
+        target: flag.one("--target"),
+        now: flag.one("--now"),
+        evidence: evidence(flag),
+        supersedes: some(flag.list("--supersedes"))
+      })
+    },
+    approach: {
+      usage: 'approach "how we will do it" --tests "how we will know" --confidence new|elsewhere|here [--unknown "what nobody has decided"]',
+      flags: ["--tests", "--confidence", "--unknown"],
+      line: ({ who, text, flag }) => ({ kind: "approach", who, text, tests: flag.one("--tests"), confidence: flag.one("--confidence"), unknown: some(flag("--unknown")) })
+    },
+    practice: {
+      usage: 'practice "a rule an agent can follow" --check "how someone else tests it" --area <area>|all [--from K1] [--supersedes S1]',
+      flags: ["--check", "--area", "--from", "--supersedes"],
+      id: /^S\d+$/,
+      line: ({ id, who, text, flag }) => ({ kind: "practice", who, practice: id, text, check: flag.one("--check"), area: flag.one("--area") ? area(flag.one("--area")) : void 0, from: flag.one("--from"), supersedes: some(flag.list("--supersedes")) })
+    },
+    standards: {
+      usage: `standards    the goals, the approach and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
+      flags: ["--start"],
+      run: ({ project, st, flag, who, append: append2 }) => {
+        const names = flag.list("--start");
+        if (!names.length) {
+          console.log(list(st));
+          return 0;
+        }
+        const odd = names.find((n) => !Object.hasOwn(PACKS, n));
+        if (odd) {
+          console.log(`refused: no pack "${odd}"
+  fix: choose from ${Object.keys(PACKS).join(", ")}`);
+          return 1;
+        }
+        const r = append2(project, (now) => names.flatMap((n) => {
+          const [where, basis, rows] = PACKS[n];
+          return rows.map(([text, check2]) => ({ kind: "practice", who, text, check: check2, area: where, basis }));
+        }).filter((l) => !active2(S2(now).practices).some((p) => p.area === l.area && same(p.text, l.text))), { who });
+        if (!r.ok) {
+          console.log(`refused: ${r.why}${r.fix ? `
+  fix: ${r.fix}` : ""}`);
+          return 1;
+        }
+        console.log(r.lines.length ? `${r.lines.length} practices held (${r.lines[0].practice} to ${r.lines.at(-1).practice})` : "already held");
+        return 0;
+      }
+    }
+  },
+  brief(st, t) {
+    const m = S2(st), out = [], moves = m.tasks[t.id]?.moves ?? [];
+    const aims = active2(m.goals).filter((g) => !moves.length || moves.includes(g.id));
+    for (const g of aims) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...wrapped("", figure(g)));
+    if (m.approach) {
+      out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
+      for (const u of m.approach.unknown) out.push(...wrapped("unknown", u), ...wrapped("", "Not decided: do not guess; say what you assumed."));
+    }
+    for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
+    return out;
+  },
+  go: (st) => active2(S2(st).goals).length ? ["Goals", ...active2(S2(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : [],
+  view: (st) => ({ goals: S2(st).goals, approach: S2(st).approach, practices: S2(st).practices }),
+  attention: (st) => active2(S2(st).goals).filter((g) => g.now === null).map((g) => ({ tone: "info", why: `Goal ${g.id} has never been measured: ${g.measure}`, href: "#/standards", id: g.id }))
+};
+
+// modules/index.mjs
+var modules_default = [journey_default, knowledge_default, recheck_default, runs_default, sessions_default, sources_default, spend_default, standards_default];
+
+// core/store.mjs
+var Refused = class extends Error {
+  constructor(message, fix) {
+    super(message);
+    this.fix = fix;
+  }
+};
+var shellQuote = (s) => /^[\w@%+=:,./-]+$/.test(s) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`;
+function parseYaml(file) {
+  try {
+    return browser_default.parse(readFileSync3(file, "utf8"));
+  } catch (e) {
+    throw new Refused(`${basename(file)} is not valid YAML: ${e.message.split("\n")[0]}`, `fix ${shellQuote(file)}`);
+  }
+}
+var moduleById = (id) => modules_default.find((m) => m.id === id);
+var isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+function linkTarget(file) {
+  let p = file;
+  for (let i = 0; i < 40; i++) {
+    let s = null;
+    try {
+      s = lstatSync(p);
+    } catch {
+      return p;
+    }
+    if (!s.isSymbolicLink()) return p;
+    p = resolve2(dirname2(p), readlinkSync(p));
+  }
+  throw new Refused(`${file} is a link that leads to itself`, "repair the link");
+}
+function writeAll(fd, data) {
+  const buf = Buffer.from(data);
+  for (let at = 0; at < buf.length; ) at += writeSync(fd, buf, at);
+}
+function durable(file, flags2, data, mode) {
+  const fd = openSync(file, flags2, mode);
+  try {
+    writeAll(fd, data);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+function writeAtomic(file, data) {
+  const target = linkTarget(file);
+  let mode = null;
+  try {
+    mode = statSync(target).mode & 4095;
+  } catch {
+  }
+  const tmp = `${target}.tmp-${process.pid}`;
+  try {
+    durable(tmp, "w", data, mode ?? 438);
+    if (mode !== null) chmodSync(tmp, mode);
+    renameSync(tmp, target);
+  } catch (e) {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+    }
+    throw e;
+  }
+  let fd = null;
+  try {
+    fd = openSync(dirname2(target), "r");
+    fsyncSync(fd);
+  } catch {
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+function projectIn(root, dir) {
+  const ledger = join2(dir, "ledger.jsonl");
+  return { root, dir, config: join2(dir, "config.yaml"), ledger, head: `${ledger}.head`, next: `${ledger}.next`, lock: `${ledger}.lock` };
+}
+function projectAt(root) {
+  const r = resolve2(root);
+  return projectIn(r, join2(r, ".ledger"));
+}
+function openProject(root) {
+  const p = projectAt(root);
+  if (!existsSync2(p.dir)) throw new Refused(`no .ledger/ in ${p.root}`, `ldgr init --project ${shellQuote(p.root)}`);
+  if (!existsSync2(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
+  return p;
+}
+function findProject(from = process.cwd()) {
+  let d = resolve2(from);
+  for (; ; ) {
+    if (existsSync2(join2(d, ".ledger"))) return openProject(d);
+    const up = dirname2(d);
+    if (up === d) throw new Refused(`no .ledger/ here or above ${resolve2(from)}`, "run ldgr init, or name the project with --project <dir>");
+    d = up;
+  }
+}
+function readConfig(project) {
+  const c = parseYaml(project.config);
+  const wrong = (why) => {
+    throw new Refused(`config.yaml: ${why}`, `fix ${shellQuote(project.config)}`);
+  };
+  if (!isObject(c)) wrong("it holds no settings");
+  c.modules ??= [];
+  if (!Array.isArray(c.modules)) wrong("modules is a list");
+  for (const id of c.modules) if (!moduleById(id)) wrong(`unknown module "${id}" (known: ${modules_default.map((m) => m.id).join(", ")})`);
+  if (c.budget != null && !isAmount(c.budget)) wrong(`budget must be a number of zero or more, not ${JSON.stringify(c.budget)}`);
+  c.name = String(c.name ?? basename(project.root));
+  return c;
+}
+function updateConfig(project, changes) {
+  const Y = browser_default;
+  const doc = Y.parseDocument(readFileSync3(project.config, "utf8"), { intAsBigInt: true });
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === void 0) doc.delete(k);
+    else doc.set(k, v);
+  }
+  writeAtomic(project.config, doc.toString({ lineWidth: 0 }));
+}
+var RELEASE = "release.yaml";
+var fingerprint = (file) => createHash3("sha256").update(readFileSync3(file)).digest("hex");
+function filesOf(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const n of readdirSync2(d).sort()) {
+      const p = join2(d, n);
+      let s;
+      try {
+        s = statSync(p);
+      } catch {
+        throw new Refused(`${relative(dirname2(dir), p)} is a link to nothing`, "remove the link, or restore the file it names");
+      }
+      if (s.isDirectory()) walk(p);
+      else out.push(p);
+    }
+  };
+  walk(dir);
+  return out.map((p) => relative(dir, p).split(sep).join("/")).filter((p) => p !== RELEASE);
+}
+var versionNumbers = (v) => v.slice(1).split(".").map(Number);
+function versions(project) {
+  const dir = join2(project.dir, "contract");
+  if (!existsSync2(dir)) return [];
+  return readdirSync2(dir).filter((n) => /^v\d+\.\d+$/.test(n)).sort((a, b) => {
+    const [x, y] = [versionNumbers(a), versionNumbers(b)];
+    return x[0] - y[0] || x[1] - y[1];
+  }).map((name) => ({ name, dir: join2(dir, name), release: existsSync2(join2(dir, name, RELEASE)) ? parseYaml(join2(dir, name, RELEASE)) : null }));
+}
+function nextVersion(project) {
+  const last = versions(project).at(-1);
+  if (!last) return "v1.0";
+  const [major, minor] = versionNumbers(last.name);
+  return `v${major}.${minor + 1}`;
+}
+function differences(v, want) {
+  const out = [];
+  let now;
+  try {
+    now = filesOf(v.dir);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return [e.message];
+  }
+  for (const [file, hash] of Object.entries(want ?? {})) {
+    if (!now.includes(file)) out.push(`${v.name}/${file} was removed after release`);
+    else if (fingerprint(join2(v.dir, file)) !== hash) out.push(`${v.name}/${file} changed after release`);
+  }
+  for (const file of now) if (!Object.hasOwn(want ?? {}, file)) out.push(`${v.name}/${file} was added after release`);
+  return out;
+}
+function verify(project, releases = null) {
+  const all2 = versions(project);
+  const problems = [];
+  for (const v of all2) {
+    const record2 = releases?.[v.name];
+    if (!record2 && !v.release) continue;
+    if (releases && !record2) problems.push(`${v.name} is marked released but the ledger has no record of it (ldgr release ${v.name} --by <who> records it)`);
+    if (record2 && !v.release) problems.push(`${v.name}/release.yaml was removed after release`);
+    problems.push(...differences(v, record2?.files ?? v.release.files));
+  }
+  for (const name of Object.keys(releases ?? {})) if (!all2.some((v) => v.name === name)) problems.push(`${name} was released and its folder is gone`);
+  return problems;
+}
+function checkDraft(v, files) {
+  const refuse2 = (why, fix = `fix .ledger/contract/${v.name}/ and release again`) => {
+    throw new Refused(`not releasing ${v.name}: ${why}`, fix);
+  };
+  const read = new Map(files.filter((f) => f.endsWith(".yaml")).map((f) => [f, parseYaml(join2(v.dir, f))]));
+  const journey = read.get("journey.yaml");
+  if (read.has("journey.yaml")) {
+    if (!isObject(journey)) refuse2("journey.yaml holds no journey");
+    for (const list2 of ["stages", "domains"]) {
+      if (!Array.isArray(journey[list2]) || journey[list2].some((x) => !isObject(x) || !x.id)) refuse2(`journey.yaml: ${list2} is a list, each entry with an id`);
+    }
+    if (journey.domains.some((d) => d.capabilities !== void 0 && (!Array.isArray(d.capabilities) || d.capabilities.some((c) => typeof c !== "string")))) refuse2("journey.yaml: a domain lists capability ids");
+  }
+  for (const [file, data] of read) if (file.startsWith("capabilities/") && !isObject(data)) refuse2(`${file} holds no capability`);
+  const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const [file, data] of read) {
+    const template = file.startsWith("capabilities/") ? "capabilities/first-capability.yaml" : file;
+    if (!["journey.yaml", "north-star.yaml", "experience.yaml", "capabilities/first-capability.yaml"].includes(template)) continue;
+    if (same2(data, browser_default.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse2(`${file} is still the untouched placeholder`, "fill it in with your own words, or delete it if the project has none");
+  }
+}
+function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10) }) {
+  const { st, chain } = load(project);
+  if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
+  const all2 = versions(project);
+  const drafts = all2.filter((v2) => !v2.release && !st.releases[v2.name]);
+  const v = name ? all2.find((x) => x.name === name) : drafts.length === 1 ? drafts[0] : null;
+  if (!v) throw new Refused(name ? `no contract/${name}/ to release` : `${drafts.length ? "more than one" : "no"} unreleased contract version`, drafts.length ? "name it: ldgr release v<n> --by <who>" : "make one with ldgr draft");
+  const known = st.releases[v.name];
+  if (known) throw new Refused(`${v.name} was released on ${String(known.ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
+  if (!by) throw new Refused("a release names who released it", "add --by <who>");
+  const adopted = Boolean(v.release);
+  let files;
+  if (adopted) {
+    const changed = differences(v, v.release.files);
+    if (changed.length) throw new Refused(`${v.name} was changed after release: ${changed[0]}`, "restore it from version control");
+    files = v.release.files ?? {};
+  } else {
+    const names = filesOf(v.dir);
+    checkDraft(v, names);
+    files = Object.fromEntries(names.map((f) => [f, fingerprint(join2(v.dir, f))]));
+    writeFileSync(join2(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).
+${browser_default.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: "wx" });
+  }
+  let r = null;
+  try {
+    r = appendHeld(project, { kind: "release", who: by, ts, version: v.name, files, ...open.length ? { open } : {}, text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
+    if (!r.ok) throw new Refused(r.why, r.fix);
+  } catch (e) {
+    if (!adopted) rmSync(join2(v.dir, RELEASE), { force: true });
+    throw e;
+  }
+  return { name: v.name, files: Object.keys(files).length, adopted };
+}
+var release = (project, name, options) => withLock(project.lock, () => releaseHeld(project, name, options));
+var objects = (x) => Array.isArray(x) ? x.filter(isObject) : [];
+var object = (x) => isObject(x) ? x : {};
+function contract(project) {
+  const v = versions(project).filter((x) => x.release).at(-1);
+  if (!v) return null;
+  const rd = (rel) => existsSync2(join2(v.dir, rel)) ? parseYaml(join2(v.dir, rel)) : null;
+  const read = object(rd("journey.yaml"));
+  const journey = {
+    ...read,
+    stages: objects(read.stages),
+    domains: objects(read.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === "string") : [] }))
+  };
+  const capDir = join2(v.dir, "capabilities");
+  const files = existsSync2(capDir) ? readdirSync2(capDir).filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -5)).sort() : [];
+  const placed = journey.domains.flatMap((d) => d.capabilities);
+  const order = [.../* @__PURE__ */ new Set([...placed.filter((id) => files.includes(id)), ...files])];
+  const capabilities = /* @__PURE__ */ Object.create(null);
+  for (const id of order) {
+    const c = object(rd(`capabilities/${id}.yaml`));
+    capabilities[id] = { ...c, goals: objects(c.goals), entities: Array.isArray(c.entities) ? c.entities : [] };
+  }
+  const experience = object(rd("experience.yaml"));
+  const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
+  const rules = rd("rules/ledger.yaml");
+  return {
+    version: v.name,
+    journey,
+    order,
+    capabilities,
+    experience: { ...experience, stories },
+    northStar: object(rd("north-star.yaml")),
+    rules: { ledger: isObject(rules) ? rules : null }
+  };
+}
+var sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+var readOr = (file, dflt) => {
+  try {
+    return readFileSync3(file);
+  } catch (e) {
+    if (e.code === "ENOENT") return dflt;
+    throw e;
+  }
+};
+var readPin = (p) => readOr(p.head, null)?.toString("utf8").trim() ?? null;
+var readIntent = (p) => readOr(p.next, null)?.toString("utf8").trim() ?? null;
+var readLedger = (p) => readOr(p.ledger, Buffer.alloc(0));
+var pinText = (n, last, size) => `L${n} ${last ?? "-"} ${size}`;
+function createEmptyLedger(project) {
+  writeFileSync(project.ledger, "");
+  writeFileSync(project.head, `${pinText(0, null, 0)}
+`);
+}
+function split(buf) {
+  const lines = buf.toString("utf8").split("\n");
+  const tail = lines.pop();
+  return { lines, torn: tail !== "" };
+}
+var RESTORE = "restore .ledger/ from version control (a person runs that, in their own terminal)";
+function judgePin(buf, pin, intent = null) {
+  const { lines, torn } = split(buf);
+  if (torn) return { ok: false, torn: true, why: "the last line is cut off (a write did not finish, or the file was truncated)", fix: `${RESTORE}, or remove the partial last line after reading it` };
+  if (pin === null) {
+    return { ok: false, why: "the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)", fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
+  }
+  const n = lines.length;
+  const want = pinText(n, n ? hashOf(lines[n - 1]) : null, buf.length);
+  if (pin === want) return { ok: true };
+  if (n >= 1 && pin === pinText(n - 1, n > 1 ? hashOf(lines[n - 2]) : null, buf.length - Buffer.byteLength(lines[n - 1]) - 1)) {
+    if (intent === want) return { ok: false, behind: true, why: "the head pin is one line behind (a crash between writing the line and the pin)", fix: "run ldgr pin-head" };
+    return { ok: false, why: "head pin mismatch: the file ends with a line ldgr was not writing, so it was added by hand", fix: RESTORE };
+  }
+  return {
+    ok: false,
+    why: `head pin mismatch: the pin says "${pin.slice(0, 80)}" but the file is "${want}" (a line was removed, added or edited outside ldgr)`,
+    fix: `${RESTORE}; only if the file is right, delete .ledger/ledger.jsonl.head by hand and run ldgr pin-head --adopt`
+  };
+}
+function snapshot(p) {
+  for (let i = 0; ; i++) {
+    const pin = readPin(p);
+    const intent = readIntent(p);
+    const buf = readLedger(p);
+    const s = judgePin(buf, pin, intent);
+    if (s.ok) return { buf, ...s };
+    const holder = lockPid(p.lock);
+    const writing = holder !== null && holder !== process.pid && alive(holder);
+    if (writing && pin) {
+      const size = Number(pin.split(" ")[2]);
+      if (Number.isInteger(size) && size <= buf.length && judgePin(buf.subarray(0, size), pin).ok) return { buf: buf.subarray(0, size), ok: true };
+    }
+    if (i >= (writing ? 100 : 3)) return { buf, ...s };
+    sleep(20);
+  }
+}
+function load(project, { config = readConfig(project) } = {}) {
+  const opts = { modules: modules_default, enabled: config.modules, config };
+  let terms = null;
+  let failure = null;
+  try {
+    terms = contract(project);
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    failure = { error: e.message, fix: e.fix };
+  }
+  opts.contract = terms;
+  const snap = snapshot(project);
+  const { lines } = split(snap.buf);
+  let st = null;
+  if (!failure && snap.torn) failure = { error: snap.why, fix: snap.fix };
+  if (!failure) {
+    try {
+      st = replay(snap.buf.toString("utf8"), opts);
+    } catch (e) {
+      if (!(e instanceof Violation)) throw e;
+      failure = { error: `line ${e.line}: ${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule, line: e.line };
+    }
+  }
+  if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
+  const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : "", error: failure?.error ?? null, fix: failure?.fix ?? null };
+  return { st: failure ? empty(opts) : st, chain, config, contract: terms, buf: snap.buf };
+}
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+function lockPid(lock) {
+  const text = readOr(lock, null)?.toString("utf8").trim();
+  return text && /^\d+$/.test(text) ? Number(text) : null;
+}
+var ageMs = (file) => {
+  try {
+    return Date.now() - statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+function tryLock(lock) {
+  const mine = `${lock}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+  writeFileSync(mine, `${process.pid}
+`);
+  try {
+    linkSync(mine, lock);
+    return true;
+  } catch (e) {
+    if (e.code === "EEXIST") return false;
+    if (!["EPERM", "ENOTSUP", "ENOSYS", "EOPNOTSUPP"].includes(e.code)) throw e;
+    try {
+      writeFileSync(lock, `${process.pid}
+`, { flag: "wx" });
+      return true;
+    } catch (x) {
+      if (x.code === "EEXIST") return false;
+      throw x;
+    }
+  } finally {
+    unlinkSync(mine);
+  }
+}
+var remove = (file) => {
+  try {
+    unlinkSync(file);
+  } catch (e) {
+    if (e.code !== "ENOENT") throw e;
+  }
+};
+var abandoned = (lock) => {
+  const pid = lockPid(lock);
+  return pid === null ? ageMs(lock) > 1e4 : !alive(pid);
+};
+function reclaim(lock) {
+  if (!existsSync2(lock) || !abandoned(lock)) return false;
+  const gate = `${lock}.reclaim`;
+  if (!tryLock(gate)) {
+    if (abandoned(gate)) remove(gate);
+    return false;
+  }
+  try {
+    if (existsSync2(lock) && abandoned(lock)) remove(lock);
+    return true;
+  } finally {
+    remove(gate);
+  }
+}
+function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_MS) || 6e4 } = {}) {
+  const start = Date.now();
+  while (!tryLock(lock)) {
+    if (reclaim(lock)) continue;
+    if (Date.now() - start > waitMs) throw new Refused(`the ledger is locked by process ${lockPid(lock) ?? "unknown"} (${lock})`, "wait for it to finish; if no writer is running, remove the lock file");
+    sleep(5 + Math.floor(Math.random() * 20));
+  }
+  try {
+    return fn();
+  } finally {
+    if (lockPid(lock) === process.pid) remove(lock);
+  }
+}
+function appendHeld(project, lines, { who }) {
+  const { st, chain, buf } = load(project);
+  if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
+  const raws = [], done = [], warnings = [];
+  const add = (line) => {
+    const raw = serialise(st, line);
+    const r = apply(st, JSON.parse(raw));
+    raws.push(raw);
+    return r;
+  };
+  try {
+    const made = typeof lines === "function" ? lines(st) : lines;
+    for (const l of [made].flat()) {
+      const ts = l.ts ?? (/* @__PURE__ */ new Date()).toISOString();
+      const r = add({ ...l, ts });
+      done.push(r.line);
+      for (const w of r.warnings) {
+        add({ kind: "warning", who, ts, rule: w.rule, text: w.text, fix: w.fix, about: r.line.id, ...r.line.task ? { task: r.line.task } : {} });
+        warnings.push(w);
+      }
+    }
+  } catch (e) {
+    if (e instanceof Violation) return { ok: false, why: `${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule };
+    throw e;
+  }
+  let size = buf.length;
+  raws.forEach((raw, i) => {
+    const after = size + Buffer.byteLength(raw) + 1;
+    const pin = `${pinText(st.n - raws.length + i + 1, hashOf(raw), after)}
+`;
+    try {
+      writeAtomic(project.next, pin);
+      durable(project.ledger, "a", `${raw}
+`);
+      writeAtomic(project.head, pin);
+    } catch (e) {
+      try {
+        if (statSync(project.ledger).size > size) truncateSync(project.ledger, size);
+      } catch {
+      }
+      throw new Refused(`the line could not be written (${e.code ?? e.message})${i ? `; ${i} of ${raws.length} lines were` : "; the ledger is as it was"}`, "free disk space or fix the permissions, then run the command again");
+    }
+    size = after;
+  });
+  if (raws.length) remove(project.next);
+  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, st };
+}
+function append(project, lines, { who = "ldgr" } = {}) {
+  return withLock(project.lock, () => appendHeld(project, lines, { who }));
+}
+function reconfigure(project, fn, { who = "agent" } = {}) {
+  return withLock(project.lock, () => {
+    const config = readConfig(project);
+    const { st, chain } = load(project, { config });
+    if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
+    const commit2 = (changes, lines = []) => {
+      const before = readFileSync3(project.config, "utf8");
+      updateConfig(project, changes);
+      if (![lines].flat().length) return { ok: true, lines: [] };
+      try {
+        const r = appendHeld(project, lines, { who });
+        if (!r.ok) throw new Refused(r.why, r.fix);
+        return r;
+      } catch (e) {
+        writeAtomic(project.config, before);
+        throw e;
+      }
+    };
+    return fn({ config, st, commit: commit2 });
+  });
+}
+var committed = (project) => {
+  try {
+    return execFileSync("git", ["-C", project.dir, "show", "HEAD:./ledger.jsonl"], { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
+  } catch {
+    return null;
+  }
+};
+function pinHead(project, { adopt = false } = {}) {
+  return withLock(project.lock, () => {
+    const config = readConfig(project);
+    const buf = readLedger(project);
+    const pin = readPin(project);
+    const s = judgePin(buf, pin, readIntent(project));
+    if (s.torn) throw new Refused(`not pinning: ${s.why}`, s.fix);
+    let st;
+    try {
+      st = replay(buf.toString("utf8"), { modules: modules_default, enabled: config.modules, config, contract: contract(project) });
+    } catch (e) {
+      if (!(e instanceof Violation)) throw e;
+      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
+    }
+    const want = pinText(st.n, st.last, buf.length);
+    const write = () => {
+      writeAtomic(project.head, `${want}
+`);
+      remove(project.next);
+    };
+    if (pin === want) return `pin already current: ${st.n} lines`;
+    if (pin !== null) {
+      if (!s.behind) throw new Refused(s.why, s.fix);
+      write();
+      const l = [...st.lines.values()].at(-1);
+      return `pin was one line behind; adopted ${l.id} (${l.kind} by ${l.who}: ${String(l.text ?? l.title).slice(0, 80)})`;
+    }
+    if (!adopt) throw new Refused(s.why, s.fix);
+    const head = committed(project);
+    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused("not pinning: the committed ledger is not the start of this file, so history was rewritten", RESTORE);
+    write();
+    return `pinned ${st.n} lines; ${head ? "they continue the copy committed in git" : "git could not confirm this history (there is no committed copy to compare)"}`;
+  });
+}
+
+// core/view.mjs
+var FEED_MAX = 200;
+var DAY = 864e5;
+var textOf = (l) => String(l.text ?? l.title ?? "");
+var merged = (st, hook, base, item) => st.on.reduce((out, m) => Object.assign(out, m[hook]?.(st, item) ?? {}), base);
+function taskViews(st, now) {
+  const late2 = stale(st, now, staleHours(st));
+  const histories = /* @__PURE__ */ new Map();
+  for (const l of st.lines.values()) {
+    if (!l.task) continue;
+    if (!histories.has(l.task)) histories.set(l.task, []);
+    histories.get(l.task).push({ ts: l.ts, kind: l.kind, who: l.who, text: textOf(l), evidence: l.evidence ?? [] });
+  }
+  return Object.values(st.tasks).map((t) => {
+    const status = shown(st, t);
+    const { tone, label, detail } = say(st, t, late2);
+    return merged(st, "task", {
+      id: t.id,
+      title: t.title,
+      why: t.why,
+      status,
+      lane: laneOf(status),
+      tone,
+      label,
+      detail,
+      who: t.who,
+      wave: t.wave,
+      stage: t.stage,
+      domain: t.domain,
+      capability: t.capability,
+      goal: t.goal,
+      steps: t.steps.map((x, i) => ({ text: x, done: i < t.step })),
+      acceptance: t.acceptance,
+      needs: t.needs.map((n) => ({ id: n, title: st.tasks[n].title, label: say(st, st.tasks[n], late2).label })),
+      validator: t.validator,
+      priority: t.priority,
+      severity: t.severity,
+      blast: t.blast,
+      attempts: t.attempts,
+      notes: t.notes,
+      evidence: t.evidence,
+      verdict: t.verdict,
+      rerun: null,
+      claim: null,
+      usd: null,
+      last: t.lastTs,
+      history: histories.get(t.id) ?? []
+    }, t);
+  });
+}
+function warningViews(st) {
+  const by = /* @__PURE__ */ new Map();
+  for (const w of st.warnings) {
+    if (ruleIsOff(st, w.rule)) continue;
+    const g = by.get(w.rule) ?? { rule: w.rule, count: 0, tasks: /* @__PURE__ */ new Set(), text: "", fix: "" };
+    g.count += 1;
+    if (w.task) g.tasks.add(w.task);
+    Object.assign(g, { text: w.text, fix: w.fix });
+    by.set(w.rule, g);
+  }
+  const due = new Set(readyToEnforce(st).map((r) => r.rule));
+  return [...by.values()].map((g) => ({ ...g, tasks: [...g.tasks], ready: due.has(g.rule) })).sort((a, b) => b.count - a.count);
+}
+function view(project, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
+  const { st, chain, config, contract: contract2 } = load(project);
+  const tasks = taskViews(st, now);
+  const next = ready(st).map((t2) => t2.task);
+  const lines = [...st.lines.values()].map((l, i) => ({ l, i, at: Date.parse(l.ts) }));
+  const newest = lines.sort((a, b) => b.at - a.at || b.i - a.i);
+  const passedIn = (from, to) => newest.filter(({ l, at }) => l.kind === "verdict" && l.result === "pass" && at > from && at <= to).length;
+  const t = Date.parse(now);
+  const star = contract2?.northStar ?? {};
+  let altered = [];
+  try {
+    altered = verify(project, chain.ok ? st.releases : null);
+  } catch (e) {
+    altered = [e.message];
+  }
+  const wants = [
+    ...chain.ok ? [] : [{ tone: "stop", why: `The ledger does not replay: ${chain.error}`, href: "#/overview", id: "" }],
+    ...altered.slice(0, 3).map((why) => ({ tone: "stop", why: `Contract altered: ${why}`, href: "#/rules", id: "" })),
+    ...chain.ok ? attention(st, { now }) : []
+  ];
+  const { error, ok, head, lines: count } = chain;
+  return {
+    name: config.name,
+    built: now,
+    contract: contract2?.version ?? null,
+    last: newest[0]?.l.ts ?? null,
+    chain: { ok, lines: count, head, error },
+    north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ""), positioning: String(star.positioning ?? "") },
+    modules_on: st.on.map((m) => m.id),
+    counts: {
+      passed: tasks.filter((x) => x.status === "passed").length,
+      live: tasks.filter((x) => x.status === "in_progress").length,
+      needs_you: tasks.filter((x) => x.lane === "needs" || x.lane === "awaiting").length,
+      ready: next.length,
+      total: tasks.length
+    },
+    velocity: { last7: passedIn(t - 7 * DAY, t), prev7: passedIn(t - 14 * DAY, t - 7 * DAY) },
+    attention: wants.map(({ tone, why, href, id }) => ({ tone, why, href, id: id ?? "" })),
+    next,
+    focus: { order: st.focus, text: st.focusText },
+    tasks,
+    lanes: LANES,
+    waves: Object.values(st.waves).map((w) => {
+      const members = tasks.filter((x) => x.wave === w.id);
+      return merged(st, "wave", {
+        id: w.id,
+        title: w.title,
+        goal: w.goal,
+        status: waveStatus(st, w.id),
+        tasks: members.map((x) => x.id),
+        passed: members.filter((x) => x.status === "passed").length,
+        budget: null,
+        usd: null
+      }, w);
+    }),
+    decisions: [...st.decisionLog].reverse(),
+    feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: textOf(l), task: l.task ?? null })),
+    rules: {
+      five: contract2?.rules.ledger?.five_rules ?? [],
+      day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r)),
+      ready_after: READY_AFTER,
+      enforced: Object.entries(st.modes).filter(([r, m]) => m === "enforce" && !ruleIsOff(st, r)).map(([r]) => r),
+      warnings: warningViews(st)
+    },
+    modules: Object.fromEntries(st.on.map((m) => [m.id, m.view(st, { config, now, contract: contract2 })]))
+  };
+}
+
+// core/serve.mjs
+import { createHash as createHash4 } from "node:crypto";
+import { createServer } from "node:http";
+import { readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
+import { extname, join as join3 } from "node:path";
+var TYPES2 = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8"
+};
+var LOCAL = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
+function signature(project) {
+  const seen = [];
+  const add = (file) => {
+    try {
+      const s = statSync2(file);
+      if (s.isDirectory()) for (const n of readdirSync3(file).sort()) add(join3(file, n));
+      else seen.push(`${file}:${s.size}:${s.mtimeMs}`);
+    } catch {
+      seen.push(`${file}:none`);
+    }
+  };
+  [project.config, project.ledger, project.head, join3(project.dir, "contract")].forEach(add);
+  return createHash4("sha256").update(seen.join("\n")).digest("hex").slice(0, 16);
+}
+function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = CONSOLE } = {}) {
+  function send(req, res, code, body = "", headers = {}) {
+    res.writeHead(code, {
+      "content-type": TYPES2[".txt"],
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      ...body ? { "content-length": Buffer.byteLength(body) } : {},
+      ...headers
+    });
+    res.end(req.method === "HEAD" ? void 0 : body);
+  }
+  function file(req, res, name) {
+    const text = files.read(name);
+    return text === null ? send(req, res, 404, "not found") : send(req, res, 200, text, { "content-type": TYPES2[extname(name)] ?? TYPES2[".txt"] });
+  }
+  function state(req, res) {
+    let v;
+    try {
+      v = view(project);
+    } catch (e) {
+      return send(req, res, 500, `${e.message}${e.fix ? ` (fix: ${e.fix})` : ""}`);
+    }
+    const etag = `"${createHash4("sha256").update(JSON.stringify({ ...v, built: null })).digest("hex").slice(0, 24)}"`;
+    if (req.headers["if-none-match"] === etag) return send(req, res, 304, "", { etag });
+    return send(req, res, 200, JSON.stringify(v), { "content-type": TYPES2[".json"], etag });
+  }
+  function events(req, res) {
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-content-type-options": "nosniff", connection: "keep-alive" });
+    if (req.method === "HEAD") return res.end();
+    let seen = signature(project);
+    const emit = (event) => res.write(`id: ${seen}
+event: ${event}
+data: ${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString() })}
+
+`);
+    res.write("retry: 3000\n\n");
+    const last = req.headers["last-event-id"];
+    emit(last && last !== seen ? "change" : "heartbeat");
+    const poll = setInterval(() => {
+      const now = signature(project);
+      if (now !== seen) {
+        seen = now;
+        emit("change");
+      }
+    }, pollMs);
+    const beat = setInterval(() => emit("heartbeat"), heartbeatMs);
+    req.on("close", () => {
+      clearInterval(poll);
+      clearInterval(beat);
+    });
+    return void 0;
+  }
+  return createServer((req, res) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return send(req, res, 405, "read only", { allow: "GET, HEAD" });
+    if (!LOCAL.test(req.headers.host ?? "")) return send(req, res, 403, "this server answers only to localhost");
+    let path;
+    try {
+      path = decodeURIComponent((req.url ?? "/").split("?")[0]);
+    } catch {
+      return send(req, res, 400, "bad path");
+    }
+    if (path.includes("\0")) return send(req, res, 400, "bad path");
+    if (path === "/") return file(req, res, "index.html");
+    if (path === "/api/state") return state(req, res);
+    if (path === "/api/events") return events(req, res);
+    if (path.startsWith("/console/")) return file(req, res, path.slice("/console/".length));
+    return send(req, res, 404, "not found");
+  });
+}
+function serve(project, { port = 18766 } = {}) {
+  const server = createLedgerServer(project);
+  return new Promise((done, fail) => {
+    server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Refused(`port ${port} is in use`, "choose another with --port") : new Refused(`cannot listen on port ${port}: ${e.code}`, "choose another with --port")));
+    server.listen(port, "127.0.0.1", () => {
+      console.log(`console: http://127.0.0.1:${server.address().port}/   project ${project.root}   (Ctrl-C to stop)`);
+      done(server);
+    });
+  });
+}
+
+// core/agents.mjs
+import { accessSync, constants, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
+import { createHash as createHash5 } from "node:crypto";
+import { dirname as dirname3, join as join4 } from "node:path";
+var SKILL = ".claude/skills/ldgr/SKILL.md";
+var GUARD = ".claude/skills/ldgr/guard.mjs";
+var SETTINGS = ".claude/settings.json";
+var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
+var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
+var sha = (text) => createHash5("sha256").update(text).digest("hex");
+var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be"] };
+var readText = (file) => existsSync3(file) ? readFileSync4(file, "utf8") : null;
+var WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
+- Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
+- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` lists it.
+- Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
+var WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then \`block\` it with the question.
+- Look at what failed before trying again, and change the idea, not the pass rule.
+- "It cannot be done" needs evidence too: say what you tried and where each try fell short.
+- Checking? Run it yourself on cases the author did not use. Fail it if the proof does not answer the question.
+- Paid work: record what it cost. If you do not know, say so; never write 0.`;
+var AGENTS = "AGENTS.md";
+var RUN = "node .ledger/ldgr.mjs";
+var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` lists every verb.`;
+var agentsText = () => `# Working in this project
+
+${POINTER}
+
+1. Take one task: \`ldgr brief <id>\`, then \`ldgr start <id> --who <you>\`.
+2. Close each step in order: \`ldgr step <id> <n> --who <you>\`.
+3. Finish with proof: \`ldgr done <id> --who <you> --evidence type:ref\`. Another agent gives the verdict.
+4. Stuck: \`ldgr block <id> "the exact question" --who <you>\`, then take the next task.
+
+## How to work
+${WORKING}
+
+## What to write
+${WRITING}
+
+Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
+`;
+function skillText(ids) {
+  const on = modules_default.filter((m) => ids.includes(m.id));
+  const has = (verb) => on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
+  const extra = (verb) => on.map((m) => m.extend?.[verb]?.usage).filter(Boolean).map((u) => ` ${u}`).join("");
+  return `---
+name: ldgr
+description: Record and read this project's work in its ledger (.ledger/). Use at the start of a session, and whenever work is planned, started, finished or judged.
+---
+# Ledger
+
+Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledger only with it. Never edit \`.ledger/ledger.jsonl\` or a released contract version.
+
+## Start of a session
+\`\`\`
+${has("go") ? "ldgr go                      # next step, blocked, where we stopped" : "ldgr ready                   # the next tasks, in order"}
+ldgr brief <id>              # everything needed to start one task
+\`\`\`
+
+## Work
+\`\`\`
+ldgr task "title" --accept "what must be true" --step "outcome"${extra("task")}
+ldgr wave --title "..." --goal "..."${extra("wave")}
+ldgr start <id> --who <you>
+ldgr step <id> <n> --who <you>
+ldgr note <id> "what the next agent must know" --who <you>
+ldgr done <id> --who <you> --evidence type:ref
+ldgr block <id> "the exact question" --who <you>
+ldgr verdict <id> --result pass|fail --who <other> --evidence type:ref
+ldgr decision "what was decided" --evidence type:ref
+ldgr postmortem <id> --cause <cause> --resolution retry|pooled --evidence type:ref "why"
+\`\`\`
+${on.some((m) => Object.keys(m.verbs ?? {}).length) ? `
+## Also on in this project
+\`\`\`
+${on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `ldgr ${v.usage}`)).join("\n")}
+\`\`\`
+` : ""}
+## How to work
+${WORKING}
+
+## What to write
+${WRITING}
+
+## Rules
+- Done needs evidence. Another agent gives the verdict, never one that worked on the task.
+- \`warned:\` means the line was written; apply the fix next time. \`refused:\` means nothing was written; read the fix.
+`;
+}
+function scanJson(text) {
+  let i = 0;
+  const space = () => {
+    while (/\s/.test(text[i] ?? "")) i++;
+  };
+  const string2 = () => {
+    const from = i++;
+    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    return JSON.parse(text.slice(from, ++i));
+  };
+  const value = () => {
+    space();
+    const node = { start: i, end: i, size: 0, entries: /* @__PURE__ */ new Map() };
+    const close = { "{": "}", "[": "]" }[text[i]];
+    if (close) {
+      i++;
+      for (space(); text[i] !== close; space()) {
+        if (close === "}") {
+          const key = string2();
+          space();
+          i++;
+          node.entries.set(key, value());
+        } else value();
+        node.size++;
+        space();
+        if (text[i] === ",") i++;
+      }
+      i++;
+    } else if (text[i] === '"') string2();
+    else while (i < text.length && !/[\s,\]}]/.test(text[i])) i++;
+    node.end = i;
+    return node;
+  };
+  return value();
+}
+function insert(text, node, label, value) {
+  const close = node.end - 1;
+  const before = text.slice(0, close).replace(/\s+$/, "");
+  const comma = node.size ? "," : "";
+  if (!text.trim().includes("\n")) return `${before}${comma}${label}${JSON.stringify(value)}${text.slice(close)}`;
+  const unit = /^([ \t]+)\S/m.exec(text)?.[1] ?? "  ";
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const outer = /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", node.start) + 1))[0];
+  const body = JSON.stringify(value, null, unit).replace(/\n/g, `${eol}${outer}${unit}`);
+  return `${before}${comma}${eol}${outer}${unit}${label}${body}${eol}${outer}${text.slice(close)}`;
+}
+function withHook(text, entry2) {
+  const root = scanJson(text);
+  const hooks = root.entries.get("hooks");
+  if (!hooks) return insert(text, root, '"hooks": ', { PreToolUse: [entry2] });
+  const list2 = hooks.entries.get("PreToolUse");
+  return list2 ? insert(text, list2, "", entry2) : insert(text, hooks, '"PreToolUse": ', [entry2]);
+}
+function mustBeWritable(root, rel) {
+  const refuse2 = (why) => {
+    throw new Refused(`${rel} ${why}; nothing was written`, `make ${shellQuote(join4(root, rel))} writable, then run the command again`);
+  };
+  const file = linkTarget(join4(root, rel));
+  let found = null;
+  try {
+    found = statSync3(file);
+  } catch (e) {
+    if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse2(`cannot be reached (${e.code})`);
+  }
+  let dir = dirname3(file);
+  while (!existsSync3(dir) && dir !== dirname3(dir)) dir = dirname3(dir);
+  try {
+    if (found?.isDirectory() && rel !== ".ledger") refuse2("is a folder, not a file");
+    if (found && !found.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
+    if (!statSync3(dir).isDirectory()) refuse2("cannot be made: a file is in the way of its folder");
+    accessSync(dir, constants.W_OK | constants.X_OK);
+  } catch (e) {
+    if (e instanceof Refused) throw e;
+    refuse2(`cannot be written (${e.code})`);
+  }
+}
+function planClaude(root, ids, recorded = {}) {
+  for (const rel of [GUARD, SKILL, SETTINGS]) mustBeWritable(root, rel);
+  const old = readText(join4(root, SETTINGS));
+  const refuse2 = (why) => {
+    throw new Refused(`${SETTINGS} ${why}; nothing was written`, "repair the file, or answer no to the Claude Code question");
+  };
+  let settings = {};
+  if (old !== null && old.trim()) {
+    try {
+      settings = JSON.parse(old);
+    } catch (e) {
+      refuse2(`is not valid JSON (${e.message.split("\n")[0]})`);
+    }
+  }
+  if (!isObject(settings) || settings.hooks !== void 0 && !isObject(settings.hooks)) refuse2("does not hold settings as an object");
+  const before = settings.hooks?.PreToolUse;
+  if (before !== void 0 && !Array.isArray(before)) refuse2("has a PreToolUse that is not a list");
+  const present2 = (before ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === GUARD_COMMAND));
+  let merged2 = null;
+  if (!present2) {
+    const entry2 = { matcher: GUARD_MATCHER, hooks: [{ type: "command", command: GUARD_COMMAND }] };
+    merged2 = old?.trim() ? withHook(old, entry2) : `${JSON.stringify({ hooks: { PreToolUse: [entry2] } }, null, 2)}
+`;
+    const expected = structuredClone(settings);
+    (expected.hooks ??= {}).PreToolUse = [...before ?? [], entry2];
+    if (JSON.stringify(JSON.parse(merged2)) !== JSON.stringify(expected)) refuse2("cannot be changed in one place without altering something else; add the hook by hand");
+  }
+  const files = [["guard", GUARD, TEMPLATE.read("claude/guard.mjs")], ["skill", SKILL, skillText(ids)]].map(([key, path, text]) => {
+    const current = readText(join4(root, path));
+    const write = current === null || current !== text && (sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current))));
+    return { key, path, text, current, write };
+  });
+  const record2 = { ...recorded };
+  for (const f of files) if (f.write || f.current === f.text) record2[f.key] = sha(f.text);
+  return { files, merged: merged2, existed: old !== null, record: record2 };
+}
+function writeClaude(root, plan) {
+  const out = [];
+  for (const f of plan.files) {
+    if (f.write) {
+      mkdirSync(dirname3(linkTarget(join4(root, f.path))), { recursive: true });
+      writeAtomic(join4(root, f.path), f.text);
+      out.push(`${f.current === null ? "wrote" : "updated"} ${f.path}`);
+    } else if (f.current !== f.text) out.push(`kept your ${f.path}: it differs from the kit's, so it was not overwritten`);
+  }
+  if (plan.merged) {
+    mkdirSync(dirname3(linkTarget(join4(root, SETTINGS))), { recursive: true });
+    writeAtomic(join4(root, SETTINGS), plan.merged);
+    out.push(`${plan.existed ? "added one guard hook to" : "wrote"} ${SETTINGS}`);
+  }
+  return out;
+}
+function claudeOn(project) {
+  return reconfigure(project, ({ config, commit: commit2 }) => {
+    const plan = planClaude(project.root, config.modules, config.claude ?? {});
+    const out = writeClaude(project.root, plan);
+    commit2({ claude: plan.record });
+    return out.length ? out : ["the skill and guard are already in place"];
+  });
+}
+
+// core/setup.mjs
+import { cpSync, existsSync as existsSync4, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync5, readdirSync as readdirSync4, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { basename as basename2, dirname as dirname4, join as join5, relative as relative2, resolve as resolve3 } from "node:path";
+var RUNS = ["people", "agents", "jobs", "paid-models"];
+var Unanswered = class extends Refused {
+};
+var yesNo = (v) => {
+  const s = String(v).trim().toLowerCase();
+  if (["yes", "y", "true"].includes(s)) return "yes";
+  if (["no", "n", "false"].includes(s)) return "no";
+  throw new Unanswered(`"${v}" is not yes or no`, "answer yes or no");
+};
+var QUESTIONS = [
+  { id: "name", ask: "What is this project called?", fallback: (ctx) => basename2(ctx.root), read: (v) => {
+    const s = String(v).trim();
+    if (!s || s.length > 80) throw new Unanswered("a project name has 1 to 80 characters");
+    return s;
+  } },
+  { id: "runs", ask: `What runs here? (${RUNS.join(", ")}; pick any)`, fallback: () => "agents", read: (v) => {
+    const list2 = (Array.isArray(v) ? v.map(String) : String(v).replace(/paid[ _]models/gi, "paid-models").split(/[,\s]+/)).map((x) => x.trim().toLowerCase()).filter((x) => x && x !== "none");
+    for (const x of list2) if (!RUNS.includes(x)) throw new Unanswered(`"${x}" is not one of: ${RUNS.join(", ")}`);
+    return [...new Set(list2)];
+  } },
+  { id: "budget", ask: "Spending limit in USD?", onlyIf: (a) => a.runs.includes("paid-models"), fallback: () => "none", read: (v) => {
+    const s = String(v).trim().replace(/^\$/, "");
+    if (s === "none" || s === "") return null;
+    const n = typeof v === "number" ? v : toNumber(s);
+    if (!isAmount(n)) throw new Unanswered(`"${v}" is not an amount of zero or more`, "give a figure such as 50, or none");
+    return n;
+  } },
+  { id: "recheck", ask: "Can finished work be checked again by a command?", fallback: () => "yes", read: yesNo },
+  { id: "research", ask: "Does the work collect outside pages or documents?", fallback: () => "no", read: yesNo },
+  { id: "journey", ask: "Do you want work tied to a customer journey?", fallback: () => "no", read: yesNo },
+  { id: "claude", ask: "Add the Claude Code skill and guard?", onlyIf: (a, ctx) => ctx.hasClaude, fallback: () => "no", read: yesNo }
+];
+function modulesFor(answers) {
+  return modules_default.flatMap((m) => {
+    for (const [q, values] of Object.entries(m.on ?? {})) {
+      const hit = [answers[q]].flat().find((v) => values.includes(v));
+      if (hit) return [{ id: m.id, because: `${q} = ${hit}` }];
+    }
+    return [];
+  });
+}
+async function collect(given, ctx, ask) {
+  const unknown = Object.keys(given).filter((k) => !QUESTIONS.some((q) => q.id === k));
+  if (unknown.length) throw new Unanswered(`unknown answer "${unknown[0]}"`, `the answers are: ${QUESTIONS.map((q) => q.id).join(", ")}`);
+  const answers = {};
+  for (const q of QUESTIONS) {
+    if (q.onlyIf && !q.onlyIf(answers, ctx)) continue;
+    if (given[q.id] !== void 0 && given[q.id] !== null) {
+      answers[q.id] = q.read(given[q.id]);
+      continue;
+    }
+    const dflt = q.fallback(ctx);
+    for (let tries = 1; ; tries++) {
+      const typed = ask ? (await ask(`${q.ask} [${dflt}] `)).trim() : "";
+      try {
+        answers[q.id] = q.read(typed || dflt);
+        break;
+      } catch (e) {
+        if (!ask || tries >= 3) throw e;
+        console.log(`  ${e.message}`);
+      }
+    }
+  }
+  return answers;
+}
+function copyTemplate(from, to) {
+  for (const name of TEMPLATE.names().filter((n) => n === from || n.startsWith(`${from}/`))) {
+    const file = join5(to, name.slice(from.length));
+    if (existsSync4(file)) continue;
+    mkdirSync2(dirname4(file), { recursive: true });
+    writeFileSync2(file, TEMPLATE.read(name));
+  }
+}
+function openDraft(project, releases) {
+  const all2 = versions(project);
+  const open = all2.find((v) => !v.release && !releases[v.name]);
+  if (open) return open.name;
+  const name = nextVersion(project);
+  const base = all2.filter((v) => v.release).at(-1);
+  const dir = join5(project.dir, "contract", name);
+  if (base) cpSync(base.dir, dir, { recursive: true, filter: (src) => basename2(src) !== "release.yaml" });
+  else mkdirSync2(dir, { recursive: true });
+  return name;
+}
+function draftFor(project, seeds, releases) {
+  if (!seeds?.length || versions(project).some((v) => existsSync4(join5(v.dir, seeds[0])))) return null;
+  const name = openDraft(project, releases);
+  const dir = join5(project.dir, "contract", name);
+  for (const s of seeds) copyTemplate(`contract-v1.0/${s}`, join5(dir, s));
+  return name;
+}
+function draft(project) {
+  return withLock(project.lock, () => {
+    const config = readConfig(project);
+    const { st, chain } = load(project, { config });
+    if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
+    for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
+    const name = openDraft(project, st.releases);
+    return [`${name} is open: change the files in .ledger/contract/${name}/`, "then: ldgr release --by <who>"];
+  });
+}
+var ATTRIBUTES = "* -text\nldgr.mjs linguist-generated\n";
+function theTool() {
+  const text = toolText();
+  if (text === null) throw new Refused("the one-file tool has not been built yet", "npm run bundle");
+  return text;
+}
+var versionIn = (text) => /^\/\/ ldgr (\d+)\.(\d+)\.(\d+)$/m.exec(text.slice(0, 300))?.slice(1).map(Number) ?? null;
+var older = (a, b) => {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+};
+function upgrade(project) {
+  const file = join5(project.dir, "ldgr.mjs");
+  if (resolve3(TOOL) === resolve3(file)) throw new Refused("this is the project's own copy of the tool", `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
+  const text = theTool();
+  return withLock(project.lock, () => {
+    const now = readText(file);
+    if (now === text) return [`already ${VERSION}`];
+    const have = now === null ? null : versionIn(now);
+    if (now !== null && !have) throw new Refused(".ledger/ldgr.mjs is not a copy of this tool; nothing was changed", "move it away first");
+    if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join(".")}, which is newer than this ${VERSION}; nothing was changed`, "upgrade with the newer tool");
+    const { chain } = load(project);
+    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
+    writeAtomic(file, text);
+    if (!existsSync4(join5(project.dir, ".gitattributes"))) writeFileSync2(join5(project.dir, ".gitattributes"), ATTRIBUTES);
+    return [`${have ? `${have.join(".")} -> ` : ""}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`];
+  });
+}
+function createLedger(project, config, seeds, by) {
+  const tmp = `${project.dir}.tmp-${process.pid}`;
+  rmSync2(tmp, { recursive: true, force: true });
+  try {
+    mkdirSync2(join5(tmp, "contract", "v1.0", "rules"), { recursive: true });
+    const at = projectIn(project.root, tmp);
+    writeFileSync2(at.config, `# Ledger project settings. Edit by hand, or switch modules with: ldgr module on|off <id>
+${browser_default.stringify(config)}`);
+    createEmptyLedger(at);
+    writeFileSync2(join5(tmp, ".gitignore"), "ledger.jsonl.lock*\nledger.jsonl.next\n*.tmp-*\n");
+    writeFileSync2(join5(tmp, ".gitattributes"), ATTRIBUTES);
+    writeFileSync2(join5(tmp, "ldgr.mjs"), theTool());
+    copyTemplate("contract-v1.0/rules/ledger.yaml", join5(tmp, "contract", "v1.0", "rules", "ledger.yaml"));
+    release(at, "v1.0", { by });
+    for (const id of config.modules) {
+      const opening = moduleById(id).opening?.(config) ?? {};
+      const set2 = Object.entries(opening).filter(([, v]) => v !== null);
+      if (!set2.length) continue;
+      const said = set2.map(([k, v]) => `${k} ${v}`).join(", ");
+      const r = append(at, { kind: "decision", who: by, text: `set at init: ${said}`, ...opening, evidence: [{ type: "config", ref: said }] }, { who: by });
+      if (!r.ok) throw new Refused(r.why, r.fix);
+    }
+    const drafts = seeds.map((s) => draftFor(at, s, {})).filter(Boolean);
+    rmSync2(project.dir, { recursive: true, force: true });
+    renameSync2(tmp, project.dir);
+    return drafts.at(-1) ?? null;
+  } finally {
+    rmSync2(tmp, { recursive: true, force: true });
+  }
+}
+var filesToCreate = (seeds) => [
+  "ldgr.mjs (the tool, in one file)",
+  "config.yaml",
+  "ledger.jsonl",
+  "ledger.jsonl.head",
+  ".gitignore",
+  ".gitattributes",
+  "contract/v1.0/ (rules, released)",
+  ...seeds.length ? ["contract/v1.1/ (placeholders to fill in, not released)"] : []
+].map((f) => `.ledger/${f}`);
+var present = (path) => {
+  try {
+    lstatSync2(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+async function init({ dir, flags: flags2 = {}, answersFile, yes = false, dryRun = false, tty = false, ask = null }) {
+  const project = projectAt(dir ?? process.cwd());
+  const onlyTool = present(project.dir) && lstatSync2(project.dir).isDirectory() && readdirSync4(project.dir).join() === "ldgr.mjs" && versionIn(readText(join5(project.dir, "ldgr.mjs")) ?? "");
+  if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, "change modules with ldgr module on|off <id>");
+  if (existsSync4(project.root) && !statSync4(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
+  if (!yes && !answersFile && !tty) throw new Unanswered("init needs answers and this is not a terminal", "pass --yes (with flags such as --runs agents) or --answers <file.yaml>");
+  let given = {};
+  if (answersFile) {
+    if (!existsSync4(answersFile)) throw new Unanswered(`no answers file ${answersFile}`);
+    given = parseYaml(answersFile) ?? {};
+    if (!isObject(given)) throw new Unanswered('the answers file is a list of "question: answer" lines');
+  }
+  given = { ...given, ...flags2 };
+  const ctx = { root: project.root, hasClaude: existsSync4(join5(project.root, ".claude")) };
+  const answers = await collect(given, ctx, !yes && !answersFile ? ask : null);
+  const on = modulesFor(answers);
+  const ids = on.map((m) => m.id);
+  const seeds = ids.map((id) => moduleById(id).seeds).filter(Boolean);
+  const agents = answers.runs.includes("agents");
+  const agentsFile = join5(project.root, AGENTS);
+  const hasAgents = present(agentsFile);
+  mustBeWritable(project.root, ".ledger");
+  if (agents && !hasAgents) mustBeWritable(project.root, AGENTS);
+  const claude = answers.claude === "yes" ? planClaude(project.root, ids) : null;
+  const config = {
+    name: answers.name,
+    modules: ids,
+    answers: { runs: answers.runs, recheck: answers.recheck, research: answers.research, journey: answers.journey, claude: answers.claude ?? "no" },
+    ...answers.budget != null ? { budget: answers.budget } : {},
+    ...claude ? { claude: claude.record } : {}
+  };
+  console.log(`${dryRun ? "Would create" : "Creating"} in ${project.root}:`);
+  for (const f of filesToCreate(seeds)) console.log(`  ${f}`);
+  if (agents) console.log(`  ${AGENTS}${hasAgents ? " (exists: kept as it is)" : ""}`);
+  if (claude) {
+    for (const f of claude.files) console.log(`  ${f.path}${f.current === null ? "" : " (exists: kept as it is)"}`);
+    if (claude.merged) console.log(`  ${SETTINGS} (${claude.existed ? "one guard hook added; every existing entry kept" : "one guard hook"})`);
+  }
+  console.log(on.length ? "Modules on:" : "Modules on: none (the core only)");
+  for (const m of on) console.log(`  ${m.id.padEnd(10)} because ${m.because}`);
+  if (answers.runs.includes("paid-models")) console.log(`Spending limit: ${answers.budget == null ? "none" : `$${answers.budget}`}`);
+  if (given.claude !== void 0 && !ctx.hasClaude) console.log("No .claude/ folder here, so the skill and guard were skipped.");
+  if (given.budget !== void 0 && !answers.runs.includes("paid-models")) console.log("The spending limit was not used: it applies when what runs includes paid-models.");
+  if (dryRun) return { answers, modules: ids, written: false };
+  const at = relative2(process.cwd(), project.root);
+  theTool();
+  mkdirSync2(project.root, { recursive: true });
+  const draftName = createLedger(project, config, seeds, "ldgr init");
+  try {
+    if (agents && !hasAgents) writeFileSync2(agentsFile, agentsText(), { flag: "wx" });
+    if (agents && hasAgents) console.log(`Add this line to your ${AGENTS}, so agents find the ledger:
+  ${POINTER}`);
+    if (claude) for (const line of writeClaude(project.root, claude)) console.log(line);
+  } catch (e) {
+    throw new Refused(`the ledger is set up, but not every other file was written: ${e.message}`, `repair that, then run ${RUN} claude on`);
+  }
+  const next = [
+    ...draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ledger/contract/${draftName}/`] : [],
+    ...ids.map(moduleById).some((m) => m.verbs?.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : [],
+    `${RUN} task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"`,
+    ...ids.map(moduleById).some((m) => m.verbs?.go) ? [`${RUN} go`] : [`${RUN} ready`],
+    `${RUN} serve`
+  ].slice(0, 3);
+  console.log("\nNext:");
+  if (at) console.log(`  cd ${shellQuote(project.root)}`);
+  for (const n of next) console.log(`  ${n}`);
+  return { answers, modules: ids, written: true };
+}
+function setModule(project, state, id, { budget, who = "agent" } = {}) {
+  const m = moduleById(id);
+  if (!m) throw new Refused(`no module "${id}"`, `the modules are: ${modules_default.map((x) => x.id).join(", ")}`);
+  const on = state === "on";
+  const amount = budget === void 0 ? void 0 : toNumber(budget);
+  if (amount !== void 0 && !isAmount(amount)) throw new Refused(`"${budget}" is not an amount of zero or more`, "give --budget a figure such as 50");
+  if (amount !== void 0 && !(on && m.opening)) throw new Refused("--budget goes with switching the spend module on", "ldgr budget <usd> changes the guard");
+  return reconfigure(project, ({ config, st, commit: commit2 }) => {
+    if (config.modules.includes(id) === on && amount === void 0) return [`${id} is already ${state}`];
+    const ids = modules_default.map((x) => x.id).filter((x) => x === id ? on : config.modules.includes(x));
+    const changes = { modules: ids, ...amount === void 0 ? {} : { budget: amount } };
+    const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};
+    const r = commit2(changes, {
+      kind: "decision",
+      who,
+      text: `module ${id} ${state}${amount === void 0 ? "" : `, budget ${amount}`}`,
+      ...opening,
+      evidence: [{ type: "config", ref: `modules=${ids.join(",") || "none"}` }]
+    });
+    const out = [`${id} is ${state} (recorded as ${r.lines[0].decision})`];
+    const name = on ? draftFor(project, m.seeds, st.releases) : null;
+    if (name) out.push(`fill in .ledger/contract/${name}/, then: ldgr release ${name} --by owner`);
+    const skill = join5(project.root, SKILL);
+    const current = readText(skill);
+    if (config.claude?.skill && current !== null) {
+      if (sha(current) === config.claude.skill) {
+        const text = skillText(ids);
+        writeAtomic(skill, text);
+        commit2({ claude: { ...config.claude, skill: sha(text) } });
+        out.push(`updated ${SKILL}`);
+      } else out.push(`kept your ${SKILL}: it was edited, so update its verb list by hand`);
+    }
+    return out;
+  }, { who });
+}
+
+// bin/ldgr.mjs
+var BOOLEAN = /* @__PURE__ */ new Set(["--yes", "--dry-run", "--adopt", "--help"]);
+var clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
+for (const stream of ["log", "error"]) {
+  const print = console[stream].bind(console);
+  console[stream] = (...args) => print(...args.map((a) => typeof a === "string" ? clean(a) : a));
+}
+var usage = (message, fix) => {
+  throw new Unanswered(message, fix);
+};
+function parse2(argv) {
+  const given = /* @__PURE__ */ new Map();
+  const words2 = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--") {
+      words2.push(...argv.slice(i + 1));
+      break;
+    }
+    if (a === "-h") {
+      given.set("--help", [true]);
+      continue;
+    }
+    if (!a.startsWith("--") || a.length < 3) {
+      words2.push(a);
+      continue;
+    }
+    const eq = a.indexOf("=");
+    const name = eq > 0 ? a.slice(0, eq) : a;
+    let value = eq > 0 ? a.slice(eq + 1) : true;
+    if (value === true && !BOOLEAN.has(name)) {
+      value = argv[++i];
+      if (value === void 0 || value.startsWith("--")) usage(`${name} needs a value`);
+    }
+    given.set(name, [...given.get(name) ?? [], value]);
+  }
+  const flag = (name) => given.get(name) ?? [];
+  flag.one = (name) => flag(name).at(-1);
+  flag.list = (name) => flag(name).flatMap((v) => String(v).split(",")).map((v) => v.trim()).filter(Boolean);
+  flag.names = () => [...given.keys()];
+  return { flag, words: words2 };
+}
+var evidenceOf = (flag) => flag("--evidence").map((x) => {
+  const at = x.indexOf(":");
+  const type = x.slice(0, Math.max(at, 0)).trim();
+  const ref = x.slice(at + 1).trim();
+  if (at < 0 || !type || !ref) usage(`evidence "${x}" is not type:ref`, "for example --evidence test:login.test.js");
+  return { type, ref };
+});
+var some2 = (list2) => list2.length ? list2 : void 0;
+var whoIs = (flag) => flag.one("--who") ?? (process.env.LDGR_WHO || "agent");
+var needId = (id, verb) => id ?? usage(`which task? ${verb} names one`, `ldgr ${verb} <id> ...`);
+var OWN_ID = /^[A-Za-z]{1,2}\d+$/;
+var LINES = {
+  wave: {
+    usage: 'wave [W1] --title "..." --goal "..." [--skill name]',
+    flags: ["--title", "--goal", "--skill"],
+    id: OWN_ID,
+    line: ({ id, who, text, flag }) => {
+      const title = flag.one("--title") ?? text;
+      return { kind: "wave", who, wave: id, title, goal: flag.one("--goal"), text: title, skills: some2(flag("--skill")) };
+    }
+  },
+  task: {
+    usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name]',
+    flags: ["--title", "--why", "--accept", "--acceptance", "--step", "--wave", "--needs", "--validator", "--severity", "--blast", "--from", "--skill"],
+    id: OWN_ID,
+    line: ({ id, who, text, ev, flag }) => {
+      const title = flag.one("--title") ?? text;
+      return {
+        kind: "task",
+        who,
+        task: id,
+        title,
+        text: title,
+        why: flag.one("--why"),
+        acceptance: [...flag("--accept"), ...flag("--acceptance")],
+        steps: some2(flag("--step")),
+        wave: flag.one("--wave"),
+        needs: some2(flag.list("--needs")),
+        validator: flag.one("--validator"),
+        severity: flag.one("--severity"),
+        blast: flag.one("--blast"),
+        from: flag.one("--from"),
+        skills: some2(flag("--skill")),
+        evidence: some2(ev)
+      };
+    }
+  },
+  start: { usage: "start <id>", line: ({ id, who, text }) => ({ kind: "start", who, task: needId(id, "start"), text: text || `${id} started` }) },
+  step: { usage: "step <id> <number>", line: ({ id, who, text }) => {
+    needId(id, "step");
+    if (!/^\d+$/.test(text)) usage("which step? give its number", `ldgr step ${id} 1`);
+    return { kind: "step", who, task: id, step: Number(text), text: `${id} step ${text}` };
+  } },
+  note: { usage: 'note <id> "what you learned"', line: ({ id, who, text }) => ({ kind: "note", who, task: needId(id, "note"), text }) },
+  done: { usage: "done <id> --evidence type:ref", line: ({ id, who, ev, text }) => ({ kind: "done", who, task: needId(id, "done"), text: text || `${id} completed`, evidence: ev }) },
+  block: { usage: 'block <id> "the exact question or missing thing"', line: ({ id, who, text }) => ({ kind: "block", who, task: needId(id, "block"), text }) },
+  drop: { usage: 'drop <id> "why"', line: ({ id, who, text }) => ({ kind: "drop", who, task: needId(id, "drop"), text }) },
+  verdict: {
+    usage: "verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number>]",
+    flags: ["--result", "--failed"],
+    line: ({ id, who, ev, flag, st, text }) => {
+      needId(id, "verdict");
+      const result = flag.one("--result");
+      const t = st.tasks[id];
+      const criteria = t ? t.acceptance.length ? t.acceptance : [t.title] : [];
+      const failed = flag.list("--failed").map(Number);
+      if (failed.some((n) => !Number.isInteger(n) || n < 1 || n > criteria.length)) usage(`--failed names a criterion by number, 1 to ${criteria.length}`);
+      return {
+        kind: "verdict",
+        who,
+        task: id,
+        result,
+        text: text || `${id} ${result}`,
+        evidence: ev,
+        criteria: criteria.map((criterion, i) => ({ criterion, result: failed.length ? failed.includes(i + 1) ? "fail" : "pass" : result }))
+      };
+    }
+  },
+  postmortem: {
+    usage: 'postmortem <id> --cause <cause> --resolution fixed|retry|pooled|dropped --evidence type:ref "why"',
+    flags: ["--cause", "--resolution"],
+    line: ({ id, who, ev, text, flag }) => ({ kind: "postmortem", who, task: needId(id, "postmortem"), cause: flag.one("--cause"), resolution: flag.one("--resolution"), text, evidence: ev })
+  },
+  opportunity: {
+    usage: 'opportunity [I1] --cause <cause> --from <line id> "what could be better"',
+    flags: ["--cause", "--from", "--area"],
+    id: OWN_ID,
+    line: ({ id, who, text, flag }) => ({ kind: "opportunity", who, opp: id, cause: flag.one("--cause"), from: flag.list("--from"), area: flag.one("--area"), text })
+  },
+  ceremony: {
+    usage: 'ceremony [C1] --closes W1 [--retires I1] [--pattern cause=I1,I2] "what was learned"',
+    flags: ["--closes", "--retires", "--pattern"],
+    id: OWN_ID,
+    line: ({ id, who, text, flag }) => ({
+      kind: "ceremony",
+      who,
+      ceremony: id,
+      closes: flag.list("--closes"),
+      retires: some2(flag.list("--retires")),
+      text: text || `closed ${flag.list("--closes").join(", ") || "nothing"}`,
+      patterns: some2(flag("--pattern").map((p) => {
+        const [cause, ids = ""] = p.split("=");
+        const opportunities = ids.split(",").filter(Boolean);
+        return { cause, opportunities, count: opportunities.length };
+      }))
+    })
+  },
+  decision: {
+    usage: 'decision [D1] "what was decided" --evidence type:ref [--rule r --mode warn|enforce] [--supersedes D1] [--for L3]',
+    flags: ["--rule", "--mode", "--for", "--supersedes"],
+    id: OWN_ID,
+    line: ({ id, who, ev, text, flag }) => ({ kind: "decision", who, decision: id, text, evidence: ev, rule: flag.one("--rule"), mode: flag.one("--mode"), for: flag.one("--for"), supersedes: some2(flag.list("--supersedes")) })
+  },
+  focus: {
+    usage: 'focus --order <id> [--order <id>] --evidence type:ref "why it comes first now"',
+    flags: ["--order"],
+    id: null,
+    line: ({ who, ev, text, flag }) => ({ kind: "focus", who, order: flag.list("--order"), text, evidence: ev })
+  },
+  exception: {
+    usage: 'exception <id> --rule <rule> --evidence type:ref "why"',
+    flags: ["--rule"],
+    line: ({ id, who, ev, text, flag }) => ({ kind: "exception", who, task: needId(id, "exception"), rule: flag.one("--rule"), text, evidence: ev })
+  }
+};
+var ALIASES = { add: "task", readme: "rules" };
+var own = (o, key) => o && key !== void 0 && Object.hasOwn(o, key) ? o[key] : void 0;
+var READERS = [
+  "init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up",
+  "module [on|off <id>]",
+  "claude on    add the Claude Code skill and guard",
+  "upgrade [--project <dir>]    put this version of the tool in the project",
+  "ready    next tasks, in order",
+  "brief <id>    everything to start one task",
+  "check    the ledger replays and the released contract is intact",
+  "pin-head [--adopt]    repair the head pin",
+  "serve [--port 18766]    the console on 127.0.0.1",
+  "view    the console's data as JSON",
+  "rules    the released rules as text",
+  "draft    open an unreleased contract version to change",
+  "versions | verify | release [v1.1] --by <who>    the contract",
+  "add ...    the same as task"
+];
+function help(config) {
+  const on = modules_default.filter((m) => config?.modules.includes(m.id));
+  const extra = (verb) => on.map((m) => own(m.extend, verb)?.usage).filter(Boolean).map((u) => ` ${u}`).join("");
+  console.log([
+    "usage: ldgr <verb> [...] [--project <dir>] [--who <name>]",
+    "",
+    ...READERS.map((r) => `  ${r}`),
+    "",
+    ...Object.entries(LINES).map(([v, d]) => `  ${d.usage}${extra(v)}`),
+    ...on.flatMap((m) => Object.values(m.verbs ?? {}).map((v) => `  ${v.usage}`))
+  ].join("\n"));
+  console.log(`
+Ledger ${VERSION}. In a project, ldgr is short for: ${RUN}`);
+  if (!config) console.log("Modules add more verbs; run help inside a project to see its own.");
+}
+function onlyFlags(flag, allowed, verb) {
+  for (const name of flag.names()) {
+    if (allowed.includes(name) || name === "--project") continue;
+    const m = modules_default.find((x) => own(x.extend, verb)?.flags.includes(name));
+    usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : "see ldgr help");
+  }
+}
+var refusal = (why, fix) => {
+  console.log(`refused: ${why}${fix ? `
+  fix: ${fix}` : ""}`);
+  return 1;
+};
+function replayed(project) {
+  const l = load(project);
+  if (!l.chain.ok) throw new Refused(l.chain.error, l.chain.fix);
+  return l;
+}
+async function writeLine(project, config, verb, def, extensions, { flag, words: words2 }, moduleVerb) {
+  const flags2 = [...def.flags ?? [], "--who", ...moduleVerb ? [] : ["--evidence", ...extensions.flatMap((e) => e.flags)]];
+  onlyFlags(flag, flags2, verb);
+  const who = whoIs(flag);
+  const pattern = def.id === void 0 ? moduleVerb ? null : /./ : def.id;
+  const hasId = pattern && words2.length > 0 && pattern.test(words2[0]);
+  const id = hasId ? words2[0] : void 0;
+  const text = words2.slice(hasId ? 1 : 0).join(" ");
+  const ev = moduleVerb ? [] : evidenceOf(flag);
+  let extra = {};
+  if (extensions.some((e) => e.prepare)) {
+    const { st } = replayed(project);
+    for (const e of extensions) if (e.prepare) Object.assign(extra, await e.prepare({ project, st, config, id, flag, ev }));
+  }
+  const r = append(project, (st) => {
+    const args = { id, who, text, ev, flag, st, config };
+    const line = def.line(args);
+    for (const e of extensions) Object.assign(line, e.line?.(args));
+    return { ...line, ...extra };
+  }, { who });
+  if (!r.ok) return refusal(r.why, r.fix);
+  const l = r.lines[0];
+  const about = l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  console.log(`${about ? `${about} ` : ""}${l.kind} recorded (${r.ids.join(", ")})`);
+  for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  return 0;
+}
+function rulesText(c) {
+  const r = c?.rules.ledger;
+  if (!r) return "no released contract holds the rules (ldgr release)";
+  const title = (k) => k.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+  const flat = (x) => Array.isArray(x) ? x.join(", ") : x && typeof x === "object" ? Object.entries(x).map(([a, b]) => `${a}: ${flat(b)}`).join("; ") : String(x);
+  const body = (v) => Array.isArray(v) ? v.map((x) => `- ${flat(x)}`) : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `- ${title(k)}: ${flat(x)}`) : [String(v)];
+  return [`The ledger's rules (contract ${c.version})`, "", r.purpose ?? "", "", ...Object.entries(r).filter(([k]) => k !== "purpose").flatMap(([k, v]) => [title(k), ...body(v), ""])].join("\n");
+}
+async function runInit(flag) {
+  onlyFlags(flag, ["--yes", "--dry-run", "--answers", ...QUESTIONS.map((q) => `--${q.id}`)], "init");
+  const flags2 = {};
+  for (const q of QUESTIONS) if (flag(`--${q.id}`).length) flags2[q.id] = flag(`--${q.id}`).join(",");
+  const tty = Boolean(process.stdin.isTTY);
+  let rl = null;
+  let ask = null;
+  if (tty && !flag.one("--yes") && !flag.one("--answers")) {
+    rl = createInterface({ input: process.stdin, output: process.stdout });
+    const lines = rl[Symbol.asyncIterator]();
+    ask = async (q) => {
+      process.stdout.write(clean(q));
+      const { value, done } = await lines.next();
+      if (done) throw new Unanswered("input ended before the questions were answered", "nothing was written");
+      return value;
+    };
+  }
+  try {
+    await init({ dir: flag.one("--project"), flags: flags2, answersFile: flag.one("--answers"), yes: Boolean(flag.one("--yes")), dryRun: Boolean(flag.one("--dry-run")), tty, ask });
+    return 0;
+  } finally {
+    rl?.close();
+  }
+}
+async function main(argv) {
+  const { flag, words: all2 } = parse2(argv);
+  const [first, ...words2] = all2;
+  const cmd = own(ALIASES, first) ?? first;
+  const at = flag.one("--project");
+  if (!cmd || cmd === "help" || flag.one("--help")) {
+    let config2 = null;
+    try {
+      config2 = readConfig(at ? openProject(at) : findProject());
+    } catch {
+    }
+    help(config2);
+    return 0;
+  }
+  if (cmd === "init") {
+    if (words2.length) usage(`init takes no "${words2[0]}"`, "name the folder with --project <dir>");
+    return runInit(flag);
+  }
+  const project = at ? openProject(at) : findProject();
+  const config = readConfig(project);
+  if (own(LINES, cmd)) {
+    const extensions = modules_default.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, cmd)).filter(Boolean);
+    return writeLine(project, config, cmd, LINES[cmd], extensions, { flag, words: words2 });
+  }
+  const owner2 = modules_default.find((m) => own(m.verbs, cmd));
+  if (owner2) {
+    if (!config.modules.includes(owner2.id)) usage(`${cmd} belongs to the ${owner2.id} module, which is off`, `ldgr module on ${owner2.id}`);
+    const def = owner2.verbs[cmd];
+    if (def.line) return writeLine(project, config, cmd, def, [], { flag, words: words2 }, true);
+    onlyFlags(flag, [...def.flags ?? [], "--who"], cmd);
+    const { st, contract: contract2 } = replayed(project);
+    const who = whoIs(flag);
+    return def.run({ project, args: words2, flag, st, config, contract: contract2, who, append, evidence: evidenceOf(flag), reconfigure: (fn) => reconfigure(project, fn, { who }) });
+  }
+  switch (cmd) {
+    case "module": {
+      onlyFlags(flag, ["--budget", "--who"], cmd);
+      const [state, id] = words2;
+      if (!state || state === "list") {
+        for (const m of modules_default) console.log(`${config.modules.includes(m.id) ? "on " : "off"}  ${m.id}`);
+        return 0;
+      }
+      if (!["on", "off"].includes(state) || !id) usage("say which: ldgr module on|off <id>");
+      for (const line of setModule(project, state, id, { budget: flag.one("--budget"), who: whoIs(flag) })) console.log(line);
+      return 0;
+    }
+    case "claude":
+      onlyFlags(flag, ["--who"], cmd);
+      if (words2[0] !== "on") usage("say: ldgr claude on");
+      for (const line of claudeOn(project)) console.log(line);
+      return 0;
+    case "upgrade":
+      onlyFlags(flag, [], cmd);
+      for (const line of upgrade(project)) console.log(line);
+      return 0;
+    case "draft":
+      onlyFlags(flag, [], cmd);
+      for (const line of draft(project)) console.log(line);
+      return 0;
+    case "check": {
+      onlyFlags(flag, [], cmd);
+      const { st, chain } = replayed(project);
+      const altered = verify(project, st.releases);
+      for (const p of altered) refusal(`${p} (a released version is never edited; make the change in a new version)`);
+      if (altered.length) return 1;
+      console.log(`ledger replays: ${chain.lines} lines, ${Object.keys(st.tasks).length} tasks, ${st.warnings.length} warnings; head pin holds; contract intact`);
+      return 0;
+    }
+    case "pin-head":
+      onlyFlags(flag, ["--adopt"], cmd);
+      console.log(pinHead(project, { adopt: Boolean(flag.one("--adopt")) }));
+      return 0;
+    case "ready": {
+      onlyFlags(flag, [], cmd);
+      const { st } = replayed(project);
+      const list2 = ready(st);
+      for (const t of list2) console.log(`${t.task}  ${t.capability ?? "-"}  ${t.title}`);
+      if (!list2.length) console.log("nothing is ready");
+      const due = readyToEnforce(st);
+      if (due.length) console.log(`rules ready to enforce: ${due.map((r) => `${r.rule} (${r.runs} runs)`).join(", ")}`);
+      for (const { rule } of due) {
+        const from = /* @__PURE__ */ new Map();
+        for (const w of st.warnings) if (w.rule === rule && !from.has(w.task ?? w.about)) from.set(w.task ?? w.about, w.id);
+        console.log(`  ldgr decision "why it must hold" --rule ${rule} --mode enforce ${[...from.values()].slice(0, READY_AFTER).map((id) => `--evidence line:${id}`).join(" ")}`);
+      }
+      return 0;
+    }
+    case "brief":
+      onlyFlags(flag, [], cmd);
+      if (!words2[0]) usage("which task?", "ldgr brief <id>");
+      console.log(brief(replayed(project).st, words2[0]));
+      return 0;
+    case "view":
+      onlyFlags(flag, [], cmd);
+      console.log(JSON.stringify(view(project), null, 1));
+      return 0;
+    case "rules":
+      onlyFlags(flag, [], cmd);
+      console.log(rulesText(load(project).contract));
+      return 0;
+    case "serve": {
+      onlyFlags(flag, ["--port"], cmd);
+      const port = Number(flag.one("--port") ?? config.port ?? 18766);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) usage("--port is a number from 0 to 65535");
+      await serve(project, { port });
+      return 0;
+    }
+    case "versions":
+      for (const v of versions(project)) console.log(`${v.name}  ${v.release ? `released ${v.release.released_on} by ${v.release.released_by}` : "not released"}`);
+      return 0;
+    case "verify": {
+      const { st, chain } = load(project);
+      const problems = verify(project, chain.ok ? st.releases : null);
+      for (const p of problems) refusal(`${p} (a released version is never edited; make the change in a new version)`);
+      if (!problems.length) console.log(`contract intact: ${versions(project).filter((v) => v.release).map((v) => v.name).join(", ") || "nothing released yet"}`);
+      return problems.length ? 1 : 0;
+    }
+    case "release": {
+      onlyFlags(flag, ["--by", "--open"], cmd);
+      const r = release(project, words2[0], { by: flag.one("--by"), open: flag("--open") });
+      console.log(r.adopted ? `recorded the release of ${r.name} in the ledger: ${r.files} files` : `released ${r.name}: ${r.files} files fingerprinted and locked`);
+      return 0;
+    }
+    default:
+      return usage(`unknown verb "${cmd}"`, "see ldgr help");
+  }
+}
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (e) {
+  if (e instanceof Refused || e instanceof Violation) {
+    refusal(e.rule && !(e instanceof Refused) ? `${e.rule}: ${e.message}` : e.message, e.fix);
+    process.exitCode = e instanceof Unanswered ? 2 : 1;
+  } else {
+    if (e?.syscall) refusal(`cannot ${e.syscall} ${e.path ?? ""}: ${e.code}`, "check that the folder and its files can be written and that the disk has room");
+    else refusal(`unexpected error: ${e?.message ?? e}`, "set LDGR_DEBUG=1 to see where it happened");
+    if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
+    process.exitCode = 1;
+  }
+}
+// ---
+// This file includes the "yaml" package, under this licence:
+// Copyright Eemeli Aro <eemeli@gmail.com>
+//
+// Permission to use, copy, modify, and/or distribute this software for any purpose
+// with or without fee is hereby granted, provided that the above copyright notice
+// and this permission notice appear in all copies.
+//
+// THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+// REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+// FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+// INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+// OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+// TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+// THIS SOFTWARE.

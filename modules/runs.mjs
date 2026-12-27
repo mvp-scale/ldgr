@@ -22,8 +22,6 @@ function eta(x) {
 
 export default {
   id: 'runs',
-  title: 'Runs',
-  pages: ['timeline'],
   on: { runs: ['jobs', 'paid-models'] },
   kinds: ['run'],
   dayOne: ['bad-run'],
