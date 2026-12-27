@@ -1,0 +1,31 @@
+# Example project: who Fixit serves and what they need at each moment. Every mental-state claim carries its basis.
+cohorts:
+  C01: {name: Commuting riders, basis: inferred, reasoning: "A broken bike costs them the day's travel, so time beats price"}
+personas:
+  P01:
+    name: Rider
+    cohorts: [C01]
+    mental_state: {state: "Stuck, in a hurry, wary of being overcharged", basis: inferred}
+    drives: [back_on_the_road_today, a_fair_price]
+    frictions: [phoning_round_shops, surprise_costs]
+    delights: [booked_in_a_minute, told_before_anything_changes]
+  P02:
+    name: Mechanic
+    mental_state: {state: "Busy with the bike in front of them; hates admin", basis: inferred}
+    drives: [a_full_week, clear_jobs]
+    frictions: [no_shows, chasing_riders_for_approval]
+    delights: [approval_in_one_tap]
+moments:
+  M01: {stage: discover, viewpoints: {P01: {needs: "A shop that can see me today", friction: "Shops with no times listed"}}}
+  M02: {stage: book, viewpoints: {P01: {needs: "A slot without a phone call", friction: "Forms before I see a time"}}}
+  M03: {stage: visit, viewpoints: {P01: {needs: "To know before anything costs more", friction: "A bigger bill than I agreed"}, P02: {needs: "A quick yes from the rider", friction: "Chasing them by phone"}}}
+outcomes:
+  O01: {name: Booked fast, moments: [M01, M02], personas: [P01], measures: [seconds_to_booking]}
+  O02: {name: No surprises, moments: [M03], personas: [P01, P02], measures: [extra_work_without_approval]}
+stories:
+  S01: {outcome: O01, area: scheduling, story: "As a rider, I book the next free slot in three taps, so I am back on the road today.", domains: [D02], acceptance: ["Three taps from the shop page"]}
+  S02: {outcome: O02, area: repair, story: "As a rider, I approve any extra work and its price before it is done, so the bill is what I agreed.", domains: [D03], acceptance: ["Nothing extra without my yes"]}
+  S03: {outcome: O01, area: listing, story: "As a rider, I see which nearby shops can take my bike today, so I do not phone round.", domains: [D01], acceptance: ["Free shops first"]}
+measure_records:
+  seconds_to_booking: {task: T2}
+  extra_work_without_approval: {task: T5}

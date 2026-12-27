@@ -1,0 +1,14 @@
+id: payment
+name: Payment
+definition: take the deposit that confirms a booking and settle the rest at handover
+tier: v1 should
+confirmed: null
+entities:
+  - {name: Payment, note: money taken for one booking, the deposit and the rest}
+goals:
+  - id: payment.deposit
+    title: A small deposit confirms the booking
+    why: shops lose a slot to every no-show
+    acceptance: [The deposit is taken as the slot is confirmed, A cancellation a day ahead returns it]
+    serves_via: []
+    functions: []

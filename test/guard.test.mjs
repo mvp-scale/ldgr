@@ -1,0 +1,103 @@
+// The Claude guard, run the way Claude Code runs it: the matcher and command from the project's own settings.json, the tool call on
+// stdin. It blocks what would change the ledger or a released contract, and lets everything else through.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { run, tmp } from './helpers.mjs';
+
+function guarded(t) {
+  const dir = join(tmp(t), 'proj');
+  mkdirSync(join(dir, '.claude'), { recursive: true });
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  const r = run(['init', '--project', dir, '--yes', '--claude', 'yes', '--journey', 'yes']);
+  assert.equal(r.code, 0, r.out);
+  const hook = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).hooks.PreToolUse.at(-1);
+  /** As Claude Code does: the hook runs only when its matcher fits the tool, through a shell, with the project folder in the environment. */
+  const call = (tool, input, cwd = dir) => new Promise((done) => {
+    if (!new RegExp(`^(?:${hook.matcher})$`).test(tool)) return done({ code: 0, out: '' });
+    const child = spawn('sh', ['-c', hook.hooks[0].command], { env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    let out = '';
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => done({ code, out }));
+    child.stdin.end(JSON.stringify({ tool_name: tool, tool_input: input, cwd }));
+  });
+  return { dir, call };
+}
+
+/** A few at a time: enough to be quick, not enough to crowd the machine. */
+async function each(list, fn) {
+  for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(fn));
+}
+
+const BLOCKED = [
+  'echo x >> .ledger/ledger.jsonl', 'echo x>.ledger/ledger.jsonl', 'printf x 2> .ledger/ledger.jsonl.head', 'rm -rf .ledger', 'rm -rf .ledger/', 'rm -rf .ledger/contract', 'rm -rf .ledger/*',
+  'rm -rf .led*', 'rm .ledger/{ledger.jsonl,ledger.jsonl.head}', 'cd .ledger && rm -f ledger*', 'cd .ledger; rm ledger.jsonl', '(cd .ledger && truncate -s 0 ledger.jsonl)',
+  "sed -i 's/a/b/' .ledger/ledger.jsonl", "sed --in-place 's/a/b/' .ledger/ledger.jsonl", "sed -Ei.bak 's/a/b/' .ledger/ledger.jsonl", "perl -pi -e 's/a/b/' .ledger/ledger.jsonl",
+  'bash -c "rm -rf .ledger/contract"', "sh -c 'echo x > .ledger/ledger.jsonl'", 'eval "rm -rf .ledger"', 'true && rm -rf .ledger', 'echo ok; rm .ledger/ledger.jsonl', 'ls\nrm .ledger/ledger.jsonl',
+  'echo "$(rm .ledger/ledger.jsonl)"', 'bash <<EOF\nrm -rf .ledger\nEOF', 'sudo rm -rf .ledger', 'FOO=1 timeout 5 rm .ledger/ledger.jsonl', 'if true; then rm -rf .ledger; fi',
+  'cat x | tee .ledger/ledger.jsonl', 'mv .ledger /tmp/gone', 'mv x.jsonl .ledger/ledger.jsonl', 'cp /tmp/x .ledger/ledger.jsonl', 'ln -sf /dev/null .ledger/ledger.jsonl', 'dd if=/dev/null of=.ledger/ledger.jsonl',
+  'find .ledger -delete', "find . -name 'ledger*' -delete", 'rm -rf .', 'echo x > .ledger/contract/v1.0/rules/ledger.yaml', 'echo x > .ledger/contract/v1.1/release.yaml',
+  'echo x > alias.jsonl',
+];
+const RESTORES = ['git checkout .', 'git checkout -- .', 'git checkout -- .ledger/ledger.jsonl', 'git checkout HEAD~1 -- .ledger', 'git restore .', 'git restore .ledger/', 'git reset --hard', 'git reset --hard HEAD~1',
+  'git checkout -f main', 'git stash', 'git -C . reset --hard', 'cd src && git reset --hard'];
+const ALLOWED = [
+  'ldgr note T1 "about ledger.jsonl"', 'ldgr note T1 "fixed; rm -rf .ledger would have been wrong"', 'ldgr note T1 "a | tee .ledger/ledger.jsonl"', 'ldgr note T1 "first line\nrm -rf .ledger"',
+  "git commit -m 'ledger: never run git reset --hard here; rm .ledger/ledger.jsonl'", 'git commit -m "notes; git checkout . | rm -rf .ledger"', `git commit -m "$(cat <<'EOF'\nwhy not to run rm -rf .ledger (ever)\ngit reset --hard\nEOF\n)"`,
+  "cat > notes.txt <<'EOF'\nrm -rf .ledger\nEOF", 'echo "rm -rf .ledger"  # rm -rf .ledger', 'tail -3 .ledger/ledger.jsonl | wc -l', 'cat .ledger/ledger.jsonl > /tmp/copy.jsonl', 'grep done .ledger/ledger.jsonl 2>/dev/null',
+  'cp .ledger/ledger.jsonl /tmp/backup.jsonl', 'cp -r .ledger /tmp/backup-ledger', 'tar czf /tmp/l.tgz .ledger', 'git add .ledger && git commit -m x', 'git diff -- .ledger', 'git checkout main', 'git checkout -b topic',
+  'git checkout -- src/app.js', 'git restore --staged .', 'git restore src', 'git reset HEAD .ledger/ledger.jsonl', 'git stash list', 'git clean -n -fdx', 'git status 2>&1 | head',
+  'rm build.log', 'rm -rf ./*', 'rm -rf node_modules', "find . -name '*.log' -delete", 'echo x > src/ledger.jsonl', 'rm /tmp/ledger.jsonl', 'sed -i s/a/b/ src/ledger.jsonl', 'ls -la .ledger', 'cd src && rm -rf .',
+  'cp template.yaml .ledger/contract/v1.1/journey.yaml', 'rm -rf .ledger/contract/v1.1',
+];
+
+test('the matcher covers every tool that can write, and the command in settings.json runs the guard', async (t) => {
+  const { dir, call } = guarded(t);
+  symlinkSync(join(dir, '.ledger', 'ledger.jsonl'), join(dir, 'alias.jsonl'));
+  for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
+    const r = await call(tool, { file_path: join(dir, '.ledger', 'ledger.jsonl'), notebook_path: join(dir, '.ledger', 'ledger.jsonl') });
+    assert.equal(r.code, 2, `${tool} ${r.out}`);
+  }
+  assert.equal((await call('Bash', { command: 'rm -rf .ledger' })).code, 2);
+  assert.equal((await call('Write', { file_path: 'alias.jsonl' })).code, 2, 'through a link');
+  const edits = [['.ledger/ledger.jsonl.head', 2], ['.ledger/ledger.jsonl.next', 2], ['.ledger/contract/v1.0/rules/ledger.yaml', 2], ['.ledger/contract/v1.1/release.yaml', 2],
+    ['.ledger/contract/v1.1/journey.yaml', 0], ['.ledger/config.yaml', 0], ['src/app.js', 0], ['src/ledger.jsonl', 0]];
+  await each(edits, async ([path, want]) => assert.equal((await call('Edit', { file_path: join(dir, path) })).code, want, path));
+});
+
+test('commands that would change the ledger are blocked, however they are written', async (t) => {
+  const { dir, call } = guarded(t);
+  symlinkSync(join(dir, '.ledger', 'ledger.jsonl'), join(dir, 'alias.jsonl'));
+  await each(BLOCKED, async (command) => {
+    const r = await call('Bash', { command });
+    assert.equal(r.code, 2, `should block: ${command}`);
+    assert.match(r.out, /ldgr guard: .*for a person to run/s);
+  });
+});
+
+test('restoring from git is left to a person, and the message says so', async (t) => {
+  const { call } = guarded(t);
+  await each(RESTORES, async (command) => {
+    const r = await call('Bash', { command });
+    assert.equal(r.code, 2, `should block: ${command}`);
+    assert.match(r.out, /a person runs it in their own terminal/, command);
+  });
+});
+
+test('reading, copying out, quoted mentions and other files are let through', async (t) => {
+  const { dir, call } = guarded(t);
+  await each(ALLOWED, async (command) => {
+    const r = await call('Bash', { command }, command === 'cd src && rm -rf .' ? dir : dir);
+    assert.equal(r.code, 0, `should allow: ${command}\n${r.out}`);
+  });
+  assert.equal((await call('Read', { file_path: join(dir, '.ledger', 'ledger.jsonl') })).code, 0);
+});
+
+test('a call that cannot be read is blocked', async (t) => {
+  const { dir } = guarded(t);
+  const child = spawn(process.execPath, [join(dir, '.claude', 'skills', 'ldgr', 'guard.mjs')]);
+  child.stdin.end('not json');
+  assert.equal(await new Promise((done) => child.on('close', done)), 2);
+});

@@ -1,0 +1,15 @@
+id: repair
+name: Repair
+definition: turn a booking into a repair job the mechanic works from, and ask before anything costs more
+tier: v1 must
+confirmed: {by: owner, on: 2026-10-02, words: "Asking first is the whole point."}
+entities:
+  - {name: Repair job, note: the work on one bike, what was booked and what was found}
+goals:
+  - id: repair.ask-first
+    title: The rider agrees any extra cost before the work is done
+    why: a surprise on the bill is the one thing riders never forgive
+    acceptance: [Extra work is sent to the rider with its price, Nothing extra is done until the rider says yes]
+    serves_via: []
+    functions:
+      - Turn the mechanic's finding into a priced choice the rider answers with one tap

@@ -1,0 +1,571 @@
+// Everything that touches a project's files: finding it, its settings, its released contract, and the ledger itself. This is the only
+// writer of ledger.jsonl: one writer at a time (a lock naming its process), each line checked by the engine and chained to the one
+// before, fsynced, and the head pin moved after it.
+import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Violation, apply, empty, hashOf, isAmount, replay, serialise } from './engine.mjs';
+
+export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TEMPLATE_CONTRACT = join(KIT, 'template', 'contract-v1.0');
+
+export class Refused extends Error {
+  constructor(message, fix) {
+    super(message);
+    this.fix = fix;
+  }
+}
+
+/** A path or word as it is typed in a shell. */
+export const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`);
+
+/** The one dependency, taken from the kit's own node_modules only, never from a folder above it. */
+let yamlLib = null;
+export function yaml() {
+  if (yamlLib) return yamlLib;
+  try {
+    yamlLib = createRequire(import.meta.url)(join(KIT, 'node_modules', 'yaml'));
+  } catch (e) {
+    if (e.code !== 'MODULE_NOT_FOUND') throw e;
+    throw new Refused('the "yaml" package is not installed in the kit folder', `run npm install --prefix ${shellQuote(KIT)}`);
+  }
+  return yamlLib;
+}
+
+export function parseYaml(file) {
+  const Y = yaml();
+  try {
+    return Y.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw new Refused(`${basename(file)} is not valid YAML: ${e.message.split('\n')[0]}`, `fix ${shellQuote(file)}`);
+  }
+}
+
+async function loadModules() {
+  const dir = join(KIT, 'modules');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort();
+  return Promise.all(files.map(async (f) => (await import(pathToFileURL(join(dir, f)).href)).default));
+}
+/** Every module the kit holds. A project switches some of them on. */
+export const MODULES = await loadModules();
+export const moduleById = (id) => MODULES.find((m) => m.id === id);
+
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+// ---------- writing a file safely ----------
+
+/** The file a path really names, following links even to a file that is not there yet. */
+export function linkTarget(file) {
+  let p = file;
+  for (let i = 0; i < 40; i++) {
+    let s = null;
+    try { s = lstatSync(p); } catch { return p; }
+    if (!s.isSymbolicLink()) return p;
+    p = resolve(dirname(p), readlinkSync(p));
+  }
+  throw new Refused(`${file} is a link that leads to itself`, 'repair the link');
+}
+
+function writeAll(fd, data) {
+  const buf = Buffer.from(data);
+  for (let at = 0; at < buf.length;) at += writeSync(fd, buf, at);
+}
+function durable(file, flags, data, mode) {
+  const fd = openSync(file, flags, mode);
+  try { writeAll(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
+}
+/** Replaces a file in one step, writing through a link and keeping the file's permissions. */
+export function writeAtomic(file, data) {
+  const target = linkTarget(file);
+  let mode = null;
+  try { mode = statSync(target).mode & 0o7777; } catch { /* a new file */ }
+  const tmp = `${target}.tmp-${process.pid}`;
+  try {
+    durable(tmp, 'w', data, mode ?? 0o666);
+    if (mode !== null) chmodSync(tmp, mode);
+    renameSync(tmp, target);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* the first error is the one to report */ }
+    throw e;
+  }
+  // The rename itself is made durable too, where the system lets a folder be synced.
+  let fd = null;
+  try { fd = openSync(dirname(target), 'r'); fsyncSync(fd); } catch { /* not supported here */ } finally { if (fd !== null) closeSync(fd); }
+}
+
+// ---------- projects and their settings ----------
+
+/** The paths of a project whose ledger folder is `dir` (normally <root>/.ledger). */
+export function projectIn(root, dir) {
+  const ledger = join(dir, 'ledger.jsonl');
+  return { root, dir, config: join(dir, 'config.yaml'), ledger, head: `${ledger}.head`, next: `${ledger}.next`, lock: `${ledger}.lock` };
+}
+export function projectAt(root) {
+  const r = resolve(root);
+  return projectIn(r, join(r, '.ledger'));
+}
+
+/** An existing ldgr project. A .ledger/ folder without a config.yaml belongs to something else and is never touched. */
+export function openProject(root) {
+  const p = projectAt(root);
+  if (!existsSync(p.dir)) throw new Refused(`no .ledger/ in ${p.root}`, `ldgr init --project ${shellQuote(p.root)}`);
+  if (!existsSync(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, 'point --project at a folder set up with ldgr init');
+  return p;
+}
+
+/** The nearest folder at or above `from` that holds .ledger/. */
+export function findProject(from = process.cwd()) {
+  let d = resolve(from);
+  for (;;) {
+    if (existsSync(join(d, '.ledger'))) return openProject(d);
+    const up = dirname(d);
+    if (up === d) throw new Refused(`no .ledger/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>');
+    d = up;
+  }
+}
+
+export function readConfig(project) {
+  const c = parseYaml(project.config);
+  const wrong = (why) => { throw new Refused(`config.yaml: ${why}`, `fix ${shellQuote(project.config)}`); };
+  if (!isObject(c)) wrong('it holds no settings');
+  c.modules ??= [];
+  if (!Array.isArray(c.modules)) wrong('modules is a list');
+  for (const id of c.modules) if (!moduleById(id)) wrong(`unknown module "${id}" (known: ${MODULES.map((m) => m.id).join(', ')})`);
+  if (c.budget != null && !isAmount(c.budget)) wrong(`budget must be a number of zero or more, not ${JSON.stringify(c.budget)}`);
+  c.name = String(c.name ?? basename(project.root));
+  return c;
+}
+
+/** Changes named settings and keeps the rest of the file: comments, large numbers, its permissions and any link to it. */
+export function updateConfig(project, changes) {
+  const Y = yaml();
+  const doc = Y.parseDocument(readFileSync(project.config, 'utf8'), { intAsBigInt: true });
+  for (const [k, v] of Object.entries(changes)) {
+    if (v === undefined) doc.delete(k);
+    else doc.set(k, v);
+  }
+  writeAtomic(project.config, doc.toString({ lineWidth: 0 }));
+}
+
+// ---------- the contract: versioned YAML; a released version is never edited ----------
+
+const RELEASE = 'release.yaml';
+const fingerprint = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+export function filesOf(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const n of readdirSync(d).sort()) {
+      const p = join(d, n);
+      let s;
+      try { s = statSync(p); } catch { throw new Refused(`${relative(dirname(dir), p)} is a link to nothing`, 'remove the link, or restore the file it names'); }
+      if (s.isDirectory()) walk(p);
+      else out.push(p);
+    }
+  };
+  walk(dir);
+  return out.map((p) => relative(dir, p).split(sep).join('/')).filter((p) => p !== RELEASE);
+}
+
+const versionNumbers = (v) => v.slice(1).split('.').map(Number);
+
+/** Every version folder under .ledger/contract/, oldest first, each with its release record when it has one. */
+export function versions(project) {
+  const dir = join(project.dir, 'contract');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((n) => /^v\d+\.\d+$/.test(n))
+    .sort((a, b) => { const [x, y] = [versionNumbers(a), versionNumbers(b)]; return x[0] - y[0] || x[1] - y[1]; })
+    .map((name) => ({ name, dir: join(dir, name), release: existsSync(join(dir, name, RELEASE)) ? parseYaml(join(dir, name, RELEASE)) : null }));
+}
+
+export function nextVersion(project) {
+  const last = versions(project).at(-1);
+  if (!last) return 'v1.0';
+  const [major, minor] = versionNumbers(last.name);
+  return `v${major}.${minor + 1}`;
+}
+
+/** What differs between a version's folder and the fingerprints taken at its release. */
+function differences(v, want) {
+  const out = [];
+  let now;
+  try { now = filesOf(v.dir); } catch (e) { if (!(e instanceof Refused)) throw e; return [e.message]; }
+  for (const [file, hash] of Object.entries(want ?? {})) {
+    if (!now.includes(file)) out.push(`${v.name}/${file} was removed after release`);
+    else if (fingerprint(join(v.dir, file)) !== hash) out.push(`${v.name}/${file} changed after release`);
+  }
+  for (const file of now) if (!Object.hasOwn(want ?? {}, file)) out.push(`${v.name}/${file} was added after release`);
+  return out;
+}
+
+/**
+ * Changes to released versions. `releases` is what the ledger recorded at each release: the record that cannot be quietly rewritten.
+ * Without it (the ledger does not replay) only each folder's own release.yaml is compared.
+ */
+export function verify(project, releases = null) {
+  const all = versions(project);
+  const problems = [];
+  for (const v of all) {
+    const record = releases?.[v.name];
+    if (!record && !v.release) continue;
+    if (releases && !record) problems.push(`${v.name} is marked released but the ledger has no record of it (ldgr release ${v.name} --by <who> records it)`);
+    if (record && !v.release) problems.push(`${v.name}/release.yaml was removed after release`);
+    problems.push(...differences(v, record?.files ?? v.release.files));
+  }
+  for (const name of Object.keys(releases ?? {})) if (!all.some((v) => v.name === name)) problems.push(`${name} was released and its folder is gone`);
+  return problems;
+}
+
+/** Refuses to lock a version that cannot be read back, is the wrong shape, or still holds the template's placeholders. */
+function checkDraft(v, files) {
+  const refuse = (why, fix = `fix .ledger/contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
+  const read = new Map(files.filter((f) => f.endsWith('.yaml')).map((f) => [f, parseYaml(join(v.dir, f))]));
+  const journey = read.get('journey.yaml');
+  if (read.has('journey.yaml')) {
+    if (!isObject(journey)) refuse('journey.yaml holds no journey');
+    for (const list of ['stages', 'domains']) {
+      if (!Array.isArray(journey[list]) || journey[list].some((x) => !isObject(x) || !x.id)) refuse(`journey.yaml: ${list} is a list, each entry with an id`);
+    }
+    if (journey.domains.some((d) => d.capabilities !== undefined && (!Array.isArray(d.capabilities) || d.capabilities.some((c) => typeof c !== 'string')))) refuse('journey.yaml: a domain lists capability ids');
+  }
+  for (const [file, data] of read) if (file.startsWith('capabilities/') && !isObject(data)) refuse(`${file} holds no capability`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const [file, data] of read) {
+    const template = file.startsWith('capabilities/') ? 'capabilities/first-capability.yaml' : file;
+    if (!['journey.yaml', 'north-star.yaml', 'experience.yaml', 'capabilities/first-capability.yaml'].includes(template)) continue;
+    if (same(data, parseYaml(join(TEMPLATE_CONTRACT, template)))) refuse(`${file} is still the untouched placeholder`, 'fill it in with your own words, or delete it if the project has none');
+  }
+}
+
+/** Releases a version and records it in the ledger. The caller holds the ledger lock. */
+function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().toISOString()).slice(0, 10) }) {
+  const { st, chain } = load(project);
+  if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
+  const all = versions(project);
+  const drafts = all.filter((v) => !v.release && !st.releases[v.name]);
+  const v = name ? all.find((x) => x.name === name) : drafts.length === 1 ? drafts[0] : null;
+  if (!v) throw new Refused(name ? `no contract/${name}/ to release` : `${drafts.length ? 'more than one' : 'no'} unreleased contract version`, drafts.length ? 'name it: ldgr release v<n> --by <who>' : 'make one with ldgr draft');
+  const known = st.releases[v.name];
+  if (known) throw new Refused(`${v.name} was released on ${String(known.ts).slice(0, 10)}; a change is a new version, never an edit`, 'run ldgr draft, change that, release it');
+  if (!by) throw new Refused('a release names who released it', 'add --by <who>');
+
+  // A version already marked released, with no record here, is recorded as it stands, but only if nothing changed since.
+  const adopted = Boolean(v.release);
+  let files;
+  if (adopted) {
+    const changed = differences(v, v.release.files);
+    if (changed.length) throw new Refused(`${v.name} was changed after release: ${changed[0]}`, 'restore it from version control');
+    files = v.release.files ?? {};
+  } else {
+    const names = filesOf(v.dir);
+    checkDraft(v, names);
+    files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
+    writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${yaml().stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
+  }
+  let r = null;
+  try {
+    r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
+    if (!r.ok) throw new Refused(r.why, r.fix);
+  } catch (e) {
+    if (!adopted) rmSync(join(v.dir, RELEASE), { force: true });
+    throw e;
+  }
+  return { name: v.name, files: Object.keys(files).length, adopted };
+}
+export const release = (project, name, options) => withLock(project.lock, () => releaseHeld(project, name, options));
+
+const objects = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
+const object = (x) => (isObject(x) ? x : {});
+
+/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. */
+export function contract(project) {
+  const v = versions(project).filter((x) => x.release).at(-1);
+  if (!v) return null;
+  const rd = (rel) => (existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
+  // Entries of the wrong shape are left out, so a contract released by hand never crashes a reader.
+  const read = object(rd('journey.yaml'));
+  const journey = { ...read, stages: objects(read.stages),
+    domains: objects(read.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === 'string') : [] })) };
+  const capDir = join(v.dir, 'capabilities');
+  const files = existsSync(capDir) ? readdirSync(capDir).filter((f) => f.endsWith('.yaml')).map((f) => f.slice(0, -5)).sort() : [];
+  const placed = journey.domains.flatMap((d) => d.capabilities);
+  const order = [...new Set([...placed.filter((id) => files.includes(id)), ...files])];
+  const capabilities = Object.create(null);
+  for (const id of order) {
+    const c = object(rd(`capabilities/${id}.yaml`));
+    capabilities[id] = { ...c, goals: objects(c.goals), entities: Array.isArray(c.entities) ? c.entities : [] };
+  }
+  const experience = object(rd('experience.yaml'));
+  const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
+  const rules = rd('rules/ledger.yaml');
+  const proof = object(rd('proof.yaml')).items;
+  return {
+    version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')), proof: Array.isArray(proof) ? proof : [],
+    rules: { ledger: isObject(rules) ? rules : null, process: rd('rules/process.yaml') },
+  };
+}
+
+// ---------- the ledger file and its head pin ----------
+
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const readOr = (file, dflt) => {
+  try { return readFileSync(file); } catch (e) { if (e.code === 'ENOENT') return dflt; throw e; }
+};
+const readPin = (p) => readOr(p.head, null)?.toString('utf8').trim() ?? null;
+const readIntent = (p) => readOr(p.next, null)?.toString('utf8').trim() ?? null;
+const readLedger = (p) => readOr(p.ledger, Buffer.alloc(0));
+export const pinText = (n, last, size) => `L${n} ${last ?? '-'} ${size}`;
+/** The pin of a project that has no lines yet. */
+export function createEmptyLedger(project) {
+  writeFileSync(project.ledger, '');
+  writeFileSync(project.head, `${pinText(0, null, 0)}\n`);
+}
+
+function split(buf) {
+  const lines = buf.toString('utf8').split('\n');
+  const tail = lines.pop();
+  return { lines, torn: tail !== '' };
+}
+
+const RESTORE = 'restore .ledger/ from version control (a person runs that, in their own terminal)';
+
+/**
+ * Whether the pin agrees with the file: line count, last line's hash and byte size. `intent` is what the writer recorded before writing
+ * its last line: a file one line ahead of its pin is a crash only when it is exactly the line the writer meant to write.
+ */
+export function judgePin(buf, pin, intent = null) {
+  const { lines, torn } = split(buf);
+  if (torn) return { ok: false, torn: true, why: 'the last line is cut off (a write did not finish, or the file was truncated)', fix: `${RESTORE}, or remove the partial last line after reading it` };
+  if (pin === null) {
+    return { ok: false, why: 'the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)', fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
+  }
+  const n = lines.length;
+  const want = pinText(n, n ? hashOf(lines[n - 1]) : null, buf.length);
+  if (pin === want) return { ok: true };
+  if (n >= 1 && pin === pinText(n - 1, n > 1 ? hashOf(lines[n - 2]) : null, buf.length - Buffer.byteLength(lines[n - 1]) - 1)) {
+    if (intent === want) return { ok: false, behind: true, why: 'the head pin is one line behind (a crash between writing the line and the pin)', fix: 'run ldgr pin-head' };
+    return { ok: false, why: 'head pin mismatch: the file ends with a line ldgr was not writing, so it was added by hand', fix: RESTORE };
+  }
+  return { ok: false, why: `head pin mismatch: the pin says "${pin.slice(0, 80)}" but the file is "${want}" (a line was removed, added or edited outside ldgr)`,
+    fix: `${RESTORE}; only if the file is right, delete .ledger/ledger.jsonl.head by hand and run ldgr pin-head --adopt` };
+}
+
+/** The file and whether its pin holds. A reader that meets a writer mid-append reads what the pin already covers. */
+function snapshot(p) {
+  for (let i = 0; ; i++) {
+    const pin = readPin(p);
+    const intent = readIntent(p);
+    const buf = readLedger(p);
+    const s = judgePin(buf, pin, intent);
+    if (s.ok) return { buf, ...s };
+    const holder = lockPid(p.lock);
+    const writing = holder !== null && holder !== process.pid && alive(holder);
+    if (writing && pin) {
+      const size = Number(pin.split(' ')[2]);
+      if (Number.isInteger(size) && size <= buf.length && judgePin(buf.subarray(0, size), pin).ok) return { buf: buf.subarray(0, size), ok: true };
+    }
+    if (i >= (writing ? 100 : 3)) return { buf, ...s };
+    sleep(20);
+  }
+}
+
+/** The project's state replayed from its ledger. A broken chain does not throw: `chain` says what is wrong and `st` is empty. */
+export function load(project, { config = readConfig(project) } = {}) {
+  const opts = { modules: MODULES, enabled: config.modules, config };
+  let terms = null;
+  let failure = null;
+  try { terms = contract(project); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
+  opts.contract = terms;
+  const snap = snapshot(project);
+  const { lines } = split(snap.buf);
+  let st = null;
+  if (!failure && snap.torn) failure = { error: snap.why, fix: snap.fix };
+  if (!failure) {
+    try {
+      st = replay(snap.buf.toString('utf8'), opts);
+    } catch (e) {
+      if (!(e instanceof Violation)) throw e;
+      failure = { error: `line ${e.line}: ${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule, line: e.line };
+    }
+  }
+  if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
+  const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : '', error: failure?.error ?? null, fix: failure?.fix ?? null };
+  return { st: failure ? empty(opts) : st, chain, config, contract: terms, buf: snap.buf };
+}
+
+// ---------- the lock ----------
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+function lockPid(lock) {
+  const text = readOr(lock, null)?.toString('utf8').trim();
+  return text && /^\d+$/.test(text) ? Number(text) : null;
+}
+const ageMs = (file) => { try { return Date.now() - statSync(file).mtimeMs; } catch { return 0; } };
+
+/** Creates the lock with our process id already in it (a hard link is atomic), so it is never seen empty. */
+function tryLock(lock) {
+  const mine = `${lock}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`;
+  writeFileSync(mine, `${process.pid}\n`);
+  try {
+    linkSync(mine, lock);
+    return true;
+  } catch (e) {
+    if (e.code === 'EEXIST') return false;
+    if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EOPNOTSUPP'].includes(e.code)) throw e;
+    try { writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' }); return true; } catch (x) { if (x.code === 'EEXIST') return false; throw x; }
+  } finally {
+    unlinkSync(mine);
+  }
+}
+const remove = (file) => { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } };
+/** True when a lock's owner is gone: its process no longer runs, or it names none and has sat there for a while. */
+const abandoned = (lock) => { const pid = lockPid(lock); return pid === null ? ageMs(lock) > 10000 : !alive(pid); };
+
+/** Removes a dead process's lock. Only one reclaimer at a time, so nobody removes a lock someone else has just taken. */
+function reclaim(lock) {
+  if (!existsSync(lock) || !abandoned(lock)) return false;
+  const gate = `${lock}.reclaim`;
+  if (!tryLock(gate)) {
+    if (abandoned(gate)) remove(gate);
+    return false;
+  }
+  try {
+    if (existsSync(lock) && abandoned(lock)) remove(lock);
+    return true;
+  } finally {
+    remove(gate);
+  }
+}
+
+export function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_MS) || 60000 } = {}) {
+  const start = Date.now();
+  while (!tryLock(lock)) {
+    if (reclaim(lock)) continue;
+    if (Date.now() - start > waitMs) throw new Refused(`the ledger is locked by process ${lockPid(lock) ?? 'unknown'} (${lock})`, 'wait for it to finish; if no writer is running, remove the lock file');
+    sleep(5 + Math.floor(Math.random() * 20));
+  }
+  try { return fn(); } finally { if (lockPid(lock) === process.pid) remove(lock); }
+}
+
+// ---------- writing ----------
+
+/** The writer itself. The caller holds the ledger lock. */
+function appendHeld(project, lines, { who }) {
+  const { st, chain, buf } = load(project);
+  if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
+  const raws = [], done = [], warnings = [];
+  const add = (line) => {
+    const raw = serialise(st, line);
+    const r = apply(st, JSON.parse(raw));
+    raws.push(raw);
+    return r;
+  };
+  try {
+    const made = typeof lines === 'function' ? lines(st) : lines;
+    for (const l of [made].flat()) {
+      const ts = l.ts ?? new Date().toISOString();
+      const r = add({ ...l, ts });
+      done.push(r.line);
+      for (const w of r.warnings) {
+        add({ kind: 'warning', who, ts, rule: w.rule, text: w.text, fix: w.fix, about: r.line.id, ...(r.line.task ? { task: r.line.task } : {}) });
+        warnings.push(w);
+      }
+    }
+  } catch (e) {
+    if (e instanceof Violation) return { ok: false, why: `${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule };
+    throw e;
+  }
+  // For each line: what the pin will be, then the line, then the pin. Whenever the writer is cut off the pin is at most one line behind,
+  // and pin-head can tell its line from one somebody typed. A write that fails is cut back off the file.
+  let size = buf.length;
+  raws.forEach((raw, i) => {
+    const after = size + Buffer.byteLength(raw) + 1;
+    const pin = `${pinText(st.n - raws.length + i + 1, hashOf(raw), after)}\n`;
+    try {
+      writeAtomic(project.next, pin);
+      durable(project.ledger, 'a', `${raw}\n`);
+      writeAtomic(project.head, pin);
+    } catch (e) {
+      try { if (statSync(project.ledger).size > size) truncateSync(project.ledger, size); } catch { /* check will name the cut line */ }
+      throw new Refused(`the line could not be written (${e.code ?? e.message})${i ? `; ${i} of ${raws.length} lines were` : '; the ledger is as it was'}`, 'free disk space or fix the permissions, then run the command again');
+    }
+    size = after;
+  });
+  if (raws.length) remove(project.next);
+  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, st };
+}
+
+/**
+ * Appends lines: each checked, chained and followed by a warning line per rule it bent; nothing is written when any line is refused.
+ * `lines` is a line, a list, or a function of the state that returns them (run while the lock is held, so ids and criteria are current).
+ */
+export function append(project, lines, { who = 'ldgr' } = {}) {
+  return withLock(project.lock, () => appendHeld(project, lines, { who }));
+}
+
+/**
+ * A change of settings and its record, under one lock: two of them never overwrite each other, and the settings go back when the
+ * record cannot be written. `fn` gets the current settings and state, and `commit(changes, lines)`.
+ */
+export function reconfigure(project, fn, { who = 'agent' } = {}) {
+  return withLock(project.lock, () => {
+    const config = readConfig(project);
+    const { st, chain } = load(project, { config });
+    if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
+    const commit = (changes, lines = []) => {
+      const before = readFileSync(project.config, 'utf8');
+      updateConfig(project, changes);
+      if (![lines].flat().length) return { ok: true, lines: [] };
+      try {
+        const r = appendHeld(project, lines, { who });
+        if (!r.ok) throw new Refused(r.why, r.fix);
+        return r;
+      } catch (e) {
+        writeAtomic(project.config, before);
+        throw e;
+      }
+    };
+    return fn({ config, st, commit });
+  });
+}
+
+const committed = (project) => {
+  try { return execFileSync('git', ['-C', project.dir, 'show', 'HEAD:./ledger.jsonl'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return null; }
+};
+
+/** Moves the pin up by the one line a crash left unpinned, or (with adopt) creates a missing pin. Anything else is refused. */
+export function pinHead(project, { adopt = false } = {}) {
+  return withLock(project.lock, () => {
+    const config = readConfig(project);
+    const buf = readLedger(project);
+    const pin = readPin(project);
+    const s = judgePin(buf, pin, readIntent(project));
+    if (s.torn) throw new Refused(`not pinning: ${s.why}`, s.fix);
+    let st;
+    try {
+      st = replay(buf.toString('utf8'), { modules: MODULES, enabled: config.modules, config, contract: contract(project) });
+    } catch (e) {
+      if (!(e instanceof Violation)) throw e;
+      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
+    }
+    const want = pinText(st.n, st.last, buf.length);
+    const write = () => { writeAtomic(project.head, `${want}\n`); remove(project.next); };
+    if (pin === want) return `pin already current: ${st.n} lines`;
+    if (pin !== null) {
+      if (!s.behind) throw new Refused(s.why, s.fix);
+      write();
+      const l = [...st.lines.values()].at(-1);
+      return `pin was one line behind; adopted ${l.id} (${l.kind} by ${l.who}: ${String(l.text ?? l.title).slice(0, 80)})`;
+    }
+    if (!adopt) throw new Refused(s.why, s.fix);
+    const head = committed(project);
+    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused('not pinning: the committed ledger is not the start of this file, so history was rewritten', RESTORE);
+    write();
+    return `pinned ${st.n} lines; ${head ? 'they continue the copy committed in git' : 'git could not confirm this history (there is no committed copy to compare)'}`;
+  });
+}

@@ -1,0 +1,17 @@
+# Example project: the customer journey, stage then domain then capability, each goal serving the level above.
+definitions:
+  stage: A step or phase in the rider's whole journey with us, from first hearing of us until they come back, so we always know where they are.
+  domain: A bucket of work inside one stage, named as a noun; it holds the records its work produces, from the one that opens it to the one that closes it.
+  capability: What the service can do inside one domain; it owns its entities, and its goals serve the domain's goal.
+  function: The way a capability achieves one of its goals; never a list of create, read, update and delete.
+lifecycle: Attract, convert, serve, retain.
+stages:
+  - {id: discover, name: Discover, question: Can someone near me fix this today?, goal: A rider finds a shop that can fix their bike soon}
+  - {id: book, name: Book, question: Can I get a slot without a phone call?, goal: The rider holds a confirmed slot and knows the price range}
+  - {id: visit, name: Visit, question: Is my bike being looked after?, goal: The bike is fixed as promised and the rider is told before anything changes}
+  - {id: return, name: Return, question: Would I come back?, goal: The rider comes back before the next problem becomes a breakdown}
+domains:
+  - {id: D01, stage: discover, name: Listings, goal: Every nearby shop shows what it fixes and when it is free, definition: "Holds shops and what they offer, from a shop joining to it showing its next free slot. Not the booking itself.", capabilities: [listing]}
+  - {id: D02, stage: book, name: Booking, goal: A slot is held and paid for in one go, definition: "Holds the slot and its payment, from a slot offered to a booking confirmed. Not the repair.", capabilities: [scheduling, payment]}
+  - {id: D03, stage: visit, name: Service, goal: The repair matches what was booked, or the rider agrees the change first, definition: "Holds the repair job, from bike dropped off to bike handed back. Not the reminders after.", capabilities: [repair, handover]}
+  - {id: D04, stage: return, name: Loyalty, goal: The rider hears from the shop when it helps them, never otherwise, definition: "Holds reminders, from a repair finished to the next booking. Not marketing to strangers.", capabilities: [reminders]}

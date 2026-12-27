@@ -1,0 +1,34 @@
+{
+ "slots": [
+  {
+   "at": "09:00",
+   "taken": true
+  },
+  {
+   "at": "10:00",
+   "taken": false
+  },
+  {
+   "at": "11:00",
+   "taken": false
+  },
+  {
+   "at": "14:00",
+   "taken": false
+  },
+  {
+   "at": "15:00",
+   "taken": false
+  }
+ ],
+ "shops": [
+  {
+   "name": "Spoke and Chain",
+   "free": true
+  },
+  {
+   "name": "Canal Cycles",
+   "free": true
+  }
+ ]
+}

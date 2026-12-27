@@ -1,0 +1,18 @@
+# Contract v1.0 release record (written by ldgr; never edited).
+version: "1.0"
+released_on: 2026-12-12
+released_by: kit example (made up)
+open: []
+files:
+  capabilities/handover.yaml: c7c4765a497e7432a0ef58810c6f13d4dc8632fadb4cc2f47588c7c451dc3e56
+  capabilities/listing.yaml: 17705277bbcc3fd242c33fb5e4b7abb8050bd66e233ef7bc2b0ab5b2b0a8c5ec
+  capabilities/payment.yaml: 00aa0cf259751cf1159d5fbd0866cc005e5811917be04a1cf47f7db230b30736
+  capabilities/reminders.yaml: fcd51f52a6d8eecd9c74c270a79ab4c2713af95dad81a9d247d0e4ce5be07a01
+  capabilities/repair.yaml: e17ee1995c315670f58c7eff3bab523e1a0258f955a2b850f4f00ef7f17f91e2
+  capabilities/scheduling.yaml: f20167716471f872e228fc35541fb72d377284f79bd905d776a8da61a1f8f73e
+  experience.yaml: 916efd616db286560daddc3ef4c7a22a259e878c85e298b02ad30f032ff68d47
+  journey.yaml: 8eed6396e219f6baecc4c61782dc48d7294b4bace38858509c2ae787914dd956
+  north-star.yaml: de72ad928f6e53ac0017fda67dc9b6a1c5f6bee0299046659277884a7deaa46c
+  proof.yaml: df10cf3c27e50228af749e5bcc535e26e0ddeb9cc27c111f719232013c5fc6e3
+  rules/ledger.yaml: 1723997a98e7028f5bdb3e3262c33695b317a428cac2b4d66e08f5bac1064eda
+  rules/process.yaml: f07b704e26a46f5d80e5ab7113bfb12b4652a1ed88011648e776f0734c26e6bc

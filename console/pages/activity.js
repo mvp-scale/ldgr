@@ -1,0 +1,24 @@
+import { E, arr, str, short, ago, stamp, ms, title, card, empty, taskLink, plural, HINT } from '../lib.js';
+
+export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', recheck: '↻', verify: '↻', module: '⚙' };
+
+const dayName = (t) => (ms(t) === null ? 'Undated' : new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
+
+export default function activity(S, ui) {
+  const feed = arr(S.feed), groups = [];
+  for (const e of feed) {   // neighbours with the same kind, task and text fold into one row
+    const k = `${str(e.kind)}|${str(e.task)}|${str(e.text)}`, g = groups[groups.length - 1];
+    if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
+  }
+  const open = new Set(arr(ui.actOpen));
+  const row = (e, n, key, sub) => `<div class="ev${sub ? ' sub' : ''}"><span aria-hidden="true">${E(GLYPH[e.kind] ?? '·')}</span><span class="k">${E(e.kind)}</span><span class="t">${e.task ? `<b>${taskLink(S, e.task)}</b> ` : ''}<span title="${E(e.text)}">${E(short(e.text, 160))}</span>${n > 1 ? ` <button type="button" class="link" data-act="group" data-id="${E(key)}" aria-expanded="${open.has(key)}">×${n} ${open.has(key) ? '▾' : '▸'}</button>` : ''}</span><span class="small num who" title="${E(stamp(e.ts))}">${e.who ? E(e.who) + ' · ' : ''}${E(ago(e.ts, ui.now))}</span></div>`;
+  let day = '', out = '', divided = false;
+  groups.forEach((g) => {
+    const e = g.items[0], d = dayName(e.ts), key = str(e.id);
+    if (!divided && ui.seen && key === ui.seen && out) { out += '<div class="newdiv"></div>'; divided = true; }
+    if (d !== day) { out += `<div class="day">${E(d)}</div>`; day = d; }
+    out += row(e, g.items.length, key, false);
+    if (g.items.length > 1 && open.has(key)) out += g.items.slice(1).map((x) => row(x, 1, '', true)).join('');
+  });
+  return title('Activity', feed.length ? `latest ${plural(feed.length, 'entry', 'entries')}` : '') + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
+}

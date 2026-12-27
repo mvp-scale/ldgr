@@ -1,0 +1,12 @@
+# The example project's settings: every module on.
+name: Fixit
+modules:
+  - journey
+  - knowledge
+  - recheck
+  - runs
+  - sessions
+  - sources
+  - spend
+  - standards
+budget: 60

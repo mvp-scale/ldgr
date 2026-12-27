@@ -1,0 +1,15 @@
+# Template: one capability per file; the file name is its id. Replace every value.
+id: first-capability
+name: First capability
+definition: what this capability does, in one line
+tier: v1 must
+confirmed: null
+entities:
+  - {name: First entity, note: the business record this capability owns}
+goals:
+  - id: first-capability.first-goal
+    title: What a customer can do once this goal is met
+    why: why it matters to them
+    acceptance: [What must be true to call it met]
+    serves_via: []
+    functions: []

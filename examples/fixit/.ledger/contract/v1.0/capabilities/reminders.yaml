@@ -1,0 +1,14 @@
+id: reminders
+name: Reminders
+definition: remind a rider of the next service when it will save them a breakdown
+tier: after v1
+confirmed: null
+entities:
+  - {name: Reminder, note: one message about the next service, tied to the last repair}
+goals:
+  - id: reminders.before-breakdown
+    title: A rider hears about the next service before it becomes a breakdown
+    why: a timely reminder is the cheapest way to win the next booking
+    acceptance: [One reminder per service interval, never more, A rider can turn reminders off in one tap]
+    serves_via: []
+    functions: []

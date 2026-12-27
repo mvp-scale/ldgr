@@ -1,0 +1,14 @@
+# Template: the experience overlay. OPTIONAL. Cohorts and personas gather requirements (needs at each moment), awareness (their
+# state of mind) and delight (what would surprise them well). Every mental-state claim carries its basis: sourced, inferred or hypothesis.
+cohorts:
+  C01: {name: Your main cohort, basis: hypothesis, reasoning: "Why you believe they behave this way"}
+personas:
+  P01: {name: Your main persona, cohorts: [C01], drives: [what_they_want], frictions: [what_puts_them_off], delights: [what_would_surprise_them_well]}
+moments:
+  M01: {stage: first-stage, viewpoints: {P01: {needs: "What they need here", friction: "What would make them leave"}}}
+outcomes:
+  O01: {name: The outcome they get, moments: [M01], personas: [P01], measures: [a_number_you_can_count]}
+stories:
+  S01: {outcome: O01, area: first-capability, story: "As <persona>, I <do this>, so <I get this>.", domains: [D01], acceptance: ["How you know it is true"]}
+measure_records:
+  a_number_you_can_count: {task: T1}

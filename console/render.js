@@ -1,0 +1,112 @@
+// Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
+import { E, arr, obj, num, str, short, plural, money, on, mod, byId, card, cmd } from './lib.js';
+import how from './pages/how.js';
+import overview from './pages/overview.js';
+import board from './pages/board.js';
+import waves from './pages/waves.js';
+import activity from './pages/activity.js';
+import spend from './pages/spend.js';
+import timeline from './pages/timeline.js';
+import decisions from './pages/decisions.js';
+import standards from './pages/standards.js';
+import rules from './pages/rules.js';
+import { lessons, assumptions } from './pages/knowledge.js';
+import sources from './pages/sources.js';
+import { journey, people } from './pages/journey.js';
+import { taskDrawer, capDrawer } from './pages/drawer.js';
+
+export const PAGES = {
+  how: { title: 'How it works', group: 'guide', fn: how },
+  overview: { title: 'Overview', group: 'pipeline', fn: overview },
+  timeline: { title: 'Timeline', group: 'pipeline', module: 'runs', fn: timeline },
+  board: { title: 'Board', group: 'pipeline', fn: board },
+  waves: { title: 'Waves', group: 'pipeline', fn: waves },
+  activity: { title: 'Activity', group: 'pipeline', fn: activity },
+  spend: { title: 'Spend', group: 'pipeline', module: 'spend', fn: spend },
+  journey: { title: 'Journey', group: 'value', module: 'journey', fn: journey },
+  people: { title: 'People', group: 'value', module: 'journey', fn: people },
+  standards: { title: 'Goals & practices', group: 'governance', module: 'standards', fn: standards },
+  decisions: { title: 'Decisions', group: 'governance', fn: decisions },
+  lessons: { title: 'Lessons', group: 'governance', module: 'knowledge', fn: lessons },
+  assumptions: { title: 'Assumptions', group: 'governance', module: 'knowledge', fn: assumptions },
+  sources: { title: 'Sources', group: 'governance', module: 'sources', fn: sources },
+  rules: { title: 'Rules & path', group: 'governance', fn: rules },
+};
+const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards' };
+
+const ICON = (d, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const CHEV = ICON('<path d="m9 6 6 6-6 6"/>', 'chev');
+export const GROUPS = [
+  { id: 'guide', title: 'Guide', icon: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>' },
+  { id: 'pipeline', title: 'Pipeline', icon: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>' },
+  { id: 'value', title: 'Value', icon: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12"/>' },
+  { id: 'governance', title: 'Governance', icon: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0z"/><path d="m19 7-3 6a3 3 0 0 0 6 0z"/>' },
+];
+
+const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+/** "#/board" is a page; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
+export function parseRoute(hash) {
+  const h = str(hash).replace(/^#\/?/, '');
+  if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };
+  if (h.startsWith('cap/')) return { cap: safeDecode(h.slice(4)) };
+  const page = h.split('/')[0];
+  return { page: Object.hasOwn(PAGES, page) ? page : 'overview' };
+}
+
+export const broken = (S) => !!S && S.chain?.ok === false;
+
+export function brokenPage(S) {
+  const c = obj(S.chain);
+  return `<div class="card broken" role="alert"><h2>The ledger does not replay</h2><p>No work is shown, because what the file says can no longer be trusted.</p>${c.error ? `<pre class="code">${E(c.error)}</pre>` : ''}<p>Run ${cmd('ldgr check')} to find the line. If a write was cut off between the append and the head pin, ${cmd('ldgr pin-head')} repairs it; anything else is refused until the file is restored.</p><div class="small">${plural(num(c.lines), 'line')}${c.head ? ` · last good head ${E(c.head)}` : ''}</div></div>`;
+}
+
+export function renderPage(S, page, ui) {
+  const p = PAGES[Object.hasOwn(PAGES, page) ? page : 'overview'];
+  if (broken(S)) return brokenPage(S);
+  if (p.module && !on(S, p.module)) return card('', `<div class="empty">The ${E(MODULE_TITLES[p.module])} module is off for this project. Turn it on with ${cmd('ldgr module on ' + p.module)}</div>`);
+  return p.fn(S, ui);
+}
+
+export function renderDrawer(S, route, ui) {
+  if (!S || broken(S)) return '';
+  if (route.task !== undefined) return taskDrawer(S, route.task, ui);
+  if (route.cap !== undefined) return on(S, 'journey') ? capDrawer(S, route.cap) : `<button type="button" class="x" data-act="close" aria-label="Close">✕</button><h2 id="dtitle">Journey is off</h2><div class="small">The Journey module is off for this project.</div>`;
+  return '';
+}
+
+export function navGroups(S) {
+  return GROUPS.map((g) => ({ ...g, pages: Object.entries(PAGES).filter(([, p]) => p.group === g.id && (!p.module || on(S, p.module))).map(([id, p]) => ({ id, title: p.title })) })).filter((g) => g.pages.length);
+}
+
+export function sidebar(S, page, open = {}, rail = false) {
+  return navGroups(S).map((g) => {
+    if (g.pages.length === 1) { const [p] = g.pages, on = p.id === page; return `<section class="grp one"><a class="grph${on ? ' on' : ''}" href="#/${p.id}" title="${E(p.title)}"${on ? ' aria-current="page"' : ''}>${ICON(g.icon, 'gi')}<span class="lbl">${E(p.title)}</span></a></section>`; }
+    const here = g.pages.some((p) => p.id === page), isOpen = Object.hasOwn(open, g.id) ? open[g.id] : here;
+    return `<section class="grp${isOpen ? ' open' : ''}${here ? ' has-on' : ''}" data-g="${g.id}"><button class="grph" type="button" data-act="nav" data-id="${g.id}" aria-expanded="${isOpen && !rail}" aria-controls="g-${g.id}" title="${g.title}">${ICON(g.icon, 'gi')}<span class="lbl">${g.title}</span>${CHEV}</button><div class="grpb" id="g-${g.id}"><div>${g.pages.map((p) => `<a href="#/${p.id}"${p.id === page ? ' class="on" aria-current="page"' : ''}>${E(p.title)}</a>`).join('')}</div></div></section>`;
+  }).join('');
+}
+
+/** The status light and sentence in the header. */
+export function health(S) {
+  if (!S) return { level: 'amber', sentence: 'Loading…' };
+  if (broken(S)) return { level: 'red', sentence: 'Ledger broken · work is hidden until it replays' };
+  const attention = arr(S.attention), tasks = byId(S);
+  const level = attention.some((a) => a.tone === 'stop') ? 'red' : attention.some((a) => a.tone === 'warn') ? 'amber' : 'green';
+  const live = [...tasks.values()].find((t) => t.lane === 'in_progress'), next = tasks.get(str(arr(S.next)[0]));
+  const doing = live ? `Working · ${str(live.id)} ${str(live.title)}` : next ? `Idle · next ${str(next.id)} ${str(next.title)}` : !tasks.size ? 'New project · no tasks yet' : 'Idle · nothing ready';
+  const n = attention.filter((a) => a.tone !== 'info').length;
+  return { level, sentence: short(doing, 90) + (n ? ` · ${n} need attention` : ' · all clear') };
+}
+
+export function chainPill(S) {
+  const c = obj(S?.chain);
+  return broken(S) ? { cls: 'pill bad', long: `✕ chain broken · ${plural(num(c.lines), 'line')}`, short: '✕ broken', tip: str(c.error) }
+    : { cls: 'pill', long: '✓ Intact', short: '✓ Intact', tip: `${plural(num(c.lines), 'entry', 'entries')}, none changed or missing. Last: ${str(c.head)}` };
+}
+
+export function footer(S) {
+  if (!S) return '—';
+  const s = mod(S, 'spend');
+  const spent = on(S, 'spend') && !broken(S) ? ` · ${money(s.total)}${s.guard === null || s.guard === undefined ? '' : ' of ' + money(s.guard)}` : '';
+  return `${plural(num(S.chain?.lines), 'entry', 'entries')}${E(spent)}`;
+}

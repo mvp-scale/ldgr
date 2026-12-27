@@ -1,0 +1,22 @@
+id: scheduling
+name: Scheduling
+definition: hold a slot at a shop for a rider and keep the shop's week from double booking
+tier: v1 must
+confirmed: {by: owner, on: 2026-10-01, words: "Yes."}
+entities:
+  - {name: Slot, note: an hour of a mechanic's time at one shop}
+  - {name: Booking, note: a rider's hold on a slot, with the repair they asked for}
+goals:
+  - id: scheduling.one-minute
+    title: A rider books a slot in under a minute
+    why: every extra step loses riders who are standing next to a broken bike
+    acceptance: [A booking takes at most three taps from the shop page, The slot is held while the rider pays]
+    serves_via: []
+    functions:
+      - Offer the next three open slots first, and hold the one tapped for ten minutes
+  - id: scheduling.no-double
+    title: No two riders are ever booked into the same slot
+    why: a double booking costs the shop a customer and a review
+    acceptance: [Two riders tapping the same slot at once get one booking and one clear alternative]
+    serves_via: []
+    functions: []

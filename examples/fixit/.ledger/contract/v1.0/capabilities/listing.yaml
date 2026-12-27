@@ -1,0 +1,15 @@
+id: listing
+name: Shop listings
+definition: show each nearby shop with what it fixes and its next free slot
+tier: v1 must
+confirmed: {by: owner, on: 2026-10-01, words: "Yes, that is the job."}
+entities:
+  - {name: Shop, note: a repair shop, its services and its opening hours}
+goals:
+  - id: listing.near-and-free
+    title: A rider sees which shops near them can take the bike today
+    why: a rider with a broken bike chooses the first shop that can see them
+    acceptance: [The three nearest shops with a free slot today come first, A shop with no free slot this week says so]
+    serves_via: []
+    functions:
+      - Rank shops by distance and the time to their next free slot, not by distance alone

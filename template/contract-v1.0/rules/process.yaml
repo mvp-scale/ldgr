@@ -1,0 +1,5 @@
+# Template: the steps your work passes and what proves each one. OPTIONAL; change them to fit your process.
+steps:
+  - {name: placed, proven_by: the capability sits in one domain of journey.yaml}
+  - {name: built, proven_by: its goals have tasks and the tasks pass}
+  - {name: confirmed, proven_by: the owner confirmed its definition}

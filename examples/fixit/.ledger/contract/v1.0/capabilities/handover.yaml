@@ -1,0 +1,14 @@
+id: handover
+name: Handover
+definition: hand the bike back with what was done, and settle the bill
+tier: v1 should
+confirmed: null
+entities:
+  - {name: Handover, note: the bike returned, the work done and the bill settled}
+goals:
+  - id: handover.ready-message
+    title: The rider is told the moment the bike is ready
+    why: riders plan their day around getting the bike back
+    acceptance: [A message goes when the mechanic marks the job done]
+    serves_via: []
+    functions: []

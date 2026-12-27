@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// Claude Code PreToolUse guard: the ledger is written only by the ldgr tool, and a released contract version is never edited.
+// Exit 2 blocks the call and shows the reason. It stops accidents; the hash chain and head pin are what detect tampering.
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const LEDGER = /(^|\/)\.ledger\/ledger\.jsonl(\.head|\.lock)?$/;
+const CONTRACT = /^(.*\/\.ledger\/contract\/v\d+\.\d+)(\/|$)/;
+
+const deny = (why) => {
+  console.error(`ldgr guard: ${why}. Write through ldgr (ldgr help); a released contract changes only as a new version.`);
+  process.exit(2);
+};
+
+function protectedFile(path) {
+  const all = [path];
+  try { all.push(realpathSync(path)); } catch { /* not there yet */ }
+  return all.map((p) => p.replaceAll('\\', '/')).some((p) => {
+    const released = CONTRACT.exec(p);
+    return LEDGER.test(p) || (released && existsSync(join(released[1], 'release.yaml')));
+  });
+}
+
+/** Shell segments that would write, move or remove the ledger or a released contract file. Reading them is fine. */
+function writes(command, cwd) {
+  if (!/\.ledger|ledger\.jsonl/.test(command)) return false;
+  for (const segment of command.split(/\|\||&&|;|\||\n/)) {
+    const words = (segment.match(/"[^"]*"|'[^']*'|>>?|[^\s"'<>]+/g) ?? []).map((w) => w.replace(/^["']|["']$/g, ''));
+    const hit = (w) => w && (/ledger\.jsonl/.test(w) || protectedFile(resolve(cwd, w)) || /(^|\/)\.ledger\/?$/.test(w));
+    if (words.some((w, i) => (w === '>' || w === '>>') && hit(words[i + 1]))) return true;
+    const at = words.findIndex((w) => !/^[A-Za-z_]\w*=/.test(w) && !['sudo', 'env', 'command', 'nohup', 'time'].includes(w));
+    const verb = (words[at] ?? '').split('/').at(-1);
+    const rest = words.slice(at + 1);
+    if (['rm', 'mv', 'truncate', 'shred', 'tee', 'ln', 'dd'].includes(verb) && rest.some((w) => hit(w.replace(/^of=/, '')))) return true;
+    if (verb === 'cp' && hit(rest.at(-1))) return true;
+    if (['sed', 'perl'].includes(verb) && rest.some((w) => /^-[a-z]*i/.test(w)) && rest.some(hit)) return true;
+    if (verb === 'git' && ['checkout', 'restore', 'rm', 'mv'].includes(rest[0]) && rest.some(hit)) return true;
+  }
+  return false;
+}
+
+try {
+  const input = JSON.parse(readFileSync(0, 'utf8'));
+  const given = input.tool_input ?? {};
+  const cwd = input.cwd ?? process.cwd();
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+    const path = given.file_path ?? given.notebook_path;
+    if (path && protectedFile(resolve(cwd, path))) deny(`${path} is not edited by hand`);
+  } else if (input.tool_name === 'Bash' && writes(String(given.command ?? ''), cwd)) {
+    deny('this command would change the ledger or a released contract');
+  }
+  process.exit(0);
+} catch (e) {
+  deny(`the tool call could not be read (${e.message})`);
+}

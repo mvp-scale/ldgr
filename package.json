@@ -1,0 +1,11 @@
+{
+  "name": "ldgr",
+  "version": "1.0.0",
+  "description": "A standalone project ledger: an append-only line file, one tool, optional modules and a local console.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "bin": { "ldgr": "bin/ldgr.mjs" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "yaml": "^2.5.0" }
+}

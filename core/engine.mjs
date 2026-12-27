@@ -1,0 +1,601 @@
+// The state engine. It replays an append-only line file, enforces the ontology, transitions and invariants, and answers the reader
+// questions. A refused line names its rule and carries the fix. Pure: it reads no file and runs no command.
+// Rule modes: a rule in warn mode lets the line through and returns a warning (rule, what, fix) to be appended; a rule is promoted to
+// enforce by a decision citing its warnings. Day-one rules are always enforced: letting them through costs more to undo than stopping.
+// Modules (modules/<id>.mjs) add line kinds, rules, fields and views. The core loops over them and never names one.
+import { createHash } from 'node:crypto';
+
+export const CAUSES = ['skill', 'tool', 'task-definition', 'grouping', 'language', 'source', 'budget', 'evidence-gap', 'other'];
+export const CORE_KINDS = ['wave', 'task', 'step', 'start', 'block', 'done', 'verdict', 'postmortem', 'opportunity', 'decision', 'ceremony',
+  'drop', 'note', 'focus', 'exception', 'warning', 'release'];
+export const RESOLUTIONS = ['fixed', 'retry', 'pooled', 'dropped'];
+export const SEVERITIES = ['high', 'medium', 'low'];
+export const BLASTS = ['code', 'component', 'container', 'system'];
+export const LIMITS = { title: 60, goal: 90, criterion: 200, criteria: 6, steps: 4, step: 60, width: 80, text: 200, field: 500, evidence: 10, notes: 5 };
+/** Fields an agent writes in its own words: at most LIMITS.text characters. Any other field (an address, a command) gets LIMITS.field. */
+const PROSE = new Set(['text', 'why', 'did', 'next', 'blocked', 'what', 'where', 'scope', 'pattern']);
+/** Fields the tool fills in: a command's kept output has its own limit, and a verdict repeats the task's criteria. */
+const TOOL_WRITTEN = new Set(['claim', 'criteria']);
+export const LANES = [{ id: 'needs', title: 'Needs you' }, { id: 'open', title: 'Open' }, { id: 'in_progress', title: 'In progress' },
+  { id: 'awaiting', title: 'Awaiting verdict' }, { id: 'passed', title: 'Passed' }];
+export const ID = { wave: /^W\d+$/, task: /^[TB]\d+$/, opportunity: /^I\d+$/, decision: /^D\d+$/, ceremony: /^C\d+$/ };
+const SHAPE = { wave: 'W<number>', task: 'T<number> (work) or B<number> (bug)', opportunity: 'I<number>', decision: 'D<number>', ceremony: 'C<number>' };
+const ID_FIELD = { wave: 'wave', task: 'task', opportunity: 'opp', decision: 'decision', ceremony: 'ceremony' };
+
+/** The core rules that are always enforced. A module adds its own in `dayOne`. */
+export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', 'no-ts', 'bad-id', 'duplicate-wave', 'duplicate-task',
+  'duplicate-opportunity', 'duplicate-ceremony', 'unknown-task', 'unknown-wave', 'unknown-need', 'unknown-decision', 'bad-transition',
+  'chain-broken', 'no-evidence', 'self-verdict', 'bad-result', 'no-criteria', 'verdict-inconsistent', 'no-validation', 'settled',
+  'no-new-evidence', 'bad-mode', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule']);
+
+/** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
+export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
+  'no-severity', 'no-blast', 'bug-no-evidence', 'bug-not-pooled', 'bad-source', 'step-order', 'needs-unmet', 'no-steps', 'not-owner', 'steps-unfinished',
+  'verdict-missing-criteria', 'too-many-notes', 'nothing-to-explain', 'bad-cause', 'bad-resolution', 'resolution-mismatch', 'no-source', 'wave-not-complete',
+  'pattern-mismatch', 'pattern-count', 'bad-retire']);
+export const READY_AFTER = 3;
+
+export class Violation extends Error {
+  constructor(rule, message, fix) {
+    super(message);
+    this.rule = rule;
+    this.fix = fix;
+  }
+}
+export const bad = (rule, message, fix) => {
+  throw new Violation(rule, message, fix);
+};
+
+export const hashOf = (raw) => createHash('sha256').update(raw).digest('hex');
+/** A name as compared: the same person however it was typed (case, spaces, invisible characters). */
+export const normWho = (w) => String(w ?? '').normalize('NFKC').toLowerCase().replace(/[\s\p{C}\p{Z}]+/gu, '');
+/** A real, finite, non-negative number. A string, NaN, Infinity or a negative figure would corrupt what is added up. */
+export const isAmount = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+/** A figure typed on the command line. Anything that is not plain digits is passed on unchanged, for the check to refuse. */
+export const toNumber = (s) => (typeof s === 'string' && /^(\d+(\.\d*)?|\.\d+)$/.test(s.trim()) ? Number(s) : s);
+export const modeOf = (st, rule) => (st.dayOne.has(rule) || st.modes[rule] === 'enforce' ? 'enforce' : 'warn');
+/** Evidence is a list of type and ref. When written now neither may be blank; history is read as it was written. */
+export const hasEvidence = (e, strict = true) => Array.isArray(e) && e.length > 0
+  && e.every((x) => x && [x.type, x.ref].every((v) => typeof v === 'string' && (strict ? v.trim() : v) !== ''));
+/** A map keyed by ids people type: no inherited name such as "constructor" is ever found in it. */
+export const bare = () => Object.create(null);
+const refs = (e) => new Set((e ?? []).map((x) => `${x.type}:${x.ref}`));
+
+/** A bug's priority, computed, never typed: P1 only when severity is high and the blast is container or wider. */
+export function priorityOf(severity, blast) {
+  const wide = ['container', 'system'].includes(blast);
+  if (severity === 'high' && wide) return 'P1';
+  if (severity === 'high' || (severity === 'medium' && wide)) return 'P2';
+  return 'P3';
+}
+
+/** The next free id with this prefix, one past the highest number in use. */
+export function nextId(prefix, ids) {
+  let max = 0;
+  for (const id of ids) {
+    if (typeof id === 'string' && id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))) max = Math.max(max, Number(id.slice(prefix.length)));
+  }
+  return `${prefix}${max + 1}`;
+}
+
+/** An empty ledger. `modules` are every module the kit holds (their lines stay readable when off); `enabled` the ids switched on. */
+export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null } = {}) {
+  const st = {
+    n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
+    postmortemIds: [], warnings: [], exceptions: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
+    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), mod: {}, config, contract,
+  };
+  for (const m of modules) {
+    for (const r of m.dayOne ?? []) st.dayOne.add(r);
+    st.mod[m.id] = m.init ? m.init({ config, contract }) : {};
+  }
+  return st;
+}
+
+const owner = (st, kind) => st.all.find((m) => (m.kinds ?? []).includes(kind));
+
+/** True when a rule belongs only to modules that are off, so nothing about it is shown. */
+export function ruleIsOff(st, rule) {
+  const owns = (m) => (m.dayOne ?? []).includes(rule) || (m.rules ?? []).includes(rule);
+  return st.all.some(owns) && !st.on.some(owns);
+}
+
+/** A wave is completed when every member is settled: passed, dropped, or failed with its post-mortem written and no retry pending. */
+export function waveStatus(st, w) {
+  if (st.waves[w]?.closed) return 'closed';
+  const members = Object.values(st.tasks).filter((t) => t.wave === w);
+  const settled = (t) => t.status === 'passed' || t.status === 'dropped' || (t.status === 'failed' && !t.pendingRetry);
+  return members.length > 0 && members.every((t) => settled(t) && t.unexplained === 0) ? 'completed' : 'open';
+}
+
+/** Refuses a line that carries more than a record should. Only new lines are judged, so an older ledger always reads back. */
+function checkSize(l) {
+  if (l.kind === 'warning') return;
+  for (const [field, value] of Object.entries(l)) {
+    if (TOOL_WRITTEN.has(field)) continue;
+    const max = PROSE.has(field) ? LIMITS.text : LIMITS.field;
+    for (const v of [value].flat()) {
+      for (const s of v && typeof v === 'object' ? Object.values(v) : [v]) {
+        if (typeof s === 'string' && s.length > max) bad('too-long', `${field} is ${s.length} characters, limit ${max}`, 'say it in one or two sentences; put the detail in a file and name that file');
+      }
+    }
+  }
+  if (Array.isArray(l.evidence) && l.evidence.length > LIMITS.evidence) bad('too-long', `${l.evidence.length} evidence pointers, limit ${LIMITS.evidence}`, 'cite the few that prove it, or one file that lists the rest');
+}
+const sameText = (a, b) => normWho(a) === normWho(b);
+
+/** Whether a line may follow the state. `replay` is true when reading history back: what depends on today's settings is not re-judged. */
+export function check(st, l, { replay = false } = {}) {
+  // A rule in warn mode records a warning for this line and lets it through; an imported line (history being backfilled) never warns.
+  const soft = (rule, message, fix) => {
+    if (modeOf(st, rule) === 'enforce' && !l.imported) bad(rule, message, fix);
+    if (!l.imported) st.pending.push({ rule, text: message, fix });
+  };
+  const evidenceRule = (rule, message, fix) => (l.imported ? undefined : bad(rule, message, fix));
+  const proven = (e) => hasEvidence(e, !replay);
+  const idOk = (kind, id) => {
+    if (!ID[kind].test(id ?? '')) bad('bad-id', `${kind} id "${id}"`, `${kind} ids look like ${SHAPE[kind]}`);
+  };
+  const short = (field, max) => {
+    const s = l[field];
+    if (typeof s !== 'string' || !s.trim()) soft(`no-${field}`, `a ${l.kind} line needs a ${field}`, `add a ${field} (at most ${max} characters)`);
+    else if (s.length > max) soft(`${field}-too-long`, `${field} is ${s.length} characters, limit ${max}`, 'shorten it; detail belongs in the acceptance criteria');
+  };
+
+  const mod = owner(st, l.kind);
+  if (!CORE_KINDS.includes(l.kind) && !mod) bad('bad-kind', `unknown kind "${l.kind}"`, `use one of: ${CORE_KINDS.join(', ')}`);
+  if (mod && !replay && !st.on.includes(mod)) bad('module-off', `a ${l.kind} line belongs to the ${mod.id} module, which is off`, `ldgr module on ${mod.id}`);
+  if (typeof l.who !== 'string' || !normWho(l.who)) bad('no-who', 'every line names who wrote it', 'name the writer with --who');
+  if (!l.text && !l.title) bad('no-text', 'every line carries one plain sentence', 'add the sentence');
+  if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad('no-ts', 'every line carries a UTC timestamp', 'add "ts"');
+  if (l.prev !== undefined && l.prev !== st.last) bad('chain-broken', `line ${l.id} does not follow the line before it`, 'a line is never edited, removed or moved; restore the file, then append a correcting line');
+  const t = l.task ? st.tasks[l.task] : undefined;
+  const mustTask = () => {
+    if (!t) bad('unknown-task', `no task "${l.task}"`, `file the task first (ldgr task ${l.task ?? '<id>'} ...)`);
+    return t;
+  };
+  const moveFrom = (...ok) => {
+    mustTask();
+    if (!ok.includes(t.status)) bad('bad-transition', `${l.kind} on ${l.task} while ${t.status}`, `${l.kind} is allowed only from: ${ok.join(', ')}`);
+  };
+
+  switch (l.kind) {
+    case 'wave':
+      idOk('wave', l.wave);
+      if (st.waves[l.wave]) bad('duplicate-wave', `wave "${l.wave}" already exists`, 'use a new wave id');
+      short('title', LIMITS.title);
+      short('goal', LIMITS.goal);
+      if (l.skills != null && (!Array.isArray(l.skills) || l.skills.some((s) => typeof s !== 'string'))) soft('bad-skills', 'skills is a list of skill names', 'give each skill its own --skill');
+      break;
+    case 'task': {
+      idOk('task', l.task);
+      if (st.tasks[l.task]) bad('duplicate-task', `task "${l.task}" already exists`, 'use a new task id; to retry a task, start it again');
+      short('title', LIMITS.title);
+      if (!Array.isArray(l.acceptance) || !l.acceptance.length || l.acceptance.length > LIMITS.criteria || l.acceptance.some((a) => typeof a !== 'string' || !a)) {
+        soft('no-acceptance', `a task lists 1 to ${LIMITS.criteria} acceptance criteria`, 'add --accept "what must be true", once per criterion');
+      } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft('acceptance-too-long', `a criterion is over ${LIMITS.criterion} characters`, 'split it into two criteria');
+      for (const n of l.needs ?? []) if (!st.tasks[n]) bad('unknown-need', `needs ${n}, which does not exist`, `file the task ${n} first (this also makes a dependency cycle impossible)`);
+      if (l.wave) {
+        if (!st.waves[l.wave]) bad('unknown-wave', `no wave "${l.wave}"`, 'open the wave first (ldgr wave)');
+        if (st.waves[l.wave].closed) soft('wave-closed', `wave ${l.wave} is closed by a ceremony`, 'put the task in a new wave');
+      }
+      if (l.steps != null && (!Array.isArray(l.steps) || l.steps.length < 1 || l.steps.length > LIMITS.steps || l.steps.some((s) => typeof s !== 'string' || !s || s.length > LIMITS.step))) {
+        soft('bad-steps', `steps are 1 to ${LIMITS.steps} outcomes of at most ${LIMITS.step} characters`, 'shorten or split the steps');
+      }
+      if (/^B\d+$/.test(l.task)) {
+        if (!SEVERITIES.includes(l.severity)) soft('no-severity', 'a bug states its severity first', `add --severity ${SEVERITIES.join(' | ')}`);
+        if (!BLASTS.includes(l.blast)) soft('no-blast', 'a bug states its blast radius', `add --blast ${BLASTS.join(' | ')}`);
+        if (!proven(l.evidence)) soft('bug-no-evidence','a bug cites the evidence that it fails', 'add --evidence (the failing test, command output or file:line)');
+        if (['low', 'medium'].includes(l.severity)) soft('bug-not-pooled', `a ${l.severity} bug goes to the pool, not the work`, 'file it as an opportunity; only a high bug becomes a task');
+      }
+      if (l.from && st.opps[l.from]?.status !== 'pooled') soft('bad-source', `opportunity "${l.from}" is not pooled`, 'promote only a pooled opportunity');
+      break;
+    }
+    case 'step':
+      moveFrom('in_progress');
+      if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft('step-order', `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
+      else if (l.step !== t.step + 1) soft('step-order', `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
+      break;
+    case 'start':
+      moveFrom('open', 'failed', 'blocked');
+      for (const n of t.needs) if (st.tasks[n].status !== 'passed') soft('needs-unmet', `${l.task} needs ${n}, which is ${st.tasks[n].status}`, `finish ${n} (passed) first`);
+      if (!t.steps.length && !l.imported) soft('no-steps', `${l.task} starts with no steps`, 'give it 2 to 4 steps, each an outcome, so one agent works them in order');
+      break;
+    case 'block':
+      moveFrom('in_progress');
+      break;
+    case 'done':
+      moveFrom('in_progress');
+      if (normWho(l.who) !== normWho(t.who)) soft('not-owner', `${l.task} is held by ${t.who}`, 'only the agent that started it reports it completed');
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'completed needs evidence','add --evidence type:ref (commit, test, file, command or validate)');
+      if (t.validator && !(l.evidence ?? []).some((e) => e?.type === 'validate') && !st.exceptions.some((x) => x.task === l.task && x.rule === 'no-validation')) {
+        evidenceRule('no-validation', `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, 'run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence');
+      }
+      if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done at step ${t.step} of ${t.steps.length}`, 'close every step, or note why one no longer applies');
+      break;
+    case 'verdict': {
+      moveFrom('completed');
+      if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad('self-verdict', 'the Evaluator cannot be an agent that did the work', 'have a different agent give the verdict');
+      if (!['pass', 'fail'].includes(l.result)) bad('bad-result', 'result is pass or fail', 'add --result pass | fail');
+      if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !['pass', 'fail'].includes(c.result))) {
+        bad('no-criteria', 'a verdict lists each acceptance criterion with its result', 'judge a task that has acceptance criteria');
+      }
+      const missing = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
+      if (missing.length) soft('verdict-missing-criteria', `no result for: ${missing.join('; ')}`, 'judge every acceptance criterion the task listed, using its exact words');
+      if ((l.result === 'pass') !== l.criteria.every((c) => c.result === 'pass')) bad('verdict-inconsistent', 'pass requires every criterion to pass', 'fix the result or the criteria');
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'a verdict needs evidence','add --evidence type:ref');
+      break;
+    }
+    case 'postmortem':
+      mustTask();
+      if (!(t.fails > 0 && t.unexplained > 0)) soft('nothing-to-explain', `${l.task} has no unexplained failed verdict`, 'a post-mortem follows a failed verdict, once');
+      if (!CAUSES.includes(l.cause)) soft('bad-cause', `cause "${l.cause}"`, `use one of: ${CAUSES.join(', ')}`);
+      if (!RESOLUTIONS.includes(l.resolution)) soft('bad-resolution', `resolution "${l.resolution}"`, `use one of: ${RESOLUTIONS.join(', ')}`);
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'a post-mortem records why, with evidence','add --evidence type:ref');
+      if (l.resolution === 'fixed' && t.status !== 'passed') soft('resolution-mismatch', '"fixed" means the task now passed', `status is ${t.status}; use "retry" or "pooled"`);
+      if (l.resolution === 'retry' && t.status !== 'failed') soft('resolution-mismatch', '"retry" applies to a failed task', `status is ${t.status}`);
+      break;
+    case 'note':
+      if (replay) break;
+      mustTask();
+      if (l.imported) break;
+      if (t.notes.some((n) => sameText(n, l.text))) bad('duplicate-note', `${l.task} already has this note`, 'nothing to do: it is recorded');
+      if ((t.noted.get(normWho(l.who)) ?? 0) >= LIMITS.notes) soft('too-many-notes', `${l.who} has written ${LIMITS.notes} notes on ${l.task} since it was started`, 'note only what changes what the next agent does; put a running log in a file and cite it');
+      break;
+    case 'drop':
+      mustTask();
+      if (t.status === 'passed' || t.status === 'dropped') bad('bad-transition', `cannot drop a ${t.status} task`, 'passed work stays passed');
+      break;
+    case 'opportunity':
+      idOk('opportunity', l.opp);
+      if (st.opps[l.opp]) bad('duplicate-opportunity', `opportunity "${l.opp}" exists`, 'use a new id');
+      if (!CAUSES.includes(l.cause)) soft('bad-cause', `cause "${l.cause}"`, `use one of: ${CAUSES.join(', ')}`);
+      if (!Array.isArray(l.from) || !l.from.length || l.from.some((id) => !st.postmortemIds.includes(id) && !st.lines.has(id))) soft('no-source', 'an opportunity cites at least one post-mortem or bug line', 'add --from <line id>');
+      break;
+    case 'decision': {
+      idOk('decision', l.decision);
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'a decision without evidence is a guess','add --evidence type:ref');
+      const prior = st.decisions[l.decision];
+      if (prior) {
+        if (l.for !== prior.id) bad('settled', `${l.decision} is settled`, `to reopen it, name the line it reopens (--for ${prior.id}) and cite new evidence`);
+        const seen = refs(prior.evidence);
+        if (![...refs(l.evidence)].some((r) => !seen.has(r))) bad('no-new-evidence', 'reopening needs evidence not already cited', 'add a new evidence pointer');
+      }
+      for (const d of l.supersedes ?? []) if (!st.decisions[d]) bad('unknown-decision', `no decision "${d}" to supersede`, 'name an existing decision id');
+      if (l.rule !== undefined && !['warn', 'enforce'].includes(l.mode)) bad('bad-mode', `mode "${l.mode}"`, 'a decision on a rule sets --mode warn | enforce');
+      if (l.rule !== undefined && !replay) checkRule(st, l);
+      break;
+    }
+    case 'release':
+      if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== 'object' || Array.isArray(l.files)) bad('bad-release', 'a release line names the version and the fingerprint of every file', 'run ldgr release');
+      if (st.releases[l.version]) bad('duplicate-release', `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, 'run ldgr draft, change that, release it');
+      break;
+    case 'ceremony':
+      idOk('ceremony', l.ceremony);
+      if (st.ceremonies.some((c) => c.ceremony === l.ceremony)) bad('duplicate-ceremony', 'ceremony id used', 'use a new id');
+      for (const w of l.closes ?? []) {
+        if (!st.waves[w]) bad('unknown-wave', `no wave "${w}"`, 'close only existing waves');
+        const s = waveStatus(st, w);
+        if (s !== 'completed') soft('wave-not-complete', `wave ${w} is ${s}`, 'every member must be passed, dropped, or failed with a post-mortem and no retry pending');
+      }
+      for (const p of l.patterns ?? []) {
+        const ids = p.opportunities ?? [];
+        if (!CAUSES.includes(p.cause) || ids.some((id) => st.opps[id]?.cause !== p.cause)) soft('pattern-mismatch', `pattern "${p.cause}" cites an opportunity of another cause or an unknown one`, 'list only opportunities with that cause');
+        if (p.count !== ids.length) soft('pattern-count', `count ${p.count} but ${ids.length} opportunities listed`, 'count must equal the list');
+      }
+      for (const id of l.retires ?? []) if (st.opps[id]?.status !== 'pooled') soft('bad-retire', `${id} is not pooled`, 'retire only pooled opportunities');
+      break;
+    case 'focus':
+      if (!Array.isArray(l.order) || !l.order.length) bad('no-order', 'a focus line lists what comes first', 'add --order <id>, first first');
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'a change of focus says why, with evidence','add --evidence type:ref');
+      break;
+    case 'exception':
+      mustTask();
+      if (!l.rule) bad('no-rule', 'an exception names the rule it excepts', 'add --rule <name>');
+      if (!proven(l.evidence)) evidenceRule('no-evidence', 'an exception gives its reason with evidence','add --evidence type:ref');
+      break;
+    case 'warning':
+      if (!l.rule) bad('no-rule', 'a warning names its rule', 'add "rule"');
+      break;
+  }
+
+  // Module rules. On write only the modules that are on judge a line. On replay a module re-checks only its own kinds, for shape.
+  const ctx = { bad, config: st.config, contract: st.contract, replay, soft: replay ? () => {} : soft };
+  for (const m of replay ? (mod ? [mod] : []) : st.on) m.check?.(st, l, ctx);
+  // Size is judged last, so a line that is wrong in a more telling way is refused for that.
+  if (!replay && !l.imported) checkSize(l);
+}
+
+/** A decision that sets a rule names a real one, and enforcing it cites its warnings from enough different tasks. */
+function checkRule(st, l) {
+  if (st.dayOne.has(l.rule)) bad('unknown-rule', `"${l.rule}" is always enforced; no decision changes it`, 'leave the rule out of the decision');
+  if (!WARN_RULES.has(l.rule) && !st.all.some((m) => (m.rules ?? []).includes(l.rule))) bad('unknown-rule', `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
+  if (l.mode !== 'enforce') return;
+  const from = new Set();
+  for (const e of l.evidence ?? []) {
+    if (e.type !== 'line') continue;
+    const w = st.warnings.find((x) => x.id === e.ref && x.rule === l.rule);
+    if (!w) bad('unproven-rule', `line ${e.ref} is not a warning of "${l.rule}"`, 'cite the warning lines ldgr ready lists');
+    from.add(w.task ?? w.about ?? w.id);
+  }
+  if (from.size < READY_AFTER) bad('unproven-rule', `enforcing "${l.rule}" cites its warnings from ${READY_AFTER} different tasks; this cites ${from.size}`, 'run ldgr ready, which prints the command once the rule is ready');
+}
+
+function commit(st, l) {
+  const t = l.task ? st.tasks[l.task] : undefined;
+  if (t) t.lastTs = l.ts;
+  switch (l.kind) {
+    case 'wave':
+      st.waves[l.wave] = { id: l.wave, title: l.title ?? '', goal: l.goal ?? '', skills: l.skills ?? [], budget: l.budget ?? null, closed: false,
+        closedBy: null, stage: l.stage ?? null, domain: l.domain ?? null };
+      break;
+    case 'task':
+      st.tasks[l.task] = { id: l.task, seq: st.n, title: l.title ?? '', why: l.why ?? '', acceptance: l.acceptance ?? [], skills: l.skills ?? [],
+        severity: l.severity ?? null, blast: l.blast ?? null, priority: /^B\d+$/.test(l.task) ? priorityOf(l.severity, l.blast) : null,
+        status: 'open', needs: l.needs ?? [], wave: l.wave ?? null, budget: l.budget ?? null, attempts: 0, fails: 0, unexplained: 0,
+        pendingRetry: false, who: null, workers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0,
+        validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts,
+        stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null };
+      if (l.from && st.opps[l.from]) st.opps[l.from].status = 'promoted';
+      break;
+    case 'step':
+      if (Number.isInteger(l.step)) t.step = Math.max(t.step, l.step);
+      t.workers.add(normWho(l.who));
+      break;
+    case 'start':
+      if (t.status !== 'blocked') t.attempts += 1;
+      t.status = 'in_progress';
+      t.noted = new Map();
+      t.who = l.who;
+      t.pendingRetry = false;
+      t.workers.add(normWho(l.who));
+      break;
+    case 'block':
+      t.status = 'blocked';
+      t.blockedBy = l.text;
+      break;
+    case 'done':
+      t.status = 'completed';
+      t.evidence = l.evidence ?? [];
+      t.workers.add(normWho(l.who));
+      break;
+    case 'verdict':
+      t.status = l.result === 'pass' ? 'passed' : 'failed';
+      t.verdict = { result: l.result, who: l.who, ts: l.ts };
+      t.workers = new Set();
+      if (l.result === 'fail') {
+        t.fails += 1;
+        t.unexplained += 1;
+      }
+      break;
+    case 'postmortem':
+      t.unexplained = 0;
+      t.pendingRetry = l.resolution === 'retry';
+      st.postmortemIds.push(l.id);
+      break;
+    case 'drop':
+      t.status = 'dropped';
+      t.pendingRetry = false;
+      break;
+    case 'opportunity':
+      st.opps[l.opp] = { id: l.opp, status: 'pooled', cause: l.cause, area: l.capability ?? l.area ?? null, from: l.from, text: l.text };
+      break;
+    case 'decision':
+      for (const d of st.decisionLog) if (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) d.superseded = true;
+      st.decisions[l.decision] = { id: l.id, evidence: l.evidence, rule: l.rule ?? null, mode: l.mode ?? null };
+      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? '', evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, superseded: false });
+      // Rule modes are what the decisions still standing say, so superseding one takes its rule back.
+      st.modes = { ...st.baseModes };
+      for (const d of st.decisionLog) if (d.rule && !d.superseded) st.modes[d.rule] = d.mode;
+      break;
+    case 'release':
+      st.releases[l.version] = { files: l.files, ts: l.ts, who: l.who };
+      break;
+    case 'ceremony':
+      for (const w of l.closes ?? []) {
+        st.waves[w].closed = true;
+        st.waves[w].closedBy = l.ceremony;
+      }
+      for (const id of l.retires ?? []) if (st.opps[id]) st.opps[id].status = 'retired';
+      st.ceremonies.push(l);
+      break;
+    case 'focus':
+      st.focus = l.order;
+      st.focusText = l.text ?? '';
+      break;
+    case 'exception':
+      st.exceptions.push({ task: l.task, rule: l.rule, id: l.id, text: l.text });
+      break;
+    case 'warning':
+      st.warnings.push({ id: l.id, rule: l.rule, about: l.about ?? null, task: l.task ?? null, text: l.text ?? '', fix: l.fix ?? '', ts: l.ts });
+      break;
+    case 'note':
+      if (t) {
+        t.notes.push(l.text);
+        t.noted.set(normWho(l.who), (t.noted.get(normWho(l.who)) ?? 0) + 1);
+      }
+      break;
+  }
+  // Every module keeps its state up to date, on or off, so switching one on again loses nothing.
+  for (const m of st.all) m.commit?.(st, l, { config: st.config });
+}
+
+/** Fills in the ids a line left out: the line id, and the next free wave, task, bug, decision, ceremony, opportunity or module id. */
+export function withIds(st, line) {
+  const l = { ...line, id: line.id ?? `L${st.n + 1}` };
+  const field = ID_FIELD[l.kind];
+  if (field && !l[field]) {
+    const used = { wave: () => Object.keys(st.waves), task: () => Object.keys(st.tasks), opportunity: () => Object.keys(st.opps),
+      decision: () => Object.keys(st.decisions), ceremony: () => st.ceremonies.map((c) => c.ceremony) }[l.kind]();
+    const prefix = { wave: 'W', task: l.severity ? 'B' : 'T', opportunity: 'I', decision: 'D', ceremony: 'C' }[l.kind];
+    l[field] = nextId(prefix, used);
+  }
+  owner(st, l.kind)?.assignId?.(st, l);
+  return l;
+}
+
+function take(st, l, raw) {
+  st.n += 1;
+  st.lines.set(l.id, l);
+  st.last = hashOf(raw);
+  commit(st, l);
+}
+
+/** Appends one line to the state. Returns the line (with its ids) and the warnings it raised, to be appended after it. */
+export function apply(st, line) {
+  const l = withIds(st, line);
+  st.pending = [];
+  check(st, l);
+  take(st, l, JSON.stringify(l));
+  const warnings = st.pending;
+  st.pending = [];
+  return { line: l, warnings };
+}
+
+/** Replays a whole file; returns the state or throws the first Violation with its line number. Each line's prev must be the hash of the
+ *  line before it exactly as written, so an edited, removed or reordered line breaks the chain. */
+export function replay(text, opts = {}) {
+  const st = empty(opts);
+  const rows = text.split('\n');
+  if (rows.at(-1) === '') rows.pop();
+  rows.forEach((raw, i) => {
+    try {
+      if (!raw.trim()) bad('chain-broken', `line ${i + 1} is empty; the writer never leaves one`, 'restore the ledger from version control');
+      let l = null;
+      try { l = JSON.parse(raw); } catch { /* named below */ }
+      if (!l || typeof l !== 'object' || Array.isArray(l)) bad('chain-broken', `line ${i + 1} is not one complete JSON record`, 'restore the ledger from version control');
+      if (l.prev === undefined) bad('chain-broken', `line ${i + 1} has no prev`, 'every line names the hash of the line before it');
+      st.pending = [];
+      check(st, l, { replay: true });
+      take(st, l, raw);
+    } catch (e) {
+      if (e instanceof Violation) e.line = i + 1;
+      throw e;
+    }
+  });
+  st.pending = [];
+  return st;
+}
+
+/** The line to append, with its ids and chain pointer, as the writer serialises it. */
+export function serialise(st, line) {
+  return JSON.stringify({ ...withIds(st, line), prev: st.last });
+}
+
+const unmet = (st, t) => t.needs.filter((n) => st.tasks[n].status !== 'passed');
+/** What a person reads: open work is "ready" or "waiting"; a failed task with a retry pending is "retry". */
+export const shown = (st, t) => (t.status === 'open' ? (unmet(st, t).length ? 'waiting' : 'ready') : t.status === 'failed' && t.pendingRetry ? 'retry' : t.status);
+
+export const laneOf = (status) => ({ blocked: 'needs', failed: 'needs', ready: 'open', waiting: 'open', retry: 'open', in_progress: 'in_progress',
+  completed: 'awaiting', passed: 'passed', dropped: 'dropped' })[status];
+
+/** The order work is taken in: the latest focus first, then what a module ranks (a journey), then the order filed. */
+export function orderKey(st, t) {
+  const f = [t.id, t.wave, t.capability, t.domain].map((x) => (x ? st.focus.indexOf(x) : -1)).filter((i) => i >= 0);
+  const ranks = st.on.map((m) => m.rank?.(st, t)).filter((r) => Number.isFinite(r));
+  return [f.length ? Math.min(...f) : st.focus.length, ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
+}
+const byOrder = (st) => (a, b) => { const x = orderKey(st, a), y = orderKey(st, b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+
+export const ready = (st) =>
+  Object.values(st.tasks)
+    .filter((t) => ['ready', 'retry'].includes(shown(st, t)) && !st.on.some((m) => m.holds?.(st, t)))
+    .sort(byOrder(st))
+    .map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
+
+/** In progress with no new line for longer than `hours`: flagged for a ceremony, never acted on. */
+export const stale = (st, now, hours = 48) => Object.values(st.tasks).filter((t) => t.status === 'in_progress' && (Date.parse(now) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
+export const staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hours ?? 48;
+
+/** Rules in warn mode that have warned about READY_AFTER distinct tasks or waves: ready for a decision that enforces them. */
+export function readyToEnforce(st) {
+  const by = bare();
+  for (const w of st.warnings) if (modeOf(st, w.rule) === 'warn' && !ruleIsOff(st, w.rule)) (by[w.rule] ??= new Set()).add(w.task ?? w.about ?? w.id);
+  return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
+}
+
+export const pool = (st) => {
+  const by = bare();
+  for (const o of Object.values(st.opps).filter((o) => o.status === 'pooled')) (by[`${o.cause}/${o.area ?? '-'}`] ??= []).push(o.id);
+  return Object.entries(by).map(([k, ids]) => ({ cause_area: k, count: ids.length, opportunities: ids })).sort((a, b) => b.count - a.count);
+};
+
+export const waves = (st) => Object.keys(st.waves).map((w) => ({ wave: w, status: waveStatus(st, w) }));
+
+/** A task's state in words a person reads at a glance. */
+export function say(st, t, staleIds = []) {
+  const s = shown(st, t);
+  if (staleIds.includes(t.id)) return { tone: 'warn', label: 'Stalled', detail: `no update since ${String(t.lastTs).slice(0, 10)}` };
+  if (s === 'in_progress') return { tone: 'live', label: 'In progress', detail: t.steps.length ? `${t.step} of ${t.steps.length} steps done` : 'no steps set' };
+  if (s === 'blocked') return { tone: 'stop', label: 'Blocked', detail: t.blockedBy ?? '' };
+  if (s === 'completed') return { tone: 'warn', label: 'Awaiting review', detail: 'done, not yet judged' };
+  if (s === 'passed') return { tone: 'good', label: 'Passed', detail: '' };
+  if (s === 'retry') return { tone: 'stop', label: 'Failed, retrying', detail: '' };
+  if (s === 'failed') return { tone: 'stop', label: 'Failed', detail: '' };
+  if (s === 'waiting') return { tone: 'quiet', label: 'Waiting', detail: `on ${unmet(st, t).join(', ')}` };
+  if (s === 'dropped') return { tone: 'quiet', label: 'Dropped', detail: '' };
+  return { tone: 'ready', label: 'Ready', detail: '' };
+}
+
+/** What wants attention now: the core's items, then each enabled module's; the most urgent first. */
+export function attention(st, { now = new Date().toISOString() } = {}) {
+  const tasks = Object.values(st.tasks);
+  const item = (tone, why, href, id) => ({ tone, why, href, id });
+  const task = (t, tone, why) => item(tone, why, `#/task/${t.id}`, t.id);
+  const late = stale(st, now, staleHours(st));
+  const out = [
+    ...tasks.filter((t) => t.status === 'blocked').map((t) => task(t, 'stop', `${t.id} is blocked: ${t.blockedBy}`)),
+    ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'warn', `${t.id} failed and has no post-mortem`)),
+    ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'warn', `${t.id} is done, waiting for another agent's verdict`)),
+    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
+    ...readyToEnforce(st).map((r) => item('info', `${r.rule} has warned on ${r.runs} tasks: ready to enforce`, '#/rules', r.rule)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('info', `Wave ${w} is complete: hold its ceremony`, '#/waves', w)),
+    ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', ...a })),
+  ];
+  const rank = { stop: 0, warn: 1, info: 2 };
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+
+const fit = (s, w) => (s.length <= w ? s : `${s.slice(0, w - 1)}…`);
+
+/** A label and its whole text, wrapped to the brief's width. What was learned is never cut short, except in lines older than the limit. */
+export function wrapped(label, text, most = LIMITS.text) {
+  const room = LIMITS.width - 9;
+  const out = [];
+  let cur = '';
+  for (let word of fit(String(text), most).split(/\s+/).filter(Boolean)) {
+    if (cur && cur.length + 1 + word.length > room) { out.push(cur); cur = ''; }
+    while (word.length > room) { out.push(word.slice(0, room)); word = word.slice(room); }
+    cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur) out.push(cur);
+  return out.map((s, i) => `${(i ? '' : label).padEnd(9)}${s}`);
+}
+
+/** Everything an agent needs to start one task, nothing else. */
+export function brief(st, id) {
+  const t = st.tasks[id];
+  if (!t) bad('unknown-task', `no task "${id}"`, 'run ldgr ready to see task ids');
+  const wv = t.wave ? st.waves[t.wave] : null;
+  const skills = [...new Set([...(wv?.skills ?? []), ...t.skills])];
+  const out = [`${t.id}  ${t.title}${wv ? `   (wave ${wv.id}: ${wv.title})` : ''}`];
+  const where = [t.stage, t.domain, t.capability, t.goal].filter(Boolean).join(' › ');
+  if (where) out.push(`space    ${where}`);
+  if (wv) out.push(`goal     ${wv.goal}`);
+  if (skills.length) out.push(`skills   ${skills.join(', ')}`);
+  if (t.validator) out.push(`validate ${t.validator}`);
+  out.push(`state    ${shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
+  for (const m of st.on) out.push(...(m.brief?.(st, t) ?? []));
+  if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
+  t.steps.forEach((s, i) => out.push(`${i === 0 ? 'steps  ' : '       '}  ${i + 1}. ${s}${i < t.step ? '  done' : ''}`));
+  // A pass mark is what the work is judged on, so it is never cut short.
+  t.acceptance.forEach((a, i) => out.push(...wrapped(i === 0 ? 'accept' : '', `${i + 1}. ${a}`, LIMITS.field)));
+  if (!t.needs.length) out.push('needs    none');
+  t.needs.forEach((n, i) => {
+    const d = st.tasks[n];
+    const proof = d.status === 'open' ? null : d.evidence[0];
+    out.push(`${i === 0 ? 'needs  ' : '       '}  ${n} ${shown(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ''}  ${fit(d.title, 30)}`);
+  });
+  for (const note of t.notes.slice(-3)) out.push(...wrapped('note', note));
+  return out.join('\n');
+}

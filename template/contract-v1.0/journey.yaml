@@ -1,0 +1,14 @@
+# Template: the customer journey, used when the journey module is on.
+# Keep it when you want work to line up with value. Each level's goal serves the level above, so a task can say which customer moment it
+# serves (requirements), where the customer is when it matters (awareness) and, with experience.yaml, what would surprise them well (delight).
+# Replace every value below with your own; examples/fixit/ shows a finished one. Then: ldgr release v1.1 --by <you>
+definitions:
+  stage: A step in the customer's whole journey with you, from first contact until they leave; named simply, from a standard journey model.
+  domain: A bucket of work inside one stage, named as a noun, never a goal; it holds the records its work produces, first to last.
+  capability: What your product can do inside one domain; it owns its entities, and its goals serve the domain's goal.
+  function: The way a capability achieves one of its goals; never a list of create, read, update and delete.
+lifecycle: name the journey model your stages follow
+stages:
+  - {id: first-stage, name: First stage, question: The question the customer is asking here, goal: What must be true before they move on}
+domains:
+  - {id: D01, stage: first-stage, name: First domain, goal: What this bucket of work achieves for the stage, definition: "Holds <records>, from <first record> to <last record>. Not <the neighbouring domain's work>.", capabilities: [first-capability]}

@@ -1,0 +1,91 @@
+// Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the one-screen restart brief.
+import { attention, ready, shown, waveStatus } from '../core/engine.mjs';
+
+const LIMIT = 5;
+const cut = (s, n = 100) => (String(s).length > n ? `${String(s).slice(0, n - 1)}…` : String(s));
+const isBlocked = (h) => h.blocked && h.blocked.toLowerCase() !== 'none';
+
+/** A handoff is out of date once work on its task has moved past it. */
+const fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ['step', 'done', 'verdict', 'drop'].includes(l.kind)));
+
+function nextStep(st, h) {
+  if (fresh(st, h)) return `${h.task ? `${h.task}: ` : ''}${h.next}`;
+  const tasks = Object.values(st.tasks);
+  const waiting = tasks.find((t) => t.status === 'completed');
+  if (waiting) return `${waiting.id} is done and needs a verdict from another agent (ldgr verdict ${waiting.id} --result pass|fail --evidence type:ref)`;
+  const stuck = tasks.find((t) => t.status === 'blocked' || (t.status === 'failed' && !t.pendingRetry));
+  if (stuck) return `${stuck.id} is ${stuck.status}: ${stuck.status === 'blocked' ? stuck.blockedBy : 'record a post-mortem, then decide'}`;
+  const live = tasks.find((t) => t.status === 'in_progress');
+  if (live) return `${live.id}: ${live.steps[live.step] ? `step ${live.step + 1}, ${live.steps[live.step]}` : `finish it (ldgr done ${live.id} --evidence type:ref)`}`;
+  const first = ready(st)[0];
+  if (first) return `${first.task}: ${first.title} (ldgr brief ${first.task}, then ldgr start ${first.task})`;
+  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
+  if (wave) return `wave ${wave} is complete: close it (ldgr ceremony --closes ${wave})`;
+  return 'nothing is open: file the next piece of work (ldgr task "..." --accept "...")';
+}
+
+function brief(st, config, now) {
+  const h = st.mod.sessions.handoff;
+  const out = [`${config.name}: session brief`, '', 'Next step', `  ${nextStep(st, h)}`];
+  const stops = attention(st, { now }).filter((a) => a.tone !== 'info');
+  out.push('', 'Blocked', ...(stops.length ? stops.slice(0, LIMIT).map((a) => `  - ${cut(a.why)}`) : ['  nothing']));
+  if (stops.length > LIMIT) out.push(`  and ${stops.length - LIMIT} more`);
+  out.push('', 'Where we stopped');
+  if (h) out.push(`  handoff by ${h.who}, ${h.ts.slice(0, 10)}${h.task ? `, on ${h.task}` : ''}: did ${cut(h.did)}; next ${cut(h.next)}${h.why ? `; why ${cut(h.why)}` : ''}${isBlocked(h) ? `; blocked ${cut(h.blocked)}` : ''}`);
+  const work = [...st.lines.values()].filter((l) => ['start', 'step', 'done', 'verdict', 'block'].includes(l.kind)).slice(-3);
+  out.push(...work.map((l) => `  - ${l.ts.slice(0, 10)} ${l.who}: ${cut(l.task && !String(l.text).startsWith(l.task) ? `${l.task} ${l.text}` : l.text, 90)}`));
+  if (!h && !work.length) out.push('  no work recorded yet');
+  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped'].includes(t.status));
+  out.push('', 'Open tasks', ...(open.length ? open.slice(0, LIMIT + 1).map((t) => `  - ${t.id} [${shown(st, t).replace('_', ' ')}] ${cut(t.title, 70)}`) : ['  none']));
+  if (open.length > LIMIT + 1) out.push(`  and ${open.length - LIMIT - 1} more (ldgr ready)`);
+  const decisions = st.decisionLog.filter((d) => !d.superseded).slice(-LIMIT).reverse();
+  out.push('', 'Active decisions', ...(decisions.length ? decisions.map((d) => `  - ${d.id} ${cut(d.text)}`) : ['  none']));
+  for (const m of st.on) {
+    const section = m.go?.(st, { config, now }) ?? [];
+    if (section.length) out.push('', ...section);
+  }
+  return out.join('\n');
+}
+
+export default {
+  id: 'sessions',
+  title: 'Sessions',
+  pages: [],
+  on: { runs: ['agents'] },
+  kinds: ['handoff'],
+  dayOne: ['bad-handoff'],
+  init: () => ({ handoff: null }),
+  check(st, l, { bad }) {
+    if (l.kind !== 'handoff') return;
+    for (const f of ['did', 'next']) if (typeof l[f] !== 'string' || !l[f].trim()) bad('bad-handoff', `a handoff says what was done and what comes next; "${f}" is missing`, 'ldgr handoff [T1] --did "..." --next "..."');
+    if (l.task && !st.tasks[l.task]) bad('unknown-task', `no task "${l.task}"`, 'name a task that exists, or none');
+  },
+  commit(st, l) {
+    if (l.kind !== 'handoff') return;
+    st.mod.sessions.handoff = { ts: l.ts, who: l.who, task: l.task ?? null, did: l.did, next: l.next, why: l.why ?? '', blocked: l.blocked ?? 'none', n: st.n };
+  },
+  verbs: {
+    handoff: {
+      usage: 'handoff [T1] --did "..." --next "..." [--why "..."] [--blocked "..."]',
+      flags: ['--did', '--next', '--why', '--blocked'],
+      id: /^[TB]\d+$/,
+      line: ({ id, who, flag }) => ({ kind: 'handoff', who, task: id, did: flag.one('--did'), next: flag.one('--next'), why: flag.one('--why'),
+        blocked: flag.one('--blocked') ?? 'none', text: cut(`handoff: ${flag.one('--next') ?? ''}`) }),
+    },
+    go: {
+      usage: 'go    one screen: next step, blocked, where we stopped, open tasks, decisions',
+      run: ({ st, config }) => { console.log(brief(st, config, new Date().toISOString())); return 0; },
+    },
+  },
+  view(st) {
+    const h = st.mod.sessions.handoff;
+    if (!h) return { handoff: null };
+    const { n, ...handoff } = h;
+    return { handoff };
+  },
+  attention(st) {
+    const h = st.mod.sessions.handoff;
+    if (!h || !isBlocked(h) || !fresh(st, h)) return [];
+    return [{ tone: 'stop', why: `Waiting: ${h.blocked}`, href: h.task ? `#/task/${h.task}` : '#/overview', id: h.task ?? '' }];
+  },
+};

@@ -1,0 +1,66 @@
+// Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const KIT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const CLI = join(KIT, 'bin', 'ldgr.mjs');
+
+/** The environment that makes one file operation fail in the child (see faults.mjs). */
+export const faulty = (fault) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test', 'faults.mjs')).href}`, LDGR_FAULT: fault });
+
+export function tmp(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'ldgr-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+export function run(args, { cwd = tmpdir(), env = {}, input, timeout = 60000, cli = CLI } = {}) {
+  const r = spawnSync(process.execPath, [cli, ...args], { cwd, input, timeout, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '', ...env } });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+export function start(args, { env = {} } = {}) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, LDGR_WHO: '', ...env } });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => done({ code, out }));
+  });
+}
+
+/** Puts the project's own words over a draft's placeholders, as an owner would before releasing it. */
+export function fillDraft(dir, version = 'v1.1') {
+  const at = (file) => join(dir, '.ledger', 'contract', version, file);
+  for (const [file, from, to] of [['journey.yaml', 'First stage', 'Arrive'], ['capabilities/first-capability.yaml', 'First capability', 'Booking'],
+    ['north-star.yaml', 'Your project', 'Demo'], ['experience.yaml', 'Your main persona', 'Rider']]) {
+    writeFileSync(at(file), readFileSync(at(file), 'utf8').replaceAll(from, to));
+  }
+}
+
+/** A project set up by `ldgr init` in a temp folder, with the given modules answered for. */
+export function project(t, { runs = 'agents', recheck = 'no', research = 'no', journey = 'no', flags = [] } = {}) {
+  const dir = join(tmp(t), 'proj');
+  const made = run(['init', '--project', dir, '--yes', '--runs', runs, '--recheck', recheck, '--research', research, '--journey', journey, ...flags]);
+  assert.equal(made.code, 0, made.out);
+  const call = (args, opts) => run([...args, '--project', dir], opts);
+  const ledger = join(dir, '.ledger', 'ledger.jsonl');
+  return {
+    dir,
+    ledger,
+    head: join(dir, '.ledger', 'ledger.jsonl.head'),
+    call,
+    /** Runs a command that must succeed. */
+    ok(...args) { const r = call(args); assert.equal(r.code, 0, `ldgr ${args.join(' ')}\n${r.out}`); return r.out; },
+    /** Runs a command that must be refused (exit 1), or be a usage error (exit 2). */
+    no(...args) { const r = call(args); assert.ok([1, 2].includes(r.code), `ldgr ${args.join(' ')} should be refused, got ${r.code}\n${r.out}`); return r.out; },
+    read: () => readFileSync(ledger, 'utf8'),
+    lines: () => readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+    file(name, text) { writeFileSync(join(dir, name), text); },
+    task(title = 'Do it', ...rest) { return this.ok('task', title, '--accept', 'it works', '--step', 'one', '--step', 'two', ...rest); },
+  };
+}
