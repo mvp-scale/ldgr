@@ -108,7 +108,7 @@ step(96, 'T3', 'ana', 1, 'next three slots listed');
 step(90, 'T3', 'ana', 2, 'tapped slot held ten minutes');
 done(89, 'T3', 'ana', 'slots listed and held', [...ev('commit', 'c0ffee0000000000000000000000000000000003'), ...ev('validate', 'npm test green at c0ffee0')], { claim: await runRerun(SLOTS, { cwd: root }) });
 verdict(72, 'T3', 'pass', 'three slots, held on tap', ev('test', 'booking.test.mjs'));
-line(70, 'decision', 'owner', { decision: 'D3', text: 'Deposits are 10 percent of the quote, so a big repair is not a free no-show', evidence: ev('file', 'notes/no-shows.txt'), supersedes: ['D2'] });
+line(70, 'decision', 'owner', { decision: 'D3', text: 'Deposits are 10 percent of the quote, so a big repair is not a free no-show', evidence: ev('file', 'notes/no-shows.txt'), supersedes: ['D2'], areas: ['money'] });
 start(60, 'T7', 'eli');
 step(58, 'T7', 'eli', 1, 'finding priced');
 step(56, 'T7', 'eli', 2, 'rider says yes in one tap');

@@ -38,6 +38,8 @@ const drawn = (st, id, field) => { const own = S(st).tasks[id]?.[field] ?? []; r
 export const areasOf = (st, id) => drawn(st, id, 'areas');
 export const sameArea = (a, b) => area(a) === area(b);
 const applying = (st, id) => active(S(st).practices).filter((p) => p.area === 'all' || areasOf(st, id).some((a) => sameArea(a, p.area)));
+/** The decisions still standing that apply to a task: those for its own areas, and those for every area. */
+const settled = (st, id) => st.decisionLog.filter((d) => !d.superseded && d.areas.some((a) => a === 'all' || areasOf(st, id).some((b) => sameArea(a, b))));
 const isTask = (id) => /^[TB]\d+$/.test(id ?? '');
 
 /** What is still missing before work on these areas can be judged and kept consistent: a live goal, and a practice for each area. */
@@ -184,6 +186,7 @@ export default {
       flags: ['--area', '--moves'], usage: '[--area money --moves G1]',
       line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))), moves: some(flag.list('--moves')) }),
     },
+    decision: { flags: ['--area'], usage: '[--area money|all]', line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))) }) },
   },
   verbs: {
     goal: {
@@ -238,11 +241,13 @@ export default {
       out.push(...wrapped('approach', `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped('tests', m.approach.tests));
       for (const u of m.approach.unknown) out.push(...wrapped('unknown', u), ...wrapped('', 'Not decided: do not guess; say what you assumed.'));
     }
+    for (const d of settled(st, t.id)) out.push(...wrapped('decided', `${d.id} ${d.text}`));
     for (const p of applying(st, t.id)) out.push(...wrapped('hold to', `${p.id} ${p.text}`), ...wrapped('', `check: ${p.check}`));
     return out;
   },
   /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
   next(st, l) {
+    if (l.kind === 'decision') return l.areas || l.rule ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
     const m = S(st), t = m.tasks[l.task];
     if (l.kind === 'start' && t?.recon) {
       const now = st.tasks[l.task], left = now.steps.map((_, i) => i + 1).filter((i) => i > now.step).map((i) => `ldgr step ${l.task} ${i} --who <you>`);

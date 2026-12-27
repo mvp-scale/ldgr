@@ -65,12 +65,14 @@ export default {
       },
     },
   },
-  /** The newest few that apply: first those for this task and its area, then those for the whole project. */
+  /** The newest few lessons, then the newest few assumptions: first those for this task and its area, then those for the whole project. */
   brief(st, t) {
-    const near = (l) => [t.id, t.capability, t.domain].includes(l.scope) || areasOf(st, t.id).some((a) => sameArea(a, l.scope));
-    const newest = [...active(st.mod.knowledge.lessons)].reverse();
-    return [...newest.filter((l) => l.scope !== 'project' && near(l)), ...newest.filter((l) => l.scope === 'project')].slice(0, BRIEFED)
-      .flatMap((l) => wrapped('lesson', `${l.id} ${l.text}`));
+    const near = (r) => [t.id, t.capability, t.domain].includes(r.scope) || areasOf(st, t.id).some((a) => sameArea(a, r.scope));
+    return Object.entries({ lesson: 'lessons', assumed: 'assumptions' }).flatMap(([label, rows]) => {
+      const newest = [...active(st.mod.knowledge[rows])].reverse();
+      return [...newest.filter((r) => r.scope !== 'project' && near(r)), ...newest.filter((r) => r.scope === 'project')].slice(0, BRIEFED)
+        .flatMap((r) => wrapped(label, `${r.id} ${r.text}`));
+    });
   },
   go: (st) => {
     const top = patterns(st).slice(0, 3);

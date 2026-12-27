@@ -86,7 +86,7 @@ test('the view keeps the shape the console codes against', () => {
   same(v.tasks[0], 'id title why status lane tone label detail who wave stage domain capability goal steps acceptance needs validator priority severity blast attempts notes evidence verdict rerun claim usd last history', 'task');
   same(v.tasks[0].history[0], 'ts kind who text evidence', 'history');
   same(v.waves[0], 'id title goal status tasks passed budget usd', 'wave');
-  same(v.decisions[0], 'id ts who text evidence rule mode superseded', 'decision');
+  same(v.decisions[0], 'id ts who text evidence rule mode areas superseded', 'decision');
   same(v.feed[0], 'id ts kind who text task', 'feed');
   same(v.attention[0], 'tone why href id', 'attention');
   same(v.rules, 'five day_one ready_after enforced warnings', 'rules');

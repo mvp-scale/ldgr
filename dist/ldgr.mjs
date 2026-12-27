@@ -188,8 +188,8 @@ function ruleIsOff(st, rule) {
 function waveStatus(st, w) {
   if (st.waves[w]?.closed) return "closed";
   const members = Object.values(st.tasks).filter((t) => t.wave === w);
-  const settled2 = (t) => t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry;
-  return members.length > 0 && members.every((t) => settled2(t) && t.unexplained === 0) ? "completed" : "open";
+  const settled3 = (t) => t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry;
+  return members.length > 0 && members.every((t) => settled3(t) && t.unexplained === 0) ? "completed" : "open";
 }
 function checkSize(l) {
   if (l.kind === "warning") return;
@@ -435,6 +435,7 @@ function commit(st, l) {
         verdict: null,
         steps: l.steps ?? [],
         step: 0,
+        failed: null,
         validator: l.validator ?? null,
         notes: [],
         noted: /* @__PURE__ */ new Map(),
@@ -475,9 +476,15 @@ function commit(st, l) {
         t.fails += 1;
         t.unexplained += 1;
       }
+      t.failed = l.result === "pass" ? null : {
+        text: l.text === `${l.task} fail` ? `see ${(l.evidence ?? []).map((e) => `${e.type}:${e.ref}`).join(", ")}` : l.text,
+        unmet: (l.criteria ?? []).flatMap((c, i) => c.result === "fail" ? [`${i + 1}. ${c.criterion}`] : []),
+        because: null
+      };
       break;
     case "postmortem":
       t.unexplained = 0;
+      if (t.failed) t.failed.because = `${l.text} (${l.cause})`;
       t.pendingRetry = l.resolution === "retry";
       st.postmortemIds.push(l.id);
       break;
@@ -491,7 +498,7 @@ function commit(st, l) {
     case "decision":
       for (const d of st.decisionLog) if (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) d.superseded = true;
       st.decisions[l.decision] = { id: l.id, evidence: l.evidence, rule: l.rule ?? null, mode: l.mode ?? null };
-      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? "", evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, superseded: false });
+      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? "", evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, areas: l.areas ?? [], superseded: false });
       st.modes = { ...st.baseModes };
       for (const d of st.decisionLog) if (d.rule && !d.superseded) st.modes[d.rule] = d.mode;
       break;
@@ -676,6 +683,12 @@ function brief(st, id) {
   if (skills.length) out.push(`skills   ${skills.join(", ")}`);
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(`state    ${shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
+  if (t.status === "blocked") out.push(...wrapped("waits on", t.blockedBy));
+  if (t.failed) {
+    out.push(...wrapped("failed", t.failed.text));
+    if (t.failed.unmet.length) out.push(...wrapped("", `not met: ${t.failed.unmet.join("; ")}`, LIMITS.criterion * LIMITS.criteria * 2));
+    if (t.failed.because) out.push(...wrapped("because", t.failed.because, LIMITS.field));
+  }
   for (const m of st.on) out.push(...m.brief?.(st, t) ?? []);
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? "steps  " : "       "}  ${i + 1}. ${s}${i < t.step ? "  done" : ""}`));
@@ -7988,7 +8001,7 @@ export default function decisions(S, ui) {
   const list = [...arr(S.decisions)].sort((a, b) => String(b.ts ?? '').localeCompare(String(a.ts ?? '')));
   const rows = list.map((d) => {
     const ev = evidenceList(d.evidence).join(', ');
-    return \`<tr class="\${d.superseded ? 'superseded' : ''}"><td><b>\${E(d.id)}</b>\${d.superseded ? '<div class="small">superseded</div>' : ''}</td><td class="wrap">\${E(d.text)}</td><td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td><td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
+    return \`<tr class="\${d.superseded ? 'superseded' : ''}"><td><b>\${E(d.id)}</b>\${d.superseded ? '<div class="small">superseded</div>' : ''}</td><td class="wrap">\${E(d.text)}\${arr(d.areas).length ? \`<div class="small">for \${E(arr(d.areas).map((a) => (a === 'all' ? 'every task' : a)).join(', '))}</div>\` : ''}</td><td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td><td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
   });
   return title('Decisions', list.length ? \`\${plural(list.length, 'decision')} · newest first\` : '')
     + card('', rows.length ? table(['ID', 'Decision', 'Rule', 'Evidence', 'By', 'When'], rows) : empty('No decisions yet. Record one with', HINT.decision));
@@ -9302,6 +9315,7 @@ var drawn = (st, id, field) => {
 var areasOf = (st, id) => drawn(st, id, "areas");
 var sameArea = (a, b) => area(a) === area(b);
 var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).some((a) => sameArea(a, p.area)));
+var settled = (st, id) => st.decisionLog.filter((d) => !d.superseded && d.areas.some((a) => a === "all" || areasOf(st, id).some((b) => sameArea(a, b))));
 var isTask = (id) => /^[TB]\d+$/.test(id ?? "");
 function missing(st, areas2, moves) {
   const { goals, practices } = S(st), out = [];
@@ -9465,7 +9479,8 @@ var standards_default = {
       flags: ["--area", "--moves"],
       usage: "[--area money --moves G1]",
       line: ({ flag }) => ({ areas: some(areas(flag.list("--area"))), moves: some(flag.list("--moves")) })
-    }
+    },
+    decision: { flags: ["--area"], usage: "[--area money|all]", line: ({ flag }) => ({ areas: some(areas(flag.list("--area"))) }) }
   },
   verbs: {
     goal: {
@@ -9545,11 +9560,13 @@ var standards_default = {
       out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
       for (const u of m.approach.unknown) out.push(...wrapped("unknown", u), ...wrapped("", "Not decided: do not guess; say what you assumed."));
     }
+    for (const d of settled(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
     return out;
   },
   /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
   next(st, l) {
+    if (l.kind === "decision") return l.areas || l.rule ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
     const m = S(st), t = m.tasks[l.task];
     if (l.kind === "start" && t?.recon) {
       const now = st.tasks[l.task], left = now.steps.map((_, i) => i + 1).filter((i) => i > now.step).map((i) => `ldgr step ${l.task} ${i} --who <you>`);
@@ -9636,11 +9653,13 @@ var knowledge_default = {
       }
     }
   },
-  /** The newest few that apply: first those for this task and its area, then those for the whole project. */
+  /** The newest few lessons, then the newest few assumptions: first those for this task and its area, then those for the whole project. */
   brief(st, t) {
-    const near = (l) => [t.id, t.capability, t.domain].includes(l.scope) || areasOf(st, t.id).some((a) => sameArea(a, l.scope));
-    const newest = [...active2(st.mod.knowledge.lessons)].reverse();
-    return [...newest.filter((l) => l.scope !== "project" && near(l)), ...newest.filter((l) => l.scope === "project")].slice(0, BRIEFED).flatMap((l) => wrapped("lesson", `${l.id} ${l.text}`));
+    const near = (r) => [t.id, t.capability, t.domain].includes(r.scope) || areasOf(st, t.id).some((a) => sameArea(a, r.scope));
+    return Object.entries({ lesson: "lessons", assumed: "assumptions" }).flatMap(([label, rows]) => {
+      const newest = [...active2(st.mod.knowledge[rows])].reverse();
+      return [...newest.filter((r) => r.scope !== "project" && near(r)), ...newest.filter((r) => r.scope === "project")].slice(0, BRIEFED).flatMap((r) => wrapped(label, `${r.id} ${r.text}`));
+    });
   },
   go: (st) => {
     const top = patterns(st).slice(0, 3);
@@ -9711,7 +9730,7 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
       fail(new Violation("rerun", `'${command}' could not run: ${e.message}`, fix));
       return;
     }
-    let out = "", err = "", size = 0, over = false, settled2 = false;
+    let out = "", err = "", size = 0, over = false, settled3 = false;
     const kill = () => {
       if (!child.pid) return;
       try {
@@ -9727,8 +9746,8 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
     for (const name of Object.keys(SIGNALS)) process.on(name, signalled);
     process.on("exit", kill);
     const finish = (error, value) => {
-      if (settled2) return;
-      settled2 = true;
+      if (settled3) return;
+      settled3 = true;
       clearTimeout(timer);
       kill();
       for (const name of Object.keys(SIGNALS)) process.removeListener(name, signalled);
@@ -10120,7 +10139,7 @@ var reserved = (st, keep = () => true) => total(Object.values(S2(st).plans).filt
 var taskSpent = (st, id) => spent(st, (e) => e.task === id);
 var exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
 var guardOf = (st) => S2(st).guard !== void 0 ? S2(st).guard : st.config.budget ?? null;
-var settled = (st, l) => l.kind !== "cost" ? [] : Object.values(S2(st).plans).filter((p) => p.open && (p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
+var settled2 = (st, l) => l.kind !== "cost" ? [] : Object.values(S2(st).plans).filter((p) => p.open && (p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
 function origin(st, l) {
   const m = S2(st);
   const plan = l.kind === "cost" && l.plan ? m.plans[l.plan] ?? null : null;
@@ -10163,7 +10182,7 @@ function checkPlan(st, l, bad2) {
 }
 function warnCost(st, l, soft) {
   const o = origin(st, l);
-  const gone = new Set(settled(st, l).map((p) => p.id));
+  const gone = new Set(settled2(st, l).map((p) => p.id));
   const after = (keep) => round(spent(st, keep) + reserved(st, (p) => !gone.has(p.id) && keep(p)) + l.usd);
   const over = (rule, what, keep, limit, fix) => {
     if (limit != null && after(keep) > limit + EPS) soft(rule, `${what}: ${usd(after(keep))} spent and reserved is over ${usd(limit)}`, fix);
@@ -10226,7 +10245,7 @@ var spend_default = {
     }
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
-    const releases = settled(st, l);
+    const releases = settled2(st, l);
     if (isAmount(paid)) m.entries.push({ usd: paid, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task });
     for (const p of releases) p.open = false;
   },

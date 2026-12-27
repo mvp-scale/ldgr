@@ -333,7 +333,7 @@ function commit(st, l) {
       st.tasks[l.task] = { id: l.task, seq: st.n, title: l.title ?? '', why: l.why ?? '', acceptance: l.acceptance ?? [], skills: l.skills ?? [],
         severity: l.severity ?? null, blast: l.blast ?? null, priority: /^B\d+$/.test(l.task) ? priorityOf(l.severity, l.blast) : null,
         status: 'open', needs: l.needs ?? [], wave: l.wave ?? null, budget: l.budget ?? null, attempts: 0, fails: 0, unexplained: 0,
-        pendingRetry: false, who: null, workers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0,
+        pendingRetry: false, who: null, workers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0, failed: null,
         validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts,
         stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null };
       if (l.from && st.opps[l.from]) st.opps[l.from].status = 'promoted';
@@ -367,9 +367,13 @@ function commit(st, l) {
         t.fails += 1;
         t.unexplained += 1;
       }
+      // Kept until the task passes, so whoever tries again is told what went wrong. A new failure has a reason of its own.
+      t.failed = l.result === 'pass' ? null : { text: l.text === `${l.task} fail` ? `see ${(l.evidence ?? []).map((e) => `${e.type}:${e.ref}`).join(', ')}` : l.text,
+        unmet: (l.criteria ?? []).flatMap((c, i) => (c.result === 'fail' ? [`${i + 1}. ${c.criterion}`] : [])), because: null };
       break;
     case 'postmortem':
       t.unexplained = 0;
+      if (t.failed) t.failed.because = `${l.text} (${l.cause})`;
       t.pendingRetry = l.resolution === 'retry';
       st.postmortemIds.push(l.id);
       break;
@@ -383,7 +387,7 @@ function commit(st, l) {
     case 'decision':
       for (const d of st.decisionLog) if (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) d.superseded = true;
       st.decisions[l.decision] = { id: l.id, evidence: l.evidence, rule: l.rule ?? null, mode: l.mode ?? null };
-      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? '', evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, superseded: false });
+      st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? '', evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, areas: l.areas ?? [], superseded: false });
       // Rule modes are what the decisions still standing say, so superseding one takes its rule back.
       st.modes = { ...st.baseModes };
       for (const d of st.decisionLog) if (d.rule && !d.superseded) st.modes[d.rule] = d.mode;
@@ -577,6 +581,12 @@ export function brief(st, id) {
   if (skills.length) out.push(`skills   ${skills.join(', ')}`);
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(`state    ${shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
+  if (t.status === 'blocked') out.push(...wrapped('waits on', t.blockedBy));
+  if (t.failed) {
+    out.push(...wrapped('failed', t.failed.text));
+    if (t.failed.unmet.length) out.push(...wrapped('', `not met: ${t.failed.unmet.join('; ')}`, LIMITS.criterion * LIMITS.criteria * 2));
+    if (t.failed.because) out.push(...wrapped('because', t.failed.because, LIMITS.field));
+  }
   for (const m of st.on) out.push(...(m.brief?.(st, t) ?? []));
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? 'steps  ' : '       '}  ${i + 1}. ${s}${i < t.step ? '  done' : ''}`));

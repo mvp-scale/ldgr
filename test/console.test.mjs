@@ -228,3 +228,11 @@ test('no outside addresses, web fonts, inline handlers or model names in the con
     assert.doesNotMatch(body, /\son(click|change|load|error)=/i, `${f}: no inline handlers`);
   }
 });
+
+test('a decision shows the area it applies to, and an old one without any still shows', () => {
+  const S = buildView(VARIANTS[0], NOW);
+  S.decisions = [{ ...S.decisions[0], id: 'D8', text: 'Ten percent', areas: ['money', 'all'] }, { ...S.decisions[0], id: 'D7', text: 'Older', areas: undefined }];
+  const html = text(PAGES.decisions.fn(S, ui(S)));
+  assert.match(html, /D8 .*Ten percent for money, every task/);
+  assert.match(html, /D7 .*Older(?! for)/);
+});

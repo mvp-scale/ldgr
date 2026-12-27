@@ -40,7 +40,7 @@ Any agent, before starting. These only read.
 | Command | What it does | Example |
 |---|---|---|
 | **go** | Shows what comes next, what is stuck and where we stopped | `ldgr go` |
-| **brief** | Shows everything about one task, with the lessons that apply | `ldgr brief T7` |
+| **brief** | Shows everything about one task, with the decisions, lessons and assumptions that apply, and why the last try failed | `ldgr brief T7` |
 | ready | Lists the tasks that can be started, in order | `ldgr ready` |
 | lessons | Finds what was learned before | `ldgr lessons money` |
 | standards | Shows the goals, the approach and the practices. With `--start` it adds a tested few | `ldgr standards` |
@@ -82,7 +82,7 @@ Never the agent who did the work.
 |---|---|---|
 | **lesson** | Saves something true beyond this task | `ldgr lesson "Test long searches as well as short ones" --pattern real-cases` |
 | postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
-| decision | Records what was settled, and why | `ldgr decision "Deposits are 10 percent" --evidence file:notes.txt` |
+| decision | Records what was settled, and why. Tasks in its area are told | `ldgr decision "Deposits are 10 percent" --area money --evidence file:notes.txt` |
 | assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
 | opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |
 | ceremony | Closes a wave, and says what was learned | `ldgr ceremony --closes W1 "Measure before fixing"` |
