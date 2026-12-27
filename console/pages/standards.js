@@ -26,7 +26,7 @@ function waiting(rows) {
 }
 
 function practices(S, ui, all) {
-  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded);
+  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded && !p.proposed);
   if (!live.length) return card('Practices', empty('None held yet. Start from a tested few:', HINT.standards));
   const areas = [...new Set(live.map((p) => str(p.area)))].sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
   const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : ''}><td><b>${E(p.id)}</b></td><td class="wrap">${E(p.text)}${p.from ? `<div class="small">from ${/^K/.test(str(p.from)) ? 'lesson ' : ''}${E(p.from)}</div>` : ''}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(p)}</td></tr>`));

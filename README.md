@@ -69,6 +69,8 @@ cd ~/my-project
 alias ldgr='node .ledger/ldgr.mjs'
 ldgr task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"
 ldgr start T1 --who ana
+ldgr step T1 1 --who ana
+ldgr step T1 2 --who ana
 ldgr done T1 --who ana --evidence test:first.test.js
 ldgr verdict T1 --result pass --who ben --evidence test:first.test.js
 ldgr serve
@@ -87,3 +89,5 @@ ldgr serve
 - [Reference](docs/reference.md)
 - [Writing a pass mark](docs/acceptance-criteria.md)
 - [Working on LDGR](AGENTS.md)
+
+Licensed under [Apache-2.0](LICENSE).

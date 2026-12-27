@@ -3,7 +3,7 @@
 // A wave pauses before its first work when there is no goal or no practice for its area. A recon task then proposes them, and they are held
 // once a different agent passes that task: what the project holds to goes through the same loop as the work.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, wrapped } from '../core/engine.mjs';
+import { LIMITS, nextId, normWho, wrapped } from '../core/engine.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
 const CONFIDENCE = { here: 'proven here', elsewhere: 'proven elsewhere', new: 'new: try it first' };
@@ -29,25 +29,33 @@ export const PACKS = {
 const S = (st) => st.mod.standards;
 const active = (rows) => rows.filter((r) => !r.superseded && !r.proposed);
 const proposals = (rows, task) => rows.filter((r) => !r.superseded && r.proposed && (!task || r.proposed === task));
-const area = (x) => String(x).trim().toLowerCase().replace(/\s+/g, '-');
+/** An area as one plain word, whatever was typed: letters and figures of any language, joined by hyphens, so it is safe in a command. */
+const area = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+const areas = (list) => [...new Set(list.map(area))].filter(Boolean);
 const same = (a, b) => a.toLowerCase().replace(/\W+/g, '') === b.toLowerCase().replace(/\W+/g, '');
 /** What a task draws from: what it names itself, or else what its wave names. */
 const drawn = (st, id, field) => { const own = S(st).tasks[id]?.[field] ?? []; return own.length ? own : S(st).waves[st.tasks[id]?.wave]?.[field] ?? []; };
 export const areasOf = (st, id) => drawn(st, id, 'areas');
 export const sameArea = (a, b) => area(a) === area(b);
-const applying = (st, id) => active(S(st).practices).filter((p) => p.area === 'all' || areasOf(st, id).includes(p.area));
+const applying = (st, id) => active(S(st).practices).filter((p) => p.area === 'all' || areasOf(st, id).some((a) => sameArea(a, p.area)));
 const isTask = (id) => /^[TB]\d+$/.test(id ?? '');
 
 /** What is still missing before work on these areas can be judged and kept consistent: a live goal, and a practice for each area. */
 function missing(st, areas, moves) {
   const { goals, practices } = S(st), out = [];
   if (!active(goals).some((g) => !moves.length || moves.includes(g.id))) out.push('no goal that can be measured');
-  const bare = areas.length ? areas.filter((a) => !active(practices).some((p) => p.area === a)) : active(practices).length ? [] : ['this work'];
+  const bare = areas.length ? areas.filter((a) => !active(practices).some((p) => sameArea(p.area, a))) : active(practices).length ? [] : ['this work'];
   if (bare.length) out.push(`no practices for ${bare.join(', ')}`);
   return { out, bare: bare.filter((a) => a !== 'this work') };
 }
 const recon = (areas, wave) => { const a = areas[0] ?? 'all'; return `ldgr task "Recon: ${a === 'all' ? 'the project' : a}" --recon ${a}${wave ? ` --wave ${wave}` : ''} --accept "one measured goal and at most ${MANY} checkable practices" --step "ask and look" --step "propose"`; };
-const packs = (bare) => { const known = bare.filter((a) => Object.hasOwn(PACKS, a)); return known.length ? `; or begin from a tested few: ldgr standards --start base,${known.join(',')}` : ''; };
+const GOAL = 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"';
+/** The way round a recon: a goal of the owner's own, and a tested few practices when there is a pack for the area. */
+const packs = ({ bare, out }) => {
+  const known = bare.filter((a) => Object.hasOwn(PACKS, a)), aimless = out.some((x) => x.startsWith('no goal')), helps = known.length === bare.length;
+  const ways = [...(aimless ? [GOAL] : []), ...(out.length > (aimless ? 1 : 0) && helps ? [`ldgr standards --start ${['base', ...known].join(',')}`] : [])];
+  return ways.length && helps ? `; or, if you already know: ${ways.join(' and ')}` : '';
+};
 const some = (list) => (list.length ? list : undefined);
 const evidence = (flag) => some(flag('--evidence').map((x) => { const at = x.indexOf(':'); return at > 0 ? { type: x.slice(0, at), ref: x.slice(at + 1) } : { type: x, ref: '' }; }));
 const proven = (e) => Array.isArray(e) && e.length > 0 && e.every((x) => x?.type && x.ref);
@@ -72,7 +80,8 @@ export default {
   kinds: ['aim', 'approach', 'practice'],
   dayOne: ['bad-standard', 'wave-not-ready'],
   rules: ['many-practices', 'no-aim'],
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {} }),
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, proposers: {} }),
+  busy: (st) => { const r = [...proposals(S(st).goals), ...proposals(S(st).practices)][0]; return r ? `${r.proposed} has proposals waiting for a grade` : null; },
   assignId(st, l) {
     if (l.kind === 'aim' && !l.aim) l.aim = nextId('G', S(st).goals.map((g) => g.id));
     if (l.kind === 'practice' && !l.practice) l.practice = nextId('S', S(st).practices.map((p) => p.id));
@@ -82,7 +91,11 @@ export default {
     const wrong = (why, fix) => bad('bad-standard', why, fix);
     const need = (field, why, fix) => { if (typeof l[field] !== 'string' || !l[field].trim()) wrong(why, fix); };
     // A proposal is made while its task is in hand, so whoever grades the task sees all of it.
-    if (['aim', 'practice'].includes(l.kind) && isTask(l.from) && !replay && st.tasks[l.from]?.status !== 'in_progress') wrong(`${l.from} is not in progress, so it cannot propose anything`, `ldgr start ${l.from} first, or leave --from out`);
+    if (l.kind === 'aim' && l.from && !isTask(l.from) && !replay) wrong(`"${l.from}" is not a task`, 'name the task that proposes it, such as --from T7, or none');
+    if (['aim', 'practice'].includes(l.kind) && isTask(l.from) && !replay && st.tasks[l.from]?.status !== 'in_progress') {
+      const from = st.tasks[l.from], over = from && !['open', 'failed', 'blocked'].includes(from.status);
+      wrong(`${l.from} ${from ? 'is not in progress' : 'does not exist'}, so it cannot propose anything`, from && !over ? `ldgr start ${l.from} --who <you>` : `file a new recon: ${recon([l.area ? area(l.area) : 'all'])}`);
+    }
     if (l.kind === 'aim') {
       if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, 'leave the id out, or use G<number>');
       const known = goals.find((g) => g.id === l.aim);
@@ -100,6 +113,7 @@ export default {
       if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, 'leave the id out');
       need('check', 'a practice nobody can check is only a wish', 'add --check "how someone else would test it"');
       need('area', 'a practice says where it applies', 'add --area <area>, or --area all');
+      if (l.area.includes(',') && !replay) wrong('a practice has one area', 'file it once for each, or use --area all');
       for (const id of l.supersedes ?? []) if (!practices.some((p) => p.id === id)) wrong(`no practice "${id}" to supersede`, 'name an existing practice');
       if (l.from && !isTask(l.from) && !st.mod.knowledge?.lessons?.some((k) => k.id === l.from)) wrong(`no lesson "${l.from}"`, 'name the lesson it came from, the task that proposes it, or none');
       const held = [...active(practices), ...(isTask(l.from) ? proposals(practices, l.from) : [])];
@@ -111,13 +125,14 @@ export default {
       need('tests', 'an approach says how it will be tested', 'add --tests "test first", "trial with a limit", "old against new" or "people try it"');
       if (!Object.hasOwn(CONFIDENCE, l.confidence ?? '')) wrong(`confidence "${l.confidence ?? ''}"`, `use one of: ${Object.keys(CONFIDENCE).join(', ')}`);
     }
+    if (l.kind === 'verdict' && !replay && (S(st).proposers[l.task] ?? []).includes(normWho(l.who))) bad('self-verdict', `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, 'have a different agent give the verdict');
     if (l.kind === 'wave' && !replay) for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, 'see ldgr standards');
     if (l.kind === 'start' && !replay && !l.imported) {
       // Judged once for a wave, at its first work: after that the wave is under way.
       const w = st.tasks[l.task]?.wave;
       if (w && !S(st).waves[w]?.started && !S(st).tasks[l.task]?.recon && !st.exceptions.some((x) => x.task === l.task && x.rule === 'wave-not-ready')) {
         const areas = [...new Set([...(S(st).waves[w]?.areas ?? []), ...areasOf(st, l.task)])], gap = missing(st, areas, drawn(st, l.task, 'moves'));
-        if (gap.out.length) bad('wave-not-ready', `${w} is paused: ${gap.out.join(', and ')}`, `do a short recon: ${recon(gap.bare.length ? gap.bare : areas, w)}${packs(gap.bare)}; to go anyway, the owner says so: ldgr exception ${l.task} --rule wave-not-ready --evidence type:ref "why"`);
+        if (gap.out.length) bad('wave-not-ready', `${w} is paused: ${gap.out.join(', and ')}`, `do a short recon: ${recon(gap.bare.length ? gap.bare : areas, w)}${packs(gap)}; to go anyway, the owner says so: ldgr exception ${l.task} --rule wave-not-ready --evidence type:ref "why"`);
       }
     }
     if (l.kind === 'task' && !replay) {
@@ -128,6 +143,7 @@ export default {
   commit(st, l) {
     const m = S(st), retire = (rows, ids = l.supersedes ?? []) => { for (const r of rows) if (ids.includes(r.id)) r.superseded = true; };
     const proposed = isTask(l.from) ? l.from : null, replaces = l.supersedes ?? [];
+    if (proposed && ['aim', 'practice'].includes(l.kind)) (m.proposers[proposed] ??= []).push(normWho(l.who));
     if (l.kind === 'aim') {
       const known = m.goals.find((g) => g.id === l.aim);
       if (known) Object.assign(known, { now: l.now, measured: l.ts });
@@ -146,7 +162,11 @@ export default {
     // A pass puts what the task proposed in force, and retires what it replaces. A fail or a drop strikes it: a new try proposes again.
     if (l.kind === 'verdict' || l.kind === 'drop') {
       for (const rows of [m.goals, m.practices]) for (const r of proposals(rows, l.task)) {
-        if (l.kind === 'verdict' && l.result === 'pass') { r.proposed = null; retire(rows, r.replaces); } else r.superseded = true;
+        if (l.kind === 'verdict' && l.result === 'pass') {
+          // Two recons may bring the same thing: the first to pass is held, and the second only retires what it replaces.
+          const twin = active(rows).some((x) => same(x.text, r.text) && (x.area ?? '') === (r.area ?? ''));
+          r.proposed = null; r.superseded = twin; retire(rows, r.replaces);
+        } else r.superseded = true;
       }
     }
     if (l.kind === 'verdict' && m.tasks[l.task] && !m.tasks[l.task].judged) {
@@ -158,11 +178,11 @@ export default {
   extend: {
     task: {
       flags: ['--area', '--moves', '--recon'], usage: '[--area money --moves G1] [--recon money]',
-      line: ({ flag }) => ({ areas: some([...new Set([...flag.list('--area'), ...flag.list('--recon')].map(area))].filter((a) => a !== 'all')), moves: some(flag.list('--moves')), recon: flag('--recon').length ? true : undefined }),
+      line: ({ flag }) => ({ areas: some(areas([...flag.list('--area'), ...flag.list('--recon')]).filter((a) => a !== 'all')), moves: some(flag.list('--moves')), recon: flag('--recon').length ? true : undefined }),
     },
     wave: {
       flags: ['--area', '--moves'], usage: '[--area money --moves G1]',
-      line: ({ flag }) => ({ areas: some(flag.list('--area').map(area)), moves: some(flag.list('--moves')) }),
+      line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))), moves: some(flag.list('--moves')) }),
     },
   },
   verbs: {
@@ -180,7 +200,7 @@ export default {
     practice: {
       usage: 'practice "a rule an agent can follow" --check "how someone else tests it" --area <area>|all [--from K1|T1] [--supersedes S1]',
       flags: ['--check', '--area', '--from', '--supersedes'], id: /^S\d+$/,
-      line: ({ id, who, text, flag }) => ({ kind: 'practice', who, practice: id, text, check: flag.one('--check'), area: flag.one('--area') ? area(flag.one('--area')) : undefined, from: flag.one('--from'), supersedes: some(flag.list('--supersedes')) }),
+      line: ({ id, who, text, flag }) => ({ kind: 'practice', who, practice: id, text, check: flag.one('--check'), area: flag.one('--area')?.includes(',') ? flag.one('--area') : flag.one('--area') ? area(flag.one('--area')) : undefined, from: flag.one('--from'), supersedes: some(flag.list('--supersedes')) }),
     },
     standards: {
       usage: `standards    the goals, the approach and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(', ')}`,
@@ -204,7 +224,8 @@ export default {
       const say = (label, text) => out.push(...wrapped(label, text));
       say('recon', 'Find what this area should aim for and hold to. Do not start the work itself.');
       say('ask', 'The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?');
-      say('look', `First here: ldgr lessons ${areasOf(st, t.id)[0] ?? ''}, ldgr standards, the code. Then outside, if the owner allows it.`);
+      const learned = st.on.some((x) => x.id === 'knowledge') ? `${['ldgr lessons', areasOf(st, t.id)[0]].filter(Boolean).join(' ')}, ` : '';
+      say('look', `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
       say('propose', `ldgr goal "..." --measure "..." --target "..." --from ${t.id}`);
       say('', `ldgr practice "..." --check "..." --area ${areasOf(st, t.id)[0] ?? 'all'} --from ${t.id}, at most ${MANY}`);
       say('', 'To argue with one already held, add --supersedes and its id.');
@@ -223,12 +244,18 @@ export default {
   /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
   next(st, l) {
     const m = S(st), t = m.tasks[l.task];
-    if (l.kind === 'start' && t?.recon) return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. Then ldgr done ${l.task} --who <you> --evidence file:<notes>`;
-    if (l.kind === 'verdict' && t?.recon && l.result === 'pass') return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
+    if (l.kind === 'start' && t?.recon) {
+      const now = st.tasks[l.task], left = now.steps.map((_, i) => i + 1).filter((i) => i > now.step).map((i) => `ldgr step ${l.task} ${i} --who <you>`);
+      return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. ${left.length ? `Close each step (${left.join(', ')}), then` : 'Then'} ldgr done ${l.task} --who <you> --evidence file:<notes>`;
+    }
+    if (l.kind === 'verdict' && t?.recon && l.result === 'pass') {
+      const gap = missing(st, areasOf(st, l.task), []);
+      return gap.out.length ? `Learn. ${l.task} passed, but there is still ${gap.out.join(', and ')}. Another recon: ${recon(gap.bare.length ? gap.bare : areasOf(st, l.task), st.tasks[l.task].wave)}${packs(gap)}` : `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
+    }
     if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || m.waves[l.wave]?.started)) return null;
     const areas = l.kind === 'wave' ? l.areas ?? [] : areasOf(st, l.task), gap = missing(st, areas, l.kind === 'wave' ? l.moves ?? [] : drawn(st, l.task, 'moves'));
     if (!gap.out.length) return null;
-    return `Learn. There is ${gap.out.join(', and ')}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap.bare)}${l.wave ? '' : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
+    return `Learn. There is ${gap.out.join(', and ')}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap)}${l.wave ? '' : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
   },
   go: (st) => (active(S(st).goals).length ? ['Goals', ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : []),
   view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices }),

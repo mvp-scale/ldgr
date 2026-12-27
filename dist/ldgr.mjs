@@ -8454,7 +8454,7 @@ function waiting(rows) {
 }
 
 function practices(S, ui, all) {
-  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded);
+  const live = all.filter((p) => !p.superseded && !p.proposed), gone = all.filter((p) => p.superseded && !p.proposed);
   if (!live.length) return card('Practices', empty('None held yet. Start from a tested few:', HINT.standards));
   const areas = [...new Set(live.map((p) => str(p.area)))].sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
   const rows = (list) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : ''}><td><b>\${E(p.id)}</b></td><td class="wrap">\${E(p.text)}\${p.from ? \`<div class="small">from \${/^K/.test(str(p.from)) ? 'lesson ' : ''}\${E(p.from)}</div>\` : ''}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(p)}</td></tr>\`));
@@ -9292,7 +9292,8 @@ var PACKS = {
 var S = (st) => st.mod.standards;
 var active = (rows) => rows.filter((r) => !r.superseded && !r.proposed);
 var proposals = (rows, task) => rows.filter((r) => !r.superseded && r.proposed && (!task || r.proposed === task));
-var area = (x) => String(x).trim().toLowerCase().replace(/\s+/g, "-");
+var area = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+var areas = (list2) => [...new Set(list2.map(area))].filter(Boolean);
 var same = (a, b) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
 var drawn = (st, id, field) => {
   const own2 = S(st).tasks[id]?.[field] ?? [];
@@ -9300,22 +9301,24 @@ var drawn = (st, id, field) => {
 };
 var areasOf = (st, id) => drawn(st, id, "areas");
 var sameArea = (a, b) => area(a) === area(b);
-var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).includes(p.area));
+var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).some((a) => sameArea(a, p.area)));
 var isTask = (id) => /^[TB]\d+$/.test(id ?? "");
-function missing(st, areas, moves) {
+function missing(st, areas2, moves) {
   const { goals, practices } = S(st), out = [];
   if (!active(goals).some((g) => !moves.length || moves.includes(g.id))) out.push("no goal that can be measured");
-  const bare2 = areas.length ? areas.filter((a) => !active(practices).some((p) => p.area === a)) : active(practices).length ? [] : ["this work"];
+  const bare2 = areas2.length ? areas2.filter((a) => !active(practices).some((p) => sameArea(p.area, a))) : active(practices).length ? [] : ["this work"];
   if (bare2.length) out.push(`no practices for ${bare2.join(", ")}`);
   return { out, bare: bare2.filter((a) => a !== "this work") };
 }
-var recon = (areas, wave) => {
-  const a = areas[0] ?? "all";
+var recon = (areas2, wave) => {
+  const a = areas2[0] ?? "all";
   return `ldgr task "Recon: ${a === "all" ? "the project" : a}" --recon ${a}${wave ? ` --wave ${wave}` : ""} --accept "one measured goal and at most ${MANY} checkable practices" --step "ask and look" --step "propose"`;
 };
-var packs = (bare2) => {
-  const known = bare2.filter((a) => Object.hasOwn(PACKS, a));
-  return known.length ? `; or begin from a tested few: ldgr standards --start base,${known.join(",")}` : "";
+var GOAL = 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"';
+var packs = ({ bare: bare2, out }) => {
+  const known = bare2.filter((a) => Object.hasOwn(PACKS, a)), aimless = out.some((x) => x.startsWith("no goal")), helps = known.length === bare2.length;
+  const ways = [...aimless ? [GOAL] : [], ...out.length > (aimless ? 1 : 0) && helps ? [`ldgr standards --start ${["base", ...known].join(",")}`] : []];
+  return ways.length && helps ? `; or, if you already know: ${ways.join(" and ")}` : "";
 };
 var some = (list2) => list2.length ? list2 : void 0;
 var evidence = (flag) => some(flag("--evidence").map((x) => {
@@ -9345,7 +9348,11 @@ var standards_default = {
   kinds: ["aim", "approach", "practice"],
   dayOne: ["bad-standard", "wave-not-ready"],
   rules: ["many-practices", "no-aim"],
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {} }),
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, proposers: {} }),
+  busy: (st) => {
+    const r = [...proposals(S(st).goals), ...proposals(S(st).practices)][0];
+    return r ? `${r.proposed} has proposals waiting for a grade` : null;
+  },
   assignId(st, l) {
     if (l.kind === "aim" && !l.aim) l.aim = nextId("G", S(st).goals.map((g) => g.id));
     if (l.kind === "practice" && !l.practice) l.practice = nextId("S", S(st).practices.map((p) => p.id));
@@ -9356,7 +9363,11 @@ var standards_default = {
     const need = (field, why, fix) => {
       if (typeof l[field] !== "string" || !l[field].trim()) wrong(why, fix);
     };
-    if (["aim", "practice"].includes(l.kind) && isTask(l.from) && !replay2 && st.tasks[l.from]?.status !== "in_progress") wrong(`${l.from} is not in progress, so it cannot propose anything`, `ldgr start ${l.from} first, or leave --from out`);
+    if (l.kind === "aim" && l.from && !isTask(l.from) && !replay2) wrong(`"${l.from}" is not a task`, "name the task that proposes it, such as --from T7, or none");
+    if (["aim", "practice"].includes(l.kind) && isTask(l.from) && !replay2 && st.tasks[l.from]?.status !== "in_progress") {
+      const from = st.tasks[l.from], over = from && !["open", "failed", "blocked"].includes(from.status);
+      wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? `ldgr start ${l.from} --who <you>` : `file a new recon: ${recon([l.area ? area(l.area) : "all"])}`);
+    }
     if (l.kind === "aim") {
       if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, "leave the id out, or use G<number>");
       const known = goals.find((g) => g.id === l.aim);
@@ -9374,6 +9385,7 @@ var standards_default = {
       if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, "leave the id out");
       need("check", "a practice nobody can check is only a wish", 'add --check "how someone else would test it"');
       need("area", "a practice says where it applies", "add --area <area>, or --area all");
+      if (l.area.includes(",") && !replay2) wrong("a practice has one area", "file it once for each, or use --area all");
       for (const id of l.supersedes ?? []) if (!practices.some((p) => p.id === id)) wrong(`no practice "${id}" to supersede`, "name an existing practice");
       if (l.from && !isTask(l.from) && !st.mod.knowledge?.lessons?.some((k) => k.id === l.from)) wrong(`no lesson "${l.from}"`, "name the lesson it came from, the task that proposes it, or none");
       const held = [...active(practices), ...isTask(l.from) ? proposals(practices, l.from) : []];
@@ -9385,14 +9397,15 @@ var standards_default = {
       need("tests", "an approach says how it will be tested", 'add --tests "test first", "trial with a limit", "old against new" or "people try it"');
       if (!Object.hasOwn(CONFIDENCE, l.confidence ?? "")) wrong(`confidence "${l.confidence ?? ""}"`, `use one of: ${Object.keys(CONFIDENCE).join(", ")}`);
     }
+    if (l.kind === "verdict" && !replay2 && (S(st).proposers[l.task] ?? []).includes(normWho(l.who))) bad2("self-verdict", `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, "have a different agent give the verdict");
     if (l.kind === "wave" && !replay2) {
       for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
     }
     if (l.kind === "start" && !replay2 && !l.imported) {
       const w = st.tasks[l.task]?.wave;
       if (w && !S(st).waves[w]?.started && !S(st).tasks[l.task]?.recon && !st.exceptions.some((x) => x.task === l.task && x.rule === "wave-not-ready")) {
-        const areas = [.../* @__PURE__ */ new Set([...S(st).waves[w]?.areas ?? [], ...areasOf(st, l.task)])], gap = missing(st, areas, drawn(st, l.task, "moves"));
-        if (gap.out.length) bad2("wave-not-ready", `${w} is paused: ${gap.out.join(", and ")}`, `do a short recon: ${recon(gap.bare.length ? gap.bare : areas, w)}${packs(gap.bare)}; to go anyway, the owner says so: ldgr exception ${l.task} --rule wave-not-ready --evidence type:ref "why"`);
+        const areas2 = [.../* @__PURE__ */ new Set([...S(st).waves[w]?.areas ?? [], ...areasOf(st, l.task)])], gap = missing(st, areas2, drawn(st, l.task, "moves"));
+        if (gap.out.length) bad2("wave-not-ready", `${w} is paused: ${gap.out.join(", and ")}`, `do a short recon: ${recon(gap.bare.length ? gap.bare : areas2, w)}${packs(gap)}; to go anyway, the owner says so: ldgr exception ${l.task} --rule wave-not-ready --evidence type:ref "why"`);
       }
     }
     if (l.kind === "task" && !replay2) {
@@ -9405,6 +9418,7 @@ var standards_default = {
       for (const r of rows) if (ids.includes(r.id)) r.superseded = true;
     };
     const proposed = isTask(l.from) ? l.from : null, replaces = l.supersedes ?? [];
+    if (proposed && ["aim", "practice"].includes(l.kind)) (m.proposers[proposed] ??= []).push(normWho(l.who));
     if (l.kind === "aim") {
       const known = m.goals.find((g) => g.id === l.aim);
       if (known) Object.assign(known, { now: l.now, measured: l.ts });
@@ -9426,7 +9440,9 @@ var standards_default = {
     if (l.kind === "verdict" || l.kind === "drop") {
       for (const rows of [m.goals, m.practices]) for (const r of proposals(rows, l.task)) {
         if (l.kind === "verdict" && l.result === "pass") {
+          const twin = active(rows).some((x) => same(x.text, r.text) && (x.area ?? "") === (r.area ?? ""));
           r.proposed = null;
+          r.superseded = twin;
           retire(rows, r.replaces);
         } else r.superseded = true;
       }
@@ -9443,12 +9459,12 @@ var standards_default = {
     task: {
       flags: ["--area", "--moves", "--recon"],
       usage: "[--area money --moves G1] [--recon money]",
-      line: ({ flag }) => ({ areas: some([...new Set([...flag.list("--area"), ...flag.list("--recon")].map(area))].filter((a) => a !== "all")), moves: some(flag.list("--moves")), recon: flag("--recon").length ? true : void 0 })
+      line: ({ flag }) => ({ areas: some(areas([...flag.list("--area"), ...flag.list("--recon")]).filter((a) => a !== "all")), moves: some(flag.list("--moves")), recon: flag("--recon").length ? true : void 0 })
     },
     wave: {
       flags: ["--area", "--moves"],
       usage: "[--area money --moves G1]",
-      line: ({ flag }) => ({ areas: some(flag.list("--area").map(area)), moves: some(flag.list("--moves")) })
+      line: ({ flag }) => ({ areas: some(areas(flag.list("--area"))), moves: some(flag.list("--moves")) })
     }
   },
   verbs: {
@@ -9478,7 +9494,7 @@ var standards_default = {
       usage: 'practice "a rule an agent can follow" --check "how someone else tests it" --area <area>|all [--from K1|T1] [--supersedes S1]',
       flags: ["--check", "--area", "--from", "--supersedes"],
       id: /^S\d+$/,
-      line: ({ id, who, text, flag }) => ({ kind: "practice", who, practice: id, text, check: flag.one("--check"), area: flag.one("--area") ? area(flag.one("--area")) : void 0, from: flag.one("--from"), supersedes: some(flag.list("--supersedes")) })
+      line: ({ id, who, text, flag }) => ({ kind: "practice", who, practice: id, text, check: flag.one("--check"), area: flag.one("--area")?.includes(",") ? flag.one("--area") : flag.one("--area") ? area(flag.one("--area")) : void 0, from: flag.one("--from"), supersedes: some(flag.list("--supersedes")) })
     },
     standards: {
       usage: `standards    the goals, the approach and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
@@ -9515,7 +9531,8 @@ var standards_default = {
       const say2 = (label, text) => out.push(...wrapped(label, text));
       say2("recon", "Find what this area should aim for and hold to. Do not start the work itself.");
       say2("ask", "The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?");
-      say2("look", `First here: ldgr lessons ${areasOf(st, t.id)[0] ?? ""}, ldgr standards, the code. Then outside, if the owner allows it.`);
+      const learned = st.on.some((x) => x.id === "knowledge") ? `${["ldgr lessons", areasOf(st, t.id)[0]].filter(Boolean).join(" ")}, ` : "";
+      say2("look", `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
       say2("propose", `ldgr goal "..." --measure "..." --target "..." --from ${t.id}`);
       say2("", `ldgr practice "..." --check "..." --area ${areasOf(st, t.id)[0] ?? "all"} --from ${t.id}, at most ${MANY}`);
       say2("", "To argue with one already held, add --supersedes and its id.");
@@ -9534,12 +9551,18 @@ var standards_default = {
   /** Says so when a new task or wave has nothing to aim for or hold to, before anyone starts. */
   next(st, l) {
     const m = S(st), t = m.tasks[l.task];
-    if (l.kind === "start" && t?.recon) return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. Then ldgr done ${l.task} --who <you> --evidence file:<notes>`;
-    if (l.kind === "verdict" && t?.recon && l.result === "pass") return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
+    if (l.kind === "start" && t?.recon) {
+      const now = st.tasks[l.task], left = now.steps.map((_, i) => i + 1).filter((i) => i > now.step).map((i) => `ldgr step ${l.task} ${i} --who <you>`);
+      return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. ${left.length ? `Close each step (${left.join(", ")}), then` : "Then"} ldgr done ${l.task} --who <you> --evidence file:<notes>`;
+    }
+    if (l.kind === "verdict" && t?.recon && l.result === "pass") {
+      const gap2 = missing(st, areasOf(st, l.task), []);
+      return gap2.out.length ? `Learn. ${l.task} passed, but there is still ${gap2.out.join(", and ")}. Another recon: ${recon(gap2.bare.length ? gap2.bare : areasOf(st, l.task), st.tasks[l.task].wave)}${packs(gap2)}` : `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
+    }
     if (l.kind !== "wave" && (l.kind !== "task" || t.recon || m.waves[l.wave]?.started)) return null;
-    const areas = l.kind === "wave" ? l.areas ?? [] : areasOf(st, l.task), gap = missing(st, areas, l.kind === "wave" ? l.moves ?? [] : drawn(st, l.task, "moves"));
+    const areas2 = l.kind === "wave" ? l.areas ?? [] : areasOf(st, l.task), gap = missing(st, areas2, l.kind === "wave" ? l.moves ?? [] : drawn(st, l.task, "moves"));
     if (!gap.out.length) return null;
-    return `Learn. There is ${gap.out.join(", and ")}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas, l.wave)}${packs(gap.bare)}${l.wave ? "" : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
+    return `Learn. There is ${gap.out.join(", and ")}. A short recon first: ${recon(gap.bare.length ? gap.bare : areas2, l.wave)}${packs(gap)}${l.wave ? "" : `. Too small for that? ldgr brief ${l.task}, then ldgr start ${l.task} --who <you>`}`;
   },
   go: (st) => active(S(st).goals).length ? ["Goals", ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : [],
   view: (st) => ({ goals: S(st).goals, approach: S(st).approach, practices: S(st).practices }),
@@ -11649,6 +11672,8 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
   if (amount !== void 0 && !(on && m.opening)) throw new Refused("--budget goes with switching the spend module on", "ldgr budget <usd> changes the guard");
   return reconfigure(project, ({ config, st, commit: commit2 }) => {
     if (config.modules.includes(id) === on && amount === void 0) return [`${id} is already ${state}`];
+    const busy = on ? null : m.busy?.(st);
+    if (busy) throw new Refused(`${id} stays on: ${busy}`, "grade or drop that task first");
     const ids = modules_default.map((x) => x.id).filter((x) => x === id ? on : config.modules.includes(x));
     const changes = { modules: ids, ...amount === void 0 ? {} : { budget: amount } };
     const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};

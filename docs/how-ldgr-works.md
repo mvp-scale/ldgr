@@ -30,6 +30,8 @@ Goals, practices and lessons sit in one pool, the ledger. A wave names its focus
 
 This is real output, shortened. The first try fails, and the tool says what comes next each time.
 
+The project already has a goal and a few practices. In a new one, LDGR first suggests a short recon.
+
 **Goal.** The lead says what "fast" means before anyone starts.
 
 ```

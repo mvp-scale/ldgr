@@ -134,7 +134,7 @@ export default {
 };
 ```
 
-A verb has `line(...)` to write one line, or `run({ project, args, flag, st, config, who, evidence, append, reconfigure })` to do something else. Optional hooks: `extend` (flags on core verbs, and work before `done`), `task`, `wave`, `brief`, `go`, `next` (what to say after a line is written), `holds`, `rank`, `assignId`, `opening` (settings to record when switched on), `seeds` (contract files to draft).
+A verb has `line(...)` to write one line, or `run({ project, args, flag, st, config, who, evidence, append, reconfigure })` to do something else. Optional hooks: `extend` (flags on core verbs, and work before `done`), `task`, `wave`, `brief`, `go`, `next` (what to say after a line is written), `busy` (why it cannot be switched off now), `holds`, `rank`, `assignId`, `opening` (settings to record when switched on), `seeds` (contract files to draft).
 
 Rules for a module: `commit` runs even when the module is off, so switching it back on loses nothing; `check` must not depend on today's settings when `replay` is true; history must always read back. A console page for it goes in `console/`.
 

@@ -278,6 +278,8 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
   // Settings are read, changed and recorded under one lock, so switches made at the same time all take effect.
   return reconfigure(project, ({ config, st, commit }) => {
     if (config.modules.includes(id) === on && amount === undefined) return [`${id} is already ${state}`];
+    const busy = on ? null : m.busy?.(st);
+    if (busy) throw new Refused(`${id} stays on: ${busy}`, 'grade or drop that task first');
     const ids = MODULES.map((x) => x.id).filter((x) => (x === id ? on : config.modules.includes(x)));
     const changes = { modules: ids, ...(amount === undefined ? {} : { budget: amount }) };
     const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};
