@@ -137,7 +137,7 @@ const blocks = (text) => [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) =
 const inline = (text) => [...text.replace(/```[\s\S]*?```/g, '').matchAll(/`(ldgr [^`]+)`/g)].map((m) => m[1]);
 
 test('the README\'s first steps work, typed as written', (t) => {
-  const [first] = blocks(readFileSync(join(KIT, 'README.md'), 'utf8'));
+  const first = blocks(readFileSync(join(KIT, 'README.md'), 'utf8')).slice(0, 2).flat();
   const home = tmp(t);
   // The clone is this folder, the shorthand is a function here, and the console would never end.
   const steps = first.filter((l) => !l.startsWith('git clone') && !l.endsWith(' serve') && !l.startsWith('alias ')).map((l) => l.replace('ldgr/dist/ldgr.mjs init', `"${join(KIT, 'dist', 'ldgr.mjs')}" init --yes`).replaceAll('~/', '"$HOME"/'));
@@ -198,7 +198,7 @@ test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
   base.ok('task', 'The one', '--accept', 'it works', '--step', 'a', '--step', 'b', '--wave', 'W1');
 
   const docs = ['AGENTS.md', 'README.md', 'docs/commands.md', 'docs/reference.md'].map((f) => readFileSync(join(KIT, f), 'utf8'));
-  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(1).flat(), ...inline(docs[1]), ...inline(docs[2]), ...blocks(docs[3]).flat(), ...inline(docs[3])];
+  const written = [...blocks(docs[0]).flat(), ...inline(docs[0]), ...blocks(docs[1]).slice(2).flat(), ...inline(docs[1]), ...inline(docs[2]), ...blocks(docs[3]).flat(), ...inline(docs[3])];
   const commands = [...new Set(written.filter((c) => c.startsWith('ldgr ') && !c.includes('<verb>')))];
   assert.ok(commands.length > 30, `${commands.length}`);
   const help = run(['help', 'all', '--project', base.dir]).out;

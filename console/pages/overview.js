@@ -122,7 +122,9 @@ export default function overview(S, ui) {
   const tiles = [on(S, 'journey') ? targetTile(S) : progressTile(S), on(S, 'recheck') ? trustTile(S, ui) : needsTile(S), velocityTile(S, ui), ...(on(S, 'spend') ? [budgetTile(S, ui)] : [])];
   const first = byId(S).get(str(arr(S.next)[0]));
   const lead = S.focus?.text ? `Focus · ${str(S.focus.text)}` : first ? `Next · ${str(first.id)} ${str(first.title)}` : '';
-  return `<div class="title"><h2>Overview</h2>${lead ? `<span class="pill lead" title="${E(lead)}">${E(short(lead, 90))}</span>` : ''}</div>
+  // The project opens its own page: its name, and what it is for when the owner has said so.
+  const purpose = str(S.north_star?.statement);
+  return `<div class="hero"><h2>${E(str(S.name))}</h2>${purpose ? `<p>${E(purpose)}</p>` : ''}</div><div class="title"><h2>Overview</h2>${lead ? `<span class="pill lead" title="${E(lead)}">${E(short(lead, 90))}</span>` : ''}</div>
 <div class="stack"><div class="grid tiles n${tiles.length}">${tiles.join('')}</div>
 <div class="grid lead2">${attention(S)}${upNext(S)}</div>
 ${on(S, 'sessions') ? handoff(S, ui) : ''}${on(S, 'runs') ? running(S, ui) : ''}${finished(S, ui)}</div>`;

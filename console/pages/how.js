@@ -5,25 +5,25 @@ import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cm
  *  `record` is what the command at `key` stores, without its time and its link to the line before; `checks` is what the tool does
  *  with it. After each screen the task has this label. A test runs all of it. */
 export const STEPS = [
-  { id: 'Learn', term: 'Brought forward', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
+  { id: 'Learn', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
     why: 'You say what you want and how it will be judged. The agent reads that, and past lessons, before it starts.',
     type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'], read: ['ldgr go', 'ldgr brief T1'],
     key: 0, checks: ['Is there a pass mark? If not, it warns', 'Is the title short? If not, it warns'],
     record: { id: 'L2', kind: 'task', who: 'lead', task: 'T1', title: 'Make search fast', text: 'Make search fast', acceptance: ['95 of 100 searches finish within 1 second'], steps: ['find the slow part', 'fix and measure'] },
     tone: 'ready', label: 'Ready', now: 'Waiting for someone to take it.' },
-  { id: 'Do', term: 'Entered', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
+  { id: 'Do', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
     why: 'One name on each task, so no two agents do the same work. No proof, no “done”.',
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
     tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
-  { id: 'Grade', term: 'Countersigned', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
+  { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
     key: 0, checks: ['Did Ben do any of this work? Then it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'pass', text: '97 of 100', evidence: [{ type: 'test', ref: 'all-searches' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'pass' }] },
     tone: 'good', label: 'Passed', now: 'Proven by someone who did not do the work.' },
-  { id: 'Repeat', term: 'Carried forward', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
+  { id: 'Repeat', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
     why: 'The next agent sees the lesson before starting, so every round begins knowing more than the last.',
     type: ['ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'], read: ['ldgr go'],
     key: 0, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
@@ -31,15 +31,30 @@ export const STEPS = [
     tone: 'good', label: 'Passed', now: 'Finished, and the next task starts with the lesson.' },
 ];
 
-function story(at) {
+/** The ledger loop: the goal goes in at the bottom, the task climbs the same four steps, proven work comes out at the top. The step in
+ *  view is lit; the goal and the count are this project's own. */
+function loop(S, at) {
+  const x = 190, w = 118, h = 58, band = 27, top = 78, mid = 176, low = 336;
+  const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), kept = tasksOf(S).filter((t) => t.lane !== 'dropped'), passed = kept.filter((t) => t.lane === 'passed').length;
+  const words = str(goal?.text).split(/\s+/), fits = words.findIndex((_, i) => words.slice(0, i + 1).join(' ').length > 28), one = fits < 0 ? words.join(' ') : words.slice(0, Math.max(1, fits)).join(' '), two = fits < 0 ? '' : short(words.slice(Math.max(1, fits)).join(' '), 30);
+  const v = (y) => `M${x - w} ${y}L${x} ${y + h}L${x + w} ${y}`;
+  const slab = (y, tall, cls) => `<g class="${cls}"><path class="face" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}V${y + tall}L${x} ${y + tall + h}L${x - w} ${y + tall}Z"/><path class="lid" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}L${x} ${y + h}Z"/>${Array.from({ length: Math.round(tall / 5.4) }, (_, i) => `<path class="leaf" d="${v(y + (i + 1) * 5.4)}"/>`).join('')}</g>`;
+  const label = (y, big, small, cls = '') => `<path class="wire ${cls}" d="M${x + w + 10} ${y - 5}h20"/><text x="${x + w + 38}" y="${y}" class="lb ${cls}">${E(big)}</text>${small ? `<text x="${x + w + 38}" y="${y + 17}" class="ls">${E(small)}</text>` : ''}`;
+  const steps = STEPS.map((s, i) => { const y = mid + band * (3 - i); return `<g class="${i === at ? 'lit' : ''}"><path class="band" d="M${x - w} ${y}L${x} ${y + h}L${x + w} ${y}v${band}L${x} ${y + h + band}L${x - w} ${y + band}Z"/>${label(y + 19, s.id, '', i === at ? 'now' : '')}</g>`; }).join('');
+  return `<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="${E(`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing ${STEPS[at].id}.`)}">
+${slab(low, 26, 'plain')}${slab(mid, band * 4, 'core')}${steps}${slab(top, 26, passed ? 'plain done' : 'plain')}
+<path class="back" d="M${x - 74} ${mid - 24}H48q-18 0-18 18V${mid + band * 4 + 2}q0 18 18 18H${x - w + 22}"/><path class="back" d="M${x - w + 13} ${mid + band * 4 + 11}l10 9-10 9"/>
+${label(top + 18, 'Proven work', kept.length ? `${passed} of ${plural(kept.length, 'task')} passed` : 'nothing yet')}${label(low + 18, 'Goal', goal ? one : 'you set it')}${two ? `<text x="${x + w + 38}" y="${low + 51}" class="ls">${E(two)}</text>` : ''}</svg>`;
+}
+
+function story(S, at) {
   const s = STEPS[at];
-  const rail = STEPS.map((x, i) => `<button type="button" class="hstep${i === at ? ' on' : ''}${i < at ? ' past' : ''}" data-act="how" data-id="${i}"${i === at ? ' aria-current="step"' : ''}><span class="hnum">${x.id[0]}</span><span class="hname">${x.id}</span><span class="hterm">${x.term}</span></button>`).join('');
+  const rail = STEPS.map((x, i) => `<button type="button" class="hstep${i === at ? ' on' : ''}${i < at ? ' past' : ''}" data-act="how" data-id="${i}"${i === at ? ' aria-current="step"' : ''}><span class="hnum">${x.id[0]}</span><span class="hname">${x.id}</span></button>`).join('');
   const go = (i, label, cls) => `<button type="button" class="${cls}" data-act="how" data-id="${i}">${label}</button>`;
-  return card('Follow one task (an example)', `<div class="hrail">${rail}</div>
-<div class="hbody"><div class="hledger"><div class="small">Step ${at + 1} of ${STEPS.length} · ${E(s.who)}</div><h2 class="hsay">${E(s.say)}</h2><p class="hwhy">${E(s.why)}</p>
-<div class="hnav">${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}${at < STEPS.length - 1 ? go(at + 1, `Next: ${STEPS[at + 1].id}`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div></div>
-<div><h4>What everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">${badge(s.tone, s.label)}</div><div class="small cline">${E(s.now)}</div></div>
-</div></div>${flow(s)}`);
+  return card('Every task goes round the same loop', `<div class="hrail">${rail}</div>
+<div class="hbody"><div><div class="small">Step ${at + 1} of ${STEPS.length} · ${E(s.who)}</div><h2 class="hsay">${E(s.say)}</h2><p class="hwhy">${E(s.why)}</p>
+<div class="hnav">${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}${at < STEPS.length - 1 ? go(at + 1, `Next: ${STEPS[at + 1].id}`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div><div class="hex"><h4>An example task, and what everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">${badge(s.tone, s.label)}</div><div class="small cline">${E(s.now)}</div></div></div></div>
+${loop(S, at)}</div>${flow(s)}`);
 }
 
 /** One field to a line, as a person reads it; the file holds the same record on a single line. */
@@ -79,5 +94,5 @@ function today(S) {
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return title('How it works', 'LDGR: Learn, Do, Grade, Repeat. Nobody says “it works” without showing it, and someone else checks.') + `<div class="stack">${story(at)}${large()}${today(S)}</div>`;
+  return `<div class="hero"><h2>How ${E(str(S.name) || 'this project')} gets built</h2><p>A goal goes in and proven work comes out. In between, LDGR takes every task round the same four steps until someone else passes it.</p></div>` + title('How it works') + `<div class="stack">${story(S, at)}${large()}${today(S)}</div>`;
 }

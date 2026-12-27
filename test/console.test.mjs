@@ -122,10 +122,18 @@ test('the timeline opens on the waves alone; opening one adds its tasks', () => 
   assert.doesNotMatch(renderPage(S, 'timeline', ui(S)), /class="lab thin"/);
 });
 
-test('LDGR is the system and the project is the app it tracks', async () => {
+test('the project is the name on the door, and LDGR signs at the foot', async () => {
   const page = await readFile(join(ROOT, 'index.html'), 'utf8');
-  assert.match(page, /<div class="brand"><button id="railbtn"[\s\S]*?<\/button>[\s\S]*?>LDGR<\/span><\/div>\s*<div class="proj"/);
+  assert.match(page, /<div class="brand" id="proj"><span class="mark"[^>]*><\/span><span class="bt" id="brand"><\/span>/);
+  assert.ok(page.indexOf('Kept with LDGR') > page.indexOf('id="foot"'), 'the tool is named last');
   assert.doesNotMatch(page, />Collapse</);
+  const S = buildView('all', NOW);
+  const over = renderPage(S, 'overview', ui(S)), how = renderPage(S, 'how', ui(S));
+  assert.ok(over.indexOf(S.name) < over.indexOf('Overview') && text(over).includes(S.north_star.statement));
+  assert.match(how, new RegExp(`How ${S.name} gets built`));
+  const goal = S.modules.standards.goals.find((g) => !g.superseded);
+  assert.ok(text(how).includes(goal.text.slice(0, 20)), 'its own goal goes in');
+  assert.match(renderPage(buildView('none', NOW), 'how', ui(S)), /you set it/);
 });
 
 test('a page of a module that is off says so in one line', () => {

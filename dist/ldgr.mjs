@@ -7308,13 +7308,13 @@ import { fileURLToPath } from "node:url";
 
 // core/embedded.mjs
 var embedded_default = { version: "1.1.0", console: {
-  "app.css": `/* Tokens, shell, cards, board and drawer. The colours are a ledger book's: green cloth, brass, ruled paper, a red margin line. */
-:root{color-scheme:light;--bg:#f2f5f1;--panel:#ffffff;--panel2:#f3f7f3;--ink:#16211c;--ink2:#46554d;--ink3:#5f6e67;--line:#d8e2da;
---side:#14382c;--side2:#0f2c22;--idle:#b4c3ba;--sidei:#d3e3d9;--accent:#17606b;--btn:#17606b;--focus:#2b8a97;--brass:#a67c2e;--margin:#c2564c;--good:#16903a;--amber:#d99400;--red:#d03b3b;
---c-research:#23808d;--c-live:#e2683a;--q3:#6fb0b8;--amber-ink:#805800;
---shadow:0 1px 2px rgba(22,33,28,.06)}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0b1411;--panel:#13201b;--panel2:#1a2b24;--ink:#e6eee9;--ink2:#a9b9b0;--ink3:#8b9c93;--line:#263a31;
---side:#0a1a14;--side2:#08150f;--idle:#465a50;--accent:#78c0ca;--btn:#1f7380;--focus:#78c0ca;--brass:#d9b56f;--margin:#d5766b;--good:#2fb457;--c-research:#4fa3ae;--c-live:#d95926;--amber-ink:#e6ad3a;--shadow:none}
+  "app.css": `/* Tokens, shell, cards, board and drawer. Black, lime and plain grey; on white the lime is darkened so it can be read. */
+:root{color-scheme:light;--bg:#f4f4f4;--panel:#ffffff;--panel2:#f5f5f5;--ink:#111111;--ink2:#4a4a4a;--ink3:#666666;--line:#e0e0e0;
+--side:#000000;--side2:#000000;--idle:#bdbdbd;--sidei:#e0e0e0;--accent:#3d7208;--btn:#3d7208;--focus:#4f930c;--brass:#4a7d12;--margin:#4f930c;--good:#4f930c;--amber:#d99400;--red:#d03b3b;
+--c-research:#5b9e12;--c-live:#e2683a;--q3:#a9d975;--amber-ink:#805800;
+--shadow:0 1px 2px rgba(0,0,0,.06)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000000;--panel:#0e0e0e;--panel2:#1a1a1a;--ink:#ffffff;--ink2:#b3b3b3;--ink3:#949494;--line:#2c2c2c;
+--side:#000000;--side2:#000000;--idle:#4d4d4d;--accent:#96f42a;--btn:#3d7208;--focus:#96f42a;--brass:#96f42a;--margin:#96f42a;--good:#96f42a;--red:#ff6b5e;--c-research:#96f42a;--c-live:#ff8a5c;--q3:#5f9422;--amber-ink:#ffc14d;--shadow:none}
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;font:13px/1.4 Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
 .app{display:flex;height:100vh;height:100dvh;overflow:hidden}
@@ -7327,34 +7327,37 @@ button.link{border:0;background:none;padding:0 2px;color:var(--accent)}
 select{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:5px 10px;box-shadow:var(--shadow)}
 
 /* sidebar: accordion groups (icon at group level only) + rail mode */
-aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e4ede7;--focus:#d9b56f;display:flex;flex-direction:column;padding:18px 12px;gap:4px;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
+aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e6e6e6;--focus:#96f42a;display:flex;flex-direction:column;padding:18px 12px;gap:4px;border-right:1px solid #2c2c2c;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
 aside.rail{width:68px;flex-basis:68px;padding-left:10px;padding-right:10px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;letter-spacing:-.01em;padding:0 2px;color:#fff;min-width:0}
-.brand .logo{flex:0 0 26px;height:26px}.brand .logo svg{display:block;width:26px;height:26px}
-.brand .bt{flex:1;min-width:0;white-space:nowrap}
-.proj{margin:14px 2px 12px;padding:8px 11px;border:1px solid rgba(255,255,255,.13);border-radius:9px;color:#fff;font-weight:600;font-size:13.500px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.proj:has(.lbl:empty){visibility:hidden}
+/* the project is the name on the door; LDGR signs at the foot */
+.brand{display:flex;align-items:center;gap:11px;padding:2px 2px 20px;color:#fff;min-width:0}
+.mark{flex:0 0 38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#96f42a;color:#0b1400;font-size:21px;font-weight:800}.mark:empty{visibility:hidden}
+.brand .bt{flex:1;min-width:0;font-weight:800;font-size:23px;line-height:1.12;letter-spacing:-.025em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.tool{display:flex;align-items:center;gap:8px;padding:2px 10px 0;font-size:12px;color:#949494;white-space:nowrap}.tool svg{width:16px;height:16px;flex:none}
+.hero{margin:4px 0 16px}.hero h2{font-size:clamp(30px,3.4vw,42px);line-height:1.08;letter-spacing:-.03em;font-weight:800;margin:0;overflow-wrap:anywhere}.hero p{font-size:16px;line-height:1.45;color:var(--ink2);margin:7px 0 0;max-width:62ch}
+#hproj{display:none}aside.rail~main #hproj{display:inline}
 .nav{overflow-y:auto;min-height:0}
-.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3c8bc}
+.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3b3b3}
 .railbtn:hover{background:rgba(255,255,255,.09);color:#fff}.railbtn:focus-visible{outline:2px solid var(--focus)}
 .railbtn svg,.grph svg,.chev{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .railbtn svg{width:19px;height:19px}
-a.grph.on{background:rgba(217,181,111,.2);color:#fff}
+a.grph.on{background:rgba(150,244,42,.16);color:#fff}
 .grp+.grp{margin-top:2px}
-.grph{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:9px;color:#d5e3da;font-weight:600;font-size:13px;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
+.grph{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:9px;color:#e0e0e0;font-weight:600;font-size:13px;letter-spacing:.01em;cursor:pointer;white-space:nowrap}
 .grph:hover{background:rgba(255,255,255,.06)}.grph:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .grph .gi{width:18px;height:18px;flex:0 0 18px;opacity:.85}
 .grph .lbl{flex:1}.grph .chev{width:14px;height:14px;opacity:.55;transition:transform .18s ease}
 .grp.open .grph .chev{transform:rotate(90deg)}
-.grp.has-on>.grph{color:#fff}.grp.has-on>.grph .gi{color:#d9b56f;opacity:1}
+.grp.has-on>.grph{color:#fff}.grp.has-on>.grph .gi{color:#96f42a;opacity:1}
 .grpb{display:grid;grid-template-rows:0fr;visibility:hidden}
 .grp.open>.grpb{grid-template-rows:1fr;visibility:visible}
 .grpb>div{overflow:hidden;min-height:0;margin:0 0 0 19px;padding-left:10px;border-left:1px solid rgba(255,255,255,.1)}
-.grpb a{display:block;color:#b3c8bc;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(217,181,111,.2);color:#fff}
+.grpb a{display:block;color:#b3b3b3;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(150,244,42,.16);color:#fff}
 .grpb a:focus-visible{outline-offset:-2px}
-aside.rail .bt,aside.rail .logo,aside.rail .proj,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
-aside.rail .brand{justify-content:center;padding:0 0 14px}aside.rail .grph{justify-content:center;padding:10px 0}
-.side-foot{margin-top:auto;font-size:12px;color:#93aa9d;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
+aside.rail .bt,aside.rail .tool span,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
+aside.rail .brand{flex-direction:column;padding:0 0 14px}aside.rail .tool{justify-content:center;margin-top:auto;padding:0}aside.rail .grph{justify-content:center;padding:10px 0}
+.side-foot{margin-top:auto;font-size:12px;color:#949494;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
 
 /* main */
 main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
@@ -7487,8 +7490,12 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .cap:hover{border-color:var(--accent)}.cap .cn{flex:1;min-width:0;overflow-wrap:anywhere}
 
 /* how it works */
-.hledger{position:relative;padding-left:14px}.hledger::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-left:1px solid var(--margin);border-right:1px solid var(--margin)}
-.hterm{font-size:12px;font-weight:500;color:var(--brass)}@media (max-width:620px){.hterm{display:none}}
+.hloop{width:100%;max-width:520px;height:auto;display:block;justify-self:center}.hloop path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.hloop .face{fill:var(--panel);stroke:var(--idle)}.hloop .lid{fill:var(--panel2);stroke:var(--idle);stroke-width:1.4}.hloop .leaf{stroke:var(--idle);opacity:.45}
+.hloop .core .lid,.hloop .done .lid{fill:var(--accent);fill-opacity:.3;stroke:var(--accent)}.hloop .core .face,.hloop .core .leaf,.hloop .done .face,.hloop .done .leaf{stroke:var(--accent)}
+.hloop .band{stroke:var(--accent);stroke-width:1.2;fill:var(--accent);fill-opacity:.12;transition:fill-opacity .25s}.hloop .lit .band{fill-opacity:.7;stroke-width:2}
+.hloop .back{stroke:var(--accent);stroke-width:2}.hloop .wire{stroke:var(--ink3)}.hloop .wire.now{stroke:var(--accent)}.hloop .lb{font-size:16px;font-weight:650;fill:var(--ink)}.hloop .lb.now{fill:var(--accent);font-weight:800}.hloop .ls{font-size:12.5px;fill:var(--ink2)}
+.hex{margin-top:26px}
 .hrail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:6px 0 18px}
 .hstep{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;border-radius:9px;color:var(--ink2);font-size:14px;font-weight:600}
 .hstep:focus-visible{outline:2px solid var(--focus)}
@@ -7541,12 +7548,12 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 @media (max-width:820px){
   aside,aside.rail{position:fixed;inset:0 auto 0 0;width:256px;flex-basis:256px;padding:18px 12px;z-index:5;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
   aside.menu{transform:none;visibility:visible}
-  aside.rail .bt,aside.rail .lbl{display:inline}aside.rail .logo,aside.rail .proj{display:block}aside.rail .chev{display:block}aside.rail .grpb{display:grid}aside.rail .side-foot{display:block}
+  aside.rail .bt{display:-webkit-box}aside.rail .lbl,aside.rail .tool span{display:inline}aside.rail .brand{flex-direction:row;padding:2px 2px 20px}aside.rail .tool{justify-content:flex-start;margin-top:0;padding:2px 10px 0}aside.rail .chev{display:block}aside.rail .grpb{display:grid}aside.rail .side-foot{display:block}
   .railbtn{display:none}
   .menuscrim.open{display:block}
   #menubtn{display:block;padding:4px 9px}
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
-  #hproj,header .spacer{display:none}.crumb{flex:1 1 0}header h1{overflow:hidden;text-overflow:ellipsis}
+  header .spacer{display:none}.crumb{flex:1 1 0;flex-direction:column;gap:0}#hproj,aside.rail~main #hproj{display:block;font-weight:800;font-size:17px;line-height:1.2;color:var(--ink);max-width:100%}.crumb span:not(:empty)::after{content:none}header h1{overflow:hidden;text-overflow:ellipsis;max-width:100%}header h1{font-size:13px;font-weight:500;color:var(--ink2)}
   .health{order:9;flex:1 0 100%;font-size:12px}
   .content{padding:12px 12px 28px}
   .kan{grid-template-columns:minmax(0,1fr)}
@@ -7646,9 +7653,10 @@ function chrome() {
   if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
   const name = str(S?.name);
   $('#brand').textContent = name;
-  $('#proj').title = name ? \`LDGR is tracking \${name}\` : '';
+  $('#mark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
+  $('#proj').title = name;
   $('#hproj').textContent = name;
-  document.title = [PAGES[page].title, name, 'LDGR'].filter(Boolean).join(' · ');
+  document.title = [name || 'LDGR', PAGES[page].title].join(' · ');
   paint($('#nav'), sidebar(S, page, nav.open, rail));
   paint($('#foot'), footer(S));
   $('#side').classList.toggle('rail', rail);
@@ -7784,16 +7792,16 @@ start();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LDGR</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='5' fill='%23f7f5e9'/%3E%3Cpath d='M7.200 3v20M9 3v20' stroke='%23c2564c' stroke-width='.9'/%3E%3Cpath d='M11.500 8h10M11.500 13h10M11.500 18h6' stroke='%2314382c' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='5' fill='%23000'/%3E%3Cpath d='M5.500 6v14M10.500 6v14M15.500 6v14M20.500 6v14' stroke='%2396f42a' stroke-width='2.600' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/console/app.css">
 </head>
 <body>
 <div class="app" id="app">
   <aside id="side">
-    <div class="brand"><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button><span class="logo"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="5" fill="#f7f5e9"/><path d="M7.200 3v20M9 3v20" stroke="#c2564c" stroke-width=".9"/><path d="M11.500 8h10M11.500 13h10M11.500 18h6" stroke="#14382c" stroke-width="2" stroke-linecap="round"/></svg></span><span class="bt">LDGR</span></div>
-    <div class="proj" id="proj"><span class="lbl" id="brand"></span></div>
+    <div class="brand" id="proj"><span class="mark" id="mark" aria-hidden="true"></span><span class="bt" id="brand"></span><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button></div>
     <nav class="nav" id="nav" aria-label="Console"></nav>
     <div class="side-foot" id="foot">—</div>
+    <div class="tool"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="5" fill="#000"/><path d="M5.500 6v14M10.500 6v14M15.500 6v14M20.500 6v14" stroke="#96f42a" stroke-width="2.600" stroke-linecap="round"/></svg><span>Kept with LDGR</span></div>
   </aside>
   <div class="menuscrim" id="menuscrim"></div>
   <main>
@@ -8050,25 +8058,25 @@ import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cm
  *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
  *  with it. After each screen the task has this label. A test runs all of it. */
 export const STEPS = [
-  { id: 'Learn', term: 'Brought forward', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
+  { id: 'Learn', who: 'You set the goal, then any agent', say: 'Know what is wanted, and what others found out.',
     why: 'You say what you want and how it will be judged. The agent reads that, and past lessons, before it starts.',
     type: ['ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "find the slow part" --step "fix and measure" --who lead'], read: ['ldgr go', 'ldgr brief T1'],
     key: 0, checks: ['Is there a pass mark? If not, it warns', 'Is the title short? If not, it warns'],
     record: { id: 'L2', kind: 'task', who: 'lead', task: 'T1', title: 'Make search fast', text: 'Make search fast', acceptance: ['95 of 100 searches finish within 1 second'], steps: ['find the slow part', 'fix and measure'] },
     tone: 'ready', label: 'Ready', now: 'Waiting for someone to take it.' },
-  { id: 'Do', term: 'Entered', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
+  { id: 'Do', who: 'One agent, Ana', say: 'One agent does the work and shows the proof.',
     why: 'One name on each task, so no two agents do the same work. No proof, no “done”.',
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
     tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
-  { id: 'Grade', term: 'Countersigned', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
+  { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
     key: 0, checks: ['Did Ben do any of this work? Then it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L7', kind: 'verdict', who: 'ben', task: 'T1', result: 'pass', text: '97 of 100', evidence: [{ type: 'test', ref: 'all-searches' }], criteria: [{ criterion: '95 of 100 searches finish within 1 second', result: 'pass' }] },
     tone: 'good', label: 'Passed', now: 'Proven by someone who did not do the work.' },
-  { id: 'Repeat', term: 'Carried forward', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
+  { id: 'Repeat', who: 'Ana, then everyone who follows', say: 'Save what you learned, then go again.',
     why: 'The next agent sees the lesson before starting, so every round begins knowing more than the last.',
     type: ['ldgr lesson "Test long searches as well as short ones" --pattern real-cases --who ana'], read: ['ldgr go'],
     key: 0, checks: ['Is it 200 characters or less? If not, it is refused', 'Does it name a pattern, so repeats can be counted? If not, it warns'],
@@ -8076,15 +8084,30 @@ export const STEPS = [
     tone: 'good', label: 'Passed', now: 'Finished, and the next task starts with the lesson.' },
 ];
 
-function story(at) {
+/** The ledger loop: the goal goes in at the bottom, the task climbs the same four steps, proven work comes out at the top. The step in
+ *  view is lit; the goal and the count are this project's own. */
+function loop(S, at) {
+  const x = 190, w = 118, h = 58, band = 27, top = 78, mid = 176, low = 336;
+  const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), kept = tasksOf(S).filter((t) => t.lane !== 'dropped'), passed = kept.filter((t) => t.lane === 'passed').length;
+  const words = str(goal?.text).split(/\\s+/), fits = words.findIndex((_, i) => words.slice(0, i + 1).join(' ').length > 28), one = fits < 0 ? words.join(' ') : words.slice(0, Math.max(1, fits)).join(' '), two = fits < 0 ? '' : short(words.slice(Math.max(1, fits)).join(' '), 30);
+  const v = (y) => \`M\${x - w} \${y}L\${x} \${y + h}L\${x + w} \${y}\`;
+  const slab = (y, tall, cls) => \`<g class="\${cls}"><path class="face" d="M\${x - w} \${y}L\${x} \${y - h}L\${x + w} \${y}V\${y + tall}L\${x} \${y + tall + h}L\${x - w} \${y + tall}Z"/><path class="lid" d="M\${x - w} \${y}L\${x} \${y - h}L\${x + w} \${y}L\${x} \${y + h}Z"/>\${Array.from({ length: Math.round(tall / 5.4) }, (_, i) => \`<path class="leaf" d="\${v(y + (i + 1) * 5.4)}"/>\`).join('')}</g>\`;
+  const label = (y, big, small, cls = '') => \`<path class="wire \${cls}" d="M\${x + w + 10} \${y - 5}h20"/><text x="\${x + w + 38}" y="\${y}" class="lb \${cls}">\${E(big)}</text>\${small ? \`<text x="\${x + w + 38}" y="\${y + 17}" class="ls">\${E(small)}</text>\` : ''}\`;
+  const steps = STEPS.map((s, i) => { const y = mid + band * (3 - i); return \`<g class="\${i === at ? 'lit' : ''}"><path class="band" d="M\${x - w} \${y}L\${x} \${y + h}L\${x + w} \${y}v\${band}L\${x} \${y + h + band}L\${x - w} \${y + band}Z"/>\${label(y + 19, s.id, '', i === at ? 'now' : '')}</g>\`; }).join('');
+  return \`<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="\${E(\`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing \${STEPS[at].id}.\`)}">
+\${slab(low, 26, 'plain')}\${slab(mid, band * 4, 'core')}\${steps}\${slab(top, 26, passed ? 'plain done' : 'plain')}
+<path class="back" d="M\${x - 74} \${mid - 24}H48q-18 0-18 18V\${mid + band * 4 + 2}q0 18 18 18H\${x - w + 22}"/><path class="back" d="M\${x - w + 13} \${mid + band * 4 + 11}l10 9-10 9"/>
+\${label(top + 18, 'Proven work', kept.length ? \`\${passed} of \${plural(kept.length, 'task')} passed\` : 'nothing yet')}\${label(low + 18, 'Goal', goal ? one : 'you set it')}\${two ? \`<text x="\${x + w + 38}" y="\${low + 51}" class="ls">\${E(two)}</text>\` : ''}</svg>\`;
+}
+
+function story(S, at) {
   const s = STEPS[at];
-  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${x.id[0]}</span><span class="hname">\${x.id}</span><span class="hterm">\${x.term}</span></button>\`).join('');
+  const rail = STEPS.map((x, i) => \`<button type="button" class="hstep\${i === at ? ' on' : ''}\${i < at ? ' past' : ''}" data-act="how" data-id="\${i}"\${i === at ? ' aria-current="step"' : ''}><span class="hnum">\${x.id[0]}</span><span class="hname">\${x.id}</span></button>\`).join('');
   const go = (i, label, cls) => \`<button type="button" class="\${cls}" data-act="how" data-id="\${i}">\${label}</button>\`;
-  return card('Follow one task (an example)', \`<div class="hrail">\${rail}</div>
-<div class="hbody"><div class="hledger"><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
-<div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div></div>
-<div><h4>What everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">\${badge(s.tone, s.label)}</div><div class="small cline">\${E(s.now)}</div></div>
-</div></div>\${flow(s)}\`);
+  return card('Every task goes round the same loop', \`<div class="hrail">\${rail}</div>
+<div class="hbody"><div><div class="small">Step \${at + 1} of \${STEPS.length} · \${E(s.who)}</div><h2 class="hsay">\${E(s.say)}</h2><p class="hwhy">\${E(s.why)}</p>
+<div class="hnav">\${at > 0 ? go(at - 1, 'Back', 'hbtn') : ''}\${at < STEPS.length - 1 ? go(at + 1, \`Next: \${STEPS[at + 1].id}\`, 'hbtn main') : go(0, 'Go again', 'hbtn main')}</div><div class="hex"><h4>An example task, and what everyone sees</h4><div class="tcard htask"><b>T1 Make search fast</b><div class="cline">\${badge(s.tone, s.label)}</div><div class="small cline">\${E(s.now)}</div></div></div></div>
+\${loop(S, at)}</div>\${flow(s)}\`);
 }
 
 /** One field to a line, as a person reads it; the file holds the same record on a single line. */
@@ -8124,7 +8147,7 @@ function today(S) {
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return title('How it works', 'LDGR: Learn, Do, Grade, Repeat. Nobody says “it works” without showing it, and someone else checks.') + \`<div class="stack">\${story(at)}\${large()}\${today(S)}</div>\`;
+  return \`<div class="hero"><h2>How \${E(str(S.name) || 'this project')} gets built</h2><p>A goal goes in and proven work comes out. In between, LDGR takes every task round the same four steps until someone else passes it.</p></div>\` + title('How it works') + \`<div class="stack">\${story(S, at)}\${large()}\${today(S)}</div>\`;
 }
 `,
   "pages/journey.js": `// The two value pages, journey and people: the content structure of the kit's viewer in the console's look.
@@ -8324,7 +8347,9 @@ export default function overview(S, ui) {
   const tiles = [on(S, 'journey') ? targetTile(S) : progressTile(S), on(S, 'recheck') ? trustTile(S, ui) : needsTile(S), velocityTile(S, ui), ...(on(S, 'spend') ? [budgetTile(S, ui)] : [])];
   const first = byId(S).get(str(arr(S.next)[0]));
   const lead = S.focus?.text ? \`Focus · \${str(S.focus.text)}\` : first ? \`Next · \${str(first.id)} \${str(first.title)}\` : '';
-  return \`<div class="title"><h2>Overview</h2>\${lead ? \`<span class="pill lead" title="\${E(lead)}">\${E(short(lead, 90))}</span>\` : ''}</div>
+  // The project opens its own page: its name, and what it is for when the owner has said so.
+  const purpose = str(S.north_star?.statement);
+  return \`<div class="hero"><h2>\${E(str(S.name))}</h2>\${purpose ? \`<p>\${E(purpose)}</p>\` : ''}</div><div class="title"><h2>Overview</h2>\${lead ? \`<span class="pill lead" title="\${E(lead)}">\${E(short(lead, 90))}</span>\` : ''}</div>
 <div class="stack"><div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
 <div class="grid lead2">\${attention(S)}\${upNext(S)}</div>
 \${on(S, 'sessions') ? handoff(S, ui) : ''}\${on(S, 'runs') ? running(S, ui) : ''}\${finished(S, ui)}</div>\`;

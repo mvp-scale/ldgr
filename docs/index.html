@@ -6,50 +6,50 @@
 <title>LDGR: agents come and go, the work stays</title>
 <meta name="description" content="LDGR is the ledger your AI agents keep: what was asked, who did it, the proof, and what was learned. One file in your project.">
 <style>
-:root{--cloth:#14382c;--cloth2:#0f2c22;--brass:#d9b56f;--paper:#fbfcf7;--desk:#eef2ec;--ink:#16211c;--ink2:#46554d;--rule:#cfdcd2;--margin:#c2564c;--link:#17606b;--pass:#0f7a30;--fail:#b3261e;
---book:Rockwell,"Roboto Slab","Iowan Old Style","Palatino Linotype",Georgia,serif;--text:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--desk);color:var(--ink);font:17px/1.6 var(--text)}
-a{color:var(--link)}:focus-visible{outline:3px solid var(--brass);outline-offset:3px}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-h1,h2,h3{font-family:var(--book);line-height:1.12;margin:0;text-wrap:balance}h2{font-size:clamp(30px,4vw,44px)}p{margin:0 0 14px}code{font:.88em var(--mono);color:var(--link)}
-.cover{background:var(--cloth);color:#e7efe9;border-left:22px solid var(--cloth2);position:relative}
-.cover::after{content:"";position:absolute;inset:14px;border:1px solid var(--brass);opacity:.5;pointer-events:none;border-radius:4px}
-nav{display:flex;align-items:center;gap:22px;padding:34px 0 0;position:relative;z-index:1;font-size:15px}nav b{font:700 22px var(--book);letter-spacing:.16em;color:var(--brass);margin-right:auto}nav a{color:#e7efe9;text-decoration:none}nav a:hover{text-decoration:underline}
-.hero{padding:clamp(56px,9vw,112px) 0 clamp(60px,9vw,104px);position:relative;z-index:1}.hero h1{font-size:clamp(42px,7.4vw,88px);color:var(--brass);letter-spacing:-.015em}.hero p{font-size:clamp(18px,2vw,21px);max-width:35em;margin:24px 0 30px}
-.btn{display:inline-block;padding:13px 22px;border-radius:6px;font-weight:650;text-decoration:none;margin:0 10px 10px 0}.btn.a{background:var(--brass);color:#1d2a1f}.btn.b{border:1px solid rgba(231,239,233,.5);color:#fff}
+:root{--bg:#000;--bg2:#0d0d0d;--card:#0d0d0d;--on:#96f42a;--ink:#fff;--ink2:#a6a6a6;--rule:#333;--fail:#ff6b5e;
+--text:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--text)}
+a{color:var(--on)}:focus-visible{outline:3px solid var(--on);outline-offset:3px}.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-weight:800;letter-spacing:-.03em;line-height:1.12;margin:0;text-wrap:balance}h2{font-size:clamp(30px,4vw,44px)}p{margin:0 0 14px}code{font:.88em var(--mono);color:var(--on)}
+nav{display:flex;align-items:center;gap:22px;padding:26px 0;font-size:15px}nav b{font-weight:700;font-size:20px;letter-spacing:.12em;margin-right:auto}nav a{color:var(--ink);text-decoration:none}nav a:hover{text-decoration:underline}
+.hero{padding:clamp(40px,6vw,76px) 0 clamp(28px,4vw,48px)}.hero h1{font-size:clamp(42px,7.6vw,92px);letter-spacing:-.045em}.hero h1 span{color:var(--on)}.hero p{font-size:clamp(18px,2vw,21px);max-width:35em;margin:24px 0 30px;color:var(--ink2)}
+.film{position:relative}.film canvas{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:14px}.film button{position:absolute;right:14px;bottom:14px;font:600 14px var(--text);color:var(--ink);background:var(--card);border:1px solid var(--rule);border-radius:7px;padding:7px 13px;cursor:pointer}
+.btn{display:inline-block;padding:13px 22px;border-radius:6px;font-weight:650;text-decoration:none;margin:0 10px 10px 0}.btn.a{background:var(--on);color:#0b1400}.btn.b{border:1px solid var(--rule);color:#fff}
 section{padding:clamp(64px,9vw,112px) 0}.lead{font-size:19px;color:var(--ink2);max-width:38em;margin-top:16px}
-.page{background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:0 14px 34px -18px rgba(20,56,44,.45)}
-.loop{display:grid;grid-template-columns:repeat(4,1fr);margin-top:36px}.loop>div{padding:24px 22px 26px}.loop>div+div{border-left:4px double var(--margin)}
-.loop big{display:block;font:700 62px/1 var(--book);color:var(--cloth)}.loop h3{font-size:23px;margin-top:10px}.loop em{font-style:normal;font-size:14px;font-weight:650;color:#80601f}.loop p{margin:12px 0;font-size:16px;color:var(--ink2)}.loop code{display:block}
-.carry{margin:0;padding:13px 22px;border-top:1px solid var(--rule);grid-column:1/-1;text-align:center;font-weight:600;color:#80601f}
+.page{background:var(--card);border:1px solid var(--rule);border-radius:6px}
+.loop{display:grid;grid-template-columns:repeat(4,1fr);margin-top:36px}.loop>div{padding:24px 22px 26px}.loop>div+div{border-left:4px double rgba(150,244,42,.45)}
+.loop big{display:block;font:700 62px/1 var(--text);color:var(--on)}.loop h3{font-size:23px;margin-top:10px}.loop em{font-style:normal;font-size:14px;font-weight:650;color:var(--on)}.loop p{margin:12px 0;font-size:16px;color:var(--ink2)}.loop code{display:block}
+.carry{margin:0;padding:13px 22px;border-top:1px solid var(--rule);grid-column:1/-1;text-align:center;font-weight:600;color:var(--on)}
 .story{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:52px;margin-top:24px}.steps article{min-height:66vh;display:flex;flex-direction:column;justify-content:center;transition:opacity .3s}
-.js .steps article{opacity:.4}.js .steps article.on{opacity:1}.steps h3{font-size:28px;margin-bottom:12px}.steps .who{font-weight:650;color:#80601f;font-size:15px;margin-bottom:6px}.cmd{display:block;background:var(--cloth2);color:#e9f1eb;padding:13px 15px;border-radius:6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
-.nw{white-space:nowrap}.stick{position:sticky;top:max(20px,calc(50vh - 290px));align-self:start;margin-top:9vh}.stick header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--ink)}.stick header b{font:700 19px var(--book)}
-.stamp{font-weight:700;font-size:14px;border:2px solid currentColor;border-radius:5px;padding:2px 10px;color:var(--ink2);white-space:nowrap}.stamp.pass{color:var(--pass)}.stamp.fail{color:var(--fail)}
-table{border-collapse:collapse;width:100%;font-size:15px}td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}td:first-child{font:13px/1.8 var(--mono);color:var(--ink2);padding-left:20px;width:58px}td:nth-child(2){font-weight:650;width:58px;border-right:4px double var(--margin)}td:nth-child(3){padding-left:14px}td small{display:block;font:13px var(--mono);color:var(--link)}
-.js .stick tr{opacity:0;transition:opacity .35s}.js .stick tr.in{opacity:1}.f{color:var(--fail);font-weight:700}.p{color:var(--pass);font-weight:700}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}pre{margin:0;background:var(--cloth2);color:#e9f1eb;padding:20px 22px;border-radius:8px;font:14.5px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}pre i{font-style:normal;color:var(--brass)}
-.green{background:var(--cloth);color:#e7efe9}.green .lead{color:#c9d8cf}.green h2{color:var(--brass)}.green pre{background:var(--cloth2)}
-.cmds{margin-top:32px}.cmds td{font-size:16px;padding:12px 14px}.cmds td:first-child{font:650 15px/1.7 var(--text);color:#80601f;width:110px}.cmds td:nth-child(2){width:120px;font:600 15px/1.7 var(--mono);color:var(--link)}.cmds tr:last-child td,.stick tr:last-child td{border-bottom:0}
+.js .steps article{opacity:.4}.js .steps article.on{opacity:1}.steps h3{font-size:28px;margin-bottom:12px}.steps .who{font-weight:650;color:var(--on);font-size:15px;margin-bottom:6px}.cmd{border:1px solid var(--rule);display:block;background:var(--bg2);color:var(--ink);padding:13px 15px;border-radius:6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.nw{white-space:nowrap}.stick{position:sticky;top:max(20px,calc(50vh - 290px));align-self:start;margin-top:9vh}.stick header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid var(--ink2)}.stick header b{font:700 19px var(--text)}
+.stamp{font-weight:700;font-size:14px;border:2px solid currentColor;border-radius:5px;padding:2px 10px;color:var(--ink2);white-space:nowrap}.stamp.pass{color:var(--on)}.stamp.fail{color:var(--fail)}
+table{border-collapse:collapse;width:100%;font-size:15px}td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}td:first-child{font:13px/1.8 var(--mono);color:var(--ink2);padding-left:20px;width:58px}td:nth-child(2){font-weight:650;width:58px;border-right:4px double rgba(150,244,42,.45)}td:nth-child(3){padding-left:14px}td small{display:block;font:13px var(--mono);color:var(--on)}
+.js .stick tr{opacity:0;transition:opacity .35s}.js .stick tr.in{opacity:1}.f{color:var(--fail);font-weight:700}.p{color:var(--on);font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}pre{margin:0;background:var(--bg2);color:var(--ink);padding:20px 22px;border-radius:8px;font:14.5px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}pre i{font-style:normal;color:var(--on)}
+.green{background:var(--bg2);color:var(--ink)}.green .lead{color:var(--ink2)}.green h2{color:var(--on)}.green pre{background:var(--bg);border:1px solid var(--rule)}
+.cmds{margin-top:32px}.cmds td{font-size:16px;padding:12px 14px}.cmds td:first-child{font:650 15px/1.7 var(--text);color:var(--on);width:110px}.cmds td:nth-child(2){width:120px;font:600 15px/1.7 var(--mono);color:var(--on)}.cmds tr:last-child td,.stick tr:last-child td{border-bottom:0}
 .shot{width:100%;height:auto;border-radius:8px;border:1px solid var(--rule);display:block;margin-top:32px}ul.plain{list-style:none;padding:0;margin:28px 0 0;max-width:44em}ul.plain li{padding:14px 0;border-top:1px solid var(--rule)}
 footer{padding:34px 0;font-size:15px}footer a{margin-right:20px}
-@media (max-width:860px){nav a:not(:last-child){display:none}.cover{border-left-width:12px}.cover::after{inset:7px}.loop{grid-template-columns:1fr 1fr}.loop>div:nth-child(3){border-left:0}.loop>div:nth-child(n+3){border-top:1px solid var(--rule)}.story,.two{grid-template-columns:minmax(0,1fr);gap:26px}.steps article{min-height:0;padding:18px 0;opacity:1!important}.stick{position:static;margin:0}.js .stick tr{opacity:1}}
-@media (max-width:480px){.loop>div{padding:18px 14px}.loop big{font-size:46px}.cmds td:first-child{width:78px;padding-left:14px}.cmds td{padding:10px 8px}.cmds td:nth-child(2){width:78px}}
+@media (max-width:860px){nav a:not(:last-child){display:none}.loop{grid-template-columns:1fr 1fr}.loop>div:nth-child(3){border-left:0}.loop>div:nth-child(n+3){border-top:1px solid var(--rule)}.story,.two{grid-template-columns:minmax(0,1fr);gap:26px}.steps article{min-height:0;padding:18px 0;opacity:1!important}.stick{position:static;margin:0}.js .stick tr{opacity:1}}
+@media (max-width:480px){.film button{position:static;margin-top:10px}.loop>div{padding:18px 14px}.loop big{font-size:46px}.cmds td:first-child{width:78px;padding-left:14px}.cmds td{padding:10px 8px}.cmds td:nth-child(2){width:78px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
 <body>
-<div class="cover"><div class="wrap">
+<div class="wrap">
 <nav><b>LDGR</b><a href="#loop">The loop</a><a href="#task">One task</a><a href="#commands">Commands</a><a href="https://github.com/mvp-scale/ldgr">GitHub</a></nav>
-<div class="hero"><h1>Agents come and go.<br>The work stays.</h1><p>LDGR is the ledger your AI agents keep: what was asked, who did it, the proof, and what was learned. It is one file in your project, so the next agent starts where the last one stopped.</p><a class="btn a" href="#start">Start a ledger</a><a class="btn b" href="#task">Follow one task</a></div>
-</div></div>
+<div class="hero"><h1>Agents come and go.<br><span>The work stays.</span></h1><p>LDGR is the ledger your AI agents keep: what was asked, who did it, the proof, and what was learned. It is one file in your project, so the next agent starts where the last one stopped.</p><a class="btn a" href="#start">Start a ledger</a><a class="btn b" href="#task">Follow one task</a></div>
+<div class="film"><canvas id="film" width="1280" height="720" role="img" aria-label="The ledger loop. A goal goes in at the bottom. The task rises through the same four steps, Learn, Do, Grade and Repeat. It fails, goes round again with the reason, passes, and comes out at the top as proven work. Then two results from a small lab: harder checks passed rose from 13.3 to 14 to 15.7 of 16 as practices were refined, and 2 of 3 builds without practices charged a customer twice, against 0 of 6 with them.">The ledger loop: goal in, round Learn, Do, Grade and Repeat, proven work out.</canvas><button type="button" id="hold">Pause</button></div>
+</div>
 
-<section id="loop"><div class="wrap"><h2>Four columns, one loop</h2><p class="lead">You set the goal. Agents go round. The same four steps run a single task, a wave of them, and the whole project.</p>
+<section id="loop"><div class="wrap"><h2>The middle is the ledger</h2><p class="lead">A goal goes in. Proven work comes out. In between, every task goes round the same four steps until someone else passes it.</p>
 <div class="page loop">
-<div><big>L</big><h3>Learn</h3><em>Brought forward</em><p>Read what is wanted and what others found out.</p><code>ldgr go</code><code>ldgr brief T1</code></div>
-<div><big>D</big><h3>Do</h3><em>Entered</em><p>One agent does the work and shows the proof.</p><code>ldgr start T1</code><code>ldgr done T1</code></div>
-<div><big>G</big><h3>Grade</h3><em>Countersigned</em><p>A different agent tests it, then says pass or fail.</p><code>ldgr verdict T1</code></div>
-<div><big>R</big><h3>Repeat</h3><em>Carried forward</em><p>Save the lesson. The next agent starts with it.</p><code>ldgr lesson "..."</code></div>
-<p class="carry">What is carried forward on one page is brought forward on the next.</p>
+<div><big>L</big><h3>Learn</h3><p>Read what is wanted and what others found out.</p><code>ldgr go</code><code>ldgr brief T1</code></div>
+<div><big>D</big><h3>Do</h3><p>One agent does the work and shows the proof.</p><code>ldgr start T1</code><code>ldgr done T1</code></div>
+<div><big>G</big><h3>Grade</h3><p>A different agent tests it, then says pass or fail.</p><code>ldgr verdict T1</code></div>
+<div><big>R</big><h3>Repeat</h3><p>Save the lesson. The next agent starts with it.</p><code>ldgr lesson "..."</code></div>
+<p class="carry">What one round learns, the next round starts with.</p>
 </div></div></section>
 
 <section id="task" style="padding-top:0"><div class="wrap"><h2>Follow one task</h2><p class="lead">Watch the page fill in. The project is made up; the entries are what LDGR writes.</p>
@@ -101,6 +101,17 @@ node ldgr/dist/ldgr.mjs init --project ~/my-project
 cd ~/my-project
 node .ledger/ldgr.mjs go</pre></div></section>
 <footer><div class="wrap"><a href="https://github.com/mvp-scale/ldgr">GitHub</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/how-ldgr-works.md">How it works</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/reference.md">Reference</a></div></footer>
+<script src="assets/ledger-loop.js"></script>
+<script>
+// The film: still for people who ask for less motion, and it can be paused.
+(function () {
+  var c = document.getElementById('film').getContext('2d'), b = document.getElementById('hold'), font = getComputedStyle(document.body).fontFamily, on = !matchMedia('(prefers-reduced-motion: reduce)').matches, t = on ? 0 : 7.9, last = 0;
+  function frame(now) { if (!on) return; t += last ? Math.min(0.1, (now - last) / 1000) : 0; last = now; LedgerLoop.draw(c, t + 0.0001, font); requestAnimationFrame(frame); }
+  function label() { b.textContent = on ? 'Pause' : 'Play'; }
+  b.addEventListener('click', function () { on = !on; last = 0; label(); if (on) requestAnimationFrame(frame); });
+  label(); LedgerLoop.draw(c, t, font); requestAnimationFrame(frame);
+})();
+</script>
 <script>
 // The page fills in as each step reaches the middle of the screen. Without this script every entry simply shows.
 (function () {
