@@ -46,6 +46,7 @@ node dist/ldgr.mjs serve --project examples/fixit    # the console
 | `core/flow.mjs` | the four steps, the short help and what comes next after each command |
 | `core/agents.mjs` | what agents are told in projects that use LDGR |
 | `docs/acceptance-criteria.md` | how to write a pass rule |
+| `dev/` | how the source fits together: `node dev/ask.mjs`, or `node bin/ldgr.mjs serve --dev --project examples/fixit` |
 
 ## Never
 

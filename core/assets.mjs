@@ -16,6 +16,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT = resolve(HERE, '..');
 export const CONSOLE = embedded ? memory(embedded.console) : folder(join(KIT, 'console'));
 export const TEMPLATE = embedded ? memory(embedded.template) : folder(join(KIT, 'template'));
+/** What `serve --dev` shows the people who work on the tool. It is in the source only, never in the built file. */
+export const DEV = embedded ? null : join(KIT, 'dev');
 export const VERSION = embedded ? embedded.version : JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version;
 /** The one-file tool: this very file once built, or the last one built from this folder. */
 export const TOOL = embedded ? fileURLToPath(import.meta.url) : join(KIT, 'dist', 'ldgr.mjs');

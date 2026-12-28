@@ -7769,13 +7769,15 @@ function route() {
   menu(false);
   if (r.page) {
     const moved = r.page !== page;
+    // A page with levels starts each one at its top.
+    const deeper = PAGES[r.page].levels && (r.open ?? '') !== open;
     drawer = null; depth = 0;
     if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
     page = r.page; open = r.open ?? '';
     const group = PAGES[page].group;
     if (moved) { nav.open[group] = true; saveNav(); }
     render();
-    if (moved) $('#view').scrollTop = 0;
+    if (moved || deeper) $('#view').scrollTop = 0;
     toPart();
     if (page === 'activity' && arr(S?.feed)[0]) store.set(seenKey(), str(S.feed[0].id));
   } else {
@@ -8948,6 +8950,14 @@ const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return
 /** "#/board" is a page; "#/built/database" is that page with one part opened, and "#/waves/W2", "#/goals/G1" and "#/decisions/D4"
  *  likewise name one thing on theirs; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
 const OPENS = ['built', 'waves', 'goals', 'decisions'];
+
+/** Adds a page, and the sidebar group it sits in, that is not part of the console: what is shown while working on the tool.
+ *  A page with \`levels\` has addresses under its own. */
+export function addPage(id, page, group) {
+  PAGES[id] = page;
+  if (page.levels) OPENS.push(id);
+  if (!GROUPS.some((g) => g.id === group.id)) GROUPS.push(group);
+}
 export function parseRoute(hash) {
   const h = str(hash).replace(/^#\\/?/, '');
   if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };
@@ -9462,6 +9472,7 @@ var HERE = dirname(fileURLToPath(import.meta.url));
 var KIT = resolve(HERE, "..");
 var CONSOLE = embedded_default ? memory(embedded_default.console) : folder(join(KIT, "console"));
 var TEMPLATE = embedded_default ? memory(embedded_default.template) : folder(join(KIT, "template"));
+var DEV = embedded_default ? null : join(KIT, "dev");
 var VERSION = embedded_default ? embedded_default.version : JSON.parse(readFileSync(join(KIT, "package.json"), "utf8")).version;
 var TOOL = embedded_default ? fileURLToPath(import.meta.url) : join(KIT, "dist", "ldgr.mjs");
 var toolText = () => existsSync(TOOL) ? readFileSync(TOOL, "utf8") : null;
@@ -11827,8 +11838,9 @@ function view(project, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}
 // core/serve.mjs
 import { createHash as createHash4 } from "node:crypto";
 import { createServer } from "node:http";
-import { readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync3, readdirSync as readdirSync3, statSync as statSync2 } from "node:fs";
 import { extname, join as join3 } from "node:path";
+import { pathToFileURL } from "node:url";
 var TYPES2 = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -11851,7 +11863,7 @@ function signature(project) {
   [project.config, project.ledger, project.head, join3(project.dir, "contract")].forEach(add);
   return createHash4("sha256").update(seen.join("\n")).digest("hex").slice(0, 16);
 }
-function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = CONSOLE } = {}) {
+function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = CONSOLE, dev = null } = {}) {
   function send(req, res, code, body = "", headers = {}) {
     res.writeHead(code, {
       "content-type": TYPES2[".txt"],
@@ -11913,6 +11925,8 @@ data: ${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString() })}
       return send(req, res, 400, "bad path");
     }
     if (path.includes("\0")) return send(req, res, 400, "bad path");
+    const added = dev?.(path, files);
+    if (added) return send(req, res, 200, added.body, { "content-type": TYPES2[added.ext] });
     if (path === "/") return file(req, res, "index.html");
     if (path === "/api/state") return state(req, res);
     if (path === "/api/events") return events(req, res);
@@ -11920,19 +11934,25 @@ data: ${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString() })}
     return send(req, res, 404, "not found");
   });
 }
-function serve(project, { port = 18766 } = {}) {
-  const server = createLedgerServer(project);
+async function devAnswers() {
+  if (!DEV || !existsSync3(DEV)) throw new Refused("--dev shows how LDGR itself is built, so it works only from its source", "in the LDGR source folder: node bin/ldgr.mjs serve --dev --project <a project>");
+  return (await import(pathToFileURL(join3(DEV, "answers.mjs")).href)).default;
+}
+async function serve(project, { port = 18766, dev = false } = {}) {
+  const server = createLedgerServer(project, { dev: dev ? await devAnswers() : null });
   return new Promise((done, fail) => {
     server.once("error", (e) => fail(e.code === "EADDRINUSE" ? new Refused(`port ${port} is in use`, "choose another with --port") : new Refused(`cannot listen on port ${port}: ${e.code}`, "choose another with --port")));
     server.listen(port, "127.0.0.1", () => {
-      console.log(`console: http://127.0.0.1:${server.address().port}/   project ${project.root}   (Ctrl-C to stop)`);
+      const at = `http://127.0.0.1:${server.address().port}/`;
+      console.log(`console: ${at}   project ${project.root}   (Ctrl-C to stop)${dev ? `
+architecture: ${at}#/dev` : ""}`);
       done(server);
     });
   });
 }
 
 // core/agents.mjs
-import { accessSync, constants, existsSync as existsSync3, mkdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
+import { accessSync, constants, existsSync as existsSync4, mkdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
 import { createHash as createHash5 } from "node:crypto";
 import { dirname as dirname3, join as join4 } from "node:path";
 var SKILL = ".claude/skills/ldgr/SKILL.md";
@@ -11942,7 +11962,7 @@ var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
 var sha = (text) => createHash5("sha256").update(text).digest("hex");
 var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be"] };
-var readText = (file) => existsSync3(file) ? readFileSync4(file, "utf8") : null;
+var readText = (file) => existsSync4(file) ? readFileSync4(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
 - Write what changes what the next agent does. Skip progress reports and anything git shows.
 - Several agents may write at once. Each uses its own name and works its own task.`;
@@ -12067,7 +12087,7 @@ function mustBeWritable(root, rel) {
     if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse2(`cannot be reached (${e.code})`);
   }
   let dir = dirname3(file);
-  while (!existsSync3(dir) && dir !== dirname3(dir)) dir = dirname3(dir);
+  while (!existsSync4(dir) && dir !== dirname3(dir)) dir = dirname3(dir);
   try {
     if (found?.isDirectory() && rel !== ".ledger") refuse2("is a folder, not a file");
     if (found && !found.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
@@ -12140,7 +12160,7 @@ function claudeOn(project) {
 }
 
 // core/setup.mjs
-import { cpSync, existsSync as existsSync4, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync5, readdirSync as readdirSync4, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, existsSync as existsSync5, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync5, readdirSync as readdirSync4, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename as basename2, dirname as dirname4, join as join5, relative as relative2, resolve as resolve3 } from "node:path";
 var RUNS = ["people", "agents", "jobs", "paid-models"];
 var Unanswered = class extends Refused {
@@ -12210,7 +12230,7 @@ async function collect(given, ctx, ask2) {
 function copyTemplate(from, to) {
   for (const name of TEMPLATE.names().filter((n) => n === from || n.startsWith(`${from}/`))) {
     const file = join5(to, name.slice(from.length));
-    if (existsSync4(file)) continue;
+    if (existsSync5(file)) continue;
     mkdirSync2(dirname4(file), { recursive: true });
     writeFileSync2(file, TEMPLATE.read(name));
   }
@@ -12227,7 +12247,7 @@ function openDraft(project, releases) {
   return name;
 }
 function draftFor(project, seeds, releases) {
-  if (!seeds?.length || versions(project).some((v) => existsSync4(join5(v.dir, seeds[0])))) return null;
+  if (!seeds?.length || versions(project).some((v) => existsSync5(join5(v.dir, seeds[0])))) return null;
   const name = openDraft(project, releases);
   const dir = join5(project.dir, "contract", name);
   for (const s of seeds) copyTemplate(`contract-v1.0/${s}`, join5(dir, s));
@@ -12269,7 +12289,7 @@ function upgrade(project) {
     const { chain } = load(project);
     if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
     writeAtomic(file, text);
-    if (!existsSync4(join5(project.dir, ".gitattributes"))) writeFileSync2(join5(project.dir, ".gitattributes"), ATTRIBUTES);
+    if (!existsSync5(join5(project.dir, ".gitattributes"))) writeFileSync2(join5(project.dir, ".gitattributes"), ATTRIBUTES);
     return [`${have ? `${have.join(".")} -> ` : ""}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents];
   });
 }
@@ -12325,16 +12345,16 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   const project = projectAt(dir ?? process.cwd());
   const onlyTool = present(project.dir) && lstatSync2(project.dir).isDirectory() && readdirSync4(project.dir).join() === "ldgr.mjs" && versionIn(readText(join5(project.dir, "ldgr.mjs")) ?? "");
   if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, "change modules with ldgr module on|off <id>");
-  if (existsSync4(project.root) && !statSync4(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
+  if (existsSync5(project.root) && !statSync4(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
   if (!yes2 && !answersFile && !tty) throw new Unanswered("init needs answers and this is not a terminal", "pass --yes (with flags such as --runs agents) or --answers <file.yaml>");
   let given = {};
   if (answersFile) {
-    if (!existsSync4(answersFile)) throw new Unanswered(`no answers file ${answersFile}`);
+    if (!existsSync5(answersFile)) throw new Unanswered(`no answers file ${answersFile}`);
     given = parseYaml(answersFile) ?? {};
     if (!isObject(given)) throw new Unanswered('the answers file is a list of "question: answer" lines');
   }
   given = { ...given, ...flags2 };
-  const ctx = { root: project.root, hasClaude: existsSync4(join5(project.root, ".claude")) };
+  const ctx = { root: project.root, hasClaude: existsSync5(join5(project.root, ".claude")) };
   const answers2 = await collect(given, ctx, !yes2 && !answersFile ? ask2 : null);
   const on = modulesFor(answers2);
   const ids = on.map((m) => m.id);
@@ -12428,7 +12448,7 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
 }
 
 // bin/ldgr.mjs
-var BOOLEAN = /* @__PURE__ */ new Set(["--yes", "--dry-run", "--adopt", "--help"]);
+var BOOLEAN = /* @__PURE__ */ new Set(["--yes", "--dry-run", "--adopt", "--help", "--dev"]);
 var clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 for (const stream of ["log", "error"]) {
   const print = console[stream].bind(console);
@@ -12840,10 +12860,10 @@ next: ${next}`);
       console.log(rulesText(load(project).contract));
       return 0;
     case "serve": {
-      onlyFlags(flag, ["--port"], cmd);
+      onlyFlags(flag, ["--port", "--dev"], cmd);
       const port = Number(flag.one("--port") ?? config.port ?? 18766);
       if (!Number.isInteger(port) || port < 0 || port > 65535) usage("--port is a number from 0 to 65535");
-      await serve(project, { port });
+      await serve(project, { port, dev: Boolean(flag.one("--dev")) });
       return 0;
     }
     case "versions":

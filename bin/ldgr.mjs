@@ -11,7 +11,7 @@ import { VERSION } from '../core/assets.mjs';
 import { FLOW, SHORT, few, nextAfter, nextFor, shortOf } from '../core/flow.mjs';
 import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
-const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help']);
+const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev']);
 
 // Text in the ledger is printed to a terminal: control characters in it must not move the cursor or recolour what follows.
 const clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
@@ -351,10 +351,10 @@ async function main(argv) {
       console.log(rulesText(load(project).contract));
       return 0;
     case 'serve': {
-      onlyFlags(flag, ['--port'], cmd);
+      onlyFlags(flag, ['--port', '--dev'], cmd);      // --dev is for working on LDGR, so no help lists it
       const port = Number(flag.one('--port') ?? config.port ?? 18766);
       if (!Number.isInteger(port) || port < 0 || port > 65535) usage('--port is a number from 0 to 65535');
-      await serve(project, { port });
+      await serve(project, { port, dev: Boolean(flag.one('--dev')) });
       return 0;
     }
     case 'versions':

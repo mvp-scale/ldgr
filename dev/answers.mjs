@@ -1,0 +1,24 @@
+// What `ldgr serve --dev` adds to the server: the page with the view switched in, the map, and this folder's own files by exact name.
+// Loaded only when the tool runs from its source, so none of it is built into dist/ldgr.mjs.
+import { resolve } from 'node:path';
+import { folder } from '../core/assets.mjs';
+import modules from '../modules/index.mjs';
+import { buildMap } from './map.mjs';
+import words from './words.mjs';
+
+const KIT = resolve(import.meta.dirname, '..');
+const OWN = folder(import.meta.dirname);
+const BROWSER = ['register.js', 'page.js', 'dev.css'];
+
+/** The answer to one address, or null to leave it to the server. `console` is the server's own file list. */
+export default function answers(path, consoleFiles) {
+  if (path === '/') {
+    // The script goes before the app's, so the page is registered by the time the app reads the address.
+    const page = consoleFiles.read('index.html');
+    return page === null ? null : { ext: '.html', body: page.replace('</head>', '<link rel="stylesheet" href="/dev/dev.css">\n</head>')
+      .replace('<script type="module" src="/console/app.js">', '<script type="module" src="/dev/register.js"></script>\n<script type="module" src="/console/app.js">') };
+  }
+  if (path === '/dev/map.json') return { ext: '.json', body: JSON.stringify(buildMap(KIT, words, modules)) };
+  const name = path.startsWith('/dev/') ? path.slice('/dev/'.length) : '';
+  return BROWSER.includes(name) ? { ext: name.slice(name.lastIndexOf('.')), body: OWN.read(name) } : null;
+}

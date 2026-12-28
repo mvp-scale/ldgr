@@ -48,6 +48,14 @@ const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return
 /** "#/board" is a page; "#/built/database" is that page with one part opened, and "#/waves/W2", "#/goals/G1" and "#/decisions/D4"
  *  likewise name one thing on theirs; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
 const OPENS = ['built', 'waves', 'goals', 'decisions'];
+
+/** Adds a page, and the sidebar group it sits in, that is not part of the console: what is shown while working on the tool.
+ *  A page with `levels` has addresses under its own. */
+export function addPage(id, page, group) {
+  PAGES[id] = page;
+  if (page.levels) OPENS.push(id);
+  if (!GROUPS.some((g) => g.id === group.id)) GROUPS.push(group);
+}
 export function parseRoute(hash) {
   const h = str(hash).replace(/^#\/?/, '');
   if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };

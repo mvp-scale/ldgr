@@ -126,13 +126,15 @@ function route() {
   menu(false);
   if (r.page) {
     const moved = r.page !== page;
+    // A page with levels starts each one at its top.
+    const deeper = PAGES[r.page].levels && (r.open ?? '') !== open;
     drawer = null; depth = 0;
     if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
     page = r.page; open = r.open ?? '';
     const group = PAGES[page].group;
     if (moved) { nav.open[group] = true; saveNav(); }
     render();
-    if (moved) $('#view').scrollTop = 0;
+    if (moved || deeper) $('#view').scrollTop = 0;
     toPart();
     if (page === 'activity' && arr(S?.feed)[0]) store.set(seenKey(), str(S.feed[0].id));
   } else {
