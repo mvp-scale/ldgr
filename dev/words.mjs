@@ -158,11 +158,16 @@ const files = {
     breaks: 'The built tool would not carry its own console or templates.',
     tests: ['test/built.test.mjs'],
   }),
+  'core/hooks.mjs': f('engine', 'Names the hooks a module may offer and the members an adapter has. Nothing reads it while LDGR runs.', {
+    extend: 'Name a new hook here before a module offers it or the core calls it.',
+    breaks: 'Nothing that runs: test/rings.test.mjs goes red when a hook or an edge is not as named.',
+    tests: ['test/rings.test.mjs'],
+  }),
   'core/engine.mjs': f('engine', 'The state engine: judges a line, applies it, replays the file and answers what is ready.', {
     rules: [r('It only works on what it is given: it imports only hashing and signature checking', "import { createHash } from 'node:crypto';"), r('A line that needs the owner is refused without their signature', "bad('needs-owner'"), r('Each line names the hash of the line before it', 'if (l.prev !== undefined && l.prev !== st.last)'),
       r('Nobody passes their own work', 'the Evaluator cannot be an agent that did the work'), r('Day-one rules are enforced in every mode', "st.dayOne.has(rule) || (st.modes[rule] === 'enforce'"),
       r('Only new lines are judged for size, so old ledgers read back', 'if (!replay && !l.imported) checkSize(l);')],
-    extend: 'A Board lane is one entry in LANES. A line kind: CORE_KINDS, then a case in check and one in commit. A rule: WARN_RULES or DAY_ONE, raised with soft or bad.',
+    extend: 'A Board lane is one entry in LANES. A line kind: CORE_KINDS, then an entry in KIND_CHECKS and a case in commit. A rule: WARN_RULES or DAY_ONE, raised with soft or bad.',
     breaks: 'Every command, the view and every module. A change to check can also change how an old ledger replays.',
     tests: ['test/engine.test.mjs', 'test/limits.test.mjs', 'test/brief.test.mjs', 'test/review.test.mjs'],
   }),

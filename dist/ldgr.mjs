@@ -9,7 +9,7 @@ var __export = (target, all2) => {
 
 // bin/ldgr.mjs
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { readFileSync as readFileSync7 } from "node:fs";
+import { readFileSync as readFileSync6 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 
 // core/engine.mjs
@@ -337,7 +337,7 @@ function checkSignature(st, l, replay2) {
   if (st.owner) bad("needs-owner", `this needs the owner: ${asked}`, "the owner runs it in their own terminal");
   if (!replay2 && !(l.kind === "release" && st.n === 0)) bad("no-key", `this needs the owner, and no owner key is set: ${asked}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
 }
-function check(st, l, { replay: replay2 = false } = {}) {
+function judging(st, l, replay2) {
   const soft = (rule, message, fix) => {
     if (modeOf(st, rule) === "enforce" && !l.imported) bad(rule, message, fix);
     if (!l.imported) st.pending.push({ rule, text: message, fix });
@@ -352,13 +352,6 @@ function check(st, l, { replay: replay2 = false } = {}) {
     if (typeof s !== "string" || !s.trim()) soft(`no-${field}`, `a ${l.kind} line needs a ${field}`, `add a ${field} (at most ${max} characters)`);
     else if (s.length > max) soft(`${field}-too-long`, `${field} is ${s.length} characters, limit ${max}`, "shorten it; detail belongs in the acceptance criteria");
   };
-  const mod = owner(st, l.kind);
-  if (!CORE_KINDS.includes(l.kind) && !mod) bad("bad-kind", `unknown kind "${l.kind}"`, `use one of: ${CORE_KINDS.join(", ")}`);
-  if (mod && !replay2 && !st.on.includes(mod)) bad("module-off", `a ${l.kind} line belongs to the ${mod.id} module, which is off`, `ldgr module on ${mod.id}`);
-  if (typeof l.who !== "string" || !normWho(l.who)) bad("no-who", "every line names who wrote it", "name the writer with --who");
-  if (!l.text && !l.title) bad("no-text", "every line carries one plain sentence", "add the sentence");
-  if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad("no-ts", "every line carries a UTC timestamp", 'add "ts"');
-  if (l.prev !== void 0 && l.prev !== st.last) bad("chain-broken", `line ${l.id} does not follow the line before it`, "a line is never edited, removed or moved; restore the file, then append a correcting line");
   const t = l.task ? st.tasks[l.task] : void 0;
   const mustTask = () => {
     if (!t) bad("unknown-task", `no task "${l.task}"`, `file the task first (ldgr task ${l.task ?? "<id>"} ...)`);
@@ -372,162 +365,218 @@ function check(st, l, { replay: replay2 = false } = {}) {
     if (!ok.includes(t.status) && t.status === "passed") bad("bad-transition", `${l.kind}: ${l.task} has passed, and passed work stays passed`, 'file the new work: ldgr task "..." --accept "what must be true"');
     if (!ok.includes(t.status)) bad("bad-transition", `${l.kind} on ${l.task} while ${t.status}`, `${l.kind} is allowed only from: ${ok.join(", ")}`);
   };
-  switch (l.kind) {
-    case "wave":
-      idOk("wave", l.wave);
-      if (st.waves[l.wave]) bad("duplicate-wave", `wave "${l.wave}" already exists`, "use a new wave id");
-      short("title", LIMITS.title);
-      short("goal", LIMITS.goal);
-      if (l.skills != null && (!Array.isArray(l.skills) || l.skills.some((s) => typeof s !== "string"))) soft("bad-skills", "skills is a list of skill names", "give each skill its own --skill");
-      break;
-    case "task": {
-      idOk("task", l.task);
-      if (st.tasks[l.task]) bad("duplicate-task", `task "${l.task}" already exists`, "use a new task id; to retry a task, start it again");
-      short("title", LIMITS.title);
-      if (!Array.isArray(l.acceptance) || !l.acceptance.length || l.acceptance.length > LIMITS.criteria || l.acceptance.some((a) => typeof a !== "string" || !a)) {
-        soft("no-acceptance", `a task lists 1 to ${LIMITS.criteria} acceptance criteria`, 'add --accept "what must be true", once per criterion');
-      } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft("acceptance-too-long", `a criterion is over ${LIMITS.criterion} characters`, "split it into two criteria");
-      for (const n of l.needs ?? []) if (!st.tasks[n]) bad("unknown-need", `needs ${n}, which does not exist`, `file the task ${n} first (this also makes a dependency cycle impossible)`);
-      if (l.wave) {
-        if (!st.waves[l.wave]) bad("unknown-wave", `no wave "${l.wave}"`, "open the wave first (ldgr wave)");
-        if (st.waves[l.wave].closed) soft("wave-closed", `wave ${l.wave} is closed by a ceremony`, "put the task in a new wave");
-      }
-      if (l.steps != null && (!Array.isArray(l.steps) || l.steps.length < 1 || l.steps.length > LIMITS.steps || l.steps.some((s) => typeof s !== "string" || !s || s.length > LIMITS.step))) {
-        soft("bad-steps", `steps are 1 to ${LIMITS.steps} outcomes of at most ${LIMITS.step} characters`, "shorten or split the steps");
-      }
-      if (/^B\d+$/.test(l.task)) {
-        if (!SEVERITIES.includes(l.severity)) soft("no-severity", "a bug states its severity first", `add --severity ${SEVERITIES.join(" | ")}`);
-        if (!BLASTS.includes(l.blast)) soft("no-blast", "a bug states its blast radius", `add --blast ${BLASTS.join(" | ")}`);
-        if (!proven2(l.evidence)) soft("bug-no-evidence", "a bug cites the evidence that it fails", "add --evidence (the failing test, command output or file:line)");
-        if (["low", "medium"].includes(l.severity)) soft("bug-not-pooled", `a ${l.severity} bug goes to the pool, not the work`, "file it as an opportunity; only a high bug becomes a task");
-      }
-      if (l.from && st.opps[l.from]?.status !== "pooled") soft("bad-source", `opportunity "${l.from}" is not pooled`, "promote only a pooled opportunity");
-      break;
-    }
-    case "step":
-      moveFrom("in_progress");
-      if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft("step-order", `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
-      else if (l.step !== t.step + 1) soft("step-order", `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
-      break;
-    case "start":
-      moveFrom("open", "failed", "blocked");
-      for (const n of t.needs) if (st.tasks[n].status !== "passed") soft("needs-unmet", `${l.task} needs ${n}, which is ${st.tasks[n].status}`, `finish ${n} (passed) first`);
-      if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, "give it 2 to 4 steps, each an outcome, so one agent works them in order");
-      break;
-    case "block":
-      if (!(t?.status === "failed" && t.unexplained === 0)) moveFrom("in_progress");
-      if (!replay2) {
-        const types = blockTypes(st.contract);
-        if (l.type === void 0) soft("no-block-type", "a block says what it is stuck on", `add --type ${types.join(" | ")}`);
-        else if (!types.includes(l.type)) bad("bad-block-type", `"${l.type}" is not a type of block`, `use one of: ${types.join(", ")}`);
-      }
-      break;
-    case "done":
-      moveFrom("in_progress");
-      if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
-      if (!replay2 && l.tokens !== void 0 && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad("bad-used", `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, "give --tokens as a count, or leave it out");
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
-      if (t.validator && !(l.evidence ?? []).some((e) => e?.type === "validate") && !st.exceptions.some((x) => x.task === l.task && x.rule === "no-validation")) {
-        evidenceRule("no-validation", `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, "run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence");
-      }
-      if (t.steps.length && t.step < t.steps.length && !l.imported) soft("steps-unfinished", `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
-      break;
-    case "verdict": {
-      moveFrom("completed");
-      if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad("self-verdict", "the Evaluator cannot be an agent that did the work", "have a different agent give the verdict");
-      if (!["pass", "fail"].includes(l.result)) bad("bad-result", "result is pass or fail", "add --result pass | fail");
-      for (const id of replay2 ? [] : l.broke ?? []) {
-        if (!st.on.some((m) => m.heldTo?.(st, l.task).includes(id))) bad("bad-result", `${id} is not a criterion number, or a practice ${l.task} was held to`, `use 1 to ${l.criteria?.length ?? 1}, or an id from ldgr brief ${l.task}`);
-        if (l.result === "pass") bad("verdict-inconsistent", "a pass names nothing broken", `use --result fail, or leave --failed ${l.broke.join(",")} out`);
-      }
-      if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !["pass", "fail"].includes(c.result))) {
-        bad("no-criteria", "a verdict lists each acceptance criterion with its result", "judge a task that has acceptance criteria");
-      }
-      const missing2 = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
-      if (missing2.length) soft("verdict-missing-criteria", `no result for: ${missing2.join("; ")}`, "judge every acceptance criterion the task listed, using its exact words");
-      if (l.result === "pass" !== l.criteria.every((c) => c.result === "pass")) bad("verdict-inconsistent", "pass requires every criterion to pass", "fix the result or the criteria");
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a verdict needs evidence", "add --evidence type:ref");
-      break;
-    }
-    case "postmortem":
-      mustTask();
-      if (!(t.fails > 0 && t.unexplained > 0)) soft("nothing-to-explain", `${l.task} has no unexplained failed verdict`, "a post-mortem follows a failed verdict, once");
-      if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
-      if (!RESOLUTIONS.includes(l.resolution)) soft("bad-resolution", `resolution "${l.resolution}"`, `use one of: ${RESOLUTIONS.join(", ")}`);
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a post-mortem records why, with evidence", "add --evidence type:ref");
-      if (l.resolution === "fixed" && t.status !== "passed") soft("resolution-mismatch", '"fixed" means the task now passed', `status is ${t.status}; use "retry" or "pooled"`);
-      if (l.resolution === "retry" && t.status !== "failed") soft("resolution-mismatch", '"retry" applies to a failed task', `status is ${t.status}`);
-      break;
-    case "note":
-      if (replay2) break;
-      mustTask();
-      if (l.imported) break;
-      if (t.notes.some((n) => sameText(n, l.text))) bad("duplicate-note", `${l.task} already has this note`, "nothing to do: it is recorded");
-      if ((t.noted.get(normWho(l.who)) ?? 0) >= LIMITS.notes) soft("too-many-notes", `${l.who} has written ${LIMITS.notes} notes on ${l.task} since it was started`, "note only what changes what the next agent does; put a running log in a file and cite it");
-      break;
-    case "drop":
-      mustTask();
-      if (t.status === "passed" || t.status === "dropped") bad("bad-transition", `cannot drop a ${t.status} task`, "passed work stays passed");
-      break;
-    case "opportunity":
-      idOk("opportunity", l.opp);
-      if (st.opps[l.opp]) bad("duplicate-opportunity", `opportunity "${l.opp}" exists`, "use a new id");
-      if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
-      if (!Array.isArray(l.from) || !l.from.length || l.from.some((id) => !st.postmortemIds.includes(id) && !st.lines.has(id))) soft("no-source", "an opportunity cites at least one post-mortem or bug line", "add --from <line id>");
-      break;
-    case "decision": {
-      idOk("decision", l.decision);
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a decision without evidence is a guess", "add --evidence type:ref");
-      const prior = st.decisions[l.decision];
-      if (prior) {
-        if (l.for !== prior.id) bad("settled", `${l.decision} is settled`, `to reopen it, name the line it reopens (--for ${prior.id}) and cite new evidence`);
-        const seen = refs(prior.evidence);
-        if (![...refs(l.evidence)].some((r) => !seen.has(r))) bad("no-new-evidence", "reopening needs evidence not already cited", "add a new evidence pointer");
-      }
-      for (const d of l.supersedes ?? []) if (!st.decisions[d]) bad("unknown-decision", `no decision "${d}" to supersede`, "name an existing decision id");
-      if (l.rule !== void 0 && !["warn", "enforce"].includes(l.mode)) bad("bad-mode", `mode "${l.mode}"`, "a decision on a rule sets --mode warn | enforce");
-      if (l.rule !== void 0 && !replay2) checkRule(st, l);
-      break;
-    }
-    case "release":
-      if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release");
-      if (st.releases[l.version]) bad("duplicate-release", `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
-      break;
-    case "ceremony":
-      idOk("ceremony", l.ceremony);
-      if (st.ceremonies.some((c) => c.ceremony === l.ceremony)) bad("duplicate-ceremony", "ceremony id used", "use a new id");
-      for (const w of l.closes ?? []) {
-        if (!st.waves[w]) bad("unknown-wave", `no wave "${w}"`, "close only existing waves");
-        const s = waveStatus(st, w);
-        if (s !== "completed") soft("wave-not-complete", `wave ${w} is ${s}`, "every member must be passed, dropped, or failed with a post-mortem and no retry pending");
-      }
-      for (const p of l.patterns ?? []) {
-        const ids = p.opportunities ?? [];
-        if (!CAUSES.includes(p.cause) || ids.some((id) => st.opps[id]?.cause !== p.cause)) soft("pattern-mismatch", `pattern "${p.cause}" cites an opportunity of another cause or an unknown one`, "list only opportunities with that cause");
-        if (p.count !== ids.length) soft("pattern-count", `count ${p.count} but ${ids.length} opportunities listed`, "count must equal the list");
-      }
-      for (const id of l.retires ?? []) if (st.opps[id]?.status !== "pooled") soft("bad-retire", `${id} is not pooled`, "retire only pooled opportunities");
-      break;
-    case "focus":
-      if (!Array.isArray(l.order) || !l.order.length) bad("no-order", "a focus line lists what comes first", "add --order <id>, first first");
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "a change of focus says why, with evidence", "add --evidence type:ref");
-      break;
-    case "exception":
-      mustTask();
-      if (!l.rule) bad("no-rule", "an exception names the rule it excepts", "add --rule <name>");
-      if (!proven2(l.evidence)) evidenceRule("no-evidence", "an exception gives its reason with evidence", "add --evidence type:ref");
-      break;
-    case "warning":
-      if (!l.rule) bad("no-rule", "a warning names its rule", 'add "rule"');
-      break;
-    case "key":
-      checkKey(st, l);
-      break;
+  return { st, l, t, replay: replay2, soft, evidenceRule, proven: proven2, idOk, short, mustTask, moveFrom };
+}
+function checkEnvelope(st, l, mod, replay2) {
+  if (!CORE_KINDS.includes(l.kind) && !mod) bad("bad-kind", `unknown kind "${l.kind}"`, `use one of: ${CORE_KINDS.join(", ")}`);
+  if (mod && !replay2 && !st.on.includes(mod)) bad("module-off", `a ${l.kind} line belongs to the ${mod.id} module, which is off`, `ldgr module on ${mod.id}`);
+  if (typeof l.who !== "string" || !normWho(l.who)) bad("no-who", "every line names who wrote it", "name the writer with --who");
+  if (!l.text && !l.title) bad("no-text", "every line carries one plain sentence", "add the sentence");
+  if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad("no-ts", "every line carries a UTC timestamp", 'add "ts"');
+  if (l.prev !== void 0 && l.prev !== st.last) bad("chain-broken", `line ${l.id} does not follow the line before it`, "a line is never edited, removed or moved; restore the file, then append a correcting line");
+}
+function checkWave({ st, l, idOk, short, soft }) {
+  idOk("wave", l.wave);
+  if (st.waves[l.wave]) bad("duplicate-wave", `wave "${l.wave}" already exists`, "use a new wave id");
+  short("title", LIMITS.title);
+  short("goal", LIMITS.goal);
+  if (l.skills != null && (!Array.isArray(l.skills) || l.skills.some((s) => typeof s !== "string"))) soft("bad-skills", "skills is a list of skill names", "give each skill its own --skill");
+}
+function checkAcceptance({ l, soft }) {
+  if (!Array.isArray(l.acceptance) || !l.acceptance.length || l.acceptance.length > LIMITS.criteria || l.acceptance.some((a) => typeof a !== "string" || !a)) {
+    soft("no-acceptance", `a task lists 1 to ${LIMITS.criteria} acceptance criteria`, 'add --accept "what must be true", once per criterion');
+  } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft("acceptance-too-long", `a criterion is over ${LIMITS.criterion} characters`, "split it into two criteria");
+}
+function checkTaskWave({ st, l, soft }) {
+  if (!st.waves[l.wave]) bad("unknown-wave", `no wave "${l.wave}"`, "open the wave first (ldgr wave)");
+  if (st.waves[l.wave].closed) soft("wave-closed", `wave ${l.wave} is closed by a ceremony`, "put the task in a new wave");
+}
+function checkSteps({ l, soft }) {
+  if (l.steps != null && (!Array.isArray(l.steps) || l.steps.length < 1 || l.steps.length > LIMITS.steps || l.steps.some((s) => typeof s !== "string" || !s || s.length > LIMITS.step))) {
+    soft("bad-steps", `steps are 1 to ${LIMITS.steps} outcomes of at most ${LIMITS.step} characters`, "shorten or split the steps");
   }
+}
+function checkBug({ l, soft, proven: proven2 }) {
+  if (!SEVERITIES.includes(l.severity)) soft("no-severity", "a bug states its severity first", `add --severity ${SEVERITIES.join(" | ")}`);
+  if (!BLASTS.includes(l.blast)) soft("no-blast", "a bug states its blast radius", `add --blast ${BLASTS.join(" | ")}`);
+  if (!proven2(l.evidence)) soft("bug-no-evidence", "a bug cites the evidence that it fails", "add --evidence (the failing test, command output or file:line)");
+  if (["low", "medium"].includes(l.severity)) soft("bug-not-pooled", `a ${l.severity} bug goes to the pool, not the work`, "file it as an opportunity; only a high bug becomes a task");
+}
+function checkTask(line) {
+  const { st, l, idOk, short, soft } = line;
+  idOk("task", l.task);
+  if (st.tasks[l.task]) bad("duplicate-task", `task "${l.task}" already exists`, "use a new task id; to retry a task, start it again");
+  short("title", LIMITS.title);
+  checkAcceptance(line);
+  for (const n of l.needs ?? []) if (!st.tasks[n]) bad("unknown-need", `needs ${n}, which does not exist`, `file the task ${n} first (this also makes a dependency cycle impossible)`);
+  if (l.wave) checkTaskWave(line);
+  checkSteps(line);
+  if (/^B\d+$/.test(l.task)) checkBug(line);
+  if (l.from && st.opps[l.from]?.status !== "pooled") soft("bad-source", `opportunity "${l.from}" is not pooled`, "promote only a pooled opportunity");
+}
+function checkStep({ l, t, soft, moveFrom }) {
+  moveFrom("in_progress");
+  if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft("step-order", `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
+  else if (l.step !== t.step + 1) soft("step-order", `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
+}
+function checkStart({ st, l, t, soft, moveFrom }) {
+  moveFrom("open", "failed", "blocked");
+  for (const n of t.needs) if (st.tasks[n].status !== "passed") soft("needs-unmet", `${l.task} needs ${n}, which is ${st.tasks[n].status}`, `finish ${n} (passed) first`);
+  if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, "give it 2 to 4 steps, each an outcome, so one agent works them in order");
+}
+function checkBlock({ st, l, t, replay: replay2, soft, moveFrom }) {
+  if (!(t?.status === "failed" && t.unexplained === 0)) moveFrom("in_progress");
+  if (replay2) return;
+  const types = blockTypes(st.contract);
+  if (l.type === void 0) soft("no-block-type", "a block says what it is stuck on", `add --type ${types.join(" | ")}`);
+  else if (!types.includes(l.type)) bad("bad-block-type", `"${l.type}" is not a type of block`, `use one of: ${types.join(", ")}`);
+}
+function checkValidation({ st, l, t, evidenceRule }) {
+  if (t.validator && !(l.evidence ?? []).some((e) => e?.type === "validate") && !st.exceptions.some((x) => x.task === l.task && x.rule === "no-validation")) {
+    evidenceRule("no-validation", `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, "run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence");
+  }
+}
+function checkDone(line) {
+  const { l, t, replay: replay2, soft, evidenceRule, proven: proven2, moveFrom } = line;
+  moveFrom("in_progress");
+  if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
+  if (!replay2 && l.tokens !== void 0 && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad("bad-used", `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, "give --tokens as a count, or leave it out");
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
+  checkValidation(line);
+  if (t.steps.length && t.step < t.steps.length && !l.imported) soft("steps-unfinished", `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
+}
+function checkBroken({ st, l, replay: replay2 }) {
+  for (const id of replay2 ? [] : l.broke ?? []) {
+    if (!st.on.some((m) => m.heldTo?.(st, l.task).includes(id))) bad("bad-result", `${id} is not a criterion number, or a practice ${l.task} was held to`, `use 1 to ${l.criteria?.length ?? 1}, or an id from ldgr brief ${l.task}`);
+    if (l.result === "pass") bad("verdict-inconsistent", "a pass names nothing broken", `use --result fail, or leave --failed ${l.broke.join(",")} out`);
+  }
+}
+function checkVerdict(line) {
+  const { l, t, soft, evidenceRule, proven: proven2, moveFrom } = line;
+  moveFrom("completed");
+  if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad("self-verdict", "the Evaluator cannot be an agent that did the work", "have a different agent give the verdict");
+  if (!["pass", "fail"].includes(l.result)) bad("bad-result", "result is pass or fail", "add --result pass | fail");
+  checkBroken(line);
+  if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !["pass", "fail"].includes(c.result))) {
+    bad("no-criteria", "a verdict lists each acceptance criterion with its result", "judge a task that has acceptance criteria");
+  }
+  const missing2 = t.acceptance.filter((a) => !l.criteria.some((c) => c.criterion === a));
+  if (missing2.length) soft("verdict-missing-criteria", `no result for: ${missing2.join("; ")}`, "judge every acceptance criterion the task listed, using its exact words");
+  if (l.result === "pass" !== l.criteria.every((c) => c.result === "pass")) bad("verdict-inconsistent", "pass requires every criterion to pass", "fix the result or the criteria");
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "a verdict needs evidence", "add --evidence type:ref");
+}
+function checkPostmortem({ l, t, soft, evidenceRule, proven: proven2, mustTask }) {
+  mustTask();
+  if (!(t.fails > 0 && t.unexplained > 0)) soft("nothing-to-explain", `${l.task} has no unexplained failed verdict`, "a post-mortem follows a failed verdict, once");
+  if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
+  if (!RESOLUTIONS.includes(l.resolution)) soft("bad-resolution", `resolution "${l.resolution}"`, `use one of: ${RESOLUTIONS.join(", ")}`);
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "a post-mortem records why, with evidence", "add --evidence type:ref");
+  if (l.resolution === "fixed" && t.status !== "passed") soft("resolution-mismatch", '"fixed" means the task now passed', `status is ${t.status}; use "retry" or "pooled"`);
+  if (l.resolution === "retry" && t.status !== "failed") soft("resolution-mismatch", '"retry" applies to a failed task', `status is ${t.status}`);
+}
+function checkNote({ l, t, replay: replay2, soft, mustTask }) {
+  if (replay2) return;
+  mustTask();
+  if (l.imported) return;
+  if (t.notes.some((n) => sameText(n, l.text))) bad("duplicate-note", `${l.task} already has this note`, "nothing to do: it is recorded");
+  if ((t.noted.get(normWho(l.who)) ?? 0) >= LIMITS.notes) soft("too-many-notes", `${l.who} has written ${LIMITS.notes} notes on ${l.task} since it was started`, "note only what changes what the next agent does; put a running log in a file and cite it");
+}
+function checkDrop({ t, mustTask }) {
+  mustTask();
+  if (t.status === "passed" || t.status === "dropped") bad("bad-transition", `cannot drop a ${t.status} task`, "passed work stays passed");
+}
+function checkOpportunity({ st, l, idOk, soft }) {
+  idOk("opportunity", l.opp);
+  if (st.opps[l.opp]) bad("duplicate-opportunity", `opportunity "${l.opp}" exists`, "use a new id");
+  if (!CAUSES.includes(l.cause)) soft("bad-cause", `cause "${l.cause}"`, `use one of: ${CAUSES.join(", ")}`);
+  if (!Array.isArray(l.from) || !l.from.length || l.from.some((id) => !st.postmortemIds.includes(id) && !st.lines.has(id))) soft("no-source", "an opportunity cites at least one post-mortem or bug line", "add --from <line id>");
+}
+function checkDecision({ st, l, replay: replay2, evidenceRule, proven: proven2, idOk }) {
+  idOk("decision", l.decision);
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "a decision without evidence is a guess", "add --evidence type:ref");
+  const prior = st.decisions[l.decision];
+  if (prior) {
+    if (l.for !== prior.id) bad("settled", `${l.decision} is settled`, `to reopen it, name the line it reopens (--for ${prior.id}) and cite new evidence`);
+    const seen = refs(prior.evidence);
+    if (![...refs(l.evidence)].some((r) => !seen.has(r))) bad("no-new-evidence", "reopening needs evidence not already cited", "add a new evidence pointer");
+  }
+  for (const d of l.supersedes ?? []) if (!st.decisions[d]) bad("unknown-decision", `no decision "${d}" to supersede`, "name an existing decision id");
+  if (l.rule !== void 0 && !["warn", "enforce"].includes(l.mode)) bad("bad-mode", `mode "${l.mode}"`, "a decision on a rule sets --mode warn | enforce");
+  if (l.rule !== void 0 && !replay2) checkRule(st, l);
+}
+function checkRelease({ st, l }) {
+  if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release");
+  if (st.releases[l.version]) bad("duplicate-release", `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
+}
+function checkClosedWaves({ st, l, soft }) {
+  for (const w of l.closes ?? []) {
+    if (!st.waves[w]) bad("unknown-wave", `no wave "${w}"`, "close only existing waves");
+    const s = waveStatus(st, w);
+    if (s !== "completed") soft("wave-not-complete", `wave ${w} is ${s}`, "every member must be passed, dropped, or failed with a post-mortem and no retry pending");
+  }
+}
+function checkPatterns({ st, l, soft }) {
+  for (const p of l.patterns ?? []) {
+    const ids = p.opportunities ?? [];
+    if (!CAUSES.includes(p.cause) || ids.some((id) => st.opps[id]?.cause !== p.cause)) soft("pattern-mismatch", `pattern "${p.cause}" cites an opportunity of another cause or an unknown one`, "list only opportunities with that cause");
+    if (p.count !== ids.length) soft("pattern-count", `count ${p.count} but ${ids.length} opportunities listed`, "count must equal the list");
+  }
+}
+function checkCeremony(line) {
+  const { st, l, idOk, soft } = line;
+  idOk("ceremony", l.ceremony);
+  if (st.ceremonies.some((c) => c.ceremony === l.ceremony)) bad("duplicate-ceremony", "ceremony id used", "use a new id");
+  checkClosedWaves(line);
+  checkPatterns(line);
+  for (const id of l.retires ?? []) if (st.opps[id]?.status !== "pooled") soft("bad-retire", `${id} is not pooled`, "retire only pooled opportunities");
+}
+function checkFocus({ l, evidenceRule, proven: proven2 }) {
+  if (!Array.isArray(l.order) || !l.order.length) bad("no-order", "a focus line lists what comes first", "add --order <id>, first first");
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "a change of focus says why, with evidence", "add --evidence type:ref");
+}
+function checkException({ l, evidenceRule, proven: proven2, mustTask }) {
+  mustTask();
+  if (!l.rule) bad("no-rule", "an exception names the rule it excepts", "add --rule <name>");
+  if (!proven2(l.evidence)) evidenceRule("no-evidence", "an exception gives its reason with evidence", "add --evidence type:ref");
+}
+function checkWarning({ l }) {
+  if (!l.rule) bad("no-rule", "a warning names its rule", 'add "rule"');
+}
+var KIND_CHECKS = Object.assign(bare(), {
+  wave: checkWave,
+  task: checkTask,
+  step: checkStep,
+  start: checkStart,
+  block: checkBlock,
+  done: checkDone,
+  verdict: checkVerdict,
+  postmortem: checkPostmortem,
+  note: checkNote,
+  drop: checkDrop,
+  opportunity: checkOpportunity,
+  decision: checkDecision,
+  release: checkRelease,
+  ceremony: checkCeremony,
+  focus: checkFocus,
+  exception: checkException,
+  warning: checkWarning,
+  key: ({ st, l }) => checkKey(st, l)
+});
+function checkPrice(st, l, replay2) {
   if (!replay2 && l.price !== void 0 && !prices(st.contract).includes(l.price)) bad("bad-used", `"${l.price}" is not a price`, `use one of: ${prices(st.contract).join(", ")}; or leave it out`);
+}
+function checkByModules(st, l, { mod, replay: replay2, soft }) {
   const ctx = { bad, config: st.config, contract: st.contract, replay: replay2, soft: replay2 ? () => {
   } : soft };
   for (const m of replay2 ? mod ? [mod] : [] : st.on) m.check?.(st, l, ctx);
+}
+function check(st, l, { replay: replay2 = false } = {}) {
+  const mod = owner(st, l.kind);
+  checkEnvelope(st, l, mod, replay2);
+  const line = judging(st, l, replay2);
+  KIND_CHECKS[l.kind]?.(line);
+  checkPrice(st, l, replay2);
+  checkByModules(st, l, { mod, replay: replay2, soft: line.soft });
   if (!replay2 && !l.imported) checkSize(l);
   if (l.kind !== "key") checkSignature(st, l, replay2);
 }
@@ -8487,7 +8536,7 @@ export function capDrawer(S, id) {
 }
 `,
   "pages/how.js": `// How it works: one task's story in four steps, and how a large problem is broken down.
-import { E, arr, obj, num, plural, on, mod, card, badge, str, short, aside, sentences } from '../lib.js';
+import { E, arr, obj, num, plural, mod, card, badge, str, short, aside, sentences } from '../lib.js';
 
 /** The story, one screen for each letter. The commands in \`type\` each add a line, in order, in one project; those in \`read\` only look.
  *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
@@ -8675,7 +8724,7 @@ function trustTile(S, ui) {
   return tile('Trust', String(matched), \`/\${total} claims replay\`, bar([[(100 * matched) / total, 'var(--good)'], [(100 * changed.length) / total, 'var(--amber)']], '', \`\${matched} of \${total} claims replay\`), note, { says: r.says, tip: changed.length ? 'changed: ' + changed.map(str).join(', ') : '' });
 }
 
-function budgetTile(S, ui) {
+function budgetTile(S) {
   const { total, spent, uncosted, reserved, guard, left, says } = budget(S);
   const top = Math.max(guard ?? 0, total + reserved, 0.000001), pct = (n) => (100 * n) / top;
   const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? \`<i class="guard" style="left:\${Math.min(99.4, pct(guard)).toFixed(2)}%" title="\${E('limit ' + money(guard))}"></i>\` : '', \`\${spent} spent of \${money(guard)}\`);
@@ -9239,7 +9288,7 @@ export default function waves(S, ui, filter) {
 }
 `,
   "render.js": `// Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
-import { E, obj, num, str, plural, money, on, card, cmd, needs, budget, tells, aside, sentences } from './lib.js';
+import { E, obj, num, str, plural, money, on, card, cmd, budget, tells, aside, sentences } from './lib.js';
 import how from './pages/how.js';
 import overview from './pages/overview.js';
 import board from './pages/board.js';
@@ -12102,7 +12151,7 @@ var isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
 function linkTarget(file) {
   let p = file;
   for (let i = 0; i < 40; i++) {
-    let s = null;
+    let s;
     try {
       s = lstatSync(p);
     } catch {
@@ -12307,9 +12356,8 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
     writeFileSync(join3(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).
 ${browser_default.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`, { flag: "wx" });
   }
-  let r = null;
   try {
-    r = appendHeld(project, { kind: "release", who: by, ts, version: v.name, files, ...open2.length ? { open: open2 } : {}, text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
+    const r = appendHeld(project, { kind: "release", who: by, ts, version: v.name, files, ...open2.length ? { open: open2 } : {}, text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
     if (!r.ok) throw new Refused(r.why, r.fix);
   } catch (e) {
     if (!adopted) rmSync(join3(v.dir, RELEASE), { force: true });
@@ -12884,7 +12932,7 @@ function view(project, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}
   const passedIn = (from, to) => newest.filter(({ l, at }) => l.kind === "verdict" && l.result === "pass" && at > from && at <= to).length;
   const t = Date.parse(now);
   const star = contract2?.northStar ?? {};
-  let altered = [];
+  let altered;
   try {
     altered = verify2(project, chain.ok ? st.releases : null);
   } catch (e) {
@@ -13282,7 +13330,7 @@ function claudeOn(project) {
 }
 
 // core/setup.mjs
-import { cpSync, existsSync as existsSync6, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync6, readdirSync as readdirSync5, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, existsSync as existsSync6, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readdirSync as readdirSync5, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync4, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename as basename2, dirname as dirname5, join as join6, relative as relative2, resolve as resolve3 } from "node:path";
 var RUNS = ["people", "agents", "jobs", "paid-models"];
 var Unanswered = class extends Refused {
@@ -13985,7 +14033,7 @@ async function main(argv2) {
   if (quiet) {
     try {
       const project2 = at ? openProject(at) : findProject();
-      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words2, input: () => readFileSync7(0, "utf8"), env: process.env });
+      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words2, input: () => readFileSync6(0, "utf8"), env: process.env });
     } catch (e) {
       if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
     }

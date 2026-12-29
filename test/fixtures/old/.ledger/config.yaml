@@ -1,0 +1,15 @@
+# Ledger project settings. Edit by hand, or switch modules with: ldgr module on|off <id>
+name: old-split
+modules:
+  - knowledge
+  - reports
+  - sessions
+  - sources
+  - standards
+answers:
+  runs:
+    - agents
+  recheck: no
+  research: yes
+  journey: no
+  claude: no

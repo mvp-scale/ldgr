@@ -28,7 +28,7 @@ function trustTile(S, ui) {
   return tile('Trust', String(matched), `/${total} claims replay`, bar([[(100 * matched) / total, 'var(--good)'], [(100 * changed.length) / total, 'var(--amber)']], '', `${matched} of ${total} claims replay`), note, { says: r.says, tip: changed.length ? 'changed: ' + changed.map(str).join(', ') : '' });
 }
 
-function budgetTile(S, ui) {
+function budgetTile(S) {
   const { total, spent, uncosted, reserved, guard, left, says } = budget(S);
   const top = Math.max(guard ?? 0, total + reserved, 0.000001), pct = (n) => (100 * n) / top;
   const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? `<i class="guard" style="left:${Math.min(99.4, pct(guard)).toFixed(2)}%" title="${E('limit ' + money(guard))}"></i>` : '', `${spent} spent of ${money(guard)}`);

@@ -131,7 +131,7 @@ export function view(project, { now = new Date().toISOString() } = {}) {
   const passedIn = (from, to) => newest.filter(({ l, at }) => l.kind === 'verdict' && l.result === 'pass' && at > from && at <= to).length;
   const t = Date.parse(now);
   const star = contract?.northStar ?? {};
-  let altered = [];
+  let altered;
   try { altered = verify(project, chain.ok ? st.releases : null); } catch (e) { altered = [e.message]; }
   const wants = [
     ...(chain.ok ? [] : [{ type: 'Fix', owner: true, tone: 'stop', why: `The ledger does not replay: ${chain.error}`, href: '#/overview', id: '' }]),

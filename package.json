@@ -16,10 +16,14 @@
     "test:built": "LDGR_TEST_BUILT=1 node --test test/*.test.mjs",
     "bundle": "node scripts/bundle.mjs",
     "check": "node test/harness/check.mjs",
-    "check:proof": "node test/harness/check.mjs --proof"
+    "check:proof": "node test/harness/check.mjs --proof",
+    "lint": "eslint adapters bin core modules console && node scripts/ceilings.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
     "yaml": "^2.5.0"
   },
   "files": [

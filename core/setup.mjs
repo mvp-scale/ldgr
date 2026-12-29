@@ -1,6 +1,6 @@
 // Setting a project up, and switching modules later. A few plain questions decide the modules: each module says which answers turn it
 // on, so nothing here names one. Nothing a user wrote is ever overwritten, and everything is checked before anything is written.
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import YAML from 'yaml';
 import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';

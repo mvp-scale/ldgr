@@ -2,6 +2,8 @@
 
 Written by the lead, checked by a Fable agent that did not write it; its main faults were typed again by the lead and hold. No mark: works today. `+` is proposed and not built. `…` is shortened.
 
+Typed in order by `test/calls.test.mjs`, which found what the menu leaves out: the owner's yes to a tool is taken only once its recon has passed (T3 is started, done and graded first); T2 is filed by nobody; the lock needs T2 passed too; and a wave waits today only when a task in it names the area.
+
 ```
 START  the owner, once, in their own terminal
   ldgr init

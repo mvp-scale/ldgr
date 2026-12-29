@@ -1,5 +1,5 @@
 // Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
-import { E, obj, num, str, plural, money, on, card, cmd, needs, budget, tells, aside, sentences } from './lib.js';
+import { E, obj, num, str, plural, money, on, card, cmd, budget, tells, aside, sentences } from './lib.js';
 import how from './pages/how.js';
 import overview from './pages/overview.js';
 import board from './pages/board.js';

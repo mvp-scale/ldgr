@@ -1,0 +1,59 @@
+# The ledger's rules. The engine (core/engine.mjs) enforces the day-one list; a test holds the two equal. Change them in a new version.
+# Modules add their own rules while they are on; `ldgr view` lists what is in force.
+purpose: One append-only file records who did what, where, when, and the evidence. Any agent or person can pick up from it.
+structure:
+  wave: W<n>, a batch of tasks worked with one agent's context; closed only by a ceremony
+  task: T<n>, with title, acceptance criteria, needs and optional steps
+  step: a small ordered piece of a task, done by the same agent
+  bug: B<n>, a task plus severity, blast radius and the evidence that it fails
+  ceremony: C<n>, reviews a finished wave (patterns, stale work, opportunities, focus) and closes it
+  opportunity: I<n>, a pooled improvement; becomes work only when a task cites it
+  decision: D<n>, settled with evidence; reopened only with new evidence
+  line: L<n>, one record; everything above is told in lines
+focus:
+  focus: by default the order filed; a ceremony may append a focus line that moves work up, with the reason and evidence
+  order: the next task is computed; there is no typed task priority
+bugs:
+  severity: [high, medium, low]
+  blast: [code, component, container, system]
+  priority: computed, never typed; P1 only when severity is high and blast is container or wider; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
+  block_is_not_a_bug: a block is the reason work stopped; it becomes a bug only when evidence shows a defect
+  routing: a high bug becomes a task; low and medium go to the pool
+done_and_validators:
+  done: cites evidence; a task that names a validator needs that validator's receipt
+  exception: a failing validator refuses done unless an exception line gives the reason and evidence
+enforcement:
+  modes: [warn, enforce]
+  warn: the line goes through and a warning line is appended with the rule, what was wrong and the fix
+  promotion: after warning on 3 separate tasks a rule shows ready to enforce; a decision line citing those warnings turns it on
+  ready_after: 3
+  day_one:
+    why: letting these through costs more to undo than stopping now
+    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, bad-block-type, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule, bad-used]
+  advice: a warning about money already spent is never enforced; what was spent is recorded
+  imported: a line imported from an older ledger records history; it never warns and is not refused for missing evidence
+limits:
+  why: a line is read by every agent after it; detail lives in a file the line names
+  text: 200
+  field: 500
+  evidence: 10
+  notes: 5
+  over: text, a field or evidence over its limit is refused and nothing is written; an agent's notes past the limit, counted per task since it was last started, warn
+stale:
+  rule: a task in progress with no new line past the window is flagged, so another agent may take it over; a ceremony decides whether it still matters
+  window_hours: 48
+five_rules:
+  - One line per fact, appended, never edited.
+  - No evidence, no decision.
+  - Completed is not closed; only a ceremony closes a wave.
+  - A miss is a post-mortem, not an automatic new task.
+  - Never read the whole file; the reader answers one question.
+line:
+  always: [id, ts, kind, who, text, prev]
+  prev: the sha256 of the line before it exactly as written, so an edited, removed or moved line breaks the chain
+  head_pin: ledger.jsonl.head holds the line count, the last line's hash and the file size, so a truncated file is refused
+  release: each released contract version is recorded here with the fingerprint of every file, and checked against it
+  ts: ISO 8601 UTC with milliseconds and Z
+states:
+  task: open, in_progress, completed (done, not yet judged), passed, failed; also blocked, retry, dropped
+  wave: open until every member is passed, dropped, or failed with its post-mortem; then completed; closed only by a ceremony

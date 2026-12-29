@@ -1,5 +1,6 @@
 // node compare.mjs <run folder> <run folder>      Says what changed between two runs: map rows, marks, tokens, time and size.
 // A run folder is one under runs/; its name alone is enough. Ends with exit 0 when no result and no token count changed, else 1.
+// Two runs that counted different reading are compared by their rows only.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -18,6 +19,13 @@ const tally = (R) => ['passed', 'failed', 'not built yet', 'not tested', 'not re
 console.log(`\nMap rows\n  earlier: ${tally(A)}\n  later:   ${tally(B)}`);
 console.log(moved.length ? `  ${moved.length} rows changed result:` : '  no row changed result');
 for (const id of moved) console.log(`    ${pad(id, 5)} ${A.results[id]?.result ?? 'absent'} -> ${B.results[id]?.result ?? 'absent'}\n          ${String(B.results[id]?.note ?? '').slice(0, 200)}`);
+// A run that does not say whose reading it counted also counted the script's own checks: its tokens cannot be set beside an agents-only run's.
+if (A.meta.counted !== B.meta.counted) {
+  console.log(`\nRows only: ${A.meta.counted ? 'the later' : 'the earlier'} run counted the script's own reading in its tokens, so tokens, marks, sizes and times are not compared.`);
+  console.log(moved.length ? `Changed: ${moved.length} rows.` : 'No row changed result.');
+  process.exit(moved.length ? 1 : 0);
+}
+
 const marks = Object.keys({ ...A.M, ...B.M }).filter((k) => A.M[k]?.ok !== B.M[k]?.ok);
 console.log(marks.length ? `  marks that changed: ${marks.map((k) => `${k} ${A.M[k]?.ok ? 'passed' : 'failed'} -> ${B.M[k]?.ok ? 'passed' : 'failed'}`).join(', ')}` : '  no mark changed');
 

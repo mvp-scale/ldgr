@@ -1,5 +1,5 @@
 // How it works: one task's story in four steps, and how a large problem is broken down.
-import { E, arr, obj, num, plural, on, mod, card, badge, str, short, aside, sentences } from '../lib.js';
+import { E, arr, obj, num, plural, mod, card, badge, str, short, aside, sentences } from '../lib.js';
 
 /** The story, one screen for each letter. The commands in `type` each add a line, in order, in one project; those in `read` only look.
  *  `record` is what the command at `key` stores, without its time and its link to the line before; `checks` is what the tool does

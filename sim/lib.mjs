@@ -49,6 +49,15 @@ export function copies(lines) {
   return [...at].filter(([, p]) => p.length > 1);
 }
 
+// ---- who typed it
+/** The script itself, looking or trying a move so that a check can judge the answer. */
+export const TESTER = 'test';
+/** Keeps one command for calls.jsonl. `by` says who typed it, an agent's session or `test`, and only an agent's answer is sorted and
+ *  counted: what the checks read is no part of what a task costs an agent to read. */
+export function keep(calls, c, session, sentences) {
+  calls.push(session ? { ...c, by: session.id, b: classify(session, c.verb, c.out, sentences) } : { ...c, by: TESTER });
+}
+
 // ---- what was read, sorted
 /** Sorts one printed answer for one agent session: characters of new words, repeated words, new how-to, repeated how-to; the rest is state. */
 export function classify(sess, verb, out, sentences) {

@@ -1,0 +1,4043 @@
+{
+ "name": "old-split",
+ "built": "2027-01-01T00:00:00.000Z",
+ "contract": "v1.0",
+ "last": "2026-12-29T21:15:11.194Z",
+ "chain": {
+  "ok": true,
+  "lines": 111,
+  "head": "a07d7a846d41",
+  "error": null
+ },
+ "north_star": {
+  "name": "old-split",
+  "statement": "",
+  "positioning": ""
+ },
+ "modules_on": [
+  "knowledge",
+  "reports",
+  "sessions",
+  "sources",
+  "standards"
+ ],
+ "counts": {
+  "total": 18,
+  "passed": 3,
+  "live": 7,
+  "awaiting": 1,
+  "stuck": 2,
+  "ready": 5,
+  "waves": {
+   "W1": {
+    "passed": 1,
+    "total": 2
+   },
+   "W2": {
+    "passed": 0,
+    "total": 2
+   },
+   "W3": {
+    "passed": 0,
+    "total": 0
+   },
+   "W4": {
+    "passed": 0,
+    "total": 0
+   },
+   "~none": {
+    "passed": 2,
+    "total": 14
+   }
+  },
+  "goals": {
+   "G1": {
+    "passed": 3,
+    "total": 18,
+    "tasks": [
+     "T1",
+     "T2",
+     "T6",
+     "T7",
+     "T8",
+     "T9",
+     "T10",
+     "T11",
+     "T12",
+     "T13",
+     "T14",
+     "T15",
+     "T16",
+     "T17",
+     "T18",
+     "T19",
+     "T21",
+     "T22"
+    ]
+   },
+   "G2": {
+    "passed": 0,
+    "total": 15,
+    "tasks": [
+     "T1",
+     "T2",
+     "T7",
+     "T8",
+     "T9",
+     "T11",
+     "T12",
+     "T13",
+     "T15",
+     "T16",
+     "T17",
+     "T18",
+     "T19",
+     "T21",
+     "T22"
+    ]
+   },
+   "G3": {
+    "passed": 0,
+    "total": 15,
+    "tasks": [
+     "T1",
+     "T2",
+     "T7",
+     "T8",
+     "T9",
+     "T11",
+     "T12",
+     "T13",
+     "T15",
+     "T16",
+     "T17",
+     "T18",
+     "T19",
+     "T21",
+     "T22"
+    ]
+   }
+  },
+  "needs_you": 4,
+  "says": {
+   "total": "Every task filed, except dropped ones.",
+   "passed": "Tasks a different agent passed.",
+   "live": "Tasks an agent is working on.",
+   "awaiting": "Tasks done and waiting for a different agent to grade them.",
+   "stuck": "Tasks that are blocked, or failed and not yet explained.",
+   "ready": "Tasks that can be started now.",
+   "needs_you": "What only the owner can settle: a yes, an answer, or money and records at risk."
+  }
+ },
+ "velocity": {
+  "last7": 3,
+  "prev7": 0,
+  "says": "Tasks a different agent passed in the last seven days."
+ },
+ "attention": [
+  {
+   "type": "Blocked",
+   "tone": "stop",
+   "why": "T13 is blocked (decision): Who pays the odd cent?",
+   "href": "#/task/T13",
+   "id": "T13",
+   "you": true
+  },
+  {
+   "type": "Blocked",
+   "tone": "stop",
+   "why": "T19 is blocked (decision): Which rounding?",
+   "href": "#/task/T19",
+   "id": "T19",
+   "you": true
+  },
+  {
+   "type": "Grade",
+   "tone": "warn",
+   "why": "T2 is done, waiting for another agent's verdict",
+   "href": "#/task/T2",
+   "id": "T2"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T1 is stalled: no update since 2026-12-29",
+   "href": "#/task/T1",
+   "id": "T1"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T8 is stalled: no update since 2026-12-29",
+   "href": "#/task/T8",
+   "id": "T8"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T11 is stalled: no update since 2026-12-29",
+   "href": "#/task/T11",
+   "id": "T11"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T15 is stalled: no update since 2026-12-29",
+   "href": "#/task/T15",
+   "id": "T15"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T16 is stalled: no update since 2026-12-29",
+   "href": "#/task/T16",
+   "id": "T16"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T21 is stalled: no update since 2026-12-29",
+   "href": "#/task/T21",
+   "id": "T21"
+  },
+  {
+   "type": "Late",
+   "tone": "warn",
+   "why": "T22 is stalled: no update since 2026-12-29",
+   "href": "#/task/T22",
+   "id": "T22"
+  },
+  {
+   "type": "Approve",
+   "tone": "warn",
+   "why": "steps-unfinished has warned on 5 tasks: ready to enforce if the owner approves",
+   "href": "#/rules",
+   "id": "steps-unfinished",
+   "you": true
+  },
+  {
+   "type": "Approve",
+   "tone": "warn",
+   "why": "no-aim has warned on 4 tasks: ready to enforce if the owner approves",
+   "href": "#/rules",
+   "id": "no-aim",
+   "you": true
+  },
+  {
+   "type": "Note",
+   "tone": "info",
+   "why": "T12 is answered, ready to carry on: ana goes on with it (answered by cy (not signed))",
+   "href": "#/task/T12",
+   "id": "T12",
+   "note": true
+  },
+  {
+   "type": "Note",
+   "tone": "info",
+   "why": "Goal G1 has never been measured: bills that do not add up",
+   "href": "#/goals",
+   "id": "G1",
+   "note": true
+  },
+  {
+   "type": "Note",
+   "tone": "info",
+   "why": "Goal G2 has never been measured: shares not sent",
+   "href": "#/goals",
+   "id": "G2",
+   "note": true
+  },
+  {
+   "type": "Note",
+   "tone": "info",
+   "why": "Goal G3 has never been measured: shares not sent",
+   "href": "#/goals",
+   "id": "G3",
+   "note": true
+  }
+ ],
+ "next": [
+  "T12",
+  "T7",
+  "T9",
+  "T17",
+  "T18"
+ ],
+ "left": {
+  "tasks": {
+   "passed": 3,
+   "left": 15
+  },
+  "steps": {
+   "closed": 3,
+   "open": 27
+  },
+  "phases": [],
+  "adrift": null,
+  "typical": {
+   "of": 3,
+   "attempts": {
+    "mid": 1,
+    "n": 3
+   },
+   "seconds": {
+    "mid": 0.08,
+    "n": 3
+   },
+   "tokens": {
+    "mid": null,
+    "n": 0
+   },
+   "usd": {
+    "mid": null,
+    "n": 0
+   },
+   "says": {
+    "attempts": "How many times a task was started before it passed.",
+    "seconds": "From a task's first start to its last finish, waiting included.",
+    "tokens": "Tokens recorded on a task.",
+    "usd": "Cost recorded on a task."
+   }
+  }
+ },
+ "focus": {
+  "order": [],
+  "text": ""
+ },
+ "tasks": [
+  {
+   "id": "T1",
+   "title": "Taken over in hand",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ben",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:09.295Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.347Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Taken over in hand",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:04.625Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T1 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:04.723Z",
+     "kind": "start",
+     "who": "ben",
+     "text": "T1 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.216Z",
+     "kind": "handoff",
+     "who": "ana",
+     "text": "handoff: prove it",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.295Z",
+     "kind": "handoff",
+     "who": "ana",
+     "text": "handoff: prove it",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T2",
+   "title": "Stepped by another",
+   "why": "",
+   "status": "completed",
+   "lane": "awaiting",
+   "tone": "warn",
+   "label": "Awaiting verdict",
+   "detail": "done, not yet judged",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": true
+    },
+    {
+     "text": "prove it",
+     "done": true
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [
+    {
+     "type": "commit",
+     "ref": "1a2b3c4"
+    }
+   ],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:05.225Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.427Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Stepped by another",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:04.909Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T2 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.011Z",
+     "kind": "step",
+     "who": "ben",
+     "text": "T2 step 1",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.093Z",
+     "kind": "step",
+     "who": "ben",
+     "text": "T2 step 2",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.225Z",
+     "kind": "done",
+     "who": "ben",
+     "text": "T2 completed",
+     "evidence": [
+      {
+       "type": "commit",
+       "ref": "1a2b3c4"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:05.225Z",
+     "kind": "warning",
+     "who": "ben",
+     "text": "T2 is held by ana",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T3",
+   "title": "Dropped in hand",
+   "why": "",
+   "status": "dropped",
+   "lane": "dropped",
+   "tone": "quiet",
+   "label": "Dropped",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:05.458Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.503Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Dropped in hand",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.326Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T3 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.458Z",
+     "kind": "drop",
+     "who": "ben",
+     "text": "not wanted",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T4",
+   "title": "Dropped before grading",
+   "why": "",
+   "status": "dropped",
+   "lane": "dropped",
+   "tone": "quiet",
+   "label": "Dropped",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [
+    {
+     "type": "command",
+     "ref": "npm test"
+    }
+   ],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:05.751Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.578Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Dropped before grading",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.553Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T4 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.645Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T4 completed",
+     "evidence": [
+      {
+       "type": "command",
+       "ref": "npm test"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:05.645Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T4 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.751Z",
+     "kind": "drop",
+     "who": "ben",
+     "text": "not wanted",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T5",
+   "title": "Dropped after failing",
+   "why": "",
+   "status": "dropped",
+   "lane": "dropped",
+   "tone": "quiet",
+   "label": "Dropped",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [
+    {
+     "type": "test",
+     "ref": "missing.test.mjs"
+    }
+   ],
+   "verdict": {
+    "result": "fail",
+    "who": "ben",
+    "ts": "2026-12-29T21:15:06.020Z"
+   },
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:06.099Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.653Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Dropped after failing",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.832Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T5 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:05.913Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T5 completed",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:05.913Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T5 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.020Z",
+     "kind": "verdict",
+     "who": "ben",
+     "text": "a cent is lost",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:06.099Z",
+     "kind": "drop",
+     "who": "ana",
+     "text": "given up",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T6",
+   "title": "Retried with no reason",
+   "why": "",
+   "status": "passed",
+   "lane": "passed",
+   "tone": "good",
+   "label": "Passed",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 2,
+   "notes": [],
+   "evidence": [
+    {
+     "type": "test",
+     "ref": "missing.test.mjs"
+    }
+   ],
+   "verdict": {
+    "result": "pass",
+    "who": "ben",
+    "ts": "2026-12-29T21:15:06.621Z"
+   },
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:06.702Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.728Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Retried with no reason",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.180Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T6 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.268Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T6 completed",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:06.268Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T6 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.368Z",
+     "kind": "verdict",
+     "who": "ben",
+     "text": "a cent is lost",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:06.446Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T6 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.531Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T6 completed",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:06.531Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T6 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.621Z",
+     "kind": "verdict",
+     "who": "ben",
+     "text": "T6 pass",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:06.702Z",
+     "kind": "postmortem",
+     "who": "ben",
+     "text": "rounded each share alone",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "T7",
+   "title": "Needed first",
+   "why": "",
+   "status": "ready",
+   "lane": "open",
+   "tone": "ready",
+   "label": "Ready",
+   "detail": "",
+   "blocker": null,
+   "who": null,
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 0,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:03.934Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:03.934Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Needed first",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T8",
+   "title": "Started too early",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [
+    {
+     "id": "T7",
+     "title": "Needed first",
+     "label": "Ready"
+    }
+   ],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:06.775Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.035Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Started too early",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.775Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T8 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.775Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T8 needs T7, which is open",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T9",
+   "title": "Left open",
+   "why": "",
+   "status": "ready",
+   "lane": "open",
+   "tone": "ready",
+   "label": "Ready",
+   "detail": "",
+   "blocker": null,
+   "who": null,
+   "wave": "W1",
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 0,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:04.183Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.183Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Left open",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T10",
+   "title": "Graded by noter",
+   "why": "",
+   "status": "passed",
+   "lane": "passed",
+   "tone": "good",
+   "label": "Passed",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": "W1",
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [
+    "give odd cents to the first"
+   ],
+   "evidence": [
+    {
+     "type": "url",
+     "ref": "https://example.com/page"
+    }
+   ],
+   "verdict": {
+    "result": "pass",
+    "who": "cy",
+    "ts": "2026-12-29T21:15:07.134Z"
+   },
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:07.134Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.256Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Graded by noter",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.876Z",
+     "kind": "note",
+     "who": "cy",
+     "text": "give odd cents to the first",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:06.959Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T10 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.038Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T10 completed",
+     "evidence": [
+      {
+       "type": "url",
+       "ref": "https://example.com/page"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:07.038Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T10 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.134Z",
+     "kind": "verdict",
+     "who": "cy",
+     "text": "T10 pass",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "missing.test.mjs"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "T11",
+   "title": "Restarted while asking",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ben",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:07.465Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.330Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Restarted while asking",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.303Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T11 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.385Z",
+     "kind": "block",
+     "who": "ana",
+     "text": "Round half up or to even?",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.465Z",
+     "kind": "start",
+     "who": "ben",
+     "text": "T11 started",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T12",
+   "title": "Answered by agent",
+   "why": "",
+   "status": "answered",
+   "lane": "open",
+   "tone": "ready",
+   "label": "Answered, ready to carry on",
+   "detail": "answered by cy (not signed): euros",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:07.702Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.404Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Answered by agent",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.544Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T12 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.623Z",
+     "kind": "block",
+     "who": "ana",
+     "text": "Which currency first?",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.702Z",
+     "kind": "reply",
+     "who": "cy",
+     "text": "euros (not signed)",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T13",
+   "title": "Still asking",
+   "why": "",
+   "status": "blocked",
+   "lane": "needs",
+   "tone": "stop",
+   "label": "Blocked",
+   "detail": "Who pays the odd cent?",
+   "blocker": "decision",
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:07.868Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.477Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Still asking",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.784Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T13 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.868Z",
+     "kind": "block",
+     "who": "ana",
+     "text": "Who pays the odd cent?",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T14",
+   "title": "Proof not there",
+   "why": "",
+   "status": "passed",
+   "lane": "passed",
+   "tone": "good",
+   "label": "Passed",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [
+    {
+     "type": "file",
+     "ref": "no/such/notes.md"
+    }
+   ],
+   "verdict": {
+    "result": "pass",
+    "who": "ben",
+    "ts": "2026-12-29T21:15:08.128Z"
+   },
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:08.128Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:04.551Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Proof not there",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:07.952Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T14 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:08.032Z",
+     "kind": "done",
+     "who": "ana",
+     "text": "T14 completed",
+     "evidence": [
+      {
+       "type": "file",
+       "ref": "no/such/notes.md"
+      }
+     ]
+    },
+    {
+     "ts": "2026-12-29T21:15:08.032Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T14 is done with step 1 of 2 still open",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:08.128Z",
+     "kind": "verdict",
+     "who": "ben",
+     "text": "T14 pass",
+     "evidence": [
+      {
+       "type": "test",
+       "ref": "no/such.test.mjs"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "T15",
+   "title": "First of the wave",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ana",
+   "wave": "W2",
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:08.353Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:08.278Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "First of the wave",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:08.353Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T15 started",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T16",
+   "title": "Unresearched area",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "cy",
+   "wave": "W2",
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [
+    "sms"
+   ],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [
+    {
+     "area": "sms",
+     "id": null,
+     "pick": null,
+     "current": true
+    }
+   ],
+   "last": "2026-12-29T21:15:08.506Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:08.435Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Unresearched area",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:08.506Z",
+     "kind": "start",
+     "who": "cy",
+     "text": "T16 started",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T17",
+   "title": "Typed twice",
+   "why": "",
+   "status": "ready",
+   "lane": "open",
+   "tone": "ready",
+   "label": "Ready",
+   "detail": "",
+   "blocker": null,
+   "who": null,
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 0,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:08.587Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:08.587Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Typed twice",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T18",
+   "title": "Typed twice",
+   "why": "",
+   "status": "ready",
+   "lane": "open",
+   "tone": "ready",
+   "label": "Ready",
+   "detail": "",
+   "blocker": null,
+   "who": null,
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 0,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:08.661Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:08.661Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Typed twice",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T19",
+   "title": "Asked about by another",
+   "why": "",
+   "status": "blocked",
+   "lane": "needs",
+   "tone": "stop",
+   "label": "Blocked",
+   "detail": "Which rounding?",
+   "blocker": "decision",
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:10.325Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:09.544Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Asked about by another",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.544Z",
+     "kind": "warning",
+     "who": "lead",
+     "text": "a task names the goal it moves",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.241Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T19 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.325Z",
+     "kind": "block",
+     "who": "ben",
+     "text": "Which rounding?",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T20",
+   "title": "Dropped while asking",
+   "why": "",
+   "status": "dropped",
+   "lane": "dropped",
+   "tone": "quiet",
+   "label": "Dropped",
+   "detail": "",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:10.603Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:09.640Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Dropped while asking",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.640Z",
+     "kind": "warning",
+     "who": "lead",
+     "text": "a task names the goal it moves",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.433Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T20 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.518Z",
+     "kind": "block",
+     "who": "ana",
+     "text": "Which currency?",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.603Z",
+     "kind": "drop",
+     "who": "ben",
+     "text": "not wanted",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T21",
+   "title": "Answered, then taken",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ben",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": false
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:10.935Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:09.737Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Answered, then taken",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.737Z",
+     "kind": "warning",
+     "who": "lead",
+     "text": "a task names the goal it moves",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.686Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T21 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.769Z",
+     "kind": "block",
+     "who": "ana",
+     "text": "Who pays first?",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.852Z",
+     "kind": "reply",
+     "who": "cy",
+     "text": "the host (not signed)",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:10.935Z",
+     "kind": "start",
+     "who": "ben",
+     "text": "T21 started",
+     "evidence": []
+    }
+   ]
+  },
+  {
+   "id": "T22",
+   "title": "Step typed twice",
+   "why": "",
+   "status": "in_progress",
+   "lane": "in_progress",
+   "tone": "warn",
+   "label": "Stalled",
+   "detail": "no update since 2026-12-29",
+   "blocker": null,
+   "who": "ana",
+   "wave": null,
+   "stage": null,
+   "domain": null,
+   "capability": null,
+   "goal": null,
+   "steps": [
+    {
+     "text": "build it",
+     "done": true
+    },
+    {
+     "text": "prove it",
+     "done": false
+    }
+   ],
+   "acceptance": [
+    "the cents add up"
+   ],
+   "needs": [],
+   "validator": null,
+   "priority": null,
+   "severity": null,
+   "blast": null,
+   "attempts": 1,
+   "notes": [],
+   "evidence": [],
+   "verdict": null,
+   "used": {
+    "tokens": null,
+    "model": null,
+    "price": null
+   },
+   "rerun": null,
+   "claim": null,
+   "claim_changed": false,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "parts": [],
+   "last": "2026-12-29T21:15:11.194Z",
+   "history": [
+    {
+     "ts": "2026-12-29T21:15:09.827Z",
+     "kind": "task",
+     "who": "lead",
+     "text": "Step typed twice",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:09.827Z",
+     "kind": "warning",
+     "who": "lead",
+     "text": "a task names the goal it moves",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:11.014Z",
+     "kind": "start",
+     "who": "ana",
+     "text": "T22 started",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:11.107Z",
+     "kind": "step",
+     "who": "ana",
+     "text": "T22 step 1",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:11.194Z",
+     "kind": "step",
+     "who": "ana",
+     "text": "T22 step 1",
+     "evidence": []
+    },
+    {
+     "ts": "2026-12-29T21:15:11.194Z",
+     "kind": "warning",
+     "who": "ana",
+     "text": "T22 closes step 1 after step 1",
+     "evidence": []
+    }
+   ]
+  }
+ ],
+ "lanes": [
+  {
+   "id": "needs",
+   "title": "Stuck",
+   "says": "Tasks that are blocked, or failed and not yet explained."
+  },
+  {
+   "id": "open",
+   "title": "Open",
+   "says": "Tasks nobody is working on: ready, waiting, or to be tried again."
+  },
+  {
+   "id": "in_progress",
+   "title": "In progress",
+   "says": "Tasks an agent is working on."
+  },
+  {
+   "id": "awaiting",
+   "title": "Awaiting verdict",
+   "says": "Tasks done and waiting for a different agent to grade them."
+  },
+  {
+   "id": "passed",
+   "title": "Passed",
+   "says": "Tasks a different agent passed."
+  }
+ ],
+ "waves": [
+  {
+   "id": "W1",
+   "title": "Split",
+   "goal": "A bill is split",
+   "status": "closed",
+   "tasks": [
+    "T9",
+    "T10"
+   ],
+   "passed": 1,
+   "budget": null,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "gate": "started",
+   "waits": []
+  },
+  {
+   "id": "W2",
+   "title": "Send",
+   "goal": "A share is sent",
+   "status": "open",
+   "tasks": [
+    "T15",
+    "T16"
+   ],
+   "passed": 0,
+   "budget": null,
+   "usd": null,
+   "areas": [
+    "sms"
+   ],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "gate": "started",
+   "waits": []
+  },
+  {
+   "id": "W3",
+   "title": "Twice",
+   "goal": "Typed twice",
+   "status": "open",
+   "tasks": [],
+   "passed": 0,
+   "budget": null,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "gate": "ready",
+   "waits": []
+  },
+  {
+   "id": "W4",
+   "title": "Twice",
+   "goal": "Typed twice",
+   "status": "open",
+   "tasks": [],
+   "passed": 0,
+   "budget": null,
+   "usd": null,
+   "areas": [],
+   "moves": [
+    "G1",
+    "G2",
+    "G3"
+   ],
+   "practices": [
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5"
+   ],
+   "gate": "ready",
+   "waits": []
+  }
+ ],
+ "decisions": [
+  {
+   "id": "D4",
+   "ts": "2026-12-29T21:15:08.991Z",
+   "who": "lead",
+   "text": "round half to even",
+   "evidence": [
+    {
+     "type": "url",
+     "ref": "https://example.com/rounding"
+    }
+   ],
+   "rule": null,
+   "mode": null,
+   "areas": [],
+   "superseded": false,
+   "pick": null,
+   "over": [],
+   "from": null,
+   "proposed": null,
+   "approves": [],
+   "approved": null,
+   "replaces": [],
+   "replaced_by": null,
+   "signed": null
+  },
+  {
+   "id": "D3",
+   "ts": "2026-12-29T21:15:08.911Z",
+   "who": "lead",
+   "text": "round half to even",
+   "evidence": [
+    {
+     "type": "url",
+     "ref": "https://example.com/rounding"
+    }
+   ],
+   "rule": null,
+   "mode": null,
+   "areas": [],
+   "superseded": false,
+   "pick": null,
+   "over": [],
+   "from": null,
+   "proposed": null,
+   "approves": [],
+   "approved": null,
+   "replaces": [],
+   "replaced_by": null,
+   "signed": null
+  },
+  {
+   "id": "D2",
+   "ts": "2026-12-29T21:15:03.228Z",
+   "who": "owner",
+   "text": "yes, build on it",
+   "evidence": [
+    {
+     "type": "command",
+     "ref": "read the notes"
+    }
+   ],
+   "rule": null,
+   "mode": null,
+   "areas": [],
+   "superseded": false,
+   "pick": null,
+   "over": [],
+   "from": null,
+   "proposed": null,
+   "approves": [
+    "database"
+   ],
+   "approved": null,
+   "replaces": [],
+   "replaced_by": null,
+   "signed": true
+  },
+  {
+   "id": "D1",
+   "ts": "2026-12-29T21:15:02.944Z",
+   "who": "lead",
+   "text": "one place for the bills",
+   "evidence": [
+    {
+     "type": "url",
+     "ref": "https://example.com/postgres"
+    }
+   ],
+   "rule": null,
+   "mode": null,
+   "areas": [
+    "database"
+   ],
+   "superseded": false,
+   "pick": "Postgres",
+   "over": [],
+   "from": null,
+   "proposed": null,
+   "approves": [],
+   "approved": {
+    "id": "D2",
+    "who": "owner",
+    "ts": "2026-12-29T21:15:03.228Z"
+   },
+   "replaces": [],
+   "replaced_by": null,
+   "signed": null
+  }
+ ],
+ "exceptions": [],
+ "failures": [
+  {
+   "id": "L47",
+   "task": "T6",
+   "ts": "2026-12-29T21:15:06.368Z",
+   "who": "ben",
+   "text": "a cent is lost",
+   "unmet": [
+    "1. the cents add up"
+   ],
+   "broke": [],
+   "evidence": [
+    {
+     "type": "test",
+     "ref": "missing.test.mjs"
+    }
+   ],
+   "because": {
+    "id": "L52",
+    "ts": "2026-12-29T21:15:06.702Z",
+    "who": "ben",
+    "text": "rounded each share alone",
+    "cause": "skill",
+    "resolution": "fixed"
+   }
+  },
+  {
+   "id": "L42",
+   "task": "T5",
+   "ts": "2026-12-29T21:15:06.020Z",
+   "who": "ben",
+   "text": "a cent is lost",
+   "unmet": [
+    "1. the cents add up"
+   ],
+   "broke": [],
+   "evidence": [
+    {
+     "type": "test",
+     "ref": "missing.test.mjs"
+    }
+   ],
+   "because": null
+  }
+ ],
+ "feed": [
+  {
+   "id": "L111",
+   "ts": "2026-12-29T21:15:11.194Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T22 closes step 1 after step 1",
+   "task": "T22"
+  },
+  {
+   "id": "L110",
+   "ts": "2026-12-29T21:15:11.194Z",
+   "kind": "step",
+   "who": "ana",
+   "text": "T22 step 1",
+   "task": "T22"
+  },
+  {
+   "id": "L109",
+   "ts": "2026-12-29T21:15:11.107Z",
+   "kind": "step",
+   "who": "ana",
+   "text": "T22 step 1",
+   "task": "T22"
+  },
+  {
+   "id": "L108",
+   "ts": "2026-12-29T21:15:11.014Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T22 started",
+   "task": "T22"
+  },
+  {
+   "id": "L107",
+   "ts": "2026-12-29T21:15:10.935Z",
+   "kind": "start",
+   "who": "ben",
+   "text": "T21 started",
+   "task": "T21"
+  },
+  {
+   "id": "L106",
+   "ts": "2026-12-29T21:15:10.852Z",
+   "kind": "reply",
+   "who": "cy",
+   "text": "the host (not signed)",
+   "task": "T21"
+  },
+  {
+   "id": "L105",
+   "ts": "2026-12-29T21:15:10.769Z",
+   "kind": "block",
+   "who": "ana",
+   "text": "Who pays first?",
+   "task": "T21"
+  },
+  {
+   "id": "L104",
+   "ts": "2026-12-29T21:15:10.686Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T21 started",
+   "task": "T21"
+  },
+  {
+   "id": "L103",
+   "ts": "2026-12-29T21:15:10.603Z",
+   "kind": "drop",
+   "who": "ben",
+   "text": "not wanted",
+   "task": "T20"
+  },
+  {
+   "id": "L102",
+   "ts": "2026-12-29T21:15:10.518Z",
+   "kind": "block",
+   "who": "ana",
+   "text": "Which currency?",
+   "task": "T20"
+  },
+  {
+   "id": "L101",
+   "ts": "2026-12-29T21:15:10.433Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T20 started",
+   "task": "T20"
+  },
+  {
+   "id": "L100",
+   "ts": "2026-12-29T21:15:10.325Z",
+   "kind": "block",
+   "who": "ben",
+   "text": "Which rounding?",
+   "task": "T19"
+  },
+  {
+   "id": "L99",
+   "ts": "2026-12-29T21:15:10.241Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T19 started",
+   "task": "T19"
+  },
+  {
+   "id": "L98",
+   "ts": "2026-12-29T21:15:09.827Z",
+   "kind": "warning",
+   "who": "lead",
+   "text": "a task names the goal it moves",
+   "task": "T22"
+  },
+  {
+   "id": "L97",
+   "ts": "2026-12-29T21:15:09.827Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Step typed twice",
+   "task": "T22"
+  },
+  {
+   "id": "L96",
+   "ts": "2026-12-29T21:15:09.737Z",
+   "kind": "warning",
+   "who": "lead",
+   "text": "a task names the goal it moves",
+   "task": "T21"
+  },
+  {
+   "id": "L95",
+   "ts": "2026-12-29T21:15:09.737Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Answered, then taken",
+   "task": "T21"
+  },
+  {
+   "id": "L94",
+   "ts": "2026-12-29T21:15:09.640Z",
+   "kind": "warning",
+   "who": "lead",
+   "text": "a task names the goal it moves",
+   "task": "T20"
+  },
+  {
+   "id": "L93",
+   "ts": "2026-12-29T21:15:09.640Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Dropped while asking",
+   "task": "T20"
+  },
+  {
+   "id": "L92",
+   "ts": "2026-12-29T21:15:09.544Z",
+   "kind": "warning",
+   "who": "lead",
+   "text": "a task names the goal it moves",
+   "task": "T19"
+  },
+  {
+   "id": "L91",
+   "ts": "2026-12-29T21:15:09.544Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Asked about by another",
+   "task": "T19"
+  },
+  {
+   "id": "L90",
+   "ts": "2026-12-29T21:15:09.449Z",
+   "kind": "aim",
+   "who": "lead",
+   "text": "Shares are sent",
+   "task": null
+  },
+  {
+   "id": "L89",
+   "ts": "2026-12-29T21:15:09.374Z",
+   "kind": "aim",
+   "who": "lead",
+   "text": "Shares are sent",
+   "task": null
+  },
+  {
+   "id": "L88",
+   "ts": "2026-12-29T21:15:09.295Z",
+   "kind": "handoff",
+   "who": "ana",
+   "text": "handoff: prove it",
+   "task": "T1"
+  },
+  {
+   "id": "L87",
+   "ts": "2026-12-29T21:15:09.216Z",
+   "kind": "handoff",
+   "who": "ana",
+   "text": "handoff: prove it",
+   "task": "T1"
+  },
+  {
+   "id": "L86",
+   "ts": "2026-12-29T21:15:09.145Z",
+   "kind": "lesson",
+   "who": "ben",
+   "text": "Give odd cents to the first people",
+   "task": null
+  },
+  {
+   "id": "L85",
+   "ts": "2026-12-29T21:15:09.071Z",
+   "kind": "lesson",
+   "who": "ben",
+   "text": "Give odd cents to the first people",
+   "task": null
+  },
+  {
+   "id": "L84",
+   "ts": "2026-12-29T21:15:08.991Z",
+   "kind": "decision",
+   "who": "lead",
+   "text": "round half to even",
+   "task": null
+  },
+  {
+   "id": "L83",
+   "ts": "2026-12-29T21:15:08.911Z",
+   "kind": "decision",
+   "who": "lead",
+   "text": "round half to even",
+   "task": null
+  },
+  {
+   "id": "L82",
+   "ts": "2026-12-29T21:15:08.805Z",
+   "kind": "wave",
+   "who": "lead",
+   "text": "Twice",
+   "task": null
+  },
+  {
+   "id": "L81",
+   "ts": "2026-12-29T21:15:08.734Z",
+   "kind": "wave",
+   "who": "lead",
+   "text": "Twice",
+   "task": null
+  },
+  {
+   "id": "L80",
+   "ts": "2026-12-29T21:15:08.661Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Typed twice",
+   "task": "T18"
+  },
+  {
+   "id": "L79",
+   "ts": "2026-12-29T21:15:08.587Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Typed twice",
+   "task": "T17"
+  },
+  {
+   "id": "L78",
+   "ts": "2026-12-29T21:15:08.506Z",
+   "kind": "start",
+   "who": "cy",
+   "text": "T16 started",
+   "task": "T16"
+  },
+  {
+   "id": "L77",
+   "ts": "2026-12-29T21:15:08.435Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Unresearched area",
+   "task": "T16"
+  },
+  {
+   "id": "L76",
+   "ts": "2026-12-29T21:15:08.353Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T15 started",
+   "task": "T15"
+  },
+  {
+   "id": "L75",
+   "ts": "2026-12-29T21:15:08.278Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "First of the wave",
+   "task": "T15"
+  },
+  {
+   "id": "L74",
+   "ts": "2026-12-29T21:15:08.206Z",
+   "kind": "wave",
+   "who": "lead",
+   "text": "Send",
+   "task": null
+  },
+  {
+   "id": "L73",
+   "ts": "2026-12-29T21:15:08.128Z",
+   "kind": "verdict",
+   "who": "ben",
+   "text": "T14 pass",
+   "task": "T14"
+  },
+  {
+   "id": "L72",
+   "ts": "2026-12-29T21:15:08.032Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T14 is done with step 1 of 2 still open",
+   "task": "T14"
+  },
+  {
+   "id": "L71",
+   "ts": "2026-12-29T21:15:08.032Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T14 completed",
+   "task": "T14"
+  },
+  {
+   "id": "L70",
+   "ts": "2026-12-29T21:15:07.952Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T14 started",
+   "task": "T14"
+  },
+  {
+   "id": "L69",
+   "ts": "2026-12-29T21:15:07.868Z",
+   "kind": "block",
+   "who": "ana",
+   "text": "Who pays the odd cent?",
+   "task": "T13"
+  },
+  {
+   "id": "L68",
+   "ts": "2026-12-29T21:15:07.784Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T13 started",
+   "task": "T13"
+  },
+  {
+   "id": "L67",
+   "ts": "2026-12-29T21:15:07.702Z",
+   "kind": "reply",
+   "who": "cy",
+   "text": "euros (not signed)",
+   "task": "T12"
+  },
+  {
+   "id": "L66",
+   "ts": "2026-12-29T21:15:07.623Z",
+   "kind": "block",
+   "who": "ana",
+   "text": "Which currency first?",
+   "task": "T12"
+  },
+  {
+   "id": "L65",
+   "ts": "2026-12-29T21:15:07.544Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T12 started",
+   "task": "T12"
+  },
+  {
+   "id": "L64",
+   "ts": "2026-12-29T21:15:07.465Z",
+   "kind": "start",
+   "who": "ben",
+   "text": "T11 started",
+   "task": "T11"
+  },
+  {
+   "id": "L63",
+   "ts": "2026-12-29T21:15:07.385Z",
+   "kind": "block",
+   "who": "ana",
+   "text": "Round half up or to even?",
+   "task": "T11"
+  },
+  {
+   "id": "L62",
+   "ts": "2026-12-29T21:15:07.303Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T11 started",
+   "task": "T11"
+  },
+  {
+   "id": "L61",
+   "ts": "2026-12-29T21:15:07.211Z",
+   "kind": "warning",
+   "who": "lead",
+   "text": "wave W1 is open",
+   "task": null
+  },
+  {
+   "id": "L60",
+   "ts": "2026-12-29T21:15:07.211Z",
+   "kind": "ceremony",
+   "who": "lead",
+   "text": "closed with one task open",
+   "task": null
+  },
+  {
+   "id": "L59",
+   "ts": "2026-12-29T21:15:07.134Z",
+   "kind": "verdict",
+   "who": "cy",
+   "text": "T10 pass",
+   "task": "T10"
+  },
+  {
+   "id": "L58",
+   "ts": "2026-12-29T21:15:07.038Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T10 is done with step 1 of 2 still open",
+   "task": "T10"
+  },
+  {
+   "id": "L57",
+   "ts": "2026-12-29T21:15:07.038Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T10 completed",
+   "task": "T10"
+  },
+  {
+   "id": "L56",
+   "ts": "2026-12-29T21:15:06.959Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T10 started",
+   "task": "T10"
+  },
+  {
+   "id": "L55",
+   "ts": "2026-12-29T21:15:06.876Z",
+   "kind": "note",
+   "who": "cy",
+   "text": "give odd cents to the first",
+   "task": "T10"
+  },
+  {
+   "id": "L54",
+   "ts": "2026-12-29T21:15:06.775Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T8 needs T7, which is open",
+   "task": "T8"
+  },
+  {
+   "id": "L53",
+   "ts": "2026-12-29T21:15:06.775Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T8 started",
+   "task": "T8"
+  },
+  {
+   "id": "L52",
+   "ts": "2026-12-29T21:15:06.702Z",
+   "kind": "postmortem",
+   "who": "ben",
+   "text": "rounded each share alone",
+   "task": "T6"
+  },
+  {
+   "id": "L51",
+   "ts": "2026-12-29T21:15:06.621Z",
+   "kind": "verdict",
+   "who": "ben",
+   "text": "T6 pass",
+   "task": "T6"
+  },
+  {
+   "id": "L50",
+   "ts": "2026-12-29T21:15:06.531Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T6 is done with step 1 of 2 still open",
+   "task": "T6"
+  },
+  {
+   "id": "L49",
+   "ts": "2026-12-29T21:15:06.531Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T6 completed",
+   "task": "T6"
+  },
+  {
+   "id": "L48",
+   "ts": "2026-12-29T21:15:06.446Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T6 started",
+   "task": "T6"
+  },
+  {
+   "id": "L47",
+   "ts": "2026-12-29T21:15:06.368Z",
+   "kind": "verdict",
+   "who": "ben",
+   "text": "a cent is lost",
+   "task": "T6"
+  },
+  {
+   "id": "L46",
+   "ts": "2026-12-29T21:15:06.268Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T6 is done with step 1 of 2 still open",
+   "task": "T6"
+  },
+  {
+   "id": "L45",
+   "ts": "2026-12-29T21:15:06.268Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T6 completed",
+   "task": "T6"
+  },
+  {
+   "id": "L44",
+   "ts": "2026-12-29T21:15:06.180Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T6 started",
+   "task": "T6"
+  },
+  {
+   "id": "L43",
+   "ts": "2026-12-29T21:15:06.099Z",
+   "kind": "drop",
+   "who": "ana",
+   "text": "given up",
+   "task": "T5"
+  },
+  {
+   "id": "L42",
+   "ts": "2026-12-29T21:15:06.020Z",
+   "kind": "verdict",
+   "who": "ben",
+   "text": "a cent is lost",
+   "task": "T5"
+  },
+  {
+   "id": "L41",
+   "ts": "2026-12-29T21:15:05.913Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T5 is done with step 1 of 2 still open",
+   "task": "T5"
+  },
+  {
+   "id": "L40",
+   "ts": "2026-12-29T21:15:05.913Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T5 completed",
+   "task": "T5"
+  },
+  {
+   "id": "L39",
+   "ts": "2026-12-29T21:15:05.832Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T5 started",
+   "task": "T5"
+  },
+  {
+   "id": "L38",
+   "ts": "2026-12-29T21:15:05.751Z",
+   "kind": "drop",
+   "who": "ben",
+   "text": "not wanted",
+   "task": "T4"
+  },
+  {
+   "id": "L37",
+   "ts": "2026-12-29T21:15:05.645Z",
+   "kind": "warning",
+   "who": "ana",
+   "text": "T4 is done with step 1 of 2 still open",
+   "task": "T4"
+  },
+  {
+   "id": "L36",
+   "ts": "2026-12-29T21:15:05.645Z",
+   "kind": "done",
+   "who": "ana",
+   "text": "T4 completed",
+   "task": "T4"
+  },
+  {
+   "id": "L35",
+   "ts": "2026-12-29T21:15:05.553Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T4 started",
+   "task": "T4"
+  },
+  {
+   "id": "L34",
+   "ts": "2026-12-29T21:15:05.458Z",
+   "kind": "drop",
+   "who": "ben",
+   "text": "not wanted",
+   "task": "T3"
+  },
+  {
+   "id": "L33",
+   "ts": "2026-12-29T21:15:05.326Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T3 started",
+   "task": "T3"
+  },
+  {
+   "id": "L32",
+   "ts": "2026-12-29T21:15:05.225Z",
+   "kind": "warning",
+   "who": "ben",
+   "text": "T2 is held by ana",
+   "task": "T2"
+  },
+  {
+   "id": "L31",
+   "ts": "2026-12-29T21:15:05.225Z",
+   "kind": "done",
+   "who": "ben",
+   "text": "T2 completed",
+   "task": "T2"
+  },
+  {
+   "id": "L30",
+   "ts": "2026-12-29T21:15:05.093Z",
+   "kind": "step",
+   "who": "ben",
+   "text": "T2 step 2",
+   "task": "T2"
+  },
+  {
+   "id": "L29",
+   "ts": "2026-12-29T21:15:05.011Z",
+   "kind": "step",
+   "who": "ben",
+   "text": "T2 step 1",
+   "task": "T2"
+  },
+  {
+   "id": "L28",
+   "ts": "2026-12-29T21:15:04.909Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T2 started",
+   "task": "T2"
+  },
+  {
+   "id": "L27",
+   "ts": "2026-12-29T21:15:04.723Z",
+   "kind": "start",
+   "who": "ben",
+   "text": "T1 started",
+   "task": "T1"
+  },
+  {
+   "id": "L26",
+   "ts": "2026-12-29T21:15:04.625Z",
+   "kind": "start",
+   "who": "ana",
+   "text": "T1 started",
+   "task": "T1"
+  },
+  {
+   "id": "L25",
+   "ts": "2026-12-29T21:15:04.551Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Proof not there",
+   "task": "T14"
+  },
+  {
+   "id": "L24",
+   "ts": "2026-12-29T21:15:04.477Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Still asking",
+   "task": "T13"
+  },
+  {
+   "id": "L23",
+   "ts": "2026-12-29T21:15:04.404Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Answered by agent",
+   "task": "T12"
+  },
+  {
+   "id": "L22",
+   "ts": "2026-12-29T21:15:04.330Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Restarted while asking",
+   "task": "T11"
+  },
+  {
+   "id": "L21",
+   "ts": "2026-12-29T21:15:04.256Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Graded by noter",
+   "task": "T10"
+  },
+  {
+   "id": "L20",
+   "ts": "2026-12-29T21:15:04.183Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Left open",
+   "task": "T9"
+  },
+  {
+   "id": "L19",
+   "ts": "2026-12-29T21:15:04.035Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Started too early",
+   "task": "T8"
+  },
+  {
+   "id": "L18",
+   "ts": "2026-12-29T21:15:03.934Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Needed first",
+   "task": "T7"
+  },
+  {
+   "id": "L17",
+   "ts": "2026-12-29T21:15:03.728Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Retried with no reason",
+   "task": "T6"
+  },
+  {
+   "id": "L16",
+   "ts": "2026-12-29T21:15:03.653Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Dropped after failing",
+   "task": "T5"
+  },
+  {
+   "id": "L15",
+   "ts": "2026-12-29T21:15:03.578Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Dropped before grading",
+   "task": "T4"
+  },
+  {
+   "id": "L14",
+   "ts": "2026-12-29T21:15:03.503Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Dropped in hand",
+   "task": "T3"
+  },
+  {
+   "id": "L13",
+   "ts": "2026-12-29T21:15:03.427Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Stepped by another",
+   "task": "T2"
+  },
+  {
+   "id": "L12",
+   "ts": "2026-12-29T21:15:03.347Z",
+   "kind": "task",
+   "who": "lead",
+   "text": "Taken over in hand",
+   "task": "T1"
+  },
+  {
+   "id": "L11",
+   "ts": "2026-12-29T21:15:03.228Z",
+   "kind": "decision",
+   "who": "owner",
+   "text": "yes to database. yes, build on it",
+   "task": null
+  },
+  {
+   "id": "L10",
+   "ts": "2026-12-29T21:15:02.944Z",
+   "kind": "decision",
+   "who": "lead",
+   "text": "database: Postgres. one place for the bills",
+   "task": null
+  },
+  {
+   "id": "L9",
+   "ts": "2026-12-29T21:15:02.873Z",
+   "kind": "wave",
+   "who": "lead",
+   "text": "Split",
+   "task": null
+  },
+  {
+   "id": "L8",
+   "ts": "2026-12-29T21:15:02.739Z",
+   "kind": "practice",
+   "who": "lead",
+   "text": "Prove it from an empty start, using only what the spec gives, as a stranger would",
+   "task": null
+  },
+  {
+   "id": "L7",
+   "ts": "2026-12-29T21:15:02.739Z",
+   "kind": "practice",
+   "who": "lead",
+   "text": "Refuse bad input with a clear reason and save nothing",
+   "task": null
+  },
+  {
+   "id": "L6",
+   "ts": "2026-12-29T21:15:02.738Z",
+   "kind": "practice",
+   "who": "lead",
+   "text": "Anything about people or money can be explained later: who, what, when",
+   "task": null
+  },
+  {
+   "id": "L5",
+   "ts": "2026-12-29T21:15:02.738Z",
+   "kind": "practice",
+   "who": "lead",
+   "text": "A failure, a repeat, or two at once never leaves a wrong or a double record",
+   "task": null
+  },
+  {
+   "id": "L4",
+   "ts": "2026-12-29T21:15:02.737Z",
+   "kind": "practice",
+   "who": "lead",
+   "text": "The spec decides. Report a gap as an unknown; never fill it with a rule or a gate of your own",
+   "task": null
+  },
+  {
+   "id": "L3",
+   "ts": "2026-12-29T21:15:02.664Z",
+   "kind": "aim",
+   "who": "lead",
+   "text": "Bills split to the cent",
+   "task": null
+  },
+  {
+   "id": "L2",
+   "ts": "2026-12-29T21:15:02.591Z",
+   "kind": "key",
+   "who": "owner",
+   "text": "owner key set",
+   "task": null
+  },
+  {
+   "id": "L1",
+   "ts": "2026-12-29T21:15:02.302Z",
+   "kind": "release",
+   "who": "ldgr init",
+   "text": "contract v1.0 released",
+   "task": null
+  }
+ ],
+ "rules": {
+  "five": [
+   "One line per fact, appended, never edited.",
+   "No evidence, no decision.",
+   "Completed is not closed; only a ceremony closes a wave.",
+   "A miss is a post-mortem, not an automatic new task.",
+   "Never read the whole file; the reader answers one question."
+  ],
+  "day_one": [
+   "bad-kind",
+   "module-off",
+   "no-who",
+   "no-text",
+   "no-ts",
+   "bad-id",
+   "duplicate-wave",
+   "duplicate-task",
+   "duplicate-opportunity",
+   "duplicate-ceremony",
+   "unknown-task",
+   "unknown-wave",
+   "unknown-need",
+   "unknown-decision",
+   "bad-transition",
+   "chain-broken",
+   "no-evidence",
+   "self-verdict",
+   "bad-result",
+   "no-criteria",
+   "verdict-inconsistent",
+   "no-validation",
+   "settled",
+   "no-new-evidence",
+   "bad-mode",
+   "bad-block-type",
+   "no-order",
+   "no-rule",
+   "too-long",
+   "duplicate-note",
+   "bad-release",
+   "duplicate-release",
+   "unknown-rule",
+   "unproven-rule",
+   "bad-used",
+   "bad-entry",
+   "bad-answer",
+   "bad-sure",
+   "bad-handoff",
+   "bad-source-line",
+   "duplicate-source",
+   "bad-standard",
+   "wave-not-ready",
+   "locked"
+  ],
+  "ready_after": 3,
+  "enforced": [],
+  "warnings": [
+   {
+    "rule": "steps-unfinished",
+    "count": 6,
+    "tasks": [
+     "T4",
+     "T5",
+     "T6",
+     "T10",
+     "T14"
+    ],
+    "text": "T14 is done with step 1 of 2 still open",
+    "fix": "close it before done (ldgr step T14 1 --who <you>), or note why it no longer applies",
+    "ready": true,
+    "cite": [
+     "L37",
+     "L41",
+     "L46"
+    ]
+   },
+   {
+    "rule": "no-aim",
+    "count": 4,
+    "tasks": [
+     "T19",
+     "T20",
+     "T21",
+     "T22"
+    ],
+    "text": "a task names the goal it moves",
+    "fix": "add --moves G1 or --moves G2 or --moves G3, or ask why the task is here",
+    "ready": true,
+    "cite": [
+     "L92",
+     "L94",
+     "L96"
+    ]
+   },
+   {
+    "rule": "not-owner",
+    "count": 1,
+    "tasks": [
+     "T2"
+    ],
+    "text": "T2 is held by ana",
+    "fix": "to take it over: ldgr start T2 --who <you>",
+    "ready": false,
+    "cite": []
+   },
+   {
+    "rule": "needs-unmet",
+    "count": 1,
+    "tasks": [
+     "T8"
+    ],
+    "text": "T8 needs T7, which is open",
+    "fix": "finish T7 (passed) first",
+    "ready": false,
+    "cite": []
+   },
+   {
+    "rule": "wave-not-complete",
+    "count": 1,
+    "tasks": [],
+    "text": "wave W1 is open",
+    "fix": "every member must be passed, dropped, or failed with a post-mortem and no retry pending",
+    "ready": false,
+    "cite": []
+   },
+   {
+    "rule": "step-order",
+    "count": 1,
+    "tasks": [
+     "T22"
+    ],
+    "text": "T22 closes step 1 after step 1",
+    "fix": "close step 2 next",
+    "ready": false,
+    "cite": []
+   }
+  ]
+ },
+ "modules": {
+  "knowledge": {
+   "lessons": [
+    {
+     "id": "K2",
+     "ts": "2026-12-29T21:15:09.145Z",
+     "text": "Give odd cents to the first people",
+     "pattern": "rounding",
+     "scope": "project",
+     "superseded": false,
+     "replaced_by": null
+    },
+    {
+     "id": "K1",
+     "ts": "2026-12-29T21:15:09.071Z",
+     "text": "Give odd cents to the first people",
+     "pattern": "rounding",
+     "scope": "project",
+     "superseded": false,
+     "replaced_by": null
+    }
+   ],
+   "assumptions": [],
+   "patterns": [
+    {
+     "pattern": "rounding",
+     "count": 2
+    }
+   ]
+  },
+  "reports": {
+   "agents": []
+  },
+  "sessions": {},
+  "sources": {
+   "total": 0,
+   "items": []
+  },
+  "standards": {
+   "goals": [
+    {
+     "id": "G1",
+     "text": "Bills split to the cent",
+     "measure": "bills that do not add up",
+     "target": "0 of 200",
+     "now": null,
+     "measured": null,
+     "evidence": [],
+     "by": null,
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null,
+     "met": null
+    },
+    {
+     "id": "G2",
+     "text": "Shares are sent",
+     "measure": "shares not sent",
+     "target": "0 of 50",
+     "now": null,
+     "measured": null,
+     "evidence": [],
+     "by": null,
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null,
+     "met": null
+    },
+    {
+     "id": "G3",
+     "text": "Shares are sent",
+     "measure": "shares not sent",
+     "target": "0 of 50",
+     "now": null,
+     "measured": null,
+     "evidence": [],
+     "by": null,
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null,
+     "met": null
+    }
+   ],
+   "approach": null,
+   "practices": [
+    {
+     "id": "S1",
+     "text": "The spec decides. Report a gap as an unknown; never fill it with a rule or a gate of your own",
+     "check": "every refusal traces to the spec",
+     "area": "all",
+     "basis": "tried once, in a lab",
+     "from": null,
+     "judged": 4,
+     "first": 2,
+     "broken": [],
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null
+    },
+    {
+     "id": "S2",
+     "text": "A failure, a repeat, or two at once never leaves a wrong or a double record",
+     "check": "fail a save, repeat a request, send two together; count the records",
+     "area": "all",
+     "basis": "tried once, in a lab",
+     "from": null,
+     "judged": 4,
+     "first": 2,
+     "broken": [],
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null
+    },
+    {
+     "id": "S3",
+     "text": "Anything about people or money can be explained later: who, what, when",
+     "check": "do each action once; find its entry",
+     "area": "all",
+     "basis": "tried once, in a lab",
+     "from": null,
+     "judged": 4,
+     "first": 2,
+     "broken": [],
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null
+    },
+    {
+     "id": "S4",
+     "text": "Refuse bad input with a clear reason and save nothing",
+     "check": "try missing, empty, wrong and impossible values",
+     "area": "all",
+     "basis": "tried once, in a lab",
+     "from": null,
+     "judged": 4,
+     "first": 2,
+     "broken": [],
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null
+    },
+    {
+     "id": "S5",
+     "text": "Prove it from an empty start, using only what the spec gives, as a stranger would",
+     "check": "the first test sets nothing up by hand",
+     "area": "all",
+     "basis": "tried once, in a lab",
+     "from": null,
+     "judged": 4,
+     "first": 2,
+     "broken": [],
+     "superseded": false,
+     "proposed": null,
+     "replaces": [],
+     "replaced_by": null
+    }
+   ],
+   "parts": [
+    {
+     "area": "database",
+     "state": "chosen",
+     "id": "D1",
+     "pick": "Postgres",
+     "why": "one place for the bills",
+     "over": [],
+     "evidence": [
+      {
+       "type": "url",
+       "ref": "https://example.com/postgres"
+      }
+     ],
+     "who": "lead",
+     "ts": "2026-12-29T21:15:02.944Z",
+     "from": null,
+     "approved": {
+      "id": "D2",
+      "who": "owner",
+      "ts": "2026-12-29T21:15:03.228Z"
+     },
+     "proposed": [],
+     "earlier": [],
+     "goals": [],
+     "practices": [],
+     "tasks": [],
+     "waves": [],
+     "waits": [],
+     "sources": []
+    },
+    {
+     "area": "sms",
+     "state": "open",
+     "id": null,
+     "pick": null,
+     "why": "",
+     "over": [],
+     "evidence": [],
+     "who": null,
+     "ts": null,
+     "from": null,
+     "approved": null,
+     "proposed": [],
+     "earlier": [],
+     "goals": [
+      "G1",
+      "G2",
+      "G3"
+     ],
+     "practices": [],
+     "tasks": [
+      "T16"
+     ],
+     "waves": [
+      "W2"
+     ],
+     "waits": [],
+     "sources": []
+    }
+   ],
+   "stage": {
+    "name": "learning",
+    "why": "G1 has not been measured"
+   },
+   "lock": null
+  }
+ },
+ "owner": {
+  "fingerprint": "3424c1d3dd121fda",
+  "since": "2026-12-29T21:15:02.591Z",
+  "who": "owner",
+  "unsigned": 0
+ }
+}

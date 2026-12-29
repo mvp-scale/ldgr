@@ -56,6 +56,7 @@ async function everything() {
     return { ok: r.ok && lines.length > 0 && lines.every((l) => /: finished;/.test(l)), out: r.out, say: `${lines.filter((l) => /: finished;/.test(l)).length} of ${lines.length} finish`, wrong: unmet }; };
   await Promise.all([
     check('tests, on the source', () => suite('source', {})),
+    check('lint', async () => { const r = await run('lint', 'npm', ['run', '-s', 'lint']); return { ok: r.ok, say: r.ok ? 'no faults, no oversized function new or grown' : last(r.out) }; }),
     check('the one file is up to date', async () => { const r = await run('bundle', 'node', ['scripts/bundle.mjs', '--check']); return { ok: r.ok, say: last(r.out) }; }),
     (async () => {
       await check('practice projects', () => projects('projects', kept, {}));

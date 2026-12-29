@@ -54,7 +54,7 @@ export const isObject = (x) => x !== null && typeof x === 'object' && !Array.isA
 export function linkTarget(file) {
   let p = file;
   for (let i = 0; i < 40; i++) {
-    let s = null;
+    let s;
     try { s = lstatSync(p); } catch { return p; }
     if (!s.isSymbolicLink()) return p;
     p = resolve(dirname(p), readlinkSync(p));
@@ -258,9 +258,8 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
     writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
   }
-  let r = null;
   try {
-    r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
+    const r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
     if (!r.ok) throw new Refused(r.why, r.fix);
   } catch (e) {
     if (!adopted) rmSync(join(v.dir, RELEASE), { force: true });

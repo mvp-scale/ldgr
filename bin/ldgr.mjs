@@ -18,6 +18,7 @@ import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev', ...MODULES.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
 
 // Text in the ledger is printed to a terminal: control characters in it must not move the cursor or recolour what follows.
+// eslint-disable-next-line no-control-regex -- finding control characters is its job
 const clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
 for (const stream of ['log', 'error']) {
   const print = console[stream].bind(console);
