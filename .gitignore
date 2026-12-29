@@ -43,3 +43,8 @@ desktop.ini
 # Notes for one person's sessions, and the MM3 plugin's folder.
 /go.md
 .mm3/
+
+# What a run of the simulation makes. The scripts and reports are kept.
+/sim/runs/
+/sim/work/
+/sim/work-faults/
