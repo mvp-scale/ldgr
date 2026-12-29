@@ -16,7 +16,7 @@ test('go prints the moves for each state the work is in, then the two that alway
   p.ok('start', 'T1', '--who', 'ana');
   assert.deepEqual(verbs(said(p)), ['done', 'block', 'note', 'brief', 'task', 'task', 'lesson']);
   p.ok('block', 'T1', 'which?', '--who', 'ana');
-  assert.deepEqual(verbs(said(p)), ['start', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(said(p)), ['start', 'answer', 'task', 'task', 'lesson']);
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.deepEqual(verbs(said(p)), ['brief', 'verdict', 'task', 'task', 'lesson']);
   assert.match(said(p), /T1 is your own work: nothing to type: tell the owner it waits for a grade/);

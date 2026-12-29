@@ -8,9 +8,10 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { view } from '../core/view.mjs';
+import { renderPage } from '../console/render.js';
 import { WARN_RULES } from '../core/engine.mjs';
 import { MODULES, append, openProject } from '../core/store.mjs';
-import { CLI, KIT, faulty, fillDraft, project, run, start, tmp } from './helpers.mjs';
+import { CLI, KIT, faulty, fillDraft, project, run, start, tmp, atTerminal, PASS } from './helpers.mjs';
 
 const see = (p) => view(openProject(p.dir));
 const file = (p, ...parts) => join(p.dir, '.ledger', ...parts);
@@ -86,11 +87,11 @@ test('1: a hand-edited guard is not believed: plans stop until ldgr budget recor
   let v = see(p);
   assert.equal(v.modules.spend.guard, 10);
   assert.ok(v.attention.some((a) => a.tone === 'stop' && /not the recorded one/.test(a.why)));
-  assert.match(p.ok('budget', '20', 'the owner raised it'), /spending guard set to \$20\.00/);
+  assert.match(p.owner('budget', '20', 'the owner raised it'), /spending guard set to \$20\.00/);
   assert.match(config(p), /^budget: 20$/m);
   assert.match(p.no('plan', '--est', '500'), /plan-over-guard/);
   p.ok('plan', '--est', '15');
-  p.ok('budget', 'none');
+  p.owner('budget', 'none');
   assert.doesNotMatch(config(p), /^budget:/m);
   v = see(p);
   assert.equal(v.modules.spend.guard, null);
@@ -233,8 +234,11 @@ test('5: settings.json keeps its mode, its link, its large numbers and every oth
   assert.ok(lstatSync(join(dir, '.claude', 'settings.json')).isSymbolicLink(), 'still a link');
   assert.equal(statSync(real).mode & 0o777, 0o600);
   const after = readFileSync(real, 'utf8');
-  for (const line of OWN.split('\n').filter((l) => /cleanup|ratio|permissions|echo bye/.test(l))) assert.ok(after.includes(line), line);
-  assert.equal(JSON.parse(after).hooks.PreToolUse.length, 1);
+  for (const line of OWN.split('\n').filter((l) => /cleanup|ratio|permissions/.test(l))) assert.ok(after.includes(line), line);
+  // A report hook joins the list the owner already has: their entry stays as they wrote it.
+  assert.ok(after.includes('{ "hooks": [ { "type": "command", "command": "echo bye" } ] }'), after);
+  // The guard, and since agents run here the one report hook that goes before a command.
+  assert.equal(JSON.parse(after).hooks.PreToolUse.length, 2);
 });
 
 test('5: a linked config.yaml stays a link and keeps its mode through a module switch', (t) => {
@@ -315,11 +319,13 @@ test('6: enforcing needs a real rule and its warnings from three tasks; supersed
   assert.match(p.no(...enforce('self-verdict', warns)), /unknown-rule/);
   assert.match(p.no(...enforce('no-acceptance', [warns[0], warns[1], warns[1]])), /unproven-rule/);
   assert.match(p.no(...enforce('no-acceptance', ['L2', warns[1], warns[2]])), /unproven-rule/, 'a task line is not a warning');
-  const printed = /ldgr (decision .+)$/m.exec(p.ok('ready'))[1];
-  const sh = spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }; ldgr ${printed} --project "${p.dir}"`], { encoding: 'utf8' });
+  // The command is the owner's: the Rules page gives it, and no agent is offered it by the command line.
+  const printed = /<code class="copy">node \.ledger\/ldgr\.mjs (decision [^<]+)<\/code>/.exec(renderPage(see(p), 'rules', { now: Date.now(), folds: {} }))[1].replaceAll('&quot;', '"');
+  p.key();
+  const sh = spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }; ldgr ${printed} --project "${p.dir}"`], { encoding: 'utf8', env: { ...process.env, ...atTerminal() } });
   assert.equal(sh.status, 0, `${printed}\n${sh.stdout}${sh.stderr}`);
   assert.match(p.no('task', 'No pass mark'), /no-acceptance/);
-  p.ok('decision', 'too strict after all', '--supersedes', 'D1', '--evidence', 'file:x');
+  p.owner('decision', 'too strict after all', '--supersedes', 'D1', '--evidence', 'file:x');
   assert.match(p.ok('task', 'No pass mark'), /warned: no-acceptance/);
   assert.deepEqual(see(p).rules.enforced, []);
 });
@@ -352,7 +358,7 @@ test('7: a version marked released by hand is named until ldgr records it', (t) 
   assert.match(p.no('check'), /no record of it/);
   assert.match(p.no('release', 'v1.1', '--by', 'me'), /changed after release/);
   rmSync(file(p, 'contract', 'v1.1', 'release.yaml'));
-  assert.match(p.ok('release', 'v1.1', '--by', 'me'), /released v1\.1/);
+  assert.match(p.owner('release', 'v1.1', '--by', 'me'), /released v1\.1/);
   assert.equal(p.lines().at(-1).kind, 'release');
   p.ok('check');
 });
@@ -364,7 +370,7 @@ test('7: untouched placeholders are not released', (t) => {
   writeFileSync(journey, `# a comment changes nothing\n${readFileSync(journey, 'utf8')}`);
   assert.match(p.no('release', 'v1.1', '--by', 'me'), /placeholder/);
   fillDraft(p.dir);
-  p.ok('release', 'v1.1', '--by', 'me');
+  p.owner('release', 'v1.1', '--by', 'me');
   p.ok('check');
 });
 
@@ -460,7 +466,7 @@ test('a link to nothing or an empty entry in a contract is named, not a crash', 
   assert.match(out, /domains is a list, each entry with an id/);
   noTrace(out);
   writeFileSync(journey, good);
-  p.ok('release', 'v1.1', '--by', 'me');
+  p.owner('release', 'v1.1', '--by', 'me');
   // Released by an older kit or by hand: a reader copes, and check says what is wrong.
   writeFileSync(journey, `${good.split('domains:')[0]}domains:\n  -\n`);
   symlinkSync(join(p.dir, 'nowhere'), join(draft, 'gone.yaml'));
@@ -485,9 +491,12 @@ test('printed commands survive a folder name with spaces and quotes', (t) => {
   const dir = join(tmp(t), "it's my $HOME `true` project");
   const r = run(['init', '--project', dir, '--yes', '--runs', 'people']);
   assert.equal(r.code, 0, r.out);
-  const next = [...r.out.matchAll(/^ {2}(cd .+|node \.ledger\/ldgr\.mjs .+)$/gm)].map((m) => m[1]).filter((c) => !c.endsWith(' serve'));
+  const listed = [...r.out.matchAll(/^ {2}(cd .+|node \.ledger\/ldgr\.mjs .+)$/gm)].map((m) => m[1]).filter((c) => !c.endsWith(' serve'));
+  const next = [/own terminal: (cd .+ key)$/.exec(r.out.trimEnd())[1], ...listed];
   assert.ok(next.length >= 3 && next[0].startsWith('cd '));
-  const sh = spawnSync('sh', ['-c', ['set -e', ...next].join('\n')], { encoding: 'utf8' });
+  // The first of them is the person's, so it is typed at a terminal: it sets the owner key.
+  assert.match(next[0], /^cd .*ldgr\.mjs key$/);
+  const sh = spawnSync('sh', ['-c', ['set -e', ...next].join('\n')], { encoding: 'utf8', env: { ...process.env, ...atTerminal([PASS, PASS]) } });
   assert.equal(sh.status, 0, `${next.join('\n')}\n${sh.stdout}${sh.stderr}`);
 });
 

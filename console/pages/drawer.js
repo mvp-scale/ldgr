@@ -1,5 +1,5 @@
 // The drawer: one task, or one capability when the journey is on.
-import { E, arr, num, isNum, str, money, ago, stamp, on, mod, byId, taskHref, taskLink, std, partLink, partNote, goalLink, waveLink, practiceLink, badge, taskBadge, evidenceList, webLink, runsOn, capName, capsOf, empty, taskIn } from '../lib.js';
+import { E, arr, obj, num, isNum, str, money, count, PRICE, ago, stamp, on, mod, byId, taskHref, taskLink, std, partLink, partNote, goalLink, waveLink, practiceLink, badge, taskBadge, evidenceList, webLink, runsOn, capName, capsOf, empty, taskIn, answerWith } from '../lib.js';
 import { GLYPH, KIND } from './activity.js';
 
 const close = '<button type="button" class="x" data-act="close" aria-label="Close">✕</button>';
@@ -28,7 +28,11 @@ export function taskDrawer(S, id, ui) {
     return `<div class="hist"><span aria-hidden="true">${E(GLYPH[KIND[h.kind] ?? h.kind] ?? '·')}</span><span class="k">${E(KIND[h.kind] ?? h.kind)}</span><span>${E(h.text ?? '')}${ev ? `<div class="small">${E(ev)}</div>` : ''}<div class="small" title="${E(stamp(h.ts))}">${h.who ? E(h.who) + ' · ' : ''}${E(ago(h.ts, ui.now))}</div></span></div>`;
   }).join('');
   const owner = t.who ? `${E(t.who)}${num(t.attempts) > 1 ? ` <span class="small">attempt ${num(t.attempts)}</span>` : ''}` : '';
-  return `${close}<div class="small">${[E(t.id), t.wave ? waveLink(t.wave) : ''].filter(Boolean).join(' · ')}</div><h2 id="dtitle">${E(t.title)}</h2>${where ? `<div class="small">${E(where)}</div>` : ''}<div class="badges">${badges}</div>${t.detail ? `<div class="small">${E(t.detail)}</div>` : ''}
+  // What the work used, once it has been finished at all; what nobody said is unknown.
+  const u = obj(t.used), finished = ['completed', 'passed', 'failed', 'retry'].includes(t.status) || isNum(u.tokens);
+  const used = finished && t.used ? [isNum(u.tokens) ? `${count(u.tokens)} tokens` : 'tokens unknown', str(u.model), PRICE[u.price] ? `${PRICE[u.price].toLowerCase()} price` : '',
+    on(S, 'spend') ? (isNum(t.usd) ? money(t.usd) : 'cost unknown') : ''].filter(Boolean).join(' · ') : '';
+  return `${close}<div class="small">${[E(t.id), t.wave ? waveLink(t.wave) : ''].filter(Boolean).join(' · ')}</div><h2 id="dtitle">${E(t.title)}</h2>${where ? `<div class="small">${E(where)}</div>` : ''}<div class="badges">${badges}</div>${t.detail ? `<div class="small">${E(t.detail)}</div>` : ''}${answerWith(S, t)}
 ${sec('Why', t.why ? `<div>${E(t.why)}</div>` : '')}
 ${sec('Moves', moves)}
 ${sec('Built on', built)}
@@ -39,6 +43,7 @@ ${sec('Done when', list(arr(t.acceptance).map(E)) || empty('No acceptance criter
 ${sec('Needs first', needs)}
 ${sec('Notes', list(arr(t.notes).map((n) => E(typeof n === 'object' && n ? n.text : n))))}
 ${sec('Owner', owner)}
+${sec('Used', used ? `<div class="num">${E(used)}</div>` : '')}
 ${sec('Validated by', t.validator ? `<div>${E(t.validator)}</div>` : '')}
 ${sec('Bug', t.severity || t.blast ? `<div>severity ${E(t.severity ?? '—')} · blast radius ${E(t.blast ?? '—')}</div>` : '')}
 ${sec('Evidence', list(evidenceList(t.evidence).map((x) => `<code>${E(x)}</code>`)))}

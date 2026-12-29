@@ -16,7 +16,7 @@ const flat = (s) => s.replace(/\s+/g, ' ');
 const keys = (o) => Object.keys(o).sort().join(' ');
 const E = ['--evidence', 'url:https://example.org/page'];
 const pick = (p, tool, area, ...more) => p.ok('decision', `Why ${tool}`, '--pick', tool, '--area', area, ...E, ...more);
-const yes = (p, areas, ...more) => p.ok('decision', 'The owner said yes', '--approves', areas, '--evidence', 'file:notes', '--who', 'owner', ...more);
+const yes = (p, areas, ...more) => p.owner('decision', 'The owner said yes', '--approves', areas, '--evidence', 'file:notes', '--who', 'owner', ...more);
 const practice = (p, area, ...more) => p.ok('practice', `A rule for ${area}`, '--check', 'c', '--area', area, ...more);
 const recon = (p, area, ...more) => p.ok('task', `Recon: ${area}`, '--recon', area, '--accept', 'what it is built on', '--step', 'look', ...more);
 /** A goal, and practices for every task and for `database`: S1 to S5, then S6 and S7. */
@@ -33,7 +33,7 @@ test('a pick answers one area and says what it was chosen over; a second is refu
   const p = project(t);
   const out = p.ok('decision', 'Two shops write at once', '--pick', 'Postgres', '--area', 'Database', '--over', 'SQLite: one writer at a time', '--over', 'A spreadsheet: no rule can hold in it, ever', ...E);
   assert.match(out, /^D1 decision recorded/);
-  assert.match(out, new RegExp(`next: Learn\\. database is now Postgres\\. It waits for the owner's yes: ${rx(YES('database'))}\\s*$`));
+  assert.match(out, new RegExp(`next: Learn\\. database is now Postgres\\. It waits for the owner's yes, given in their own terminal\\. Carry on: ldgr go\\s*$`));
   const l = p.lines().find((x) => x.decision === 'D1');
   assert.deepEqual([l.pick, l.areas, l.over], ['Postgres', ['database'], ['SQLite: one writer at a time', 'A spreadsheet: no rule can hold in it, ever']]);
   assert.deepEqual(see(p).decisions[0].over, [{ name: 'SQLite', why: 'one writer at a time' }, { name: 'A spreadsheet', why: 'no rule can hold in it, ever' }], 'read whole, never split on commas');
@@ -81,20 +81,20 @@ test('a wave waits at its first start until every area it touches has an answer 
   assert.equal(p.read(), before, 'nothing is written');
   assert.deepEqual((({ areas, gate, waits }) => ({ areas, gate, waits }))(see(p).waves[0]), { areas: ['database', 'api', 'queue'], gate: 'waiting', waits: ['no practices for queue', 'nothing chosen for database, api, queue'] });
   pick(p, 'Postgres', 'database'); pick(p, 'none', 'api'); pick(p, 'Kafka', 'queue'); practice(p, 'queue');
-  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres), queue (Kafka)\n  fix: the owner says yes: ${YES('database,queue')}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres), queue (Kafka)\n  fix: the owner says yes, in their own terminal: ${YES('database,queue')}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
   assert.deepEqual(see(p).waves[0].waits, ['no yes from the owner for database (Postgres), queue (Kafka)']);
   yes(p, 'database,queue');
   assert.equal(see(p).waves[0].gate, 'ready');
   p.ok('start', 'T1', '--who', 'ana');
   // Under way: a swap leaves a tool with no yes, and the wave's other work starts all the same.
-  pick(p, 'MySQL', 'database', '--supersedes', 'D1');
+  p.owner('decision', 'Why MySQL', '--pick', 'MySQL', '--area', 'database', ...E, '--supersedes', 'D1');
   p.ok('start', 'T2', '--who', 'cy');
   assert.deepEqual((({ gate, waits }) => ({ gate, waits }))(see(p).waves[0]), { gate: 'started', waits: [] });
   // Work outside a wave is never judged, and the owner's exception lets one task of a waiting wave through.
   p.task('Loose', '--area', 'sms'); p.ok('start', 'T3', '--who', 'di');
   p.ok('wave', '--title', 'Texts', '--goal', 'Riders are told', '--area', 'sms'); p.task('Text', '--wave', 'W2');
   assert.match(p.no('start', 'T4', '--who', 'eve'), /W2 is paused/);
-  p.ok('exception', 'T4', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
+  p.owner('exception', 'T4', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
   p.ok('start', 'T4', '--who', 'eve');
   p.ok('check');
 });
@@ -110,7 +110,7 @@ test('one recon names every bare area of a wave, and a pass with something still
   assert.match(p.no('start', 'T1', '--who', 'cy'), /W1 is paused: no practices for queue, and nothing chosen for queue, and no yes from the owner for api \(Hono\)/);
   recon(p, 'queue', '--wave', 'W1'); p.ok('start', 'T3', '--who', 'ana');
   practice(p, 'queue', '--from', 'T3', '--who', 'ana'); pick(p, 'none', 'queue', '--from', 'T3', '--who', 'ana');
-  assert.match(finish(p, 'T3'), new RegExp(`next: Learn\\. What T3 proposed is now held\\. It waits for the owner's yes to Hono for api: ${rx(YES('api'))}\\s*$`));
+  assert.match(finish(p, 'T3'), new RegExp(`next: Learn\\. What T3 proposed is now held\\. It waits for the owner's yes to Hono for api, given in their own terminal\\. Carry on: ldgr go\\s*$`));
   yes(p, 'api'); p.ok('start', 'T1', '--who', 'cy');
   // A list of areas too long for a title is named by its wave.
   const long = 'identity-and-access,notifications-and-reminders,payments-and-refunds';
@@ -167,10 +167,10 @@ test('one yes covers the parts of a wave and binds to the pick: a replaced pick 
   assert.equal(by('database'), 'D3', 'a practice that changes does not touch the yes');
   yes(p, 'database');
   assert.equal(by('database'), 'D3', 'a second yes changes nothing');
-  pick(p, 'MySQL', 'database', '--supersedes', 'D1');
+  p.owner('decision', 'Why MySQL', '--pick', 'MySQL', '--area', 'database', ...E, '--supersedes', 'D1');
   assert.deepEqual([by('database'), by('api')], [null, 'D3'], 'the new pick has no yes');
   assert.equal(see(p).decisions.find((d) => d.id === 'D1').approved.id, 'D3', 'the replaced pick keeps the yes it had');
-  p.ok('decision', 'The owner took it back', '--supersedes', 'D3', '--evidence', 'file:n');
+  p.owner('decision', 'The owner took it back', '--supersedes', 'D3', '--evidence', 'file:n');
   assert.equal(by('api'), null, 'superseding the yes takes it back');
 });
 
@@ -234,7 +234,7 @@ test('a recon in hand is told what is still missing, one thing at a time, and on
     assert.match(practice(p, area, '--from', 'T2', '--who', 'ana'), /next: Do\. It holds once a different agent passes T2\./);
   }
   only('T2 works: ldgr done T2 --who ana --evidence test:<file>');
-  assert.match(finish(p, 'T2'), new RegExp(`next: Learn\\. What T2 proposed is now held\\. It waits for the owner's yes to Postgres for database: ${rx(YES('database'))}\\s*$`));
+  assert.match(finish(p, 'T2'), new RegExp(`next: Learn\\. What T2 proposed is now held\\. It waits for the owner's yes to Postgres for database, given in their own terminal\\. Carry on: ldgr go\\s*$`));
   assert.doesNotMatch(flat(p.ok('brief', 'T2')), /choose|--pick/, 'nothing is left to choose');
   // A recon of one area, with its steps closed.
   recon(p, 'sms'); p.ok('start', 'T3', '--who', 'ana'); p.ok('step', 'T3', '1', '--who', 'ana');
@@ -246,13 +246,14 @@ test('the owner\'s yes and another tool are each one line in go, and one yes lin
   const p = base(t), other = '  - The owner wants another tool for one of database (D1), api (D2): ldgr decision "why" --pick "<tool>" --area <area> --supersedes <its decision> --evidence file:<notes> --who <you>\n';
   const stack = () => see(p).attention.filter((a) => /^The stack/.test(a.why));
   pick(p, 'Postgres', 'database'); pick(p, 'Hono', 'api'); pick(p, 'none', 'ui');
-  assert.ok(typed(p).includes(`  - The owner says yes to Postgres for database and Hono for api: ${YES('database,api')}\n${other}  - New work`), typed(p));
+  const BY_OWNER = 'nothing to type: the owner does this in their own terminal';
+  assert.ok(typed(p).includes(`  - The owner says yes to Postgres for database and Hono for api: ${BY_OWNER}\n${other}  - New work`), typed(p));
   pick(p, 'Kafka', 'queue');
   const list = typed(p, 'pam');
-  assert.ok(list.includes(`  - The owner says yes to Postgres for database, Hono for api and Kafka for queue: ${YES('database,api,queue').replace('<you>', 'pam')}\n`), list);
+  assert.ok(list.includes(`  - The owner says yes to Postgres for database, Hono for api and Kafka for queue: ${BY_OWNER}\n`), list);
   assert.equal(list.match(/The owner says yes/g).length, 1);
   assert.equal(list.match(/another tool/g).length, 1);
-  assert.deepEqual(stack(), [{ tone: 'warn', why: 'The stack waits for the owner\'s yes: Postgres for database, Hono for api and Kafka for queue', href: '#/built', id: '' }]);
+  assert.deepEqual(stack(), [{ type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Postgres for database, Hono for api and Kafka for queue', href: '#/built', id: '' }]);
   assert.match(p.ok('go'), /Blocked\n {2}- The stack waits for the owner's yes: Postgres for database, Hono for api and Kafka for queue\n/);
   pick(p, 'Twilio', 'sms'); pick(p, 'Stripe', 'payments');
   assert.equal(stack()[0].why, 'The stack waits for the owner\'s yes: Postgres for database, Hono for api, Kafka for queue and 2 more');
@@ -286,11 +287,11 @@ test('a swap with a task in hand is said in its brief, in next and in attention;
   pick(p, 'PayPal', 'payments'); yes(p, 'payments');
   for (const title of ['Refund', 'Charge', 'Later']) p.task(title, '--area', 'payments');
   p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('start', 'T2', '--who', 'ana');
-  const out = p.ok('decision', 'The shop has a Stripe account already', '--pick', 'Stripe', '--area', 'payments', '--over', 'PayPal: a refund takes five days', '--supersedes', 'D1', ...E, '--who', 'cy');
-  assert.match(out, new RegExp(`next: Learn\\. payments is now Stripe\\. T2 started on PayPal: their briefs say so\\. It waits for the owner's yes: ${rx(YES('payments'))}\\s*$`));
+  const out = p.owner('decision', 'The shop has a Stripe account already', '--pick', 'Stripe', '--area', 'payments', '--over', 'PayPal: a refund takes five days', '--supersedes', 'D1', ...E, '--who', 'cy');
+  assert.match(out, new RegExp(`next: Learn\\. payments is now Stripe\\. T2 started on PayPal: their briefs say so\\. It waits for the owner's yes, given in their own terminal\\. Carry on: ldgr go\\s*$`));
   assert.match(p.ok('brief', 'T2'), /^built on payments: Stripe \(D3\), not approved yet\n {9}why: The shop has a Stripe account already\n {9}not PayPal: a refund takes five days\n {9}Started on PayPal \(D1\): check the work against Stripe$/m);
   for (const id of ['T1', 'T3']) assert.doesNotMatch(p.ok('brief', id), /Started on/, id);
-  assert.deepEqual(warned(), [{ tone: 'warn', why: 'T2 was started on PayPal, and payments is now Stripe', href: '#/task/T2', id: 'T2' }]);
+  assert.deepEqual(warned(), [{ type: 'Fix', tone: 'warn', why: 'T2 was started on PayPal, and payments is now Stripe', href: '#/task/T2', id: 'T2' }]);
   const old = [{ area: 'payments', id: 'D1', pick: 'PayPal', current: false }];
   assert.deepEqual([parts('T1'), parts('T2'), parts('T3')], [old, old, [{ area: 'payments', id: 'D3', pick: 'Stripe', current: true }]]);
   assert.deepEqual([part(p, 'payments').earlier, part(p, 'payments').approved], [['D1'], null]);
@@ -300,7 +301,7 @@ test('a swap with a task in hand is said in its brief, in next and in attention;
   assert.doesNotMatch(p.ok('brief', 'T2'), /Started on/);
   assert.deepEqual(parts('T1'), old, 'passed work keeps the pick it was built on');
   // No tool needed can replace a tool, and says the same.
-  assert.match(pick(p, 'none', 'payments', '--supersedes', 'D3'), /next: Learn\. payments needs no tool: on record\. T2 started on Stripe: their briefs say so\. Carry on: ldgr go\s*$/);
+  assert.match(p.owner('decision', 'Why none', '--pick', 'none', '--area', 'payments', ...E, '--supersedes', 'D3'), /next: Learn\. payments needs no tool: on record\. T2 started on Stripe: their briefs say so\. Carry on: ldgr go\s*$/);
   assert.match(p.ok('brief', 'T2'), /^built on payments: no tool needed \(D4\)\n {9}why: Why none\n {9}Started on Stripe \(D3\): it needs no tool now$/m);
   assert.deepEqual(warned().map((a) => a.why), ['T2 was started on Stripe, and payments now needs no tool']);
 });
@@ -401,9 +402,9 @@ test('the view carries parts, and areas, goals and practices on every task and w
   assert.deepEqual([see(p).waves[0].gate, see(p).waves[0].waits, part(p, 'ui').waits, part(p, 'ui').state], ['ready', [], [], 'none']);
   p.ok('start', 'T1', '--who', 'ana'); practice(p, 'database');
   assert.deepEqual([see(p).waves[0].gate, see(p).tasks[0].practices, part(p, 'database').practices], ['started', [...all, 'S6', 'S7'], ['S6', 'S7', 'S10']]);
-  p.ok('exception', 'T1', '--rule', 'no-validation', '--evidence', 'file:notes/sandbox.md', '--who', 'owner', 'The sandbox is down today');
+  p.owner('exception', 'T1', '--rule', 'no-validation', '--evidence', 'file:notes/sandbox.md', '--who', 'owner', 'The sandbox is down today');
   const [x] = see(p).exceptions, l = p.lines().at(-1);
-  assert.deepEqual(x, { id: l.id, task: 'T1', rule: 'no-validation', text: 'The sandbox is down today', who: 'owner', ts: l.ts, evidence: [{ type: 'file', ref: 'notes/sandbox.md' }] });
+  assert.deepEqual(x, { id: l.id, task: 'T1', rule: 'no-validation', text: 'The sandbox is down today', who: 'owner', ts: l.ts, evidence: [{ type: 'file', ref: 'notes/sandbox.md' }], signed: true });
 });
 
 test('a ledger written before picks replays unchanged, and its unstarted wave is asked once', (t) => {

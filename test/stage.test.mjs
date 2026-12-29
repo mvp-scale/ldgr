@@ -1,7 +1,7 @@
 // A project goes learning, proving, ready to lock, locked. The stage is worked out from the ledger, and a lock holds the rules, never the work.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changesRules, met } from '../core/stage.mjs';
+import { changesRules, met } from '../modules/standards.mjs';
 import { openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
 import { project } from './helpers.mjs';
@@ -57,17 +57,17 @@ test('a lock needs a project that is ready, holds the rules, and lets the work g
   assert.match(early.no('decision', 'Lock it', '--lock', 'on', '--evidence', 'file:n'), /not ready to lock: G1 has not been measured/);
   assert.match(early.no('decision', 'Lock it', '--lock', 'maybe', '--evidence', 'file:n'), /--lock on or --lock off/);
   const p = ready(t);
-  assert.match(p.ok('go'), /The owner says to lock it: ldgr decision "why" --lock on --evidence file:<notes> --who <you>/);
-  p.ok('decision', 'It has held for a month', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
+  assert.match(p.ok('go'), /The owner says to lock it: nothing to type: the owner does this in their own terminal/);
+  p.owner('decision', 'It has held for a month', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
   assert.match(stage(p), /^locked: by owner, \d{4}-\d\d-\d\d$/);
   for (const args of [['goal', 'New', '--measure', 'x', '--target', '0 of 1'], ['practice', 'New rule', '--check', 'x', '--area', 'all'], ['approach', 'Other', '--tests', 'x', '--confidence', 'new'], ['standards', '--start', 'base'],
-    ['module', 'off', 'knowledge']]) assert.match(p.no(...args), /the project is locked[\s\S]*fix: ask the owner; to unlock: ldgr decision "why" --lock off/, args.join(' '));
+    ['module', 'off', 'knowledge']]) assert.match(p.no(...args), /the project is locked[\s\S]*fix: ask the owner: only they unlock it/, args.join(' '));
   assert.ok(changesRules({ kind: 'decision', rule: 'no-steps', mode: 'enforce' }) && changesRules({ kind: 'decision', guard: 90 }) && changesRules({ kind: 'exception' }) && changesRules({ kind: 'release' }));
   // The work, a new count, a lesson, a plain decision and a graded proposal all go on.
   p.task('More'); finish(p, 'T2'); measure(p, '0 of 200'); p.ok('lesson', 'x', '--pattern', 'y'); p.ok('decision', 'Blue', '--area', 'ui', '--evidence', 'file:n');
   p.ok('task', 'Recon: money', '--recon', 'money', '--accept', 'at most 7'); p.ok('start', 'T3', '--who', 'ana'); p.ok('practice', 'Whole cents', '--check', 'x', '--area', 'money', '--from', 'T3', '--who', 'ana');
   p.ok('check');
-  p.ok('decision', 'A new market', '--lock', 'off', '--who', 'owner', '--evidence', 'file:n');
+  p.owner('decision', 'A new market', '--lock', 'off', '--who', 'owner', '--evidence', 'file:n');
   p.ok('practice', 'New rule', '--check', 'x', '--area', 'all');
   assert.doesNotMatch(stage(p), /^locked/);
   p.ok('check');
@@ -79,8 +79,8 @@ test('no way round a lock: a new goal filed with a count, or a decision that tak
   for (const title of ['One', 'Two', 'Three']) p.ok('task', title, '--accept', 'x');
   for (const id of ['T1', 'T2', 'T3']) finish(p, id);
   const warned = p.lines().filter((l) => l.kind === 'warning' && l.rule === 'no-steps').slice(0, 3).flatMap((l) => ['--evidence', `line:${l.id}`]);
-  p.ok('decision', 'Steps are needed', '--rule', 'no-steps', '--mode', 'enforce', ...warned);
-  measure(p, '0 of 200'); p.ok('decision', 'Lock', '--lock', 'on', '--evidence', 'file:n');
+  p.owner('decision', 'Steps are needed', '--rule', 'no-steps', '--mode', 'enforce', ...warned);
+  measure(p, '0 of 200'); p.owner('decision', 'Lock', '--lock', 'on', '--evidence', 'file:n');
   const D = p.lines().find((l) => l.rule === 'no-steps' && l.kind === 'decision').decision;
   assert.match(p.no('goal', 'Easy', '--measure', 'm', '--target', '0 of 1', '--now', '0 of 1', '--evidence', 'test:x', '--supersedes', 'G1'), /the project is locked/);
   assert.match(p.no('decision', 'Never mind', '--supersedes', D, '--evidence', 'file:n'), /the project is locked/);
@@ -90,12 +90,12 @@ test('no way round a lock: a new goal filed with a count, or a decision that tak
 });
 
 test('a locked project refuses a pick, a swap and a yes', (t) => {
-  const p = project(t), E = ['--evidence', 'url:https://example.org/page'], LOCKED = /^refused: locked: the project is locked, so its rules do not change\n {2}fix: ask the owner; to unlock: ldgr decision "why" --lock off /;
+  const p = project(t), E = ['--evidence', 'url:https://example.org/page'], LOCKED = /^refused: locked: the project is locked, so its rules do not change\n {2}fix: ask the owner: only they unlock it, /;
   p.ok(...GOAL); p.ok('standards', '--start', 'base');
   p.ok('decision', 'Why', '--pick', 'Postgres', '--area', 'database', ...E); p.ok('decision', 'Why', '--pick', 'Hono', '--area', 'api', ...E);
-  p.ok('decision', 'The owner said yes', '--approves', 'database,api', '--evidence', 'file:n', '--who', 'owner');
+  p.owner('decision', 'The owner said yes', '--approves', 'database,api', '--evidence', 'file:n', '--who', 'owner');
   p.task(); finish(p, 'T1'); measure(p, '0 of 200');
-  p.ok('decision', 'It has held for a month', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
+  p.owner('decision', 'It has held for a month', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
   p.ok('task', 'Recon: cache', '--recon', 'cache', '--accept', 'x', '--step', 'look'); p.ok('start', 'T2', '--who', 'ana');
   const before = p.read(), pick = p.lines().find((l) => l.decision === 'D1').id;
   for (const args of [['--pick', 'Redis', '--area', 'cache'], ['--pick', 'none', '--area', 'cache'], ['--pick', 'MongoDB', '--area', 'database', '--supersedes', 'D1', '--who', 'anyone'], ['--approves', 'database'],
@@ -104,17 +104,17 @@ test('a locked project refuses a pick, a swap and a yes', (t) => {
   assert.equal(p.read(), before, 'nothing is written');
   // Work goes on, and a wave added late says who can open it.
   p.ok('decision', 'Blue', '--area', 'ui', '--evidence', 'file:n');
-  const UNLOCK = 'ldgr decision "why" --lock off --evidence file:<notes> --who';
-  assert.ok(p.ok('wave', '--title', 'Late', '--goal', 'Riders are told', '--area', 'sms').includes(`next: Learn. W1 waits for the owner to unlock: ${UNLOCK} <you>`));
+  const LATER = 'W1 waits for the owner to unlock, in their own terminal. Carry on: ldgr go';
+  assert.ok(p.ok('wave', '--title', 'Late', '--goal', 'Riders are told', '--area', 'sms').includes(`next: Learn. ${LATER}`));
   p.task('Text the rider', '--wave', 'W1');
   const go = p.ok('go');
-  assert.ok(go.includes(`  - The owner says to unlock it, so W1 can choose what it is built on: ${UNLOCK} <you>\n`), go);
+  assert.ok(go.includes('  - The owner says to unlock it, so W1 can choose what it is built on: nothing to type: the owner does this in their own terminal\n'), go);
   assert.match(go, /- T3 \[waiting\] Text the rider/); assert.doesNotMatch(go, /owner says yes|waits for research/);
   assert.match(p.ok('brief', 'T3'), /\nnext: Learn\. W1 waits for the owner to unlock: ldgr go\s*$/);
-  assert.ok(p.no('start', 'T3', '--who', 'ana').includes(`\n  fix: ask the owner; to unlock: ${UNLOCK} <owner>\n`));
+  assert.ok(p.no('start', 'T3', '--who', 'ana').includes('\n  fix: ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command\n'));
   // A recon may still look, but what it finds waits for the same unlock.
   p.ok('task', 'Recon: sms', '--recon', 'sms', '--wave', 'W1', '--accept', 'x', '--step', 'look'); p.ok('start', 'T4', '--who', 'ana'); p.ok('done', 'T4', '--who', 'ana', '--evidence', 'test:a');
-  assert.ok(p.ok('verdict', 'T4', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b').includes(`next: Learn. T4 passed. W1 waits for the owner to unlock: ${UNLOCK} <you>`));
+  assert.ok(p.ok('verdict', 'T4', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b').includes(`next: Learn. T4 passed. ${LATER}`));
   p.ok('check');
 });
 
@@ -126,9 +126,9 @@ test('a project is not ready to lock while a tool waits for the owner\'s yes', (
   assert.equal(stage(p), 'proving: Postgres for database waits for the owner\'s yes');
   assert.match(p.no('decision', 'Lock it', '--lock', 'on', '--evidence', 'file:n'), /not ready to lock: Postgres for database waits for the owner's yes/);
   assert.doesNotMatch(p.ok('go'), /lock it/);
-  p.ok('decision', 'The owner said yes', '--approves', 'database', '--evidence', 'file:n');
+  p.owner('decision', 'The owner said yes', '--approves', 'database', '--evidence', 'file:n');
   assert.equal(stage(p), 'ready to lock: every goal is met and nothing is open');
-  p.ok('decision', 'Lock it', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
+  p.owner('decision', 'Lock it', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
   const { lock } = view(openProject(p.dir)).modules.standards, l = p.lines().at(-1);
   assert.deepEqual(lock, { id: l.decision, who: 'owner', ts: l.ts });
 });

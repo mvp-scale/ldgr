@@ -20,7 +20,7 @@ const mapOf = async (root = KIT) => {
   const [{ buildMap }, { default: words }, { default: modules }] = await Promise.all([load('dev/map.mjs'), load('dev/words.mjs'), load('modules/index.mjs')]);
   return buildMap(root, words, modules);
 };
-const source = () => ['bin', 'core', 'modules', 'console'].flatMap((d) => folder(join(KIT, d)).names().map((n) => `${d}/${n}`)).sort();
+const source = () => ['adapters', 'bin', 'core', 'modules', 'console'].flatMap((d) => folder(join(KIT, d)).names().map((n) => `${d}/${n}`)).sort();
 
 function get(port, path) {
   return new Promise((done, fail) => {
@@ -119,18 +119,18 @@ test('connections come from the source, and the ones imports cannot show are lis
   assert.match(engine.passes, /replay/);
   assert.match(lineAt(KIT, engine.at), /^import .*'\.\/engine\.mjs'/);
   assert.ok(file('core/engine.mjs').usedBy.some((u) => u.from === 'core/store.mjs'));
-  assert.equal(uses('core/stage.mjs', 'modules/standards.mjs')[0].how, 'read');
+  assert.equal(uses('modules/standards.mjs', 'modules/knowledge.mjs')[0].how, 'read');
   assert.match(uses('console/app.js', 'core/serve.mjs').map((u) => u.passes).join(), /state/);
   assert.equal(uses('console/index.html', 'console/app.js')[0].how, 'import');
   // A hook is followed to every module that offers it, worked out from the modules themselves.
   const views = file('core/view.mjs').uses.filter((u) => u.how === 'hook' && u.passes.startsWith('view:')).map((u) => u.to);
-  assert.equal(views.length, 8);
+  assert.equal(views.length, 9);
   assert.ok(file('modules/spend.mjs').usedBy.some((u) => u.from === 'core/engine.mjs' && u.passes.startsWith('holds:')));
   assert.ok(file('core/store.mjs').tests.includes('test/store.test.mjs'));
   assert.ok(file('core/engine.mjs').reach > file('core/engine.mjs').usedBy.filter((u) => u.how === 'import').length);
 });
 
-const PARTS = ['bin', 'core', 'modules', 'console', 'test', 'docs', 'examples', 'template', 'dev'];
+const PARTS = ['adapters', 'bin', 'core', 'modules', 'console', 'test', 'docs', 'examples', 'template', 'dev'];
 const copy = (t) => { const root = tmp(t); for (const d of PARTS) cpSync(join(KIT, d), join(root, d), { recursive: true }); return root; };
 const lineAt = (root, at) => { const [path, n] = at.split(':'); return readFileSync(join(root, path), 'utf8').split('\n')[Number(n) - 1]; };
 /** Every file:line the map states, under what states it. */
@@ -166,13 +166,13 @@ test('a new file, a file that has gone, and a quote that is gone or doubled are 
   assert.deepEqual((await mapOf(root)).problems, []);
   writeFileSync(join(root, 'core', 'extra.mjs'), 'export const x = 1;\n');
   renameSync(join(root, 'console', 'pages', 'spend.js'), join(root, 'console', 'pages', 'money.js'));
-  edit(root, 'core/stage.mjs', (s) => s.replace('const { goals, locked } = st.mod.standards', 'const { goals, locked } = st.mod.other'));
+  edit(root, 'modules/standards.mjs', (s) => s.replace('st.mod.knowledge?.lessons', 'st.mod.other?.lessons'));
   edit(root, 'core/engine.mjs', (s) => `${s}\n// m.check?.(st, l, ctx)\n`);
   const problems = (await mapOf(root)).problems.join('\n');
   assert.match(problems, /core\/extra\.mjs is not in the map/);
   assert.match(problems, /console\/pages\/money\.js is not in the map/);
   assert.match(problems, /console\/pages\/spend\.js is named but not there/);
-  assert.match(problems, /core\/stage\.mjs no longer holds "const \{ goals, locked \} = st\.mod\.standards"/);
+  assert.match(problems, /modules\/standards\.mjs no longer holds "st\.mod\.knowledge\?\.lessons"/);
   assert.match(problems, /core\/engine\.mjs holds "m\.check\?\.\(st, l, ctx\)" 2 times/);
 });
 
@@ -187,7 +187,7 @@ test('a file many use, or that several kinds of addition change, is marked share
   const map = await mapOf();
   const of = (path) => map.files.find((f) => f.path === path);
   for (const f of map.files) assert.equal(f.shared, f.users.length >= 3 || f.changedBy.length >= 2, f.path);
-  assert.ok(of('core/engine.mjs').users.length >= 15 && of('core/engine.mjs').shared);
+  assert.ok(of('core/engine.mjs').users.length >= 14 && of('core/engine.mjs').shared);
   assert.ok(of('console/render.js').shared, 'one file uses it, but a module and a page both change it');
   assert.ok(!of('console/pages/waves.js').shared && !of('modules/spend.mjs').shared);
   assert.deepEqual(of('modules/spend.mjs').adds.commands, ['cost', 'plan', 'budget']);

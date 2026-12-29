@@ -1,5 +1,5 @@
 // The console in the browser: fetch the view, listen for changes, draw with the pure functions in render.js.
-import { ago, obj, str, arr } from './lib.js';
+import { E, ago, obj, str, arr, aside } from './lib.js';
 import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, health, chainPill, footer, broken } from './render.js';
 
 const $ = (s) => document.querySelector(s);
@@ -40,6 +40,8 @@ function connect() {
   const es = new EventSource('/api/events');
   const changed = () => load();
   es.addEventListener('change', changed);
+  // An agent goes silent without any file changing, so while agents are shown the heartbeat looks again.
+  es.addEventListener('heartbeat', () => { if (arr(obj(obj(S?.modules).reports).agents).length) load(); });
   es.onmessage = (e) => { if (str(e.data).includes('change')) changed(); };
   es.onopen = () => { fails = 0; mode = 'Live'; load(); };
   es.onerror = () => { mode = 'Reconnecting'; tick(); if (++fails >= 3) { es.close(); poll(); } };
@@ -70,8 +72,9 @@ function chrome() {
   const h = health(S), c = chainPill(S);
   $('#hdot').className = 'dot ' + (failed ? 'amber' : h.level);
   const sentence = failed ? (S ? 'Server not reachable · showing the last update' : 'Server not reachable') : h.sentence;
-  $('#hsent').textContent = sentence;
-  $('#hsent').title = sentence;
+  const says = failed ? '' : h.says ?? '';
+  $('#hsent').innerHTML = E(sentence) + aside(says);
+  $('#hsent').title = says ? `${sentence}. ${says}` : sentence;
   const chain = $('#chain');
   chain.className = S ? c.cls : 'pill';
   chain.title = c.tip;
@@ -149,6 +152,8 @@ function closeDrawer() {
   if (depth > 0 && history.length > depth) { history.go(-depth); depth = 0; } else location.hash = '#/' + page;
 }
 
+/** What the address opened shuts on the first click, like any other. The address lets go of it too, so a link to it works again. */
+function letGo() { open = ''; history.replaceState(null, '', '#/' + page); }
 const saveNav = () => store.set('nav', { open: nav.open, rail });
 function menu(open) {
   $('#side').classList.toggle('menu', open);
@@ -166,10 +171,12 @@ const ACTS = {
   rail() { rail = !rail; saveNav(); chrome(); },
   menu() { menu(!$('#side').classList.contains('menu')); },
   close: closeDrawer,
-  fold(el) { store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view(); },
+  fold(el) {
+    if (el.dataset.id === `ov.${open}` || el.dataset.id === 'waves.closed') letGo();
+    store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view();
+  },
   how(el) { how = Number(el.dataset.id); view(); },
-  // The wave the address opened shuts on the first click, like any other.
-  wave(el) { const id = el.dataset.id; if (id === open) { open = ''; store.set('waves.open', store.get('waves.open', []).filter((x) => x !== id)); } else toggle('waves.open', id); view(); },
+  wave(el) { const id = el.dataset.id; if (id === open) { letGo(); store.set('waves.open', store.get('waves.open', []).filter((x) => x !== id)); } else toggle('waves.open', id); view(); },
   group(el) { const id = el.dataset.id; actOpen.has(id) ? actOpen.delete(id) : actOpen.add(id); view(); },
   timeline(el) {
     const id = el.dataset.id, s = new Set(store.get('tl.open', []));

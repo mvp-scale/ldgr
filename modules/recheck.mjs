@@ -175,9 +175,9 @@ export default {
   brief: (st, t) => (st.mod.recheck.commands[t.id] ? [`rerun    ${st.mod.recheck.commands[t.id]}`] : []),
   view(st) {
     const l = st.mod.recheck.last;
-    return { total: l?.total ?? 0, matched: l?.matched ?? 0, changed: l?.changed ?? [], checked: l?.checked ?? null };
+    return { total: l?.total ?? 0, matched: l?.matched ?? 0, changed: l?.changed ?? [], checked: l?.checked ?? null, says: 'Finished tasks whose own check still gives the same answer.' };
   },
   attention(st) {
-    return changed(st).map((id) => ({ tone: 'stop', why: `${id}: its claim no longer holds (last verify-all)`, href: `#/task/${id}`, id }));
+    return changed(st).map((id) => ({ type: 'Fix', tone: 'stop', why: `${id}: its claim no longer holds (last verify-all)`, href: `#/task/${id}`, id }));
   },
 };

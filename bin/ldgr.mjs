@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // ldgr: the one command. It reads a project's ledger and is the only writer of it. Modules that are on add verbs and flags.
 //   ldgr <verb> [...] [--project <dir>]     the project defaults to the nearest folder at or above this one holding .ledger/
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { READY_AFTER, brief, ready, readyToEnforce, Violation } from '../core/engine.mjs';
-import { MODULES, Refused, append, findProject, load, openProject, pinHead, readConfig, reconfigure, release, verify, versions } from '../core/store.mjs';
+import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation } from '../core/engine.mjs';
+import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, load, openProject, pinHead, readConfig, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
+import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
+import { secretAsker } from '../core/terminal.mjs';
 import { view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
@@ -11,7 +15,7 @@ import { VERSION } from '../core/assets.mjs';
 import { FLOW, SHORT, few, nextAfter, nextFor, shortOf } from '../core/flow.mjs';
 import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
 
-const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev']);
+const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev', ...MODULES.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
 
 // Text in the ledger is printed to a terminal: control characters in it must not move the cursor or recolour what follows.
 const clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
@@ -82,8 +86,11 @@ const LINES = {
     return { kind: 'step', who, task: id, step: Number(text), text: `${id} step ${text}` };
   } },
   note: { usage: 'note <id> "what you learned"', line: ({ id, who, text }) => ({ kind: 'note', who, task: needId(id, 'note'), text }) },
-  done: { usage: 'done <id> --evidence type:ref', line: ({ id, who, ev, text }) => ({ kind: 'done', who, task: needId(id, 'done'), text: text || `${id} completed`, evidence: ev }) },
-  block: { usage: 'block <id> "the exact question or missing thing"', line: ({ id, who, text }) => ({ kind: 'block', who, task: needId(id, 'block'), text }) },
+  done: { usage: 'done <id> --evidence type:ref [--tokens n] [--model name]', flags: ['--tokens', '--model'],
+    line: ({ id, who, ev, text, flag }) => ({ kind: 'done', who, task: needId(id, 'done'), text: text || `${id} completed`, evidence: ev,
+      tokens: toNumber(flag.one('--tokens')), model: flag.one('--model') }) },
+  block: { usage: `block <id> "the exact question or missing thing" --type <${BLOCK_TYPES.join('|')}>`, flags: ['--type'],
+    line: ({ id, who, text, flag }) => ({ kind: 'block', who, task: needId(id, 'block'), text, type: flag.one('--type') }) },
   drop: { usage: 'drop <id> "why"', line: ({ id, who, text }) => ({ kind: 'drop', who, task: needId(id, 'drop'), text }) },
   verdict: { usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>]', flags: ['--result', '--failed'],
     line: ({ id, who, ev, flag, st, text }) => {
@@ -124,28 +131,31 @@ const READERS = [
   'add ...    the same as task',
 ];
 
-/** Every command this project has, by its first word. */
-function commands(config) {
+/** Every command this project has, by its first word, with the project's own types of block where it names them. */
+function commands(config, types = BLOCK_TYPES) {
   const on = MODULES.filter((m) => config?.modules.includes(m.id));
   const extra = (verb) => on.map((m) => own(m.extend, verb)?.usage).filter(Boolean).map((u) => ` ${u}`).join('');
-  return new Map([...READERS.map((r) => [r.split(' ')[0], r]), ...Object.entries(LINES).map(([v, d]) => [v, `${d.usage}${extra(v)}`]),
+  return new Map([...READERS.map((r) => [r.split(' ')[0], r]), ...Object.entries(LINES).map(([v, d]) => [v, `${d.usage.replace(BLOCK_TYPES.join('|'), () => types.join('|'))}${extra(v)}`]),
     ...on.flatMap((m) => Object.entries(m.verbs ?? {}).map(([v, d]) => [v, d.usage]))]);
 }
 
+/** A usage line with the project's own lists where its contract names them. */
+const ownWords = (line, contract) => [[BLOCK_TYPES, blockTypes], [PRICES, prices]].reduce((s, [byDefault, of]) => s.replace(byDefault.join('|'), () => of(contract).join('|')), line);
+
 /** The few commands an agent needs, in the order of the flow; `all` lists every one. */
-function help(config, all) {
+function help(config, all, contract) {
   const known = commands(config);
   if (all) {
     const placed = new Set(FLOW.flatMap((f) => [...f.verbs, ...f.more]));
     const groups = [...FLOW.map((f) => [`${f.head}: ${f.say}`, [...f.verbs, ...f.more]]), ['Others', [...known.keys()].filter((v) => !placed.has(v))]];
     console.log('usage: ldgr <verb> [...] [--project <dir>] [--who <name>]');
     for (const [head, verbs] of groups) {
-      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${known.get(v)}`);
+      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${ownWords(known.get(v), contract)}`);
       if (lines.length) console.log(['', head, ...lines].join('\n'));
     }
   } else {
     console.log('LDGR: Learn, Do, Grade, Repeat');
-    for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v); return `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; })].join('\n'));
+    for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v, blockTypes(contract)); const line = `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; return line.length > 110 ? `  ${type}\n${' '.repeat(70)}${why}` : line; })].join('\n'));
     console.log('\nEvery other command still works: ldgr help all');
   }
   console.log(`\nLDGR ${VERSION}. In a project, ldgr is short for: ${RUN}`);
@@ -184,24 +194,36 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
   if (cut && cut.at > (hasId ? 1 : 0)) usage(`"${cut.word}" is outside the sentence, and outside ${cut.name} ${cut.value}`, `put quotes round a value of several words: ${cut.name} "${cut.value} ${cut.word}"`);
   const text = words.slice(hasId ? 1 : 0).join(' ');
   const ev = moduleVerb ? [] : evidenceOf(flag);
+  // What a flag asks to be done once the line is there, and whether the line is there already.
+  const then = extensions.map((e) => e.then?.(flag)).find(Boolean);
+  if (then) {
+    const { st } = replayed(project);
+    if (extensions.some((e) => e.already?.(st, { id, who, text }))) return then(tools(project), { id, who });
+  }
 
   // Anything slow (running a rerun command) happens before the lock is taken.
   let extra = {};
   if (extensions.some((e) => e.prepare)) {
     const { st } = replayed(project);
-    for (const e of extensions) if (e.prepare) Object.assign(extra, await e.prepare({ project, st, config, id, flag, ev }));
+    for (const e of extensions) if (e.prepare) Object.assign(extra, await e.prepare({ project, st, config, id, who, flag, ev }));
   }
+  let before = null;
   const r = append(project, (st) => {
+    before = st;
     const args = { id, who, text, ev, flag, st, config };
     const line = def.line(args);
     for (const e of extensions) Object.assign(line, e.line?.(args));
     return { ...line, ...extra };
   }, { who });
-  if (!r.ok) return refusal(r.why, r.fix);
+  // A module may have something to save from a refused line: what it says follows the fix.
+  if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
   const l = r.lines[0];
   const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-  console.log(`${about ? `${about} ` : ''}${l.kind === 'aim' ? 'goal' : l.kind} recorded (${r.ids.join(', ')})`);
+  console.log(`${about ? `${about} ` : ''}${def.says ?? (l.kind === 'aim' ? 'goal' : l.kind)} recorded (${r.ids.join(', ')})`);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  // The line is written: a module that cannot follow it says nothing about that.
+  for (const m of MODULES.filter((x) => config.modules.includes(x.id))) try { m.written?.(tools(project), r.st, r.lines); } catch (e) { if (process.env.LDGR_DEBUG) console.error(String(e?.stack)); }
+  if (then) return then(tools(project), { id, who });
   const next = nextAfter(r.st, l);
   if (next) console.log(`next: ${next}`);
   return 0;
@@ -214,6 +236,49 @@ function rulesText(c) {
   const flat = (x) => (Array.isArray(x) ? x.join(', ') : x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${a}: ${flat(b)}`).join('; ') : String(x));
   const body = (v) => (Array.isArray(v) ? v.map((x) => `- ${flat(x)}`) : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `- ${title(k)}: ${flat(x)}`) : [String(v)]);
   return [`The ledger's rules (contract ${c.version})`, '', r.purpose ?? '', '', ...Object.entries(r).filter(([k]) => k !== 'purpose').flatMap(([k, v]) => [title(k), ...body(v), ''])].join('\n');
+}
+
+/** How the owner types a command of this project in their own terminal. */
+const ownersOwn = (words) => `the owner runs in their own terminal: ${RUN} ${words.map(shellQuote).join(' ')}`;
+
+/** Sets the owner's key, once: the passphrase is typed twice, turned into a key and forgotten. */
+async function setKey(project, flag) {
+  const { st } = replayed(project);
+  if (st.owner) {
+    const { key, since, who } = st.owner, at = String(since);
+    return refusal(`this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who} (line ${key.id}, key ${fingerprintOf(key)})`,
+      `yours? nothing to do. If that was not you, put .ledger/ back from before that line, then set yours (from version control or a backup: there is no reset).\n  Find the line: grep -n '"kind":"key"' .ledger/ledger.jsonl    When it came in: git log -p .ledger/ledger.jsonl`);
+  }
+  const ask = secretAsker();
+  if (!ask) return refusal('this needs the owner: set the owner key', ownersOwn(['key']));
+  const method = METHODS[0];
+  console.error('The owner key signs your approvals, so nobody can make one by typing your name.\nYour passphrase is kept nowhere and there is no reset. Never type it in a chat with an agent.');
+  if (st.approvals.length) console.error(`Made before this key, kept and marked not signed:\n${st.approvals.map((a) => `  ${a.id} by ${a.who}: ${a.said}`).join('\n')}`);
+  const first = await ask(`New passphrase, at least ${method.min} characters (four or more random words): `);
+  if ([...first.normalize('NFKC')].length < method.min) return refusal(`a passphrase has at least ${method.min} characters`, 'run it again with four or more random words');
+  if (await ask('Type it again: ') !== first) return refusal('the two differ, so nothing was written', 'run it again');
+  const made = method.create(first);
+  signWith({ said: null, sign: made.sign });
+  const who = flag.one('--who') ?? 'owner';
+  const r = append(project, { kind: 'key', who, key: 'K1', project: randomBytes(16).toString('hex'), method: method.id, ...made.fields, text: 'owner key set' }, { who });
+  if (!r.ok) return refusal(r.why, r.fix);
+  console.log(`owner key ${fingerprintOf(r.lines[0])} set (${r.ids.join(', ')}); approvals are now signed`);
+  return 0;
+}
+
+/** A command that needs the owner: in their terminal they are shown what they sign, asked once, and the command runs again signed. With
+ *  no key yet, nothing is approved. */
+async function asOwner(refused, argv) {
+  if (!refused.key) return refusal(`this needs the owner, and no owner key is set: ${refused.said}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
+  const ask = secretAsker();
+  if (!ask) return refusal(refused.message, ownersOwn(argv[0] === 'ldgr' ? argv.slice(1) : argv));
+  console.error(`You are signing, as the owner:\n  ${refused.said}`);
+  const passphrase = await ask('Passphrase: ');
+  // Slow on purpose, so done before the ledger is locked.
+  const sign = methodOf(refused.key.method)?.open(refused.key, passphrase);
+  if (!sign) return refusal('that passphrase does not open the key in this ledger, so nothing was written', `mistyped, or the key is not yours (${fingerprintOf(refused.key)}): ${RUN} key says who set it and what to do`);
+  signWith({ said: refused.said, sign });
+  return main(argv);
 }
 
 async function runInit(flag) {
@@ -252,14 +317,28 @@ async function main(argv) {
   const cmd = own(ALIASES, first) ?? first;
   const at = flag.one('--project');
   if (!cmd || cmd === 'help' || flag.one('--help')) {
-    let config = null;
-    try { config = readConfig(at ? openProject(at) : findProject()); } catch { /* general help */ }
-    help(config, cmd === 'help' && words[0] === 'all');
+    let config = null, contract;
+    try {
+      const project = at ? openProject(at) : findProject();
+      config = readConfig(project);
+      contract = releasedContract(project);
+    } catch { /* general help */ }
+    help(config, cmd === 'help' && words[0] === 'all', contract);
     return 0;
   }
   if (cmd === 'init') {
     if (words.length) usage(`init takes no "${words[0]}"`, 'name the folder with --project <dir>');
     return runInit(flag);
+  }
+
+  // What a program's hooks type: whatever goes wrong, it ends quietly, so it never stops the work it reports on.
+  const quiet = MODULES.find((m) => own(m.hooked, cmd));
+  if (quiet) {
+    try {
+      const project = at ? openProject(at) : findProject();
+      if (readConfig(project).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project), args: words, input: () => readFileSync(0, 'utf8'), env: process.env });
+    } catch (e) { if (process.env.LDGR_DEBUG) console.error(String(e?.stack)); }
+    return 0;
   }
 
   const project = at ? openProject(at) : findProject();
@@ -311,8 +390,16 @@ async function main(argv) {
       for (const p of altered) refusal(`${p} (a released version is never edited; make the change in a new version)`);
       if (altered.length) return 1;
       console.log(`ledger replays: ${chain.lines} lines, ${Object.keys(st.tasks).length} tasks, ${st.warnings.length} warnings; head pin holds; contract intact`);
+      if (st.owner) {
+        const unsigned = st.approvals.filter((a) => a.row?.signed === false).length;
+        console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned ? `; ${unsigned} approval${unsigned === 1 ? ' from before it is' : 's from before it are'} not signed` : ''}`);
+      }
       return 0;
     }
+    case 'key':
+      onlyFlags(flag, ['--who'], cmd);
+      if (words.length) usage(`key takes no "${words[0]}"`, `${RUN} key`);
+      return setKey(project, flag);
     case 'pin-head':
       onlyFlags(flag, ['--adopt'], cmd);
       console.log(pinHead(project, { adopt: Boolean(flag.one('--adopt')) }));
@@ -320,17 +407,13 @@ async function main(argv) {
     case 'ready': {
       onlyFlags(flag, [], cmd);
       const { st } = replayed(project);
-      const list = ready(st);
+      const list = ready(st), told = Object.values(st.tasks).filter((t) => answered(st, t));
+      for (const t of told) console.log(`${t.id}  ${ANSWERED}  ${t.title}`);
       for (const t of list) console.log(`${t.task}  ${t.capability ?? '-'}  ${t.title}`);
-      if (!list.length) console.log('nothing is ready');
+      if (!list.length && !told.length) console.log('nothing is ready');
       const due = readyToEnforce(st);
-      if (due.length) console.log(`rules ready to enforce: ${due.map((r) => `${r.rule} (${r.runs} runs)`).join(', ')}`);
-      for (const { rule } of due) {
-        // The command that enforces it, citing one warning from each of the first tasks that raised it.
-        const from = new Map();
-        for (const w of st.warnings) if (w.rule === rule && !from.has(w.task ?? w.about)) from.set(w.task ?? w.about, w.id);
-        console.log(`  ldgr decision "why it must hold" --rule ${rule} --mode enforce ${[...from.values()].slice(0, READY_AFTER).map((id) => `--evidence line:${id}`).join(' ')}`);
-      }
+      // The owner decides that, so no command is offered to whoever asks for work.
+      if (due.length) console.log(`rules ready to enforce, if the owner approves: ${due.map((r) => `${r.rule} (${r.runs} runs)`).join(', ')}`);
       return 0;
     }
     case 'brief': {
@@ -378,8 +461,9 @@ async function main(argv) {
   }
 }
 
+const argv = process.argv.slice(2);
 try {
-  process.exitCode = await main(process.argv.slice(2));
+  process.exitCode = await main(argv).catch((e) => { if (e instanceof NeedsOwner) return asOwner(e, argv); throw e; });
 } catch (e) {
   // Every failure ends in a plain sentence; set LDGR_DEBUG=1 for the trace of one that was not expected.
   if (e instanceof Refused || e instanceof Violation) {

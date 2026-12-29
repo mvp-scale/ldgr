@@ -1,6 +1,6 @@
 // Journey: work tied to the customer's journey. The released contract holds stages, domains and capabilities (and, if wanted, the
 // experience overlay); every wave and task then names where it works by id, and an id the contract does not hold is refused.
-import { bare, shown } from '../core/engine.mjs';
+import { bare, shown, tallied } from '../core/engine.mjs';
 
 const COVERAGE = ['full', 'partial', 'unknown'];
 
@@ -42,7 +42,7 @@ function capability(st, c, id) {
     goals: (k.goals ?? []).map((g) => ({ id: g.id, title: g.title ?? g.id, why: g.why ?? '', acceptance: g.acceptance ?? [],
       future: st.mod.journey.drafts[g.id]?.future ?? g.future ?? '', functions: g.functions ?? [], tasks: work.filter((t) => t.goal === g.id).map((t) => t.id) })),
     tasks: work.map((t) => t.id),
-    passed: work.filter((t) => t.status === 'passed').length,
+    ...tallied(work),
     active: work.filter((t) => ['in_progress', 'blocked'].includes(shown(st, t))).length,
     stories: Object.entries(c.experience.stories ?? {}).filter(([, s]) => s.area === id).map(([sid, s]) => ({ id: sid, story: s.story ?? '', outcome: s.outcome ?? '' })),
   };
@@ -90,6 +90,16 @@ export default {
     if (l.kind === 'proof') m.proof[l.title] = l.tasks ?? [];
     if (l.kind === 'answer') m.answers = l.answers;
   },
+  // The phases and areas work is counted by, and where a task sits: by the area it names, or the area of its capability.
+  places(st, { contract }) {
+    const space = st.mod.journey.space;
+    if (!space) return null;
+    const { stages, domains } = contract.journey;
+    return {
+      phases: stages.map((s) => ({ id: s.id, name: s.name ?? s.id, areas: domains.filter((d) => d.stage === s.id).map((d) => ({ id: d.id, name: d.name ?? d.id })) })),
+      of: (t) => { const area = t.domain ?? space.capabilities.get(t.capability) ?? null; return { area, phase: space.domains.get(area) ?? t.stage ?? null }; },
+    };
+  },
   // Work is taken in journey order (stage, domain, capability) unless a focus line says otherwise.
   rank(st, t) {
     const i = st.mod.journey.space?.order.indexOf(t.capability) ?? -1;
@@ -113,5 +123,5 @@ export default {
       people: { personas: list(x.personas), outcomes: list(x.outcomes), moments: list(x.moments) },
     };
   },
-  attention: (st) => (st.mod.journey.space ? [] : [{ tone: 'info', why: 'The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release', href: '#/journey' }]),
+  attention: (st) => (st.mod.journey.space ? [] : [{ type: 'Note', tone: 'info', why: 'The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release', href: '#/journey' }]),
 };

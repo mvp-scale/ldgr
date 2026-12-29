@@ -14,6 +14,10 @@ export const money = (v) => {
   return '$' + (n !== 0 && size < 0.001 ? String(Number(n.toPrecision(3))) : n.toFixed(size < 1 && n !== 0 ? 3 : 2));
 };
 export const words = (s) => str(s).replace(/_/g, ' ');
+/** A counted figure in full, and "unknown" for one nobody recorded: never zero. */
+export const count = (v) => (isNum(v) ? Number(v).toLocaleString('en-US') : 'unknown');
+export const costOf = (v) => (isNum(v) ? money(v) : 'unknown');
+export const PRICE = { batch: 'Batch', realtime: 'Real time' };
 
 const time = (t) => { const n = t ? Date.parse(t) : NaN; return Number.isFinite(n) ? n : null; };
 export const ms = time;
@@ -45,7 +49,9 @@ export const TONES = ['good', 'live', 'stop', 'warn', 'ready', 'quiet', 'info'];
 export const tone = (t) => (TONES.includes(t) ? t : 'quiet');
 export const badge = (t, text) => `<span class="badge t-${tone(t)}">${E(text)}</span>`;
 /** A task's state as every list shows it. A claim that no longer holds is said beside it: a pass does not outlive that. */
-export const taskBadge = (t) => badge(t.tone, t.label || t.status) + (t.claim_changed === true ? ` ${badge('stop', 'no longer holds')}` : '');
+/** A state in words, with what a blocked task is stuck on. */
+export const stateWords = (t) => (t.blocker ? `${t.label || t.status} (${t.blocker})` : t.label || t.status);
+export const taskBadge = (t) => badge(t.tone, stateWords(t)) + (t.claim_changed === true ? ` ${badge('stop', 'no longer holds')}` : '');
 /** Newest first, with what was replaced below what stands. */
 export const newest = (list) => [...arr(list)].sort((a, b) => Number(!!a?.superseded) - Number(!!b?.superseded) || str(b?.ts).localeCompare(str(a?.ts)));
 export const dot = (t) => `<i class="sdot t-${tone(t)}" aria-hidden="true"></i>`;
@@ -55,11 +61,9 @@ export const cmd = (c) => `<code>${E(c)}</code>`;
 /** The commands shown as hints. Each runs as written; the tests run every one. */
 export const HINT = {
   task: 'ldgr task "Title of the work" --accept "what must be true"',
-  rerun: 'ldgr task "Title of the work" --accept "what must be true" --rerun "node check.mjs"',
   wave: 'ldgr wave --title "Title" --goal "what it achieves"',
   budgetWave: 'ldgr wave --title "Title" --goal "what it achieves" --budget 10',
   run: 'ldgr run --what "what is running" --eta +1h',
-  handoff: 'ldgr handoff --did "what was done" --next "what comes next"',
   cost: 'ldgr cost --usd 1.50 "what it paid for"',
   lesson: 'ldgr lesson "what was learned" --pattern short-tag',
   assumption: 'ldgr assumption "what you take to be true"',
@@ -80,12 +84,16 @@ export const taskIn = (flag, id) => `${HINT.task} --${flag} ${shq(id)}`;
 export const empty = (say, command) => `<div class="empty">${E(say)}${command ? ` ${cmd(command)}` : ''}</div>`;
 export const title = (name, sub = '', extra = '') => `<div class="title"><h2>${E(name)}</h2>${sub ? `<span class="sub">${E(sub)}</span>` : ''}${extra}</div>`;
 export const card = (heading, body, attrs = '') => `<div class="card"${attrs}>${heading ? `<h3>${heading}</h3>` : ''}${body}</div>`;
-/** A card that folds to its heading and a short summary. `ui.folds` remembers what the reader chose; `open` is how it starts. */
-export const fold = (ui, id, heading, summary, body, open = true, attrs = '') => {
+/** A heading that opens and shuts what is under it. `ui.folds` remembers what the reader chose; `open` is how it starts. */
+export const folding = (ui, id, level, heading, summary, body, open = true) => {
   const chosen = obj(ui?.folds)[id], show = typeof chosen === 'boolean' ? chosen : open;
-  return `<section class="card fold"${attrs}><h3><button type="button" class="foldh" data-act="fold" data-id="${E(id)}" data-open="${show}" aria-expanded="${show}"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>${E(heading)}</span><span class="aside">${summary}</span></button></h3><div${show ? '' : ' hidden'}>${body}</div></section>`;
+  return `<${level}><button type="button" class="foldh" data-act="fold" data-id="${E(id)}" data-open="${show}" aria-expanded="${show}"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>${E(heading)}</span><span class="aside">${summary}</span></button></${level}><div${show ? '' : ' hidden'}>${body}</div>`;
 };
+/** A card that folds to its heading and a short summary. */
+export const fold = (ui, id, heading, summary, body, open = true, attrs = '') => `<section class="card fold"${attrs}>${folding(ui, id, 'h3', heading, summary, body, open)}</section>`;
 export const table = (heads, rows) => `<div class="tw"><table><thead><tr>${heads.map((h) => `<th scope="col">${E(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+/** A table of words, which a narrow screen stacks: each cell says its column, so none is off to the side. */
+export const labelled = (heads, rows) => `<div class="labelled">${table(heads, rows.map((row) => { let i = 0; return row.replace(/<td/g, () => `<td data-th="${E(heads[i++] ?? '')}"`); }))}</div>`;
 export const bar = (segments, extra = '', label = '') => `<div class="bar"${label ? ` role="img" aria-label="${E(label)}"` : ''}>${segments.map(([pct, color, tip]) => (num(pct) > 0 ? `<span style="width:${Math.min(100, num(pct)).toFixed(2)}%;background:${color}"${tip ? ` title="${E(tip)}"` : ''}></span>` : '')).join('')}${extra}</div>`;
 
 /** Evidence arrives as {type, ref} objects or "type:ref" strings. */
@@ -97,14 +105,63 @@ export const webLink = (u, label = u) => (/^https?:\/\//i.test(str(u)) ? `<a hre
 /** Evidence as it is shown: a web address is a link, anything else is text. */
 export const evidenceLink = (e) => { const label = evidence(e), m = /^url:(.+)$/.exec(label); return m ? webLink(m[1], label) : E(label); };
 
-// Two figures every page takes from here, so no two of them can disagree.
-/** What needs someone: every stop and every warning. A note is listed beside them and never counted. */
-export const needing = (S) => arr(S?.attention).filter((a) => a?.tone === 'stop' || a?.tone === 'warn');
+// Every page takes its figures from here, or from where the view already worked them out, so no two of them can disagree.
+// Each has a sentence that says what it counts: `tells` shows it on hover of what holds the number, `aside` reads it out after.
+export const tells = (says) => (says ? ` title="${E(says)}"` : '');
+export const aside = (says) => (says ? `<span class="sr">${E(says)}</span>` : '');
+export const sentences = (says, ...ids) => ids.map((id) => obj(says)[id]).filter(Boolean).join(' ');
+/** Tasks passed and in all, as the view counted them, and the sentences for the two. `of` is "waves" or "goals"; the wave "~none" is
+ *  the work in no wave. A goal also names the tasks in its total. */
+export function tally(S, of, id) {
+  const c = obj(obj(obj(S?.counts)[of])[id]);
+  return { passed: num(c.passed), total: num(c.total), tasks: arr(c.tasks), says: sentences(obj(S?.counts).says, 'passed', 'total') };
+}
+/** The rows that need someone, as the view marked them. The rest are notes, listed beside them. How many there are is `counts.needs_you`. */
+export const needing = (S) => arr(S?.attention).filter((a) => a && !a.note);
+export const needs = (S) => ({ n: num(obj(S?.counts).needs_you), says: str(obj(obj(S?.counts).says).needs_you) });
 export const needWords = (n) => (n ? `${n} need${n === 1 ? 's' : ''} attention` : 'all clear');
-/** The budget. `left` is the guard less what is spent and what open plans hold back; null with no guard. */
+/** The budget as the spend module worked it out; `guard` and `left` are null with no guard. `spent` is the total in words: unknown where
+ *  work finished and no cost was recorded at all, and `uncosted` says how much work that sum leaves out. */
 export function budget(S) {
-  const s = mod(S, 'spend'), total = num(s.total), reserved = num(s.reserved), guard = isNum(s.guard) ? num(s.guard) : null;
-  return { total, reserved, guard, left: guard === null ? null : guard - total - reserved };
+  const s = mod(S, 'spend'), known = (x) => (isNum(x) ? num(x) : null), none = num(s.uncosted);
+  return { total: num(s.total), spent: s.total === null ? 'unknown' : money(num(s.total)), uncosted: none ? `${plural(none, 'finished task has', 'finished tasks have')} no recorded cost` : '',
+    reserved: num(s.reserved), guard: known(s.guard), left: known(s.left), says: obj(s.says) };
+}
+
+// The owner's signature, and correcting an entry. Approvals count only once signed; with no key yet, the pages say they are not protected.
+export const NOT_PROTECTED = 'Approvals are not protected: no owner key is set.';
+/** A command a person copies into their own terminal, where `ldgr` alone is not a command. One click selects all of it. */
+export const typed = (command) => `<code class="copy">${E(command.replace(/^ldgr /, 'node .ledger/ldgr.mjs '))}</code>`;
+export const notSigned = (x) => (x?.signed === false ? 'not signed' : '');
+/** Whether a decision recorded the spending limit. */
+const setsLimit = (d) => arr(d?.evidence).some((e) => e?.type === 'config' && /^(budget=|guard )/.test(str(e.ref)));
+/** The one command that replaces each kind of entry. Each runs as written; the tests run them. An empty one is not offered. */
+export const REPLACE = {
+  decision(S, d) {
+    if (std(S).lock?.id === d.id) return 'ldgr decision "why it opens again" --lock off --evidence file:notes.txt';
+    const rules = d.pick || arr(d.approves).length || d.rule, over = `--supersedes ${shq(d.id)} --evidence file:notes.txt`;
+    if (rules && locked(S)) return '';
+    if (d.pick) return `ldgr decision "why this one" --pick "its name" --area ${shq(arr(d.areas)[0])} ${over}`;
+    if (arr(d.approves).length) return `ldgr decision "why it is taken back" ${over}`;
+    if (d.rule) return `ldgr decision "why it no longer holds" --rule ${shq(d.rule)} --mode warn ${over}`;
+    // What a setting recorded is changed by the command that changes the setting.
+    const set = arr(d.evidence).find((e) => e?.type === 'config');
+    // Offered once, on the newest record of the limit: the decisions come newest first.
+    if (set) return on(S, 'spend') && arr(S.decisions).find(setsLimit)?.id === d.id ? 'ldgr budget 50 "why"' : '';
+    return `ldgr decision "what holds instead"${arr(d.areas).length ? ` --area ${shq(arr(d.areas).join(','))}` : ''} ${over}`;
+  },
+  goal: (S, g) => (locked(S) ? '' : `ldgr goal "what must be true" --measure "what is counted" --target "0 of 200" --supersedes ${shq(g.id)}`),
+  practice: (S, p) => (locked(S) ? '' : `ldgr practice "a better rule" --check "how to test it" --area ${shq(p.area ?? 'all')} --supersedes ${shq(p.id)}`),
+  lesson: (S, l) => `ldgr lesson "what is true instead" --pattern ${shq(l.pattern || 'short-tag')} --supersedes ${shq(l.id)}`,
+  assumption: (S, a) => `ldgr assumption "what is true instead" --supersedes ${shq(a.id)}`,
+};
+/** The command that answers what a task asks, for whoever knows to copy. Only while it waits: once answered its state says so. */
+export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? `<div class="small">Answer: ${typed(`ldgr answer ${t.id} "your answer" --who owner`)}</div>` : '');
+/** Under an entry: the command, folded away until asked for. `owners` says that only the owner can run it. */
+export function replaceWith(S, ui, id, command, owners = false) {
+  if (!command || !str(id)) return '';
+  const show = obj(ui?.folds)[`fix.${id}`] === true;
+  return `<div class="small"><button type="button" class="link" data-act="fold" data-id="fix.${E(id)}" data-open="${show}" aria-expanded="${show}">replace</button><div${show ? '' : ' hidden'}>${owners ? `${typed(command)} the owner runs this in their own terminal` : cmd(command)}</div></div>`;
 }
 
 // Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
@@ -138,6 +195,8 @@ export function practiceLink(S, id) {
   const area = arr(std(S).practices).find((p) => p?.id === id)?.area;
   return on(S, 'standards') ? `<a href="${E(builtHref(partsOf(S).some((p) => p.area === area) ? area : id))}">${E(id)}</a>` : E(id);
 }
+/** With more closed waves than this, they are listed as one row until it is opened. */
+export const CLOSED_SHOWN = 3;
 /** The first wave that may not start yet. Its work is held back, so nothing is ready and nothing is idle. */
 export const heldWave = (S) => arr(S?.waves).find((w) => w?.gate === 'waiting');
 export const goalMet = (g) => (g?.met === true ? badge('good', 'met') : g?.met === false ? badge('warn', 'not met') : '');
@@ -147,10 +206,12 @@ export const capsOf = (S) => arr(mod(S, 'journey').stages).flatMap((s) => arr(s.
 export const capName = (S, id) => (on(S, 'journey') ? str(capsOf(S).find((c) => c.id === id)?.name ?? id ?? '') : '');
 /** How a capability stands. One with a claim that no longer holds is never called passed, whatever its verdicts say. */
 export function capState(S, c) {
-  const ids = arr(c?.tasks), n = ids.length, passed = num(c?.passed), tasks = byId(S);
+  const ids = arr(c?.tasks), n = num(c?.total), passed = num(c?.passed), tasks = byId(S);
   const gone = ids.filter((id) => tasks.get(str(id))?.claim_changed === true).length;
-  if (!n) return ['quiet', 'no work filed'];
+  if (!n) return ['quiet', 'not started, no work filed'];
   if (gone) return ['stop', `${passed} of ${n} passed, ${gone} no longer ${gone === 1 ? 'holds' : 'hold'}`];
   if (passed === n) return ['good', 'all passed'];
-  return num(c.active) ? ['live', `${passed} of ${n} passed, in progress`] : ['warn', `${passed} of ${n} passed, waiting`];
+  // In work: an agent is on it, or some of it has been begun. Tasks filed and never begun are not started.
+  const begun = passed > 0 || ids.some((id) => { const t = tasks.get(str(id)); return t && t.status !== 'dropped' && num(t.attempts) > 0; });
+  return num(c.active) || begun ? [num(c.active) ? 'live' : 'warn', `${passed} of ${n} passed, in work`] : ['quiet', `${passed} of ${n} passed, not started`];
 }

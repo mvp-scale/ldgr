@@ -292,6 +292,7 @@ function changesRules(script, depth = 0) {
     if (at < 0) return false;
     const [verb, ...rest] = words.slice(tool(words[at + 1] ?? '') ? at + 2 : at + 1), flag = (f) => rest.some((a) => a === f || a.startsWith(`${f}=`));
     if (verb === 'module') return ['on', 'off'].includes(rest[0]);
+    if (verb === 'key') return true;
     if (verb === 'budget' || verb === 'exception') return rest.length > 0;
     return verb === 'release' || (verb === 'decision' && (flag('--lock') || flag('--approves') || (flag('--pick') && !flag('--from'))));
   });

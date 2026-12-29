@@ -1,6 +1,6 @@
-// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. What it is built on: the
+// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: the
 // principles, the stack with one part to an area, and the practices each part is held to.
-import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, title, card, fold, table, empty, cmd, HINT, badge, taskBadge } from '../lib.js';
+import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, title, card, fold, labelled, empty, cmd, HINT, badge, taskBadge, tells, aside, tally, notSigned, REPLACE, replaceWith, typed } from '../lib.js';
 
 const CONFIDENCE = { here: ['good', 'Proven here'], elsewhere: ['info', 'Proven elsewhere'], new: ['warn', 'New: try it first'] };
 const cell = (label, value) => (value ? `<div><h4>${label}</h4>${value}</div>` : '');
@@ -18,32 +18,33 @@ function waiting(S, kinds) {
     ...(kinds === 'all' ? arr(S.decisions).filter((d) => waits(d) && d.pick).map((d) => [d, `<b>${E(`${str(arr(d.areas)[0])}: ${isNone(d.pick) ? 'no tool needed' : str(d.pick)}`)}</b><div>${E(d.text)}</div>${lines(turnedDown(d.over).map((x) => `<span class="small">not ${x}</span>`))}`, arr(d.evidence).map(evidenceLink).join(', ')]) : []),
   ];
   if (!rows.length) return '';
-  return card('Proposed, waiting for a grade', table(['', 'Proposal', 'Check or source', 'From'], rows.map(([r, what, check]) => `<tr><td><b>${E(r.id)}</b></td><td class="wrap">${what}</td><td class="wrap small">${check}</td><td>${taskLink(S, r.proposed)}</td></tr>`))
+  return card('Proposed, waiting for a grade', labelled(['', 'Proposal', 'Check or source', 'From'], rows.map(([r, what, check]) => `<tr><td><b>${E(r.id)}</b></td><td class="wrap">${what}</td><td class="wrap small">${check}</td><td>${taskLink(S, r.proposed)}</td></tr>`))
     + '<div class="small foot-note">These come into force when a different agent passes the task that proposed them.</div>');
 }
 
 // ---------- Goals ----------
 
-function goalCard(S, g, open) {
+function goalCard(S, g, ui) {
+  const open = obj(ui).open;
   // Dropped work moves nothing. How much of the rest has passed is said before the list, which may be long.
-  const parts = partsOf(S).filter((p) => arr(p.goals).includes(g.id)), waves = arr(S.waves).filter((w) => arr(w.moves).includes(g.id)), tasks = tasksOf(S).filter((t) => arr(t.moves).includes(g.id) && t.status !== 'dropped');
+  const parts = partsOf(S).filter((p) => arr(p.goals).includes(g.id)), waves = arr(S.waves).filter((w) => arr(w.moves).includes(g.id)), work = tally(S, 'goals', g.id);
   const proof = arr(g.evidence).map(evidenceLink).join(', ');
   const behind = g.now ? [g.by ? `counted by ${E(g.by)}` : '', g.measured ? E(day(g.measured)) : ''].filter(Boolean).join(' · ') + (proof ? `<div class="small">${proof}</div>` : '') : '';
   const movers = [['Parts', parts.map((p) => partLink(p) + partNote(S, p)).join(' · ')], ['Waves', waves.map((w) => waveLink(w.id, w.title)).join(', ')],
-    ['Tasks', tasks.length ? `${tasks.filter((t) => t.status === 'passed').length} of ${tasks.length} passed <span class="small">${tasks.map((t) => taskLink(S, t.id)).join(', ')}</span>` : '']].filter(([, x]) => x);
+    ['Tasks', work.total ? `<span${tells(work.says)}>${work.passed} of ${work.total} passed</span> <span class="small">${work.tasks.map((id) => taskLink(S, id)).join(', ')}</span>${aside(work.says)}` : '']].filter(([, x]) => x);
   return card(`<b>${E(g.id)}</b> ${E(g.text)} <span class="aside">${goalMet(g) || (g.now ? '' : badge('quiet', 'not measured yet'))}</span>`,
     `<div class="handoff">${cell('Counted', `<div>${E(g.measure)}</div>`)}${cell('Now', `<div>${g.now ? `<b>${E(g.now)}</b>` : '<span class="faint">—</span>'}</div>`)}${cell('Target', `<div>${E(g.target)}</div>`)}${cell('Behind the count', behind && `<div>${behind}</div>`)}</div>
-<div class="ruled"><h4>Moved by</h4>${movers.length ? lines(movers.map(([name, list]) => `<span class="small">${name}</span> ${list}`)) : '<div class="faint">nothing yet</div>'}</div>`, ` data-goal="${E(g.id)}"${at(g.id, open)}`);
+<div class="ruled"><h4>Moved by</h4>${movers.length ? lines(movers.map(([name, list]) => `<span class="small">${name}</span> ${list}`)) : '<div class="faint">nothing yet</div>'}</div>${replaceWith(S, ui, g.id, REPLACE.goal(S, g))}`, ` data-goal="${E(g.id)}"${at(g.id, open)}`);
 }
 
 export function goals(S, ui) {
   const all = arr(std(S).goals), live = inForce(all), gone = all.filter((g) => g && g.superseded && !g.proposed);
   return title('Goals', 'What must be true, how it is counted, and what moves it')
-    + `<div class="stack">${live.length ? live.map((g) => goalCard(S, g, obj(ui).open)).join('') : card('', locked(S) ? empty('No goal. The project is locked, so its rules do not change.', '') : empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal))}${waiting(S, 'goals')}${gone.length
-      ? fold(ui, 'go.gone', 'No longer aimed at', String(gone.length), table(['', 'What had to be true', 'Counted', 'Target'], gone.map((g) => `<tr class="superseded"><td><b>${E(g.id)}</b>${replacedBy(g)}</td><td class="wrap">${E(g.text)}</td><td class="wrap">${E(g.measure)}</td><td>${E(g.target)}</td></tr>`)), false) : ''}</div>`;
+    + `<div class="stack">${live.length ? live.map((g) => goalCard(S, g, ui)).join('') : card('', locked(S) ? empty('No goal. The project is locked, so its rules do not change.', '') : empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal))}${waiting(S, 'goals')}${gone.length
+      ? fold(ui, 'go.gone', 'No longer aimed at', String(gone.length), labelled(['', 'What had to be true', 'Counted', 'Target'], gone.map((g) => `<tr class="superseded"><td><b>${E(g.id)}</b>${replacedBy(g)}</td><td class="wrap">${E(g.text)}</td><td class="wrap">${E(g.measure)}</td><td>${E(g.target)}</td></tr>`)), false) : ''}</div>`;
 }
 
-// ---------- What it is built on ----------
+// ---------- Stack ----------
 
 function approach(S, a) {
   if (!a) return card('Principles and approach', locked(S) ? empty('Not stated. The project is locked, so its rules do not change.', '') : empty('Not stated yet. Say how it will be done, and how you will know:', HINT.approach));
@@ -55,7 +56,7 @@ const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ?
 /** How a practice has done: first-time passes when it has been judged, where it came from when it has not, and the tasks that broke it. */
 const record = (S, p) => [num(p.judged) ? `${num(p.first)} of ${plural(num(p.judged), 'task')} passed first time` : E(p.basis), arr(p.broken).length ? `broken on ${arr(p.broken).map((t) => taskLink(S, t)).join(', ')}` : ''].filter(Boolean).join(' · ');
 const origin = (S, p) => (!p.from ? '' : `<div class="small">from ${/^K/.test(str(p.from)) ? `lesson ${on(S, 'knowledge') ? `<a href="#/lessons">${E(p.from)}</a>` : E(p.from)}` : taskLink(S, p.from)}</div>`);
-const practiceTable = (S, list, open) => table(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}${at(p.id, open)}><td><b>${E(p.id)}</b>${p.superseded ? replacedBy(p) : ''}</td><td class="wrap">${E(p.text)}${origin(S, p)}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(S, p)}</td></tr>`));
+const practiceTable = (S, ui, list, open) => labelled(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}${at(p.id, open)}><td><b>${E(p.id)}</b>${p.superseded ? replacedBy(p) : ''}</td><td class="wrap">${E(p.text)}${origin(S, p)}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(S, p)}${p.superseded ? '' : replaceWith(S, ui, p.id, REPLACE.practice(S, p))}</td></tr>`));
 
 /** A source the ledger saved a copy of says so, with the note typed beside it. */
 function sourceLines(S, p) {
@@ -68,7 +69,7 @@ function sourceLines(S, p) {
 }
 
 /** One part opened: why, what was turned down, where it came from, what it is held to, what it replaced and who builds on it. */
-function detail(S, p) {
+function detail(S, ui, p) {
   const mine = inForce(std(S).practices).filter((x) => arr(p.practices).includes(x.id));
   const why = p.why ? `<div>${E(p.why)}</div><div class="small">${decisionLink(p.id)}${p.who ? ` · ${E(p.who)}` : ''}${p.ts ? ` · <span title="${E(stamp(p.ts))}">${E(day(p.ts))}</span>` : ''}</div>` : '';
   const proposed = arr(p.proposed).map((id) => { const d = decisionOf(S, id); return `<b>${E(id)}</b> ${E(`${isNone(d.pick) ? 'no tool needed' : str(d.pick)}: ${str(d.text)}`)}<div class="small">in ${taskLink(S, d.proposed ?? d.from) || 'a task'}, waiting for a grade</div>${lines(turnedDown(d.over).map((x) => `<span class="small">not ${x}</span>`))}`; });
@@ -77,7 +78,7 @@ function detail(S, p) {
   const tasks = tasksOf(S).filter((t) => arr(p.tasks).includes(t.id)).map((t) => { const started = arr(t.parts).find((x) => x?.area === p.area); return `${taskLink(S, t.id)} ${E(short(t.title, 70))} ${taskBadge(t)}${started && started.current === false ? ` <span class="small">started on ${E(builtOn(started))}</span>` : ''}`; });
   return card(`<span class="split"><span>${E(`${str(p.area)}: ${builtOn(p)}`)}</span><a href="#/built">Close</a></span>`,
     `<div class="handoff">${cell('Why', why)}${cell('Turned down', lines(turnedDown(p.over)))}${cell('Source', lines(sourceLines(S, p)))}${cell('For', lines(arr(p.goals).map((id) => `${goalLink(id)} ${E(goalText(S, id))}`)))}${cell('Waves', arr(p.waves).map((w) => waveLink(w, arr(S.waves).find((x) => x?.id === w)?.title)).join(', '))}${cell('Proposed', lines(proposed))}${cell('Earlier', lines(earlier))}${cell('Also decided', lines(also))}</div>
-${mine.length ? `<h4>Held to</h4>${practiceTable(S, mine)}` : ''}${tasks.length ? `<h4>Built on it</h4>${lines(tasks)}` : ''}${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}`, at(p.area, p.area));
+${mine.length ? `<h4>Held to</h4>${practiceTable(S, ui, mine)}` : ''}${tasks.length ? `<h4>Built on it</h4>${lines(tasks)}` : ''}${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}`, at(p.area, p.area));
 }
 
 const goalText = (S, id) => str(arr(std(S).goals).find((g) => g?.id === id)?.text);
@@ -92,7 +93,8 @@ function stackRow(S, p, open) {
   const proof = arr(p.evidence).map(evidenceLink).join(', ');
   const researched = chosen ? `${p.from ? taskLink(S, p.from) : `recorded by ${E(p.who ?? 'nobody named')}`}${proof ? `<div class="small">${proof}</div>` : ''}` : '—';
   // The yes is the owner's, and it is a record of its own: whoever typed it only recorded it.
-  const approved = !chosen ? '—' : p.approved ? `${by.id ? decisionLink(by.id) : 'yes'} <span class="small"${by.ts ? ` title="${E(stamp(by.ts))}"` : ''}>${E(['recorded by', by.who ?? 'nobody named', by.ts ? day(by.ts) : ''].filter(Boolean).join(' '))}</span>` : badge('warn', 'waits for the owner\'s yes');
+  const unsigned = notSigned(decisionOf(S, by.id));
+  const approved = !chosen ? '—' : p.approved ? `${by.id ? decisionLink(by.id) : 'yes'} <span class="small"${by.ts ? ` title="${E(stamp(by.ts))}"` : ''}>${E(['recorded by', by.who ?? 'nobody named', by.ts ? day(by.ts) : ''].filter(Boolean).join(' '))}${unsigned ? ` · ${unsigned}` : ''}</span>` : badge('warn', 'waits for the owner\'s yes');
   return `${rowHead(p, open)}<td class="wrap">${builtCell}</td><td>${goalsOf(S, p)}</td><td class="wrap">${researched}</td><td class="num">${arr(p.practices).length}</td><td>${approved}</td></tr>`;
 }
 
@@ -110,8 +112,8 @@ function hints(S, parts) {
 function stack(S, parts, open) {
   const [pick, none, yes] = hints(S, parts), rows = parts.filter((p) => p.state !== 'none'), first = parts.find((p) => p.state === 'open');
   if (!parts.length) return card('The stack', empty(`Nothing is recorded yet about what ${str(S.name) || 'this project'} is built on.${pick ? ' Say what one area is built on:' : ''}`, pick) + (none ? `<div class="small foot-note">An area that needs no tool says so too: ${cmd(none)}</div>` : ''));
-  const notes = [pick ? `Choose for ${E(first.area)}: ${cmd(pick)}` : '', none ? `Or say it needs no tool: ${cmd(none)}` : '', yes ? `One yes from the owner covers every part that waits: ${cmd(yes)}` : ''].filter(Boolean).map((x) => `<div class="small foot-note">${x}</div>`).join('');
-  return card('The stack', (rows.length ? table(['Part', 'Built on', 'For', 'Researched', 'Practices', 'Approved'], rows.map((p) => stackRow(S, p, open))) : '<div class="faint">No area needs a tool.</div>') + notes);
+  const notes = [pick ? `Choose for ${E(first.area)}: ${cmd(pick)}` : '', none ? `Or say it needs no tool: ${cmd(none)}` : '', yes ? `One yes from the owner covers every part that waits, typed in their own terminal: ${typed(yes)}` : ''].filter(Boolean).map((x) => `<div class="small foot-note">${x}</div>`).join('');
+  return card('The stack', (rows.length ? labelled(['Part', 'Built on', 'For', 'Researched', 'Practices', 'Approved'], rows.map((p) => stackRow(S, p, open))) : '<div class="faint">No area needs a tool.</div>') + notes);
 }
 
 /** Every recorded source that no part cites, so none is ever left off the page. */
@@ -120,18 +122,18 @@ export function sourcesCard(S, ui, heading, items) {
   if (!all.length) return card(heading, empty('No sources yet. Record one with', HINT.source));
   if (!items.length) return '';
   const rows = [...items].sort((a, b) => str(b?.ts).localeCompare(str(a?.ts))).map((x) => `<tr><td class="wrap url">${x?.url ? webLink(x.url) : '—'}${x?.note ? `<div class="small">${E(x.note)}</div>` : ''}</td><td>${x?.hash ? `<code title="${E(x.hash)}">${E(short(x.hash, 20))}</code>` : '—'}</td><td>${x?.task ? taskLink(S, x.task) : '—'}</td><td class="small nw" title="${E(stamp(x?.ts))}">${E(ago(x?.ts, obj(ui).now))}</td></tr>`);
-  return card(heading, table(['Address', 'Content hash', 'Task', 'When'], rows) + `<div class="small foot-note">A content hash is recorded once; a duplicate is refused.${total > all.length ? ` The newest ${all.length} of ${plural(total, 'source')} are kept in view.` : ''}</div>`);
+  return card(heading, labelled(['Address', 'Content hash', 'Task', 'When'], rows) + `<div class="small foot-note">A content hash is recorded once; a duplicate is refused.${total > all.length ? ` The newest ${all.length} of ${plural(total, 'source')} are kept in view.` : ''}</div>`);
 }
 
 export function built(S, ui) {
   const m = std(S), parts = partsOf(S), open = str(obj(ui).open), all = arr(m.practices), live = inForce(all), gone = all.filter((p) => p && p.superseded && !p.proposed);
   const shown = parts.find((p) => p.area === open), none = parts.filter((p) => p.state === 'none');
-  const at = (list) => (shown && list.includes(shown) ? detail(S, shown) : '');
+  const at = (list) => (shown && list.includes(shown) ? detail(S, ui, shown) : '');
   // Practices that belong to no part: those every task is held to, then those of an area nothing is built in yet.
   const loose = [...new Set(live.map((p) => str(p.area)))].filter((a) => !parts.some((p) => p.area === a)).sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
-  const also = (none.length ? card('', table(['Part', 'Built on', 'For', 'Why', 'Practices'], none.map((p) => `${rowHead(p, open)}<td class="nw">no tool needed</td><td>${goalsOf(S, p)}</td><td class="wrap">${E(p.why)}</td><td class="num">${arr(p.practices).length}</td></tr>`))) : '') + at(none)
-    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, `st.${a}`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, mine, open), named || a === 'all' || loose.length < 4); }).join('');
+  const also = (none.length ? card('', labelled(['Part', 'Built on', 'For', 'Why', 'Practices'], none.map((p) => `${rowHead(p, open)}<td class="nw">no tool needed</td><td>${goalsOf(S, p)}</td><td class="wrap">${E(p.why)}</td><td class="num">${arr(p.practices).length}</td></tr>`))) : '') + at(none)
+    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, `st.${a}`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, ui, mine, open), named || a === 'all' || loose.length < 4); }).join('');
   const cited = new Set(parts.flatMap((p) => arr(p.sources)));
-  return title('What it is built on', 'The principles, the stack, and the practices each part is held to')
-    + `<div class="stack">${waiting(S, 'all')}${approach(S, m.approach ? obj(m.approach) : null)}${stack(S, parts, open)}${at(parts.filter((p) => p.state !== 'none'))}${also ? `<h3 class="sech">Also held to</h3>${also}` : ''}${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, gone), false) : ''}</div>`;
+  return title('Stack', 'The principles, the stack, and the practices each part is held to')
+    + `<div class="stack">${waiting(S, 'all')}${approach(S, m.approach ? obj(m.approach) : null)}${stack(S, parts, open)}${at(parts.filter((p) => p.state !== 'none'))}${also ? `<h3 class="sech">Also held to</h3>${also}` : ''}${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, ui, gone), false) : ''}</div>`;
 }

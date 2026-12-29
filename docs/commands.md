@@ -1,6 +1,6 @@
 # Every LDGR command
 
-There are 47. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
+There are 48. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
 
 - `T7` is a task. Use your own task's number.
 - Add `--who <your name>` to anything you record, so the ledger knows who did what.
@@ -44,7 +44,7 @@ Any agent, before starting. These only read.
 | **brief** | Shows everything about one task, with the decisions, lessons and assumptions that apply, and why the last try failed | `ldgr brief T7` |
 | ready | Lists the tasks that can be started, in order | `ldgr ready` |
 | lessons | Finds what was learned before | `ldgr lessons money` |
-| standards | Shows the goals, the approach, what it is built on and the practices. With `--start` it adds a tested few | `ldgr standards` |
+| standards | Shows the goals, the approach, the stack and the practices. With `--start` it adds a tested few | `ldgr standards` |
 | rules | Prints the ledger's own rules | `ldgr rules` |
 | runs | Shows what is running now, and what is late | `ldgr runs` |
 | has-source | Says whether a page or file was already collected | `ldgr has-source https://example.org/page` |
@@ -56,16 +56,17 @@ One agent per task.
 | Command | What it does | Example |
 |---|---|---|
 | **start** | Takes the task, so nobody else does | `ldgr start T7` |
-| **done** | Says it is finished, with proof. Refused without it | `ldgr done T7 --evidence test:search.test.js` |
-| **block** | Stops, and asks the exact question | `ldgr block T7 "Which payment provider do we use?"` |
-| step | Closes one step of the task | `ldgr step T7 1` |
+| **done** | Says it is finished, with proof. Refused without it. Takes what the work used, once: `--tokens`, `--model`, and with the spend module `--cost`, `--price batch\|realtime`, `--vendor`. An agent's program fills in tokens and model where it can. What is not said is shown as unknown | `ldgr done T7 --evidence test:search.test.js` |
+| **block** | Stops, and asks the exact question. `--type` says what it is stuck on: decision, access, dependency, defect or unknown. `--wait` returns when it is answered | `ldgr block T7 "Which payment provider do we use?" --type decision` |
+| step | Closes one step of the task. `--sure high\|medium\|low` says how it is going; low means ask and wait | `ldgr step T7 1 --sure medium` |
 | note | Tells the next agent on this task something | `ldgr note T7 "The slow part is the date filter"` |
+| answer | Answers the question a blocked task waits on. Never typed by whoever asked, and never an approval | `ldgr answer T7 "The one we already use" --who sam` |
 | handoff | Says where you stopped, for the next session | `ldgr handoff T7 --did "Found the slow part" --next "Fix the date filter"` |
 | drop | Gives up on a task, and says why | `ldgr drop T7 "No longer wanted"` |
 | run | Records work running somewhere else | `ldgr run --what "Nightly import" --eta +2h` |
 | source | Records a page or file you collected | `ldgr source --url https://example.org/page --file page.html` |
 | plan | Reserves money before spending. Refused over the limit | `ldgr plan --est 2.50 --task T7` |
-| cost | Records what was really spent | `ldgr cost --usd 1.90 --task T7` |
+| cost | Records what was really spent. Takes `--tokens`, `--model`, `--price batch\|realtime` and `--vendor` as well | `ldgr cost --usd 1.90 --task T7` |
 | exception | Excuses one task from a rule, with a reason | `ldgr exception T7 --rule no-validation --evidence file:notes.txt "The checker is offline"` |
 
 ## Grade
@@ -85,8 +86,8 @@ Never the agent who did the work.
 | postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
 | decision | Records what was settled, and why. Tasks in its area are told | `ldgr decision "Deposits are 10 percent" --area money --evidence file:notes.txt` |
 | decision --pick | Says what one area is built on, and what was turned down. `--pick none` when no tool is needed | `ldgr decision "Our own formula: nothing is bought or installed" --pick none --area formula --evidence file:notes.txt` |
-| decision --approves | The owner's yes to what is chosen, once for as many areas as wait | `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
-| decision --lock | The owner locks the rules (`on`) once every goal is met, or unlocks them (`off`). Work goes on either way | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
+| decision --approves | The owner's yes to what is chosen, once for as many areas as wait. The owner runs it, with their key | `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
+| decision --lock | The owner locks the rules (`on`) once every goal is met, or unlocks them (`off`). Work goes on either way. Signed with their key | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
 | assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
 | opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |
 | ceremony | Closes a wave, and says what was learned | `ldgr ceremony --closes W1 "Measure before fixing"` |
@@ -110,6 +111,8 @@ People, now and then.
 | verify | Confirms released rules are unedited. `check` does this too | `ldgr verify` |
 | release | Locks a version of the rules. The owner's call | `ldgr release v1.1 --by owner` |
 
+**Your key.** Before any agent starts, set it once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase and signs your approvals, so typing your name is not enough. The help does not list it, because agents read the help.
+
 Two older names also work: `add` is the same as `task`, and `readme` is the same as `rules`.
 
 ## What needs switching on
@@ -119,6 +122,7 @@ Two older names also work: `add` is the same as `task`, and `readme` is the same
 | Part | Commands |
 |---|---|
 | sessions | `go`, `handoff` |
+| reports | `answer`, `step --sure`, `block --wait` |
 | knowledge | `lesson`, `lessons`, `assumption` |
 | standards | `goal`, `approach`, `practice`, `standards` |
 | spend | `plan`, `cost`, `budget` |

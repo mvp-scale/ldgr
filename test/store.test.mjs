@@ -308,7 +308,7 @@ test('a released contract is locked: an edit is refused by name, and a change is
   cpSync(join(p.dir, '.ledger', 'contract', 'v1.0'), join(p.dir, '.ledger', 'contract', 'v1.1'), { recursive: true, filter: (s) => !s.endsWith('release.yaml') });
   assert.match(p.ok('versions'), /v1\.1 {2}not released/);
   assert.match(p.no('release', 'v1.1'), /who released it/);
-  assert.match(p.ok('release', '--by', 'me'), /released v1\.1/);
+  assert.match(p.owner('release', '--by', 'me'), /released v1\.1/);
   assert.match(p.ok('verify'), /contract intact: v1\.0, v1\.1/);
   assert.match(p.ok('rules'), /contract v1\.1[\s\S]*One line per fact/);
 });

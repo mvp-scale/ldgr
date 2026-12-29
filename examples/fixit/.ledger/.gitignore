@@ -1,3 +1,5 @@
 ledger.jsonl.lock*
 ledger.jsonl.next
 *.tmp-*
+now.json
+now.lock*

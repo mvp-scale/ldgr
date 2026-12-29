@@ -37,7 +37,7 @@ async function check(name, work) {
 
 async function proof() {
   const copy = join(OUT, 'copy'); mkdirSync(copy);
-  for (const d of ['bin', 'core', 'modules', 'console', 'template', 'scripts', 'test', 'dist', 'examples', 'package.json']) cpSync(join(KIT, d), join(copy, d), { recursive: true });
+  for (const d of ['adapters', 'bin', 'core', 'modules', 'console', 'template', 'scripts', 'test', 'dist', 'examples', 'package.json']) cpSync(join(KIT, d), join(copy, d), { recursive: true });
   cpSync(join(KIT, 'node_modules/yaml'), join(copy, 'node_modules/yaml'), { recursive: true });
   const tests = () => run('proof', 'node', ['--test', 'test/review-4.test.mjs'], { cwd: copy });
   await check('no fault planted', async () => { const r = await tests(); return { ok: r.ok, say: r.ok ? 'green, as it should be' : 'red before anything was planted' }; });

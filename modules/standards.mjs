@@ -5,9 +5,8 @@
 // What an area is built on is a decision with a pick: a tool, or none needed. One answer stands for each area; a tool needs the owner's yes
 // once, and a wave also waits at its first work until every area it touches has its answer and every tool its yes.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, normWho, wrapped } from '../core/engine.mjs';
+import { LIMITS, nextId, normWho, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
 import { goOf } from '../core/flow.mjs';
-import { answers, changesRules, due, met, stage, unapproved, unanswered } from '../core/stage.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
 const CONFIDENCE = { here: 'proven here', elsewhere: 'proven elsewhere', new: 'new: try it first' };
@@ -33,6 +32,65 @@ export const PACKS = {
 const S = (st) => st.mod.standards;
 const active = (rows) => rows.filter((r) => !r.superseded && !r.proposed);
 const proposals = (rows, task) => rows.filter((r) => !r.superseded && r.proposed && (!task || r.proposed === task));
+
+// Where a project stands: learning, proving, ready to lock, locked. Worked out from the ledger each time, never stored; only the
+// owner's lock is a line.
+const figures = (s) => [...String(s).replace(/(\d),(?=\d{3}\b)/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+/** The figure as a share when it is "3 of 200", else as it is. */
+const size = (s) => { const [a, b] = figures(s); return a === undefined ? null : /\d\s*(of|in|out of)\s*\d/i.test(String(s).replace(/,/g, '')) && b ? a / b : a; };
+
+/** Whether a figure meets its target: true, false, or null when the words do not say which way is better. */
+export function met(now, target) {
+  const a = size(now), b = size(target);
+  if (a === null || b === null) return null;
+  if (a === b) return true;
+  if (/or more|at least|more than|over|above|\bmin/i.test(target)) return a > b;
+  if (b === 0 || /or fewer|or less|at most|under|below|fewer than|less than|within|\bmax/i.test(target)) return a < b;
+  return null;
+}
+
+/** What each area is built on: the picks in force, a tool or none needed. One a task proposes is not in force until that task passes. */
+export const answers = (st) => st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed);
+/** The tools in force that the owner has not said yes to. No tool needed asks for no yes. */
+export const unapproved = (st) => answers(st).filter((d) => d.pick !== 'none' && !d.approved);
+
+/** The areas live work or a wave names that have no answer yet to what they are built on. */
+export const unanswered = (st) => {
+  const m = S(st), named = [...Object.entries(m.tasks).filter(([id]) => st.tasks[id]?.status !== 'dropped').map(([, t]) => t), ...Object.values(m.waves)].flatMap((x) => x.areas ?? []);
+  return [...new Set(named)].filter((a) => a !== 'all' && !answers(st).some((d) => d.areas.includes(a)));
+};
+
+const open = (st) => Object.values(st.tasks).filter((t) => !['passed', 'dropped'].includes(shown(st, t)));
+const lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === 'passed').map((t) => t.verdict.ts).sort().at(-1) ?? '';
+
+/** The goals whose work has all passed since they were last counted. */
+export const due = (st) => (open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st)));
+
+export function stage(st) {
+  const { goals, locked } = S(st), held = active(goals);
+  if (locked) return { name: 'locked', why: `by ${locked.who}, ${locked.ts.slice(0, 10)}` };
+  const blank = held.find((g) => g.now === null);
+  if (!held.length || blank) return { name: 'learning', why: blank ? `${blank.id} has not been measured` : 'no goal yet' };
+  const short = held.find((g) => met(g.now, g.target) !== true);
+  if (short) return { name: 'proving', why: `${short.id} is ${short.now}, target ${short.target}${met(short.now, short.target) === null ? ' (say "or more" or "or fewer")' : ''}` };
+  const left = open(st)[0], old = due(st)[0];
+  if (left || old) return { name: 'proving', why: left ? `${left.id} is not finished` : `${old.id} was measured before the last work passed` };
+  // A lock would close over a part nobody could then choose, or a tool nobody could approve.
+  const [bare] = unanswered(st);
+  if (bare) return { name: 'proving', why: `nothing is chosen for ${bare}` };
+  const tool = unapproved(st)[0];
+  if (tool) return { name: 'proving', why: `${tool.pick} for ${tool.areas[0]} waits for the owner's yes` };
+  return { name: 'ready to lock', why: 'every goal is met and nothing is open' };
+}
+
+/** What a lock holds: the rules. Work, counts, lessons, plain decisions and proposals that another agent grades all go on. */
+export const changesRules = (l, st) => ['approach', 'exception', 'release'].includes(l.kind) || (l.kind === 'aim' && !l.from && (l.measure !== undefined || l.target !== undefined || l.now === undefined)) || (l.kind === 'practice' && !/^[TB]\d+$/.test(l.from ?? ''))
+  // What it is built on is a rule too: a pick (one a task proposes as well, for it could never be approved) and the owner's yes.
+  || (l.kind === 'decision' && (l.pick !== undefined || l.approves !== undefined))
+  // Replacing a decision that set a rule takes the rule back, so that is a change of the rules as well. So is replacing a pick or a yes.
+  || (l.kind === 'decision' && st?.decisionLog.some((d) => (d.rule || d.pick || d.approves.length) && !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id))))
+  || (l.kind === 'decision' && !l.lock && (l.rule !== undefined || l.guard !== undefined || (l.evidence ?? []).some((e) => e?.type === 'config')));
+
 /** An area as one plain word, whatever was typed: letters and figures of any language, joined by hyphens, so it is safe in a command. */
 const area = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const areas = (list) => [...new Set(list.map(area))].filter(Boolean);
@@ -96,8 +154,11 @@ function recon(areas, wave) {
   return `ldgr task "Recon: ${!names.length ? 'the project' : `Recon: ${title}`.length > LIMITS.title ? wave ?? 'the project' : title}" --recon ${names.join(',') || 'all'}${wave ? ` --wave ${wave}` : ''} --accept "${names.length ? ASKS : `one goal and at most ${MANY} practices`}" --step "ask, look, propose"`;
 }
 const GOAL = 'ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200"';
-const UNLOCK = 'ldgr decision "why" --lock off --evidence file:<notes> --who';
+/** How a refusal under a lock is put right. No agent is given an unlocking command: only the owner can run it. */
+const UNLOCK_FIX = 'ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command';
 const yes = (list) => `ldgr decision "the owner's words" --approves ${list.join(',')} --evidence file:<notes> --who <you>`;
+/** No agent is given an approving command to type: it would only be refused. */
+const BY_OWNER = 'nothing to type: the owner does this in their own terminal';
 /** The way round a recon: a goal of the owner's own, and a tested few practices when there is a pack for the area. Not while an area has
  *  nothing chosen: no pack answers that. */
 const packs = ({ loose, aimless, open }) => {
@@ -117,8 +178,8 @@ function waiting(st, w) {
   if (!gap.out.length) return null;
   const going = `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
   // Locked: nothing can be chosen or approved until the owner unlocks.
-  if (m.locked && (gap.open.length || gap.unsaid.length)) return { gap, state: 2, says: `${w} waits for the owner to unlock`, command: `${UNLOCK} <you>`, fix: `ask the owner; to unlock: ${UNLOCK} <owner>` };
-  if (!gap.research) { const ask = yes(gap.unsaid.map((d) => d.areas[0])); return { gap, state: 5, says: `${w} waits for the owner's yes to ${few(gap.unsaid.map(toolFor))}`, command: ask, fix: `the owner says yes: ${ask}; ${going}` }; }
+  if (m.locked && (gap.open.length || gap.unsaid.length)) return { gap, state: 2, says: `${w} waits for the owner to unlock`, command: null, fix: UNLOCK_FIX };
+  if (!gap.research) { const ask = yes(gap.unsaid.map((d) => d.areas[0])); return { gap, state: 5, says: `${w} waits for the owner's yes to ${few(gap.unsaid.map(toolFor))}`, command: null, fix: `the owner says yes, in their own terminal: ${ask}; ${going}` }; }
   // Its own recon, or one under way elsewhere for an area it lacks: nobody is sent to research the same thing twice.
   const recons = Object.values(st.tasks).filter((t) => m.tasks[t.id]?.recon && underWay(t)), sent = recons.find((t) => t.wave === w) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
   const whose = sent?.wave === w ? 'its recon' : `the recon of ${sent ? areasOf(st, sent.id).join(', ') : ''}`;
@@ -166,7 +227,8 @@ function list(st) {
   out.push('Goals', ...(active(goals).length ? active(goals).map((g) => `  ${g.id}  ${g.text}\n      ${figure(g)}`) : ['  none yet: ldgr goal "..." --measure "what is counted" --target "0 of 200"']));
   out.push('', 'Approach', a ? `  ${a.text} (${CONFIDENCE[a.confidence]})\n  tests: ${a.tests}${a.unknown.map((u) => `\n  unknown: ${u}`).join('')}${a.principles.map((x) => `\n  principle: ${x}`).join('')}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
   const built = parts(st), wide = Math.max(0, ...built.map((x) => x.area.length));
-  const stands = (x) => (x.state === 'open' ? 'not chosen yet' : `${x.pick ?? 'no tool needed'} (${x.id})${x.state === 'none' ? '' : x.approved ? `, approved in ${x.approved.id}` : ', waits for the owner\'s yes'}`);
+  const unsigned = (id) => (st.decisionLog.some((d) => d.id === id && d.signed === false) ? ', not signed' : '');
+  const stands = (x) => (x.state === 'open' ? 'not chosen yet' : `${x.pick ?? 'no tool needed'} (${x.id})${x.state === 'none' ? '' : x.approved ? `, approved in ${x.approved.id}${unsigned(x.approved.id)}` : ', waits for the owner\'s yes'}`);
   out.push('', 'Built on', ...(built.length ? built.map((x) => `  ${x.area.padEnd(wide)}  ${stands(x)}`) : ['  nothing recorded yet: ldgr decision "why this one" --pick "<tool>" --area <area> --evidence url:<page>']));
   out.push('', 'Practices', ...(active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}\n      check: ${p.check}; ${record(p)}`) : ['  none yet: ldgr standards --start base']));
   const graded = [...[...proposals(goals), ...proposals(S(st).practices)].map((r) => [proposal(r), r.proposed]), ...offered(st).map((d) => [chosen(d), d.proposed])];
@@ -182,14 +244,33 @@ export default {
   rules: ['many-practices', 'no-aim'],
   // `built` is, for each task, the answers in force for its areas when it was last started, in the order of those areas.
   init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, built: {}, proposers: {}, locked: null }),
+  /** The rules are locked and unlocked by the owner, and a yes to what an area is built on is the owner's, named by tool: a yes binds
+   *  whichever pick stands. So is another tool in place of an approved one. */
+  approvalForms: {
+    lock: (v, l) => l.kind === 'decision' && ['on', 'off'].includes(v),
+    approves: (v, l) => l.kind === 'decision' && listOfWords(v),
+    pick: (v, l) => l.kind === 'decision' && typeof v === 'string' && listOfWords(l.areas),
+  },
+  needsOwner(st, l) {
+    if (l.kind !== 'decision') return null;
+    const out = [];
+    if (l.lock !== undefined) out.push(l.lock === 'on' ? 'lock the rules' : 'unlock the rules');
+    if (l.approves !== undefined) out.push(`say yes to ${listed([].concat(l.approves).map((a) => { const d = answer(st, a); return d ? toolFor(d) : a; }))}`);
+    if (l.pick !== undefined && answers(st).some((d) => d.approved && (l.supersedes ?? []).includes(d.id))) out.push(`use ${l.pick === 'none' ? 'no tool' : l.pick} for ${listed(l.areas ?? [])}`);
+    return out.join(' and ') || null;
+  },
   /** Why the module cannot be switched off now, and what to do first. Off, it would hold neither the lock nor what waits for a grade. */
   busy(st) {
-    if (S(st).locked) return ['the project is locked, and the lock is kept here', `ask the owner; to unlock: ${UNLOCK} <owner>`];
+    if (S(st).locked) return ['the project is locked, and the lock is kept here', UNLOCK_FIX];
     const task = [...proposals(S(st).goals), ...proposals(S(st).practices), ...offered(st)][0]?.proposed;
     if (task) return [`${task} has proposals waiting for a grade`, 'grade or drop that task first'];
     // Off and on again would let the wave start with nothing chosen or approved.
     const held = waits(st).find(([w]) => unfinished(st, w));
-    return held ? [held[1].says, held[1].command ?? 'ldgr go'] : null;
+    if (held) return [held[1].says, held[1].command ?? 'ldgr go'];
+    // A yes the owner signed still stands: off, nothing would hold the tool it names.
+    const yes = answers(st).map((d) => st.decisionLog.find((x) => x.id === d.approved?.id)).find((x) => x?.signed);
+    return yes ? [`the owner's signed yes to ${listed(answers(st).filter((d) => d.approved?.id === yes.id).map(toolFor))} is on record (${yes.id})`,
+      `the owner takes it back first, in their own terminal: ${RUN} decision "why" --supersedes ${yes.id} --evidence file:<notes> --who owner`] : null;
   },
   assignId(st, l) {
     if (l.kind === 'aim' && !l.aim) l.aim = nextId('G', S(st).goals.map((g) => g.id));
@@ -199,7 +280,7 @@ export default {
     const { goals, practices } = S(st);
     const wrong = (why, fix) => bad('bad-standard', why, fix);
     const need = (field, why, fix) => { if (typeof l[field] !== 'string' || !l[field].trim()) wrong(why, fix); };
-    if (!replay && S(st).locked && changesRules(l, st)) bad('locked', 'the project is locked, so its rules do not change', `ask the owner; to unlock: ${UNLOCK} <owner>`);
+    if (!replay && S(st).locked && changesRules(l, st)) bad('locked', 'the project is locked, so its rules do not change', UNLOCK_FIX);
     if (l.lock !== undefined && !['on', 'off'].includes(l.lock)) wrong(`lock "${l.lock}"`, 'use --lock on or --lock off');
     if (l.lock === 'on' && !replay && stage(st).name !== 'ready to lock') wrong(S(st).locked ? 'the project is locked already' : `not ready to lock: ${stage(st).why}`, 'see ldgr go');
     const picks = l.kind === 'decision' && l.pick !== undefined && !replay, [spot, ...others] = picks ? l.areas ?? [] : [];
@@ -460,7 +541,7 @@ export default {
       // Work in hand that was started on the pick this one replaced is named, so nobody finishes on the old one unawares.
       const [a] = l.areas, on = moved(st).filter((x) => x.area === a), olds = [...new Set(on.map((x) => toolOf(x.was)))];
       const told = on.length ? `${olds.map((old) => `${on.filter((x) => toolOf(x.was) === old).map((x) => x.task).join(', ')} started on ${old}`).join(', ')}: their briefs say so. ` : '';
-      return l.pick === 'none' ? `Learn. ${a} needs no tool: on record. ${told}Carry on: ${go}` : `Learn. ${a} is now ${l.pick}. ${told}It waits for the owner's yes: ${yes([a])}`;
+      return l.pick === 'none' ? `Learn. ${a} needs no tool: on record. ${told}Carry on: ${go}` : `Learn. ${a} is now ${l.pick}. ${told}It waits for the owner's yes, given in their own terminal. Carry on: ${go}`;
     }
     if (l.kind === 'decision') return l.areas || l.rule || l.lock ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
     if (l.kind === 'start' && t?.recon) {
@@ -471,15 +552,18 @@ export default {
       // A recon answers for its wave when that has not started, and otherwise for its own areas.
       const w = st.tasks[l.task].wave, own = areasOf(st, l.task), held = w && !m.waves[w]?.started ? waiting(st, w) : null, gap = held?.gap ?? (w && !m.waves[w]?.started ? { out: [] } : missing(st, own, aimed(st, [])));
       if (!gap.out.length) return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
-      if (held && held.state !== 4) return `Learn. ${held.state === 5 ? `What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}` : `${l.task} passed. ${held.says}`}: ${held.command ?? go}`;
-      if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}: ${yes(gap.unsaid.map((d) => d.areas[0]))}`;
+      if (held && held.state !== 4) {
+        if (held.state === 5) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go}`;
+        return `Learn. ${l.task} passed. ${held.says}${held.state === 2 ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
+      }
+      if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go}`;
       return `Learn. ${l.task} passed, but ${held ? `${w} is still paused` : 'still missing'}: ${gap.out.join(', and ')}. Another recon: ${held?.command ?? recon(gap.bare.length ? gap.bare : own, w)}${packs(gap)}`;
     }
     // Work outside a wave is never paused, so its writer is only sent on to the brief. Nor is a wave whose areas are answered and approved.
     if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || !l.wave)) return null;
     const held = waiting(st, l.wave);
     if (!held) return null;
-    return held.state === 4 ? `Learn. ${l.wave} is paused: ${held.gap.out.join(', and ')}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}: ${held.command ?? go}`;
+    return held.state === 4 ? `Learn. ${l.wave} is paused: ${held.gap.out.join(', and ')}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
   },
   /** What the lines of `go` that file new work also carry: the goal it moves, once there is more than one to choose from. */
   filed: (st) => (active(S(st).goals).length > 1 ? '--moves <goal>' : ''),
@@ -487,18 +571,20 @@ export default {
   moves(st) {
     const held = waits(st), shut = held.find(([, h]) => h.state === 2), away = held.find(([, h]) => h.state === 5), tools = S(st).locked ? [] : unapproved(st);
     // Another tool is one line however many parts there are, and it is there for a tool the owner has approved as well.
-    const swap = S(st).locked ? [] : answers(st).filter(isTool), one = swap.length === 1 ? swap[0] : null;
+    // An approved one is the owner's to replace, so the command names the others; with all approved there is none to type.
+    const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
+    const swap = free.length ? free : tooled, one = swap.length === 1 ? swap[0] : null;
     const stack = [...held.filter(([w, h]) => h.state === 4 && unfinished(st, w)).map(([, h]) => [h.says, h.command]),
-      ...(shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, shut[1].command]] : []),
-      ...(tools.length ? [[`The owner says yes to ${listed(tools.map(toolFor))}`, yes(tools.map((d) => d.areas[0]))]] : []),
+      ...(shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : []),
+      ...(tools.length ? [[`The owner says yes to ${listed(tools.map(toolFor))}`, BY_OWNER]] : []),
       ...(away ? [['The owner has not said yes yet', `nothing to type: tell the owner ${away[0]} waits for it`]] : []),
       ...(swap.length ? [[`The owner wants another tool for ${one ? one.areas[0] : `one of ${swap.map((d) => `${d.areas[0]} (${d.id})`).join(', ')}`}`,
-        `ldgr decision "why" --pick "<tool>" --area ${one ? one.areas[0] : '<area>'} --supersedes ${one ? one.id : '<its decision>'} --evidence file:<notes> --who <you>`]] : [])];
+        !free.length ? BY_OWNER : `ldgr decision "why" --pick "<tool>" --area ${one ? one.areas[0] : '<area>'} --supersedes ${one ? one.id : '<its decision>'} --evidence file:<notes> --who <you>`]] : [])];
     const passed = Object.values(st.tasks).some((t) => t.status === 'passed'), idle = Object.values(st.tasks).every((t) => ['passed', 'dropped'].includes(t.status));
     // Nothing locks while a part has no answer, so once the work is done the owner is asked, one area at a time.
     const [bare] = passed && idle && !S(st).locked ? unanswered(st) : [];
     if (bare) stack.push([`The owner says what ${bare} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare} --evidence file:<notes> --who <you>`]);
-    if (stage(st).name === 'ready to lock') return [...stack, ['The owner says to lock it', 'ldgr decision "why" --lock on --evidence file:<notes> --who <you>']];
+    if (stage(st).name === 'ready to lock') return [...stack, ['The owner says to lock it', BY_OWNER]];
     if (passed && idle && !active(S(st).goals).length) return [...stack, ['The owner can say what number shows it worked', `${GOAL} --who <you>`]];
     return [...stack, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
@@ -521,10 +607,10 @@ export default {
   attention(st) {
     const tools = unapproved(st).map(toolFor);
     return [
-      ...(tools.length ? [{ tone: 'warn', why: `The stack waits for the owner's yes: ${few(tools)}`, href: '#/built', id: '' }] : []),
-      ...moved(st).map((x) => ({ tone: 'warn', why: `${x.task} was started on ${toolOf(x.was)}, and ${x.area} ${isTool(x.now) ? `is now ${x.now.pick}` : 'now needs no tool'}`, href: `#/task/${x.task}`, id: x.task })),
-      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ tone: 'info', why: h.says, href: '#/waves', id: w })),
-      ...active(S(st).goals).filter((g) => g.now === null).map((g) => ({ tone: 'info', why: `Goal ${g.id} has never been measured: ${g.measure}`, href: '#/goals', id: g.id })),
+      ...(tools.length ? [{ type: 'Approve', tone: 'warn', why: `The stack waits for the owner's yes: ${few(tools)}`, href: '#/built', id: '' }] : []),
+      ...moved(st).map((x) => ({ type: 'Fix', tone: 'warn', why: `${x.task} was started on ${toolOf(x.was)}, and ${x.area} ${isTool(x.now) ? `is now ${x.now.pick}` : 'now needs no tool'}`, href: `#/task/${x.task}`, id: x.task })),
+      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ type: 'Note', tone: 'info', why: h.says, href: '#/waves', id: w })),
+      ...active(S(st).goals).filter((g) => g.now === null).map((g) => ({ type: 'Note', tone: 'info', why: `Goal ${g.id} has never been measured: ${g.measure}`, href: '#/goals', id: g.id })),
     ];
   },
 };

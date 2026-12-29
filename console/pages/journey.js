@@ -1,5 +1,5 @@
 // The two value pages, journey and people: the content structure of the kit's viewer in the console's look.
-import { E, arr, obj, num, str, words, on, mod, title, card, table, bar, dot, capHref, capState, plural, HINT, cmd } from '../lib.js';
+import { E, arr, obj, num, str, words, on, mod, title, card, table, bar, dot, capHref, capState, plural, HINT, cmd, tells, aside, sentences } from '../lib.js';
 import { northStar } from './rules.js';
 
 export function journey(S) {
@@ -7,13 +7,13 @@ export function journey(S) {
   if (!stages.length) return head + `<div class="stack">${northStar(S)}${card('', `<div class="empty">The contract holds no journey yet. Open a version to fill in with ${cmd(HINT.draft)} then release it with ${cmd(HINT.release)}</div>`)}</div>`;
   const cols = stages.map((s, i) => {
     const caps = arr(s.domains).flatMap((d) => arr(d.capabilities));
-    const all = caps.reduce((n, c) => n + arr(c.tasks).length, 0), done = caps.reduce((n, c) => n + num(c.passed), 0);
-    return `<section class="card stage"><h3>Stage ${i + 1}</h3><h4>${E(s.name)}</h4><div class="q" title="${E(s.goal)}">${E(s.question ?? '')}</div>${bar([[all ? (100 * done) / all : 0, 'var(--good)']], '', `${done} of ${all} tasks passed`)}<div class="small num">${done}/${all} tasks passed</div>${arr(s.domains).map((d) => `<div class="domain"><div class="dn" title="${E(d.definition || d.goal)}">${E(d.name)}</div>${arr(d.capabilities).map((c) => {
+    const all = caps.reduce((n, c) => n + num(c.total), 0), done = caps.reduce((n, c) => n + num(c.passed), 0), says = sentences(obj(S.counts).says, 'passed', 'total');
+    return `<section class="card stage"><h3>Stage ${i + 1}</h3><h4>${E(s.name)}</h4><div class="q" title="${E(s.goal)}">${E(s.question ?? '')}</div>${bar([[all ? (100 * done) / all : 0, 'var(--good)']], '', `${done} of ${all} tasks passed`)}<div class="small num"${tells(says)}>${done}/${all} tasks passed</div>${aside(says)}${arr(s.domains).map((d) => `<div class="domain"><div class="dn" title="${E(d.definition || d.goal)}">${E(d.name)}</div>${arr(d.capabilities).map((c) => {
       const [t, say] = capState(S, c);
-      return `<a class="cap" href="${E(capHref(c.id))}" aria-label="${E(`${str(c.name)}: ${say}`)}" title="${E(say)}">${dot(t)}<span class="cn">${E(c.name)}</span><span class="small num">${arr(c.tasks).length ? `${num(c.passed)}/${arr(c.tasks).length}` : ''}</span></a>`;
+      return `<a class="cap" href="${E(capHref(c.id))}" aria-label="${E(`${str(c.name)}: ${say}`)}" title="${E(say)}">${dot(t)}<span class="cn">${E(c.name)}</span><span class="small num">${num(c.total) ? `${num(c.passed)}/${num(c.total)}` : ''}</span></a>`;
     }).join('') || '<div class="small faint">no capabilities</div>'}</div>`).join('')}</section>`;
   }).join('');
-  const legend = '<div class="legend">' + [['good', 'all passed'], ['live', 'in progress'], ['warn', 'waiting'], ...(on(S, 'recheck') ? [['stop', 'no longer holds']] : []), ['quiet', 'no work filed']].map(([t, l]) => `<span>${dot(t)} ${l}</span>`).join('') + '</div>';
+  const legend = '<div class="legend">' + [['good', 'all passed'], ['live', 'in work, an agent on it'], ['warn', 'in work'], ...(on(S, 'recheck') ? [['stop', 'no longer holds']] : []), ['quiet', 'not started']].map(([t, l]) => `<span>${dot(t)} ${l}</span>`).join('') + '</div>';
   return head + `<div class="stack">${northStar(S)}${legend}<div class="stages">${cols}</div></div>`;
 }
 

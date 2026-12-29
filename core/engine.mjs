@@ -4,27 +4,49 @@
 // enforce by a decision citing its warnings. Day-one rules are always enforced: letting them through costs more to undo than stopping.
 // Modules (modules/<id>.mjs) add line kinds, rules, fields and views. The core loops over them and never names one.
 import { createHash } from 'node:crypto';
+import { methodOf, signedBy } from './owner.mjs';
 
 export const CAUSES = ['skill', 'tool', 'task-definition', 'grouping', 'language', 'source', 'budget', 'evidence-gap', 'other'];
 export const CORE_KINDS = ['wave', 'task', 'step', 'start', 'block', 'done', 'verdict', 'postmortem', 'opportunity', 'decision', 'ceremony',
-  'drop', 'note', 'focus', 'exception', 'warning', 'release'];
+  'drop', 'note', 'focus', 'exception', 'warning', 'release', 'key'];
 export const RESOLUTIONS = ['fixed', 'retry', 'pooled', 'dropped'];
 export const SEVERITIES = ['high', 'medium', 'low'];
 export const BLASTS = ['code', 'component', 'container', 'system'];
-export const LIMITS = { title: 50, goal: 90, criterion: 90, criteria: 6, steps: 4, step: 60, width: 80, text: 200, field: 500, evidence: 10, notes: 5 };
+/** What a block can be stuck on. A released contract may hold its own list, as `block_types` in rules/ledger.yaml. */
+export const BLOCK_TYPES = ['decision', 'access', 'dependency', 'defect', 'unknown'];
+/** A list the released contract may hold its own of, in rules/ledger.yaml, or the one here. */
+const listed = (contract, name, byDefault) => { const own = contract?.rules.ledger?.[name]; return Array.isArray(own) && own.length ? own.map(String) : byDefault; };
+export const blockTypes = (contract) => listed(contract, 'block_types', BLOCK_TYPES);
+/** The prices paid work is done at. A released contract may hold its own list, as `prices` in rules/ledger.yaml. */
+export const PRICES = ['batch', 'realtime'];
+export const prices = (contract) => listed(contract, 'prices', PRICES);
+export const LIMITS = { title: 50, goal: 90, criterion: 90, criteria: 6, steps: 4, step: 60, width: 80, model: 60, text: 200, field: 500, evidence: 10, notes: 5 };
 /** Fields an agent writes in its own words: at most LIMITS.text characters. Any other field (an address, a command) gets LIMITS.field. */
 const PROSE = new Set(['text', 'why', 'did', 'next', 'blocked', 'what', 'where', 'scope', 'pattern', 'over', 'principles']);
 /** What an agent writes in its own words, field by field: the characters that fit, and how that is said where the field is typed. A model counts
  *  words well and characters badly, so it is told words and held to characters. */
 const FORM = { title: [LIMITS.title, '2-5 words'], goal: [LIMITS.goal, 'max 12 words'], acceptance: [LIMITS.criterion, 'max 12 words'], steps: [LIMITS.step, 'max 8 words'], measure: [80, 'max 8 words'], target: [30, 'a number, like 0 of 200'],
-  check: [90, 'max 12 words'], tests: [100, 'max 12 words'], over: [100, 'max 12 words'], principles: [60, 'max 8 words'], why: [110, 'max 15 words'], area: [30, '1 or 2 words'], areas: [30, '1 or 2 words'], pattern: [30, '1 or 2 words'], scope: [30, '1 or 2 words'], who: [40, 'one name'] };
+  check: [90, 'max 12 words'], tests: [100, 'max 12 words'], over: [100, 'max 12 words'], principles: [60, 'max 8 words'], why: [110, 'max 15 words'], model: [LIMITS.model, 'one name'], area: [30, '1 or 2 words'], areas: [30, '1 or 2 words'], pattern: [30, '1 or 2 words'], scope: [30, '1 or 2 words'], who: [40, 'one name'] };
 /** The kinds whose sentence is read again and again; a note or a handoff has LIMITS.text. */
 const SENTENCE = [110, 'max 15 words'], BRIEF = new Set(['aim', 'approach', 'practice', 'decision', 'lesson', 'assumption', 'block', 'postmortem', 'exception', 'opportunity']);
 const roomFor = (l, field) => (field === 'text' && BRIEF.has(l.kind) ? SENTENCE : FORM[field] ?? [PROSE.has(field) || field === 'text' ? LIMITS.text : LIMITS.field, 'one or two sentences']);
 /** Fields the tool fills in: a command's kept output has its own limit, and a verdict repeats the task's criteria. */
 const TOOL_WRITTEN = new Set(['claim', 'criteria']);
-export const LANES = [{ id: 'needs', title: 'Needs you' }, { id: 'open', title: 'Open' }, { id: 'in_progress', title: 'In progress' },
-  { id: 'awaiting', title: 'Awaiting verdict' }, { id: 'passed', title: 'Passed' }];
+/** What is counted in a total, and as passed: dropped work is in neither. Every total and passed is taken from here. */
+export const TALLY = { total: (t) => t.status !== 'dropped', passed: (t) => t.status === 'passed' };
+export const tallied = (tasks) => ({ passed: tasks.filter((t) => TALLY.passed(t)).length, total: tasks.filter((t) => TALLY.total(t)).length });
+/** What each thing that wants attention is, said where it is made: stuck on a question, needs the owner's yes, waits for a verdict, is wrong
+ *  and to be put right, has stalled or run past its end, or is nothing urgent. Its tone says only how loud it is. */
+export const ATTENTION_TYPES = ['Blocked', 'Approve', 'Grade', 'Fix', 'Late', 'Note'];
+/** Which attention items need someone, and so are counted as "Needs you": everything but a note. */
+export const NEEDS_YOU = { id: 'needs_you', says: 'Everything that needs someone. Notes are not counted.', of: (a) => a.type !== 'Note' };
+
+/** The Board's lanes, in order: each holds the tasks in these states. One more lane is one entry. A dropped task is in none. */
+export const LANES = [{ id: 'needs', title: 'Stuck', holds: ['blocked', 'failed'], says: 'Tasks that are blocked, or failed and not yet explained.' },
+  { id: 'open', title: 'Open', holds: ['ready', 'waiting', 'retry'], says: 'Tasks nobody is working on: ready, waiting, or to be tried again.' },
+  { id: 'in_progress', title: 'In progress', holds: ['in_progress'], says: 'Tasks an agent is working on.' },
+  { id: 'awaiting', title: 'Awaiting verdict', holds: ['completed'], says: 'Tasks done and waiting for a different agent to grade them.' },
+  { id: 'passed', title: 'Passed', holds: ['passed'], says: 'Tasks a different agent passed.' }];
 export const ID = { wave: /^W\d+$/, task: /^[TB]\d+$/, opportunity: /^I\d+$/, decision: /^D\d+$/, ceremony: /^C\d+$/ };
 const SHAPE = { wave: 'W<number>', task: 'T<number> (work) or B<number> (bug)', opportunity: 'I<number>', decision: 'D<number>', ceremony: 'C<number>' };
 const ID_FIELD = { wave: 'wave', task: 'task', opportunity: 'opp', decision: 'decision', ceremony: 'ceremony' };
@@ -33,13 +55,13 @@ const ID_FIELD = { wave: 'wave', task: 'task', opportunity: 'opp', decision: 'de
 export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', 'no-ts', 'bad-id', 'duplicate-wave', 'duplicate-task',
   'duplicate-opportunity', 'duplicate-ceremony', 'unknown-task', 'unknown-wave', 'unknown-need', 'unknown-decision', 'bad-transition',
   'chain-broken', 'no-evidence', 'self-verdict', 'bad-result', 'no-criteria', 'verdict-inconsistent', 'no-validation', 'settled',
-  'no-new-evidence', 'bad-mode', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule']);
+  'no-new-evidence', 'bad-mode', 'bad-block-type', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule', 'bad-used']);
 
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
 export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
   'no-severity', 'no-blast', 'bug-no-evidence', 'bug-not-pooled', 'bad-source', 'step-order', 'needs-unmet', 'no-steps', 'not-owner', 'steps-unfinished',
   'verdict-missing-criteria', 'too-many-notes', 'nothing-to-explain', 'bad-cause', 'bad-resolution', 'resolution-mismatch', 'no-source', 'wave-not-complete',
-  'pattern-mismatch', 'pattern-count', 'bad-retire']);
+  'pattern-mismatch', 'pattern-count', 'bad-retire', 'no-block-type']);
 export const READY_AFTER = 3;
 
 export class Violation extends Error {
@@ -60,7 +82,7 @@ export const normWho = (w) => String(w ?? '').normalize('NFKC').toLowerCase().re
 export const isAmount = (x) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
 /** A figure typed on the command line. Anything that is not plain digits is passed on unchanged, for the check to refuse. */
 export const toNumber = (s) => (typeof s === 'string' && /^(\d+(\.\d*)?|\.\d+)$/.test(s.trim()) ? Number(s) : s);
-export const modeOf = (st, rule) => (st.dayOne.has(rule) || st.modes[rule] === 'enforce' ? 'enforce' : 'warn');
+export const modeOf = (st, rule) => (st.dayOne.has(rule) || (st.modes[rule] === 'enforce' && !st.advice.has(rule)) ? 'enforce' : 'warn');
 /** Evidence is a list of type and ref. When written now neither may be blank; history is read as it was written. */
 export const hasEvidence = (e, strict = true) => Array.isArray(e) && e.length > 0
   && e.every((x) => x && [x.type, x.ref].every((v) => typeof v === 'string' && (strict ? v.trim() : v) !== ''));
@@ -90,7 +112,9 @@ export function empty({ modules = [], enabled = [], modes = {}, config = {}, con
   const st = {
     n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
     postmortemIds: [], warnings: [], exceptions: [], failures: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
-    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), mod: {}, config, contract,
+    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set(modules.flatMap((m) => m.advice ?? [])), mod: {}, config, contract,
+    // The owner's key once there is one, and every approval on record, signed or not.
+    owner: null, approvals: [],
   };
   for (const m of modules) {
     for (const r of m.dayOne ?? []) st.dayOne.add(r);
@@ -135,6 +159,56 @@ const sameText = (a, b) => normWho(a) === normWho(b);
 export function stuck(st, id) {
   const [a, b] = st.failures.filter((f) => f.task === id).slice(-2), kind = (f) => `${f.because?.cause}|${f.unmet.join('|')}`;
   return st.tasks[id].status === 'failed' && st.tasks[id].pendingRetry && Boolean(b?.because) && kind(a) === kind(b);
+}
+
+/** What of the core only the owner may do, in words that say what would be signed. */
+function coreNeeds(st, l) {
+  if (l.kind === 'exception') return [`let ${l.task} past the rule ${l.rule}`];
+  if (l.kind === 'release') return [`release contract ${l.version} (${hashOf(JSON.stringify(l.files ?? {})).slice(0, 12)})`];
+  if (l.kind !== 'decision') return [];
+  const out = l.rule === undefined ? [] : [l.mode === 'enforce' ? `enforce the rule ${l.rule}` : `set the rule ${l.rule} to warn only`];
+  // What the owner signed, said yes to or approved, and what sets a rule, is replaced by the owner only.
+  const theirs = (d) => !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) && (d.signed || d.rule || d.approves.length || d.approved);
+  for (const d of st.decisionLog.filter(theirs)) out.push(`replace ${d.id}, ${d.approved ? `the approved pick of ${d.pick}` : d.approves.length ? "the owner's yes" : d.rule ? `which set ${d.rule}` : 'which the owner signed'}`);
+  return out;
+}
+
+/** What makes a line the owner's to write, or null: the core's reasons and every module's, on or off, with the line's own sentence. */
+export function needsOwner(st, l) {
+  const said = [...coreNeeds(st, l), ...st.all.map((m) => m.needsOwner?.(st, l))].filter(Boolean);
+  if (!said.length) return null;
+  if (l.supersedes?.length) said.push(`replacing ${l.supersedes.join(', ')}`);
+  return `${said.join('; ')}: "${l.text}"`;
+}
+
+/** A key line is signed by its own key, or, once there is one, by the key before it. */
+function checkKey(st, l) {
+  const had = st.owner;
+  if (!methodOf(l.method) || typeof l.key !== 'string' || typeof l.project !== 'string' || !l.project || (had && l.project !== had.project)) bad('bad-key', 'a key line names this project, the key and a known way of signing', 'the owner runs ldgr key in their own terminal');
+  if (!signedBy(had?.key ?? l, l.project, l)) bad('bad-key', had ? 'a new key counts only when signed by the key before it' : 'a key line is signed by its own key', 'the owner keeps the key that is there');
+}
+
+/** A list of names or ids. */
+export const listOfWords = (x) => Array.isArray(x) && x.every((s) => typeof s === 'string' && s !== '');
+/** The fields an approval is made of, each with the one form it takes. A module holds the form of its own in `approvalForms`. */
+const CORE_FORMS = {
+  rule: (v, l) => ['decision', 'exception', 'warning'].includes(l.kind) && typeof v === 'string' && v !== '',
+  mode: (v, l) => l.kind === 'decision' && ['warn', 'enforce'].includes(v),
+  supersedes: listOfWords,
+};
+
+/** A signature that is there must be good; one that is needed must be there. Once there is a key, an approval field in any other form is
+ *  refused. Before there is one, what is on record reads as it did, and nothing new is approved. */
+function checkSignature(st, l, replay) {
+  if (l.sig !== undefined && !(st.owner && signedBy(st.owner.key, st.owner.project, l))) bad('bad-signature', `the signature on ${l.id} does not match it: it was copied, or the line or the history before it changed`, 'restore the ledger from version control');
+  if (st.owner) for (const [field, ok] of [CORE_FORMS, ...st.all.map((m) => m.approvalForms ?? {})].flatMap(Object.entries)) {
+    if (l[field] !== undefined && !ok(l[field], l)) bad('bad-approval', `line ${l.id}: "${field}" is not in the form an approval takes`, 'restore the ledger from version control');
+  }
+  const asked = l.sig === undefined ? needsOwner(st, l) : null;
+  if (!asked) return;
+  if (st.owner) bad('needs-owner', `this needs the owner: ${asked}`, 'the owner runs it in their own terminal');
+  // The release the tool itself makes as a ledger's first line is nobody's approval.
+  if (!replay && !(l.kind === 'release' && st.n === 0)) bad('no-key', `this needs the owner, and no owner key is set: ${asked}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
 }
 
 /** Whether a line may follow the state. `replay` is true when reading history back: what depends on today's settings is not re-judged. */
@@ -221,15 +295,22 @@ export function check(st, l, { replay = false } = {}) {
     case 'block':
       // Failed, with the reason on record: the owner may be asked before anyone tries again.
       if (!(t?.status === 'failed' && t.unexplained === 0)) moveFrom('in_progress');
+      if (!replay) {
+        const types = blockTypes(st.contract);
+        if (l.type === undefined) soft('no-block-type', 'a block says what it is stuck on', `add --type ${types.join(' | ')}`);
+        else if (!types.includes(l.type)) bad('bad-block-type', `"${l.type}" is not a type of block`, `use one of: ${types.join(', ')}`);
+      }
       break;
     case 'done':
       moveFrom('in_progress');
       if (normWho(l.who) !== normWho(t.who)) soft('not-owner', `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
+      // What the work used is taken as said or not at all: a figure that is not one would be added up wrong.
+      if (!replay && l.tokens !== undefined && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad('bad-used', `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, 'give --tokens as a count, or leave it out');
       if (!proven(l.evidence)) evidenceRule('no-evidence', 'completed needs evidence','add --evidence type:ref (commit, test, file, command or validate)');
       if (t.validator && !(l.evidence ?? []).some((e) => e?.type === 'validate') && !st.exceptions.some((x) => x.task === l.task && x.rule === 'no-validation')) {
         evidenceRule('no-validation', `${l.task} names the validator ${t.validator} and its done cites no validate receipt`, 'run the validator and cite --evidence validate:<receipt>, or record an exception with the reason and evidence');
       }
-      if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done at step ${t.step} of ${t.steps.length}`, 'close every step, or note why one no longer applies');
+      if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
       break;
     case 'verdict': {
       moveFrom('completed');
@@ -320,28 +401,36 @@ export function check(st, l, { replay = false } = {}) {
     case 'warning':
       if (!l.rule) bad('no-rule', 'a warning names its rule', 'add "rule"');
       break;
+    case 'key':
+      checkKey(st, l);
+      break;
   }
+
+  if (!replay && l.price !== undefined && !prices(st.contract).includes(l.price)) bad('bad-used', `"${l.price}" is not a price`, `use one of: ${prices(st.contract).join(', ')}; or leave it out`);
 
   // Module rules. On write only the modules that are on judge a line. On replay a module re-checks only its own kinds, for shape.
   const ctx = { bad, config: st.config, contract: st.contract, replay, soft: replay ? () => {} : soft };
   for (const m of replay ? (mod ? [mod] : []) : st.on) m.check?.(st, l, ctx);
-  // Size is judged last, so a line that is wrong in a more telling way is refused for that.
+  // Size is judged after that, so a line that is wrong in a more telling way is refused for that.
   if (!replay && !l.imported) checkSize(l);
+  // The owner is asked last of all: nobody is asked to sign a line that would be refused anyway.
+  if (l.kind !== 'key') checkSignature(st, l, replay);
 }
 
 /** A decision that sets a rule names a real one, and enforcing it cites its warnings from enough different tasks. */
 function checkRule(st, l) {
   if (st.dayOne.has(l.rule)) bad('unknown-rule', `"${l.rule}" is always enforced; no decision changes it`, 'leave the rule out of the decision');
+  if (st.advice.has(l.rule) && l.mode === 'enforce') bad('unknown-rule', `"${l.rule}" only warns: money already spent is recorded, whatever it costs`, 'leave the rule out of the decision');
   if (!WARN_RULES.has(l.rule) && !st.all.some((m) => (m.rules ?? []).includes(l.rule))) bad('unknown-rule', `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
   if (l.mode !== 'enforce') return;
   const from = new Set();
   for (const e of l.evidence ?? []) {
     if (e.type !== 'line') continue;
     const w = st.warnings.find((x) => x.id === e.ref && x.rule === l.rule);
-    if (!w) bad('unproven-rule', `line ${e.ref} is not a warning of "${l.rule}"`, 'cite the warning lines ldgr ready lists');
+    if (!w) bad('unproven-rule', `line ${e.ref} is not a warning of "${l.rule}"`, 'cite the warning lines the Rules page of ldgr serve gives');
     from.add(w.task ?? w.about ?? w.id);
   }
-  if (from.size < READY_AFTER) bad('unproven-rule', `enforcing "${l.rule}" cites its warnings from ${READY_AFTER} different tasks; this cites ${from.size}`, 'run ldgr ready, which prints the command once the rule is ready');
+  if (from.size < READY_AFTER) bad('unproven-rule', `enforcing "${l.rule}" cites its warnings from ${READY_AFTER} different tasks; this cites ${from.size}`, 'the Rules page of ldgr serve gives the command once the rule is ready');
 }
 
 /** What a pick was chosen over, as typed: "SQLite: one writer". The name ends at the first colon. */
@@ -350,6 +439,12 @@ const turnedDown = (s) => { const at = String(s).indexOf(':'); return at < 0 ? {
 function commit(st, l) {
   const t = l.task ? st.tasks[l.task] : undefined;
   if (t) t.lastTs = l.ts;
+  // What the work used, as its finish and its costs say it, added up; what no line says stays unknown.
+  if (t && (l.kind === 'done' || l.kind === 'cost')) {
+    if (Number.isInteger(l.tokens) && l.tokens >= 0) t.used.tokens = (t.used.tokens ?? 0) + l.tokens;
+    if (typeof l.model === 'string' && l.model) t.used.model = l.model;
+    if (typeof l.price === 'string' && l.price) t.used.price = l.price;   // as recorded: the list may have changed since
+  }
   switch (l.kind) {
     case 'wave':
       st.waves[l.wave] = { id: l.wave, title: l.title ?? '', goal: l.goal ?? '', skills: l.skills ?? [], budget: l.budget ?? null, closed: false,
@@ -360,7 +455,7 @@ function commit(st, l) {
         severity: l.severity ?? null, blast: l.blast ?? null, priority: /^B\d+$/.test(l.task) ? priorityOf(l.severity, l.blast) : null,
         status: 'open', needs: l.needs ?? [], wave: l.wave ?? null, budget: l.budget ?? null, attempts: 0, fails: 0, unexplained: 0,
         pendingRetry: false, who: null, workers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0, failed: null,
-        validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts,
+        validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts, used: { tokens: null, model: null, price: null },
         stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null };
       if (l.from && st.opps[l.from]) st.opps[l.from].status = 'promoted';
       break;
@@ -382,6 +477,7 @@ function commit(st, l) {
       t.asked = t.status === 'failed';
       t.status = 'blocked';
       t.blockedBy = l.text;
+      t.blockType = l.type ?? 'unknown';
       break;
     case 'done':
       t.status = 'completed';
@@ -448,6 +544,11 @@ function commit(st, l) {
     case 'warning':
       st.warnings.push({ id: l.id, rule: l.rule, about: l.about ?? null, task: l.task ?? null, text: l.text ?? '', fix: l.fix ?? '', ts: l.ts });
       break;
+    case 'key':
+      st.owner = { project: l.project, key: l, who: st.owner?.who ?? l.who, since: l.ts };
+      // What was approved before there was a key stays, and is marked.
+      for (const a of st.approvals) if (a.row) a.row.signed ??= false;
+      break;
     case 'note':
       if (t) {
         t.notes.push(l.text);
@@ -473,11 +574,21 @@ export function withIds(st, line) {
   return l;
 }
 
+/** Keeps what a line approved, with whether it was signed. Before there is a key nothing is marked. */
+function approved(st, l, said) {
+  const row = l.kind === 'decision' ? st.decisionLog.at(-1) : l.kind === 'exception' ? st.exceptions.at(-1) : l.kind === 'release' ? st.releases[l.version] : null;
+  st.approvals.push({ id: l.id, who: l.who, said, row });
+  if (st.owner && row) row.signed = l.sig !== undefined;
+}
+
 function take(st, l, raw) {
+  const said = l.kind === 'key' ? null : needsOwner(st, l);     // judged on the state the line was written on
   st.n += 1;
   st.lines.set(l.id, l);
   st.last = hashOf(raw);
   commit(st, l);
+  // The release the tool itself makes as a ledger's first line is nobody's approval.
+  if (said && !(l.kind === 'release' && st.n === 1)) approved(st, l, said);
 }
 
 /** Appends one line to the state. Returns the line (with its ids) and the warnings it raised, to be appended after it. */
@@ -527,8 +638,11 @@ export const shown = (st, t) => (t.status === 'open' ? (unmet(st, t).length ? 'w
 
 /** A failure whose reason is written and that nobody is retrying: it no longer needs anyone, and waits with the open work to be taken. */
 const setAside = (t) => t.status === 'failed' && !t.pendingRetry && t.unexplained === 0;
-const LANE = { blocked: 'needs', failed: 'needs', ready: 'open', waiting: 'open', retry: 'open', in_progress: 'in_progress', completed: 'awaiting', passed: 'passed', dropped: 'dropped' };
-export const laneOf = (st, t) => (setAside(t) ? 'open' : LANE[shown(st, t)]);
+export const laneOf = (st, t) => {
+  if (setAside(t) || answered(st, t)) return 'open';          // answered, nothing holds it: it waits to be taken up again
+  const state = shown(st, t);
+  return LANES.find((l) => l.holds.includes(state))?.id ?? state;
+};
 /** What holds back work that needs nothing more of its own, in a module's words: its wave may not start yet. */
 export const heldBy = (st, t) => (shown(st, t) === 'ready' ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) ?? null : null);
 
@@ -553,7 +667,7 @@ export const staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hour
 /** Rules in warn mode that have warned about READY_AFTER distinct tasks or waves: ready for a decision that enforces them. */
 export function readyToEnforce(st) {
   const by = bare();
-  for (const w of st.warnings) if (modeOf(st, w.rule) === 'warn' && !ruleIsOff(st, w.rule)) (by[w.rule] ??= new Set()).add(w.task ?? w.about ?? w.id);
+  for (const w of st.warnings) if (modeOf(st, w.rule) === 'warn' && !st.advice.has(w.rule) && !ruleIsOff(st, w.rule)) (by[w.rule] ??= new Set()).add(w.task ?? w.about ?? w.id);
   return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
 }
 
@@ -562,7 +676,7 @@ export function say(st, t, staleIds = []) {
   const s = shown(st, t);
   if (staleIds.includes(t.id)) return { tone: 'warn', label: 'Stalled', detail: `no update since ${String(t.lastTs).slice(0, 10)}` };
   if (s === 'in_progress') return { tone: 'live', label: 'In progress', detail: t.steps.length ? `${t.step} of ${t.steps.length} steps done` : 'no steps set' };
-  if (s === 'blocked') return { tone: 'stop', label: 'Blocked', detail: t.blockedBy ?? '' };
+  if (s === 'blocked') return answered(st, t) ? { tone: 'ready', label: 'Answered, ready to carry on', detail: '' } : { tone: 'stop', label: 'Blocked', detail: t.blockedBy ?? '' };
   if (s === 'completed') return { tone: 'warn', label: 'Awaiting verdict', detail: 'done, not yet judged' };
   if (s === 'passed') return { tone: 'good', label: 'Passed', detail: '' };
   if (s === 'retry') return { tone: 'stop', label: 'Failed, retrying', detail: '' };
@@ -573,20 +687,30 @@ export function say(st, t, staleIds = []) {
   return held ? { tone: 'quiet', label: 'Waiting', detail: held } : { tone: 'ready', label: 'Ready', detail: '' };
 }
 
+/** The answer a blocked task has been given, from a module that takes answers; null while it still waits. */
+export const answered = (st, t) => st.on.map((m) => m.answered?.(st, t)).find(Boolean) ?? null;
+/** How the tool is run inside a project. Everything else says `ldgr` for short. */
+export const RUN = 'node .ledger/ldgr.mjs';
+/** An answer is what its writer typed, never an approval: beside one to a question of type decision, a project with an owner key says
+ *  that nobody signed it. */
+export const answerMark = (st, type) => (st.owner && type === 'decision' ? ' (not signed)' : '');
+/** What an answered task is called wherever a state is said. */
+export const ANSWERED = 'answered, ready to carry on';
+
 /** What wants attention now: the core's items, then each enabled module's; the most urgent first. */
 export function attention(st, { now = new Date().toISOString() } = {}) {
   const tasks = Object.values(st.tasks);
-  const item = (tone, why, href, id) => ({ tone, why, href, id });
-  const task = (t, tone, why) => item(tone, why, `#/task/${t.id}`, t.id);
+  const item = (type, tone, why, href, id) => ({ type, tone, why, href, id });
+  const task = (t, type, tone, why) => item(type, tone, why, `#/task/${t.id}`, t.id);
   const late = stale(st, now, staleHours(st));
   const out = [
-    ...tasks.filter((t) => t.status === 'blocked').map((t) => task(t, 'stop', `${t.id} is blocked: ${t.blockedBy}`)),
-    ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'warn', `${t.id} failed and has no post-mortem`)),
-    ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'warn', `${t.id} is done, waiting for another agent's verdict`)),
-    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
-    ...readyToEnforce(st).map((r) => item('info', `${r.rule} has warned on ${r.runs} tasks: ready to enforce`, '#/rules', r.rule)),
-    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('info', `Wave ${w} is complete: hold its ceremony`, '#/waves', w)),
-    ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', ...a })),
+    ...tasks.filter((t) => t.status === 'blocked' && !answered(st, t)).map((t) => task(t, 'Blocked', 'stop', `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)),
+    ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'Fix', 'warn', `${t.id} failed and has no post-mortem`)),
+    ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`)),
+    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
+    ...readyToEnforce(st).map((r) => item('Approve', 'warn', `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, '#/rules', r.rule)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, '#/waves', w)),
+    ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', type: 'Untyped', ...a })),
   ];
   const rank = { stop: 0, warn: 1, info: 2 };
   return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
@@ -620,8 +744,9 @@ export function brief(st, id) {
   if (wv) out.push(`goal     ${wv.goal}`);
   if (skills.length) out.push(`skills   ${skills.join(', ')}`);
   if (t.validator) out.push(`validate ${t.validator}`);
-  out.push(`state    ${shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
-  if (t.status === 'blocked') out.push(...wrapped('waits on', t.blockedBy));
+  const told = answered(st, t);
+  out.push(`state    ${told ? ANSWERED : shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
+  if (t.status === 'blocked') out.push(...(told ? [] : [`blocker  ${t.blockType}`]), ...wrapped(told ? 'asked' : 'waits on', t.blockedBy));
   if (t.failed) {
     out.push(...wrapped('failed', t.failed.text));
     if (t.failed.unmet.length) out.push(...wrapped('', `not met: ${t.failed.unmet.join('; ')}`, LIMITS.criterion * LIMITS.criteria * 2));

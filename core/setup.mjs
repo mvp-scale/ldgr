@@ -6,7 +6,7 @@ import YAML from 'yaml';
 import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
-import { MODULES, Refused, append, createEmptyLedger, isObject, load, moduleById, nextVersion, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
+import { MODULES, Refused, append, createEmptyLedger, ignoreKept, ignoredKept, isObject, load, moduleById, nextVersion, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
   versions, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
@@ -55,6 +55,9 @@ export function modulesFor(answers) {
     return [];
   });
 }
+
+/** Parts of this version that the project's own answers call for and that are not on: an older project is told, never switched. */
+export const offered = (config) => modulesFor(config.answers ?? {}).filter((m) => !config.modules.includes(m.id)).map((m) => `This version also has ${m.id}, which is off here (${m.because}). To turn it on: ldgr module on ${m.id}`);
 
 /** Takes each question in turn: what was given, else what `ask` returns (a terminal), else the default. */
 export async function collect(given, ctx, ask) {
@@ -118,7 +121,7 @@ export function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in .ledger/contract/${name}/`, 'then: ldgr release --by <who>'];
+    return [`${name} is open: change the files in .ledger/contract/${name}/`, `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
 
@@ -142,9 +145,11 @@ export function upgrade(project) {
   const text = theTool();
   // The file is the project's own, so it is never rewritten: only the line that sends agents to the right start is offered.
   const told = readText(join(project.root, AGENTS)), agents = told === null || told.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:\n  ${POINTER}`];
+  const parts = offered(readConfig(project));
   return withLock(project.lock, () => {
     const now = readText(file);
-    if (now === text) return [`already ${VERSION}`, ...agents];
+    ignoreKept(project);
+    if (now === text) return [`already ${VERSION}`, ...agents, ...parts];
     const have = now === null ? null : versionIn(now);
     if (now !== null && !have) throw new Refused('.ledger/ldgr.mjs is not a copy of this tool; nothing was changed', 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
@@ -152,7 +157,7 @@ export function upgrade(project) {
     if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
     writeAtomic(file, text);
     if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), ATTRIBUTES);
-    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents];
+    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts];
   });
 }
 
@@ -166,7 +171,7 @@ function createLedger(project, config, seeds, by) {
     const at = projectIn(project.root, tmp);
     writeFileSync(at.config, `# Ledger project settings. Edit by hand, or switch modules with: ldgr module on|off <id>\n${YAML.stringify(config)}`);
     createEmptyLedger(at);
-    writeFileSync(join(tmp, '.gitignore'), 'ledger.jsonl.lock*\nledger.jsonl.next\n*.tmp-*\n');
+    writeFileSync(join(tmp, '.gitignore'), ['ledger.jsonl.lock*', 'ledger.jsonl.next', '*.tmp-*', ...ignoredKept()].map((l) => `${l}\n`).join(''));
     writeFileSync(join(tmp, '.gitattributes'), ATTRIBUTES);
     writeFileSync(join(tmp, 'ldgr.mjs'), theTool());
     copyTemplate('contract-v1.0/rules/ledger.yaml', join(tmp, 'contract', 'v1.0', 'rules', 'ledger.yaml'));
@@ -233,7 +238,7 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
   if (agents) console.log(`  ${AGENTS}${hasAgents ? ' (exists: kept as it is)' : ''}`);
   if (claude) {
     for (const f of claude.files) console.log(`  ${f.path}${f.current === null ? '' : ' (exists: kept as it is)'}`);
-    if (claude.merged) console.log(`  ${SETTINGS} (${claude.existed ? 'one guard hook added; every existing entry kept' : 'one guard hook'})`);
+    if (claude.merged) console.log(`  ${SETTINGS} (${claude.existed ? `${claude.added} added; every existing entry kept` : claude.added})`);
   }
   console.log(on.length ? 'Modules on:' : 'Modules on: none (the core only)');
   for (const m of on) console.log(`  ${m.id.padEnd(10)} because ${m.because}`);
@@ -264,6 +269,8 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
   console.log('\nNext:');
   if (at) console.log(`  cd ${shellQuote(project.root)}`);
   for (const n of next) console.log(`  ${n}`);
+  // Last and plain: whoever sets the key first holds it.
+  console.log(`\nNow, before any agent starts, set your owner key yourself, in your own terminal: cd ${shellQuote(project.root)} && ${RUN} key`);
   return { answers, modules: ids, written: true };
 }
 
@@ -289,7 +296,7 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
       evidence: [{ type: 'config', ref: `modules=${ids.join(',') || 'none'}` }] });
     const out = [`${id} is ${state} (recorded as ${r.lines[0].decision})`];
     const name = on ? draftFor(project, m.seeds, st.releases) : null;
-    if (name) out.push(`fill in .ledger/contract/${name}/, then: ldgr release ${name} --by owner`);
+    if (name) out.push(`fill in .ledger/contract/${name}/, then the owner, in their own terminal: ${RUN} release ${name} --by owner`);
 
     // The skill lists the verbs that are on; it is rewritten only when it is still exactly what the kit wrote.
     const skill = join(project.root, SKILL);
@@ -301,6 +308,14 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
         commit({ claude: { ...config.claude, skill: sha(text) } });
         out.push(`updated ${SKILL}`);
       } else out.push(`kept your ${SKILL}: it was edited, so update its verb list by hand`);
+    }
+    if (on && (m.files || m.agentHooks)) ignoreKept(project);
+    // A module that reports through the program's own hooks adds them where the kit set Claude Code up.
+    if (on && m.agentHooks && config.claude) {
+      const record = readConfig(project).claude;
+      const plan = planClaude(project.root, ids, record);
+      out.push(...writeClaude(project.root, plan));
+      commit({ claude: plan.record });
     }
     return out;
   }, { who });

@@ -83,5 +83,5 @@ export default {
     return { lessons: [...lessons].reverse(), assumptions: [...assumptions].reverse(), patterns: patterns(st) };
   },
   attention: (st) => patterns(st).filter((p) => p.count >= REPEATED)
-    .map((p) => ({ tone: 'info', why: `The "${p.pattern}" lesson has repeated ${p.count} times: fix the cause or make it a rule`, href: '#/lessons', id: p.pattern })),
+    .map((p) => ({ type: 'Note', tone: 'info', why: `The "${p.pattern}" lesson has repeated ${p.count} times: fix the cause or make it a rule`, href: '#/lessons', id: p.pattern })),
 };

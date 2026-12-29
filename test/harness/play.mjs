@@ -1,6 +1,7 @@
 // Scripted agents finish five made-up projects knowing NO command: each types `go`, matches the words before the colon to what is true for it, and
 // types what follows. OLD is the older build that one of the projects starts on.
-import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { dirname, join, resolve } from 'node:path'; import { tmpdir } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { dirname, join, resolve } from 'node:path';
+import { asOwner } from './owner.mjs'; import { tmpdir } from 'node:os';
 import P from './projects.mjs';
 const [, , toolArg, only = '', keepFlag, keepDir] = process.argv, tool = resolve(toolArg), root = keepFlag === '--keep' ? resolve(keepDir) : mkdtempSync(join(tmpdir(), 'ldgr-four-')), env = { ...process.env, LDGR_WHO: '' };
 /** A typed line as words, quotes understood. Nothing the model writes ever reaches a shell. */
@@ -44,6 +45,8 @@ async function play(p) {
   const haiku = { asked: 0, first: 0, second: 0, never: 0, wrongWritten: 0, usd: 0, slips: [] };
   const type = async (who, text, fill = {}, fact = '', screen = '') => {
     if (process.env.BRAIN) await think(who, text, fill, fact, screen); let c = plainOf(text).replaceAll('<you>', who); for (const [a, b] of Object.entries(fill)) c = c.replace(a, b); const a = words(c).slice(1), r = ldgr(...a); log.push(`${who}: ${c}${r.ok ? '' : `   -> ${r.out.split('\n')[0]}`}`); if (!r.ok) found.push(`${who} typed what the ledger printed and was refused: ${c} -> ${r.out.replace(/\n/g, ' ')}`); return r; };
+  // What only the owner may do is never offered to an agent: the owner types it at their own terminal, and signs.
+  const owner = (...a) => { const r = asOwner(dir, [...a, '--evidence', 'file:notes.md', '--who', 'pam']); calls++; log.push(`pam, at their terminal: ldgr ${a.join(' ')}${r.ok ? '' : `   -> ${r.out.split('\n')[0]}`}`); if (!r.ok) found.push(`the owner was refused: ${a.join(' ')} -> ${r.out.replace(/\n/g, ' ')}`); return r; };
   // The model reads the screen and one fact, and types. What it types is tried on a copy and compared with the move that is due.
   // It gets one more try, with the tool's answer in front of it. Copies are left in the working folder; nothing is removed.
   const think = async (who, text, fill, fact, screen) => {
@@ -91,7 +94,7 @@ async function play(p) {
     if (m.hold) { const x = line(/ works$/, (id) => id === m.hold); if (!x) { found.push(`${who} holds ${m.hold}, but go does not say how to finish it`); return false; }
       write(m.hold, (tries[m.hold] ?? -1) + 1); const r = await type(who, x.cmd, { '<file>': `test/${m.hold}.test.mjs` }, `You have just finished ${m.hold}: the code is written and test/${m.hold}.test.mjs passes.`, screen); if (r.ok) { m.hold = null; return true; } return false; }
     for (const [task, n, text, tag] of p.lessons ?? []) if (n === who && !told.has(text) && lines().some((l) => l.kind === 'verdict' && l.task === task && l.result === 'pass')) { const x = line(/later agent should know/); told.add(text); if (!x) { found.push('go offers no way to save a lesson'); continue; } return (await type(who, x.cmd, { 'one sentence': text, '<tag>': tag }, `You learned something that everyone who comes later should know: ${text}. (A fitting tag: ${tag}.)`, screen)).ok; }
-    let x = line(/has its answer$/, (id) => p.answers?.[id] && m.worked.has(id)); if (x) { answered.add(x.id); const r = await type(who, x.cmd, {}, `The owner has just answered the question on ${x.id}: ${p.answers[x.id]}. You go on with ${x.id}.`, screen); if (r.ok) m.hold = x.id; return r.ok; }
+    let x = line(/(has its answer|is answered)$/, (id) => p.answers?.[id] && m.worked.has(id)); if (x) { answered.add(x.id); const r = await type(who, x.cmd, {}, `The owner has just answered the question on ${x.id}: ${p.answers[x.id]}. You go on with ${x.id}.`, screen); if (r.ok) m.hold = x.id; return r.ok; }
     // The owner, once: a second database for the tests. Then another database altogether, while work on it is in hand.
     const inForce = () => view().decisions.find((d) => d.pick && d.pick !== 'none' && !d.superseded && !d.proposed && d.areas[0] === p.second?.area);
     if (p.second && !extra.second && inForce()) {
@@ -103,14 +106,14 @@ async function play(p) {
       if (busy) {
         // go prints one line for a swap, whether or not the owner has said yes. With several tools it names each area and its decision, and the agent fills both in.
         extra.swapLine = Boolean(n); const cmd = n?.cmd ?? `ldgr decision "why" --pick <tool> --area ${p.swap.area} --supersedes ${inForce().id} --evidence file:<notes> --who <you>`;
-        const r = await type(who, cmd, { why: p.swap.why, '<tool>': p.swap.pick, '<notes>': 'notes.md', '<area>': p.swap.area, '<its decision>': inForce().id }, `The owner has just told you: use ${p.swap.pick} for ${p.swap.area} from now on, because ${p.swap.why}. It is written in notes.md.`, screen);
+        const r = !cmd.startsWith('ldgr ') || inForce().approved ? owner('decision', p.swap.why, '--pick', p.swap.pick, '--area', p.swap.area, '--supersedes', inForce().id) : await type(who, cmd, { why: p.swap.why, '<tool>': p.swap.pick, '<notes>': 'notes.md', '<area>': p.swap.area, '<its decision>': inForce().id }, `The owner has just told you: use ${p.swap.pick} for ${p.swap.area} from now on, because ${p.swap.why}. It is written in notes.md.`, screen);
         if (r.ok) { extra.swapped = { task: busy.id, said: r.out }; extra.swapBrief = ldgr('brief', busy.id).out; extra.swapAttention = view().attention.map((a) => a.why); extra.yesShown = 0; }
         return r.ok;
       }
     }
     // The owner's yes: asked for by go, given by the owner only after a while.
     { const n = list.find((y) => /^The owner says yes to /.test(y.when));
-      if (n && extra.yesShown++ >= (p.ownerAway ?? 0)) { const r = await type(who, n.cmd, { "the owner's words": 'yes, go with that', '<notes>': 'notes.md' }, `The owner has just said: "yes, go with that" (to: ${n.when.replace('The owner says yes to ', '')}). It is written in notes.md.`, screen); extra.yesShown = 0; return r.ok; } }
+      if (n && extra.yesShown++ >= (p.ownerAway ?? 0)) { const r = owner('decision', 'yes, go with that', '--approves', view().modules.standards.parts.filter((q) => q.state === 'chosen' && !q.approved).map((q) => q.area).join(',')); extra.yesShown = 0; return r.ok; } }
     { const n = list.find((y) => /^W\d+ waits for research/.test(y.when));
       if (n && !extra.asked.has(n.when)) { extra.asked.add(n.when); return (await type(who, n.cmd, {}, 'You are free. A wave cannot start until somebody has done its research, and you file that work now.', screen)).ok; } }
     x = line(/ failed and you want a new try$/, (id) => m.tried.has(id)); if (x) return (await type(who, x.cmd, { 'skill|tool|task-definition|other': p.work[x.id]?.cause ?? 'skill', '<file>': `test/${x.id}.check.mjs`, 'why it failed': p.work[x.id]?.why ?? p.reject.why }, `Your work on ${x.id} was failed by test/${x.id}.check.mjs. You know why: ${p.work[x.id]?.why ?? p.reject.why} (the cause was ${p.work[x.id]?.cause ?? 'skill'}). You want it tried again.`, screen)).ok;
@@ -126,7 +129,7 @@ async function play(p) {
     x = line(/^The owner can say what number/); if (x && p.setGoal) return (await type(who, x.cmd, { 'what must be true': p.setGoal[0], 'what is counted': p.setGoal[1], '0 of 200': p.setGoal[2] }, `The owner tells you what number shows that this worked: ${p.setGoal[0]}; count ${p.setGoal[1]}; it should be ${p.setGoal[2]}.`, screen)).ok;
     x = line(/^All the work of W\d+ has passed/); if (x) return (await type(who, x.cmd, { 'what was learned': 'Order by version, not by clock' }, 'Every task of the wave has passed. You close the wave. What was learned: order by version, not by clock.', screen)).ok;
     x = line(/^You have counted/); if (x) return (await type(who, x.cmd, { '<count>': p.count, '<file>': 'test/count.txt' }, `You ran the count for ${/G\d+/.exec(x.cmd)[0]}: ${p.count}. The result is in test/count.txt.`, screen)).ok;
-    x = line(/^The owner says to lock it/); if (x) return (await type(who, x.cmd, { why: 'Every goal is met', '<notes>': 'notes.md' }, 'The owner says: every goal is met, so lock it. That is written down in notes.md.', screen)).ok;
+    x = line(/^The owner says to lock it/); if (x) return owner('decision', 'Every goal is met', '--lock', 'on').ok;
     return false;
   };
   let idle = 0; for (let i = 0; i < 300 && idle < p.team.length; i++) {

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { folder } from '../core/assets.mjs';
 
-const ROOTS = ['bin', 'core', 'modules', 'console'];
+const ROOTS = ['adapters', 'bin', 'core', 'modules', 'console'];
 /** Module keys that are settings, not hooks to follow. */
 const SETTINGS = new Set(['id']);
 const IMPORT = /^(?:import|export)\s+(?:([\w$*{}\s,]+?)\s+from\s+)?'([^']+)'/gm;

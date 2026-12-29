@@ -24,6 +24,9 @@ try {
     if (text.length <= 40) wrong.push(`${at}: nothing drawn`);
     const stray = /\bundefined\b|\bNaN\b|\[object /.exec(text); if (stray) wrong.push(`${at}: shows "${stray[0]}"`);
     if (await js('document.documentElement.scrollWidth > innerWidth')) wrong.push(`${at}: the page scrolls sideways`);
+    if (look === 'phone' && page === 'overview' && await js('(() => { const t = document.querySelector("[data-card=runs] .tw"); return !t || !t.offsetParent || t.scrollWidth > t.clientWidth; })()')) wrong.push(`${at}: Running now is shut, or hides part of a run off to the side`);
+    // Each cell sits on a line; a run that takes more than four lines is a list nobody scans.
+    if (look === 'phone' && page === 'overview' && await js('Math.max(0, ...[...document.querySelectorAll("[data-card=runs] tbody tr")].map((tr) => [...tr.children].filter((td) => td.offsetParent).map((td) => td.getBoundingClientRect()).sort((a, b) => a.top - b.top).reduce((n, r, i, all) => n + (i === 0 || r.top > all[i - 1].top + 8 ? Math.max(1, Math.round(r.height / 18)) : 0), 0))) > 4')) wrong.push(`${at}: a run takes more than four lines`);
     if (await js('document.documentElement.dataset.theme') !== theme) wrong.push(`${at}: not ${theme}`);
     writeFileSync(join(out, `${page}-${look}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   }

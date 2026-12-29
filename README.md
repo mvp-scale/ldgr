@@ -17,6 +17,8 @@ git clone https://github.com/mvp-scale/ldgr
 node ldgr/dist/ldgr.mjs init --project ~/my-project
 ```
 
+Before any agent starts, set your key: in your own terminal, in that folder, type `node .ledger/ldgr.mjs key`. It signs your approvals, so no agent can approve as you.
+
 Now open your agent in that project and say what you want:
 
 > Use LDGR. I want search to feel fast: 95 of 100 searches should finish within 1 second.
@@ -50,7 +52,9 @@ When a group of tasks has no goal to measure, no best practices to hold to, or n
 
 ## See where it stands
 
-`ldgr serve` opens a live console: what needs you, what is next, what it is built on, and what it has cost.
+`ldgr serve` opens a live console: what is running, what needs you, what is left, the stack, and what it has cost, by model and by task.
+
+An agent that is not sure stops and asks. You answer with one line, and it carries on.
 
 ![The LDGR console for an example project](docs/assets/console.png)
 
@@ -79,7 +83,7 @@ ldgr serve
 ## What it cannot do
 
 - **Judge a proof.** LDGR makes sure there is one. Whether it is any good is the second agent's job.
-- **Stop someone set on rewriting history.** Lines are chained, so accidents and careless edits show. It is not a signature.
+- **Stop someone set on rewriting history.** Lines are chained, so accidents and careless edits show. Your key signs approvals, not every line.
 - **Show a long track record.** It is well tested, but early: no large project has run on it yet.
 
 ## More

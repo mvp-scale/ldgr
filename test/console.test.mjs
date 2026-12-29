@@ -83,18 +83,18 @@ test('null fields inside module lists do not show', () => {
 test('goals lead Value, and Governance is four pages', () => {
   const pages = (S) => navGroups(S).flatMap((g) => g.pages.map((p) => p.id));
   const group = (S, id) => navGroups(S).find((g) => g.id === id)?.pages.map((p) => p.title);
-  assert.deepEqual(pages(buildView('none', NOW)), ['how', 'overview', 'board', 'waves', 'activity', 'decisions', 'lessons', 'rules']);
+  assert.deepEqual(pages(buildView('none', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'decisions', 'lessons', 'rules']);
   assert.deepEqual(navGroups(buildView('none', NOW)).map((g) => g.id), ['guide', 'pipeline', 'governance']);
   assert.deepEqual(pages(buildView('all', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'spend', 'goals', 'journey', 'people', 'built', 'decisions', 'lessons', 'rules']);
-  assert.deepEqual(pages(buildView('agents', NOW)), ['how', 'overview', 'board', 'waves', 'activity', 'goals', 'built', 'decisions', 'lessons', 'rules']);
+  assert.deepEqual(pages(buildView('agents', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'goals', 'built', 'decisions', 'lessons', 'rules']);
   assert.deepEqual(pages(buildView('jobs', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'spend', 'decisions', 'lessons', 'rules']);
   assert.deepEqual(group(buildView('all', NOW), 'value'), ['Goals', 'Journey', 'People']);
-  assert.deepEqual(group(buildView('all', NOW), 'governance'), ['What it is built on', 'Decisions', 'Lessons', 'Rules']);
+  assert.deepEqual(group(buildView('all', NOW), 'governance'), ['Stack', 'Decisions', 'Lessons', 'Rules']);
   assert.ok(!sidebar(buildView('none', NOW), 'overview').includes('Value'));
 });
 
 test('a module that is off leaves no trace on the core pages', () => {
-  const marks = { sessions: /Where we stopped/, recheck: />Trust<|claims|Claimed output/, spend: />Budget<|>Spend|\$\d/, runs: /Running now|Recorded run|class="small cline txt t-(live|stop)">/, knowledge: /Recurring|lessons?\b/i, sources: /\bsources?\b/i, journey: />Target<|capabilit|>Journey/i };
+  const marks = { recheck: />Trust<|claims|Claimed output/, spend: />Budget<|>Spend|\$\d/, runs: /Running now|Recorded run|class="small cline txt t-(live|stop)">/, knowledge: /Recurring|lessons?\b/i, sources: /\bsources?\b/i, journey: />Target<|capabilit|>Journey/i };
   for (const [id, mark] of Object.entries(marks)) {
     const S = withModules(buildView('all', NOW), ALL.filter((x) => x !== id));
     for (const page of ['overview', 'board', 'waves']) assert.doesNotMatch(renderPage(S, page, ui(S)), mark, `${id} off, ${page}`);
@@ -104,22 +104,20 @@ test('a module that is off leaves no trace on the core pages', () => {
   }
 });
 
-test('the overview stays whole with no modules: three tiles, what needs you, what is next, and the rest folded away', () => {
+test('the overview stays whole with no modules: three tiles, and one table of what needs you and what is next', () => {
   const html = renderPage(buildView('none', NOW), 'overview', ui(buildView('none', NOW)));
   assert.match(html, /class="grid tiles n3"/);
-  for (const name of ['Progress', 'Needs you', 'Velocity', 'Needs attention', 'Up next']) assert.ok(html.includes(`<h3>${name}</h3>`), name);
-  assert.equal([...html.matchAll(/class="card"/g)].length, 5);
-  assert.match(html, /data-id="ov.done" data-open="false" aria-expanded="false"[\s\S]*Recently finished[\s\S]*<div hidden>/);
+  for (const name of ['Progress', 'Needs you', 'Velocity', 'Attention and next']) assert.ok(html.includes(`<h3>${name}</h3>`), name);
+  assert.equal([...html.matchAll(/class="card"/g)].length, 4);
   assert.match(renderPage(buildView('all', NOW), 'overview', ui(buildView('all', NOW))), /class="grid tiles n4"[\s\S]*Target[\s\S]*Trust[\s\S]*Velocity[\s\S]*Budget/);
 });
 
 test('a fold remembers the reader\'s choice, and what is folded is still in the page', () => {
   const S = buildView('all', NOW), at = (folds) => renderPage(S, 'overview', ui(S, { folds }));
   const open = (html, id) => new RegExp(`data-id="${id}" data-open="(true|false)"`).exec(html)[1];
-  assert.deepEqual(['ov.stop', 'ov.runs', 'ov.done'].map((id) => open(at({}), id)), ['true', 'false', 'false']);
-  assert.equal(open(at({ 'ov.runs': true }), 'ov.runs'), 'true');
-  assert.equal(open(at({ 'ov.stop': false }), 'ov.stop'), 'false');
-  assert.equal(open(at({ 'ov.runs': 'x' }), 'ov.runs'), 'false');
+  assert.equal(open(at({}), 'ov.runs'), 'true');
+  assert.equal(open(at({ 'ov.runs': false }), 'ov.runs'), 'false');
+  assert.equal(open(at({ 'ov.runs': 'x' }), 'ov.runs'), 'true');
 });
 
 test('the timeline opens on the waves alone; opening one adds its tasks', () => {
@@ -127,6 +125,25 @@ test('the timeline opens on the waves alone; opening one adds its tasks', () => 
   const first = S.waves.find((w) => w.tasks.length);
   assert.equal(rows([first.id]) - rows([]), first.tasks.length);
   assert.doesNotMatch(renderPage(S, 'timeline', ui(S)), /class="lab thin"/);
+});
+
+test('the timeline leaves dropped work out, rather than drawing it as not started', () => {
+  const S = buildView('all', NOW), open = [...S.waves.map((w) => w.id), '~none'], drawn = () => page(S, 'timeline', { tlOpen: open });
+  for (const id of ['T1', 'T15']) assert.ok(drawn().includes(`href="#/task/${id}"`), `${id} is drawn while it stands`);
+  for (const t of S.tasks.filter((x) => ['T1', 'T15'].includes(x.id))) Object.assign(t, { status: 'dropped', lane: 'dropped', label: 'Dropped' });
+  for (const id of ['T1', 'T15']) assert.doesNotMatch(drawn(), new RegExp(`href="#/task/${id}"`), `${id} is dropped`);
+  S.tasks.forEach((t) => Object.assign(t, { status: 'dropped', lane: 'dropped' }));
+  S.modules.runs = { running: [], recent: [], failed: [] };
+  assert.doesNotMatch(drawn(), /class="lab/, 'a wave with only dropped work has no row');
+});
+
+test('running work has one honest heading for when it ends, due or ended', () => {
+  const S = all();
+  S.modules.runs.failed = [{ id: 'R9', what: 'x', where: 'y', task: null, started: S.built, ended: S.built, collect: null }];
+  const card = cardOf(page(S, 'overview'), 'Running now') || page(S, 'overview').split('data-card="runs"')[1];
+  assert.match(card, /<th scope="col">End<\/th>/);
+  assert.match(card, /<td data-th="End"[^>]*>ended /);
+  assert.doesNotMatch(card, /Est\. end/);
 });
 
 test('the project is the name on the door, and LDGR signs at the foot', async () => {
@@ -192,7 +209,7 @@ test('the board sorts tasks into lanes and keeps closed waves off it', () => {
 
 test('commands are shown as text and only web addresses become links', () => {
   const S = buildView('all', NOW);
-  assert.match(renderPage(S, 'timeline', ui(S)), /<code>gh run view 4411 --log<\/code>/);
+  assert.match(renderPage(S, 'overview', ui(S)), /<code>gh run view 4411 --log<\/code>/);
   const h = buildView('hostile', NOW);
   assert.doesNotMatch(renderPage(h, 'sources', ui(h)), /href="javascript:/);
 });
@@ -263,12 +280,12 @@ const opened = (S, area) => page(S, 'built', { open: area }).split(`data-at="${a
 
 test('the fixture has the fields the view has', () => {
   const KEYS = {
-    view: 'name built contract last chain north_star modules_on counts velocity attention next focus tasks lanes waves decisions exceptions failures feed rules modules',
-    task: 'id title why status lane tone label detail who wave stage domain capability goal steps acceptance needs validator priority severity blast attempts notes evidence verdict rerun claim claim_changed usd areas moves practices parts last history',
+    view: 'name built contract last chain north_star modules_on counts velocity attention next focus tasks lanes waves decisions exceptions failures feed rules modules owner',
+    task: 'id title why status lane tone label detail blocker who wave stage domain capability goal steps acceptance needs validator priority severity blast attempts notes evidence verdict rerun claim claim_changed usd areas moves practices parts last history',
     'task.parts': 'area id pick current',
     wave: 'id title goal status tasks passed budget usd areas moves practices gate waits',
-    decision: 'id ts who text evidence rule mode areas superseded pick over from proposed approves approved replaces replaced_by',
-    exception: 'id task rule text who ts evidence',
+    decision: 'id ts who text evidence rule mode areas superseded pick over from proposed approves approved replaces replaced_by signed',
+    exception: 'id task rule text who ts evidence signed',
     failure: 'id task ts who text unmet broke evidence because',
     'failure.because': 'id ts who text cause resolution',
     standards: 'goals approach practices parts stage lock',
@@ -323,7 +340,7 @@ test('what it is built on: each part with its pick, goals, research, practices a
   // The commands it offers: a pick and no tool for the open area, one yes for what waits. None of them under a lock.
   assert.ok(t.includes('ldgr decision "why this one" --pick "its name" --area sms --evidence url:https://example.org/page'));
   assert.ok(t.includes('ldgr decision "why no tool is needed" --pick none --area sms --evidence file:notes.txt'));
-  assert.ok(t.includes('ldgr decision "the owner\'s words" --approves payments --evidence file:notes.txt'));
+  assert.ok(t.includes('node .ledger/ldgr.mjs decision "the owner\'s words" --approves payments --evidence file:notes.txt'));      // the owner copies this one
   S.modules.standards.stage = { name: 'locked', why: 'the owner locked it' };
   assert.doesNotMatch(page(S, 'built'), /--pick|--approves/);
   const chosen = all();
@@ -398,24 +415,24 @@ test('no source disappears: a cited one folds into its part, the rest are listed
 });
 
 test('the header, the tile and the card count attention alike, and notes are not counted', () => {
-  const S = all(), counted = S.attention.filter((a) => a.tone !== 'info').length;
-  assert.equal(counted, 6);
-  assert.match(health(S).sentence, / · 6 need attention$/);
-  const card = cardOf(page(S, 'overview'), 'Needs attention'), [first, noted] = card.split('Also noted');
-  assert.match(text(first), /6 need attention/);
-  assert.equal(first.split('class="att"').length - 1, 6, 'every one is listed, none behind a count');
-  assert.equal(noted.split('class="att"').length - 1, 2);
-  assert.match(text(noted), /Goal G2 has never been measured.*no-steps has warned on 3 tasks/);
+  const S = all(), counted = S.attention.filter((a) => a.type !== 'Note').length;
+  assert.equal(counted, 7);
+  assert.match(health(S).sentence, / · 7 need attention$/);
+  const card = cardOf(page(S, 'overview'), 'Attention and next'), [first, noted] = card.split('data-id="ov.notes"'), rows = (html) => html.split('<tr><td><span class="sev').length - 1;
+  assert.match(text(first), /7 need attention/);
+  assert.equal(rows(first), 7 + S.next.length, 'every one is listed, none behind a count');
+  assert.equal(rows(noted), 1);
+  assert.match(text(noted), /Goal G2 has never been measured/);
   assert.ok(first.includes('href="#/built"') && plain(first).includes('The stack waits for the owner\'s yes: Stripe for payments'));
-  assert.match(text(cardOf(page(without(S, 'recheck'), 'overview'), 'Needs you')), /Needs you 6 to look at .*1 ready to start · 2 notes/);
+  assert.match(text(cardOf(page(without(S, 'recheck'), 'overview'), 'Needs you')), /Needs you 7 to look at .*1 ready to start · 1 note/);
   // One, none, and notes alone.
-  const one = { ...S, attention: S.attention.slice(0, 1) };
+  const one = { ...S, attention: S.attention.slice(0, 1), counts: { ...S.counts, needs_you: 1 } };
   assert.match(health(one).sentence, / · 1 needs attention$/);
-  assert.match(text(cardOf(page(one, 'overview'), 'Needs attention')), /1 needs attention/);
-  const notes = { ...S, attention: S.attention.filter((a) => a.tone === 'info') };
+  assert.match(text(cardOf(page(one, 'overview'), 'Attention and next')), /1 needs attention/);
+  const notes = { ...S, attention: S.attention.filter((a) => a.type === 'Note'), counts: { ...S.counts, needs_you: 0 } };
   assert.match(health(notes).sentence, / · all clear$/);
   assert.equal(health(notes).level, 'green');
-  assert.match(text(cardOf(page(notes, 'overview'), 'Needs attention')), /✓ Clear Also noted i Goal G2/);
+  assert.match(text(cardOf(page(notes, 'overview'), 'Attention and next')), /✓ Clear .*Next T11 .*Notes 1 .*Goal G2/);
   assert.match(text(cardOf(page(without(notes, 'recheck'), 'overview'), 'Needs you')), /Needs you 0 to look at/);
 });
 
@@ -424,10 +441,10 @@ test('one budget figure: left after reserves, the same on Overview and Spend', (
   assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /\$2\.61 left after reserves/);
   assert.match(text(cardOf(page(S, 'spend'), 'Left')), /Left \$2\.61 /);
   assert.doesNotMatch(page(S, 'overview'), /to guard|\$4\.11/, 'the figure before reserves is gone');
-  S.modules.spend.reserved = 6;
+  Object.assign(S.modules.spend, { reserved: 6, left: -1.89 });
   assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /\$1\.89 over guard/);
   assert.match(text(cardOf(page(S, 'spend'), 'Over guard')), /Over guard \$1\.89 /);
-  S.modules.spend.guard = null;
+  Object.assign(S.modules.spend, { guard: null, left: null });
   assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /no guard set/);
   assert.match(text(cardOf(page(S, 'spend'), 'Left')), /Left — /);
 });
@@ -455,13 +472,13 @@ test('the goals page shows the evidence behind each count and the parts, waves a
   // A goal that is counted and missed says so; one nothing moves yet says that.
   S.modules.standards.goals[0].met = false;
   S.modules.standards.goals[1].now = '3 of 100';
-  S.tasks.forEach((x) => { x.moves = []; }); S.waves.forEach((w) => { w.moves = []; }); S.modules.standards.parts.forEach((p) => { p.goals = []; });
+  S.tasks.forEach((x) => { x.moves = []; }); S.waves.forEach((w) => { w.moves = []; }); S.modules.standards.parts.forEach((p) => { p.goals = []; }); S.counts.goals = {};
   const after = page(S, 'goals');
   assert.match(plain(after.split('data-goal="G1"')[1]), /not met.*Moved by nothing yet/);
   assert.match(plain(after.split('data-goal="G2"')[1]), /3 of 100/);
 });
 
-test('a card names its part, and a failure set aside is not under Needs you', () => {
+test('a card names its part, and a failure set aside is not under Stuck', () => {
   const S = all(), html = page(S, 'board'), lanes = html.split('<section class="col"').slice(1);
   const cardFor = (id) => text(html.split('<a class="tcard"').find((c) => c.includes(`href="#/task/${id}"`)));
   assert.match(cardFor('T10'), /Postgres/);
@@ -590,7 +607,7 @@ test('no part, eight parts and long names all render', () => {
   }
   // One yes line names every part that waits, and an area is typed as a shell would take it.
   std.parts = eight.map((p) => ({ ...p, area: p.area.replace('a-very', 'a very'), approved: null }));
-  const yes = /ldgr decision "the owner's words" --approves (\S+|'[^']*') --evidence/.exec(plain(page(S, 'built')));
+  const yes = /node \.ledger\/ldgr\.mjs decision "the owner's words" --approves (\S+|'[^']*') --evidence/.exec(plain(page(S, 'built')));
   assert.ok(yes && yes[1].startsWith('\'') && yes[1].split(',').length === std.parts.filter((p) => p.state === 'chosen').length, yes?.[1]);
 });
 
@@ -689,27 +706,29 @@ test('with standards off, Lessons offers no practice; under a lock, the page off
   S.modules.standards.approach = null; S.modules.standards.practices = []; S.modules.standards.goals = [];
   for (const id of ['built', 'goals', 'lessons']) assert.doesNotMatch(plain(page(S, id)), /ldgr (approach|standards|practice|goal|decision)/, id);
   assert.match(plain(page(S, 'built')), /Principles and approach Not stated\. The project is locked.*Practices None held\. The project is locked/);
-  assert.match(plain(cardOf(page(S, 'rules'), 'Lock')), /holds its rules: the goals, the approach, the practices and what it is built on\. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it\. The work goes on\./);
+  assert.match(plain(cardOf(page(S, 'rules'), 'Lock')), /holds its rules: the goals, the approach, the practices and the stack\. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it\. The work goes on\./);
   assert.match(plain(cardOf(page(all(), 'rules'), 'Exceptions')), /An exception lets one task past one rule, once\. Past wave-not-ready, that one start opens the wave for the rest of its tasks\./);
 });
 
 test('work its wave holds back is not shown as nothing to do', () => {
   const S = all();
   S.next = []; S.tasks = S.tasks.filter((t) => ['T12', 'T13'].includes(t.id)).map((t) => (t.id === 'T12' ? { ...t, status: 'passed', lane: 'passed', tone: 'good', label: 'Passed', detail: '' } : { ...t, detail: 'W3 waits for research on sms' }));
-  S.waves = S.waves.filter((w) => w.id === 'W3'); S.attention = [{ tone: 'info', why: 'W3 waits for research on sms', href: '#/waves', id: 'W3' }];
-  const next = cardOf(page(S, 'overview'), 'Up next');
-  assert.match(plain(next), /Up next Nothing can start yet: W3 waits\. no practices for sms; nothing chosen for sms/);
+  S.waves = S.waves.filter((w) => w.id === 'W3'); S.attention = [{ tone: 'info', why: 'W3 waits for research on sms', href: '#/waves', id: 'W3' }]; S.counts.needs_you = 0;
+  const next = cardOf(page(S, 'overview'), 'Attention and next');
+  assert.match(plain(next), /Nothing can start yet: W3 waits\. no practices for sms; nothing chosen for sms/);
   assert.ok(next.includes('href="#/waves/W3"')); assert.doesNotMatch(next, /ldgr task/);
   assert.match(health(S).sentence, /^Waiting · W3: no practices for sms; nothing chosen for sms · all clear$/);
   // Nothing held: as before.
   S.waves[0].gate = 'ready'; S.waves[0].waits = [];
-  assert.match(plain(cardOf(page(S, 'overview'), 'Up next')), /Nothing is ready\. File work with ldgr task/);
+  assert.match(plain(cardOf(page(S, 'overview'), 'Attention and next')), /Nothing is ready\. File work with ldgr task/);
   assert.match(health(S).sentence, /^Idle · nothing ready/);
 });
 
 test('what moves a goal: no dropped work, and how much of it has passed', () => {
   const S = all();
   S.tasks.find((t) => t.id === 'T11').status = 'dropped';
+  const counted = S.counts.goals.G2;   // as the view would count it now
+  S.counts.goals.G2 = { ...counted, total: counted.total - 1, tasks: counted.tasks.filter((id) => id !== 'T11') };
   const g2 = S.tasks.filter((t) => t.moves.includes('G2') && t.status !== 'dropped'), card = page(S, 'goals').split('data-goal="G2"')[1];
   assert.match(plain(card), new RegExp(`Tasks ${g2.filter((t) => t.status === 'passed').length} of ${g2.length} passed `));
   assert.doesNotMatch(card, /#\/task\/T11"/); assert.ok(card.includes('href="#/task/T8"'));

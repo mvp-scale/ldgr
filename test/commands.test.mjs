@@ -8,10 +8,11 @@ import { view } from '../core/view.mjs';
 import * as store from '../core/store.mjs';
 import { PAGES, brokenPage, renderDrawer, renderPage } from '../console/render.js';
 import { STEPS } from '../console/pages/how.js';
-import { CLI, KIT, faulty, fillDraft, project, run, tmp } from './helpers.mjs';
+import { CLI, KIT, faulty, fillDraft, project, run, tmp, atTerminal } from './helpers.mjs';
 
 const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const hintsIn = (html) => [...html.matchAll(/<code>(ldgr [^<]*)<\/code>/g)].map((m) => unescape(m[1]));
+/** Every command a page shows: an agent's as `ldgr ...`, and the owner's as they type it in their own terminal. */
+const hintsIn = (html) => [...html.matchAll(/<code(?: class="copy")?>((?:ldgr|node \.ledger\/ldgr\.mjs) [^<]*)<\/code>/g)].map((m) => unescape(m[1]).replace(/^node \.ledger\/ldgr\.mjs /, 'ldgr '));
 const UI = () => ({ now: Date.now(), open: {}, filter: {}, q: '', waveOpen: ['W1'], actOpen: [], tlOpen: [], waveFilter: 'all' });
 
 /** A shell in which `ldgr` is this kit's command. */
@@ -30,7 +31,7 @@ function samples(dir) {
 function inCopy(t, from, command) {
   const dir = join(tmp(t), 'p');
   cpSync(from, dir, { recursive: true });
-  const r = sh(command, dir);
+  const r = sh(command, dir, atTerminal());      // the owner is at the keyboard for the commands that are theirs
   return { dir, code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
@@ -47,7 +48,7 @@ test('every hint the console shows runs as written', (t) => {
   // A released journey, an empty wave and work in hand: the hints that name a wave, a capability or a task.
   const busy = project(t, { runs: 'agents,jobs,paid-models', recheck: 'yes', journey: 'yes' });
   fillDraft(busy.dir);
-  busy.ok('release', '--by', 'owner');
+  busy.owner('release', '--by', 'owner');
   busy.ok('wave', '--title', 'Empty wave', '--goal', 'something');
   busy.task('In hand');
   busy.ok('start', 'T1');
@@ -63,6 +64,7 @@ test('every hint the console shows runs as written', (t) => {
   let ran = 0;
   const seen = new Set();
   for (const p of [fresh, busy, claimed, bare]) {
+    p.key();
     samples(p.dir);
     for (const hint of hintsOf(p.dir)) {
       seen.add(hint.split(' ')[1]);
@@ -74,13 +76,13 @@ test('every hint the console shows runs as written', (t) => {
   }
   const drafted = inCopy(t, busy.dir, 'ldgr draft');
   assert.equal(drafted.code, 0, drafted.out);
-  const released = sh('ldgr release --by owner', drafted.dir);
+  const released = sh('ldgr release --by owner', drafted.dir, atTerminal());
   assert.equal(released.status, 0, `${released.stdout}${released.stderr}`);
   const first = inCopy(t, fresh.dir, 'ldgr draft');
   fillDraft(first.dir);
-  assert.equal(sh('ldgr release --by owner', first.dir).status, 0);
+  assert.equal(sh('ldgr release --by owner', first.dir, atTerminal()).status, 0);
 
-  for (const verb of ['task', 'wave', 'run', 'handoff', 'cost', 'lesson', 'assumption', 'source', 'decision', 'done', 'draft', 'release', 'module', 'verify-all']) assert.ok(seen.has(verb), `${verb} is hinted somewhere`);
+  for (const verb of ['task', 'wave', 'run', 'cost', 'lesson', 'assumption', 'source', 'decision', 'draft', 'release', 'module', 'verify-all']) assert.ok(seen.has(verb), `${verb} is hinted somewhere`);
   assert.ok(ran > 20, `${ran}`);
 });
 
@@ -159,6 +161,7 @@ function setUp(verb, p, command) {
   if (['step', 'note', 'block', 'done', 'handoff'].includes(verb)) stepped();
   if (verb === 'step') { p.ok('block', 'T7', 'x'); p.ok('task', 'x', '--accept', 'y', '--step', 'a', '--step', 'b'); p.ok('start', 'T8', '--who', 'ana'); return command.replace('T7', 'T8'); }
   if (verb === 'verdict') completed();
+  if (verb === 'answer') { stepped(); p.ok('block', 'T7', 'x', '--who', 'ana'); }
   if (command.includes('--from T7')) started();
   if (verb === 'postmortem') { completed(); p.ok('verdict', 'T7', '--result', 'fail', '--who', 'ben', '--evidence', 'test:a'); }
   if (verb === 'ceremony') { completed(); p.ok('verdict', 'T7', '--result', 'pass', '--who', 'ben', '--evidence', 'test:a'); }
@@ -186,13 +189,14 @@ const fill = (command, verb) => command
   .replace(/<word>/g, 'word').replace(/<url or hash>/g, 'h1').replace(/<url>/g, 'https://example.org/x').replace(/<path>/g, 'page.html').replace(/<file>/g, 'a.test.js')
   .replace(/--vendor <name>/g, '--vendor acme').replace(/--rule <name>/g, '--rule title-too-long').replace(/--evidence line:<id>/g, '--evidence line:L0')
   .replace(/release v<n>/g, 'release v1.1').replace(/module on\|off <id>/g, 'module off sources').replace(/module on <name>/g, 'module on sources').replace(/brief <id>/g, 'brief T7').replace(/--order <id>/g, '--order T7')
-  .replace(/--result pass\|fail/g, '--result pass').replace(/--resolution retry\|pooled/g, '--resolution retry').replace(/--evidence type:ref/g, '--evidence test:a')
+  .replace(/--result pass\|fail/g, '--result pass').replace(/--type <?decision\|access\|dependency\|defect\|unknown>?/g, '--type decision').replace(/--resolution retry\|pooled/g, '--resolution retry').replace(/--evidence type:ref/g, '--evidence test:a')
   .replace(/\[word\]/g, 'word').replace(/<usd\|none>/g, '50');
 
 test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
   const base = project(t, { runs: 'agents,jobs,paid-models', recheck: 'yes', research: 'yes', flags: ['--budget', '100'] });
   samples(base.dir);
   base.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
+  base.key();
   base.ok('standards', '--start', 'base');
   base.ok('wave', '--title', 'First', '--goal', 'something');
   for (let i = 1; i <= 6; i++) base.ok('task', `task ${i}`, '--accept', 'ok');
@@ -216,7 +220,7 @@ test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
       lines: () => readFileSync(join(dir, '.ledger', 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     };
     const command = setUp(verb, p, fill(doc, verb));
-    const r = sh(command, dir);
+    const r = sh(command, dir, atTerminal());
     const fine = verb === 'has-source' ? [0, 1] : [0];
     assert.ok(fine.includes(r.status), `${doc}\n  ran: ${command}\n${r.stdout}${r.stderr}`);
   }

@@ -14,7 +14,7 @@ const std = (p) => see(p).modules.standards;
 const flat = (s) => s.replace(/\s+/g, ' ');
 const E = ['--evidence', 'url:https://example.org/page'], N = ['--evidence', 'file:n'];
 const pick = (p, tool, area, ...more) => p.ok('decision', `Why ${tool}`, '--pick', tool, '--area', area, ...E, ...more);
-const yes = (p, areas, ...more) => p.ok('decision', 'The owner said yes', '--approves', areas, ...N, '--who', 'owner', ...more);
+const yes = (p, areas, ...more) => p.owner('decision', 'The owner said yes', '--approves', areas, ...N, '--who', 'owner', ...more);
 const recon = (p, area, ...more) => p.ok('task', `Recon: ${area}`, '--recon', area, '--accept', 'what it is built on', '--step', 'look', ...more);
 const finish = (p, id, result = 'pass', ...more) => { p.ok('done', id, '--who', 'ana', ...N); return p.ok('verdict', id, '--result', result, '--who', 'ben', ...N, ...more); };
 const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('What to type\n')[1];
@@ -51,10 +51,11 @@ test('2: another tool is one line in go, there for a tool the owner already appr
   const p = base(t), other = (where, area, id) => `  - The owner wants another tool for ${where}: ldgr decision "why" --pick "<tool>" --area ${area} --supersedes ${id} --evidence file:<notes> --who <you>\n`;
   pick(p, 'Postgres', 'database'); yes(p, 'database');
   p.ok('wave', '--title', 'One truth', '--goal', 'g', '--area', 'database'); p.task('Merge', '--wave', 'W1'); p.ok('start', 'T1', '--who', 'ana');
-  assert.ok(typed(p, 'ana').includes(other('database', 'database', 'D1').replace('<you>', 'ana')), typed(p, 'ana'));
+  // Its one tool is approved, so another in its place is the owner's to type.
+  assert.ok(typed(p, 'ana').includes('  - The owner wants another tool for database: nothing to type: the owner does this in their own terminal\n'), typed(p, 'ana'));
   pick(p, 'Hono', 'api'); pick(p, 'none', 'ui'); pick(p, 'Kafka', 'queue');
   const list = typed(p);
-  assert.ok(list.includes(other('one of database (D1), api (D3), queue (D5)', '<area>', '<its decision>')), list);
+  assert.ok(list.includes(other('one of api (D3), queue (D5)', '<area>', '<its decision>')), list);
   assert.equal(list.match(/another tool/g).length, 1, 'one line, however many parts');
 });
 
@@ -67,7 +68,7 @@ test('3: a tool of two words is printed in quotes, and a sentence cut in two is 
   assert.equal(p.read(), before, 'nothing is written');
   p.ok('decision', 'runs on every push', '--pick', 'GitHub Actions', '--area', 'ci', ...E);
   // The sentence may still come last, after the flags, as the usage of exception and postmortem has it.
-  p.task(); p.ok('exception', 'T1', '--rule', 'no-steps', ...N, 'the owner said so');
+  p.task(); p.owner('exception', 'T1', '--rule', 'no-steps', ...N, 'the owner said so');
   recon(p, 'sms'); p.ok('start', 'T2', '--who', 'ana');
   for (const out of [p.ok('brief', 'T2'), typed(p)]) { assert.match(out, /--pick "<tool>"/); assert.doesNotMatch(out, /--pick <tool>/); }
 });
@@ -129,9 +130,9 @@ test('9: the words for a wave that waits for many yeses name three and count the
 test('10: a locked project keeps the module that holds the lock', (t) => {
   const p = project(t);
   p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 9'); p.task(); p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('goal', 'G1', '--now', '0 of 9', ...N);
-  p.ok('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
+  p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
   const before = p.read();
-  assert.equal(p.no('module', 'off', 'standards', '--who', 'ana'), 'refused: standards stays on: the project is locked, and the lock is kept here\n  fix: ask the owner; to unlock: ldgr decision "why" --lock off --evidence file:<notes> --who <owner>\n');
+  assert.equal(p.no('module', 'off', 'standards', '--who', 'ana'), 'refused: standards stays on: the project is locked, and the lock is kept here\n  fix: ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command\n');
   assert.equal(p.read(), before);
   assert.match(p.no('exception', 'T1', '--rule', 'no-steps', ...N, 'why'), /refused: locked/);
 });
@@ -167,7 +168,7 @@ test('13: a yes said again in place of the old one still binds', (t) => {
   pick(p, 'Postgres', 'database'); yes(p, 'database');
   assert.match(yes(p, 'database', '--supersedes', 'D2'), /The owner's yes is on record for Postgres for database\./);
   assert.equal(standards(p, 'database'), 'Postgres (D1), approved in D3');
-  p.ok('decision', 'The owner takes the yes back', '--supersedes', 'D3', ...N);
+  p.owner('decision', 'The owner takes the yes back', '--supersedes', 'D3', ...N);
   assert.equal(standards(p, 'database'), 'Postgres (D1), waits for the owner\'s yes');
 });
 
@@ -183,7 +184,7 @@ test('14: a grader can name any practice the brief shows, also one added after t
 test('16: in a locked project a recon is not told to choose what the lock would refuse', (t) => {
   const p = project(t);
   p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 9'); p.task(); p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('goal', 'G1', '--now', '0 of 9', ...N);
-  p.ok('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
+  p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
   recon(p, 'payments'); p.ok('start', 'T2', '--who', 'ana'); p.ok('step', 'T2', '1', '--who', 'ana');
   assert.doesNotMatch(p.ok('brief', 'T2'), /--pick|choose {3}/);
   const first = typed(p, 'ana');
@@ -252,7 +253,7 @@ test('25: an approved pick is replaced by an answer for the same area, never jus
     assert.ok(said.includes('database is built on Postgres (D1), and this puts nothing in its place') && said.includes(fix), said);
   }
   assert.equal(p.read(), before);
-  pick(p, 'none', 'database', '--supersedes', 'D1');
+  p.owner('decision', 'Why none', '--pick', 'none', '--area', 'database', ...E, '--supersedes', 'D1');
   assert.match(standards(p, 'database'), /^no tool needed/);
 });
 

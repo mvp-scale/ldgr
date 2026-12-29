@@ -29,7 +29,8 @@ enforcement:
   ready_after: 3
   day_one:
     why: letting these through costs more to undo than stopping now
-    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule]
+    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, bad-block-type, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule, bad-used]
+  advice: a warning about money already spent is never enforced; what was spent is recorded
   imported: a line imported from an older ledger records history; it never warns and is not refused for missing evidence
 limits:
   why: a line is read by every agent after it; detail lives in a file the line names

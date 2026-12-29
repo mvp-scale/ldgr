@@ -6,14 +6,14 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONSOLE, DEV } from './assets.mjs';
-import { Refused } from './store.mjs';
+import { Refused, kept } from './store.mjs';
 import { view } from './view.mjs';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
-/** A short mark of the files behind the view; it moves when the ledger, the settings or the contract change. */
+/** A short mark of the files behind the view; it moves when the ledger, the settings, the contract or what a module keeps changes. */
 function signature(project) {
   const seen = [];
   const add = (file) => {
@@ -23,7 +23,7 @@ function signature(project) {
       else seen.push(`${file}:${s.size}:${s.mtimeMs}`);
     } catch { seen.push(`${file}:none`); }
   };
-  [project.config, project.ledger, project.head, join(project.dir, 'contract')].forEach(add);
+  [project.config, project.ledger, project.head, join(project.dir, 'contract'), ...kept().map((n) => join(project.dir, n))].forEach(add);
   return createHash('sha256').update(seen.join('\n')).digest('hex').slice(0, 16);
 }
 

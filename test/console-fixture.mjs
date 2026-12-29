@@ -8,8 +8,11 @@ import { fileURLToPath } from 'node:url';
 const CONSOLE = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'console');
 export const ALL = ['sessions', 'recheck', 'spend', 'runs', 'knowledge', 'sources', 'journey', 'standards'];
 export const VARIANTS = ['all', 'none', 'agents', 'jobs', 'empty', 'broken', 'hostile'];
-export const LANES = [{ id: 'needs', title: 'Needs you' }, { id: 'open', title: 'Open' }, { id: 'in_progress', title: 'In progress' }, { id: 'awaiting', title: 'Awaiting verdict' }, { id: 'passed', title: 'Passed' }];
+export const LANES = [{ id: 'needs', title: 'Stuck', says: 'Tasks that are blocked, or failed and not yet explained.' }, { id: 'open', title: 'Open', says: 'Tasks nobody is working on.' },
+  { id: 'in_progress', title: 'In progress', says: 'Tasks an agent is working on.' }, { id: 'awaiting', title: 'Awaiting verdict', says: 'Tasks waiting for a grade.' }, { id: 'passed', title: 'Passed', says: 'Tasks a different agent passed.' }];
 const RULES = ['One line per fact, appended, never edited.', 'No evidence, no decision.', 'Completed is not closed; only a ceremony closes a wave.', 'A miss is a post-mortem, not an automatic new task.', 'Never read the whole file; the reader answers one question.'];
+const SAYS = { total: 'Every task filed, except dropped ones.', passed: 'Tasks a different agent passed.', live: 'Tasks an agent is working on.', awaiting: 'Tasks waiting for a grade.', stuck: 'Tasks that are blocked, or failed and not yet explained.', ready: 'Tasks that can be started now.', needs_you: 'Everything that needs someone.' };
+const MONEY = { total: 'Costs recorded so far.', reserved: 'What open plans hold back.', guard: 'The most the owner allows to be spent.', left: 'The limit less what is spent and held back.', day: 'Costs recorded today.', used: 'What a wave has spent, as a share of its budget.' };
 const DAY_ONE = ['bad-evidence', 'self-verdict', 'edit-released', 'over-budget'];
 
 function full(now) {
@@ -28,7 +31,7 @@ function full(now) {
     if (['passed', 'completed'].includes(status)) history.push({ ts: at(age + 1), kind: 'done', who: o.who ?? 'ana', text: `${id} completed`, evidence: [{ type: 'commit', ref: '4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39' }] });
     if (status === 'passed') history.push({ ts: at(age), kind: 'verdict', who: 'rui', text: `${id} pass`, evidence: [{ type: 'test', ref: 'booking.test.mjs' }] });
     const parts = o.parts ?? [];
-    return { id, title, why: o.why ?? 'The first slot a rider sees is the one they take.', status, lane, tone, label, detail: o.detail ?? '', who: ['ready', 'waiting'].includes(status) ? null : o.who ?? 'ana', wave: o.wave === undefined ? 'W2' : o.wave,
+    return { id, title, why: o.why ?? 'The first slot a rider sees is the one they take.', status, lane, tone, label, detail: o.detail ?? '', blocker: status === 'blocked' ? o.blocker ?? 'unknown' : null, who: ['ready', 'waiting'].includes(status) ? null : o.who ?? 'ana', wave: o.wave === undefined ? 'W2' : o.wave,
       stage: o.stage ?? 'book', domain: o.domain ?? 'D02', capability: o.capability ?? 'scheduling', goal: o.goal ?? { payment: 'payment.one-go', listing: 'listing.today', handover: 'handover.record' }[o.capability] ?? 'scheduling.one-minute', steps: stepCount.map((text, i) => ({ text, done: i < done })),
       acceptance: ['A booking takes at most three taps from the shop page', 'Works for a rider on a phone'], needs: o.needs ?? [], validator: o.validator ?? 'npm test', priority: o.priority ?? null, severity: o.severity ?? null, blast: o.blast ?? null,
       attempts: o.attempts ?? 1, notes: o.notes ?? [], evidence: ['passed', 'completed'].includes(status) ? [{ type: 'commit', ref: '4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39' }, { type: 'test', ref: 'booking.test.mjs' }] : [],
@@ -53,7 +56,7 @@ function full(now) {
     // W3 has not started: its recon waits for a verdict, so its other task is held back
     task('T12', 'Recon: sms', 'completed', 'awaiting', 'warn', 'Awaiting verdict', { age: 6, wave: 'W3', capability: 'handover', domain: 'D03', stage: 'visit', detail: 'done, not yet judged', who: 'mira', steps: ['ask and look', 'propose'], parts: [SMS], moves: ['G1'] }),
     task('T13', 'Text the rider when the bike is ready', 'ready', 'open', 'quiet', 'Waiting', { age: 25, wave: 'W3', capability: 'handover', domain: 'D03', stage: 'visit', detail: 'W3 waits for T12, its recon', parts: [SMS], moves: ['G1'] }),
-    task('T14', 'Remind the rider before the chain wears out', 'blocked', 'needs', 'stop', 'Blocked', { age: 3, wave: null, capability: 'reminders', domain: 'D04', stage: 'return', goal: 'reminders.useful', detail: 'Which mileage do we remind at? Needs the owner.', who: 'sam' }),
+    task('T14', 'Remind the rider before the chain wears out', 'blocked', 'needs', 'stop', 'Blocked', { age: 3, wave: null, capability: 'reminders', domain: 'D04', stage: 'return', goal: 'reminders.useful', detail: 'Which mileage do we remind at? Needs the owner.', blocker: 'decision', who: 'sam' }),
     task('T15', 'Show riders which shops fix e-bikes', 'waiting', 'open', 'quiet', 'Waiting', { age: 24, capability: 'listing', domain: 'D01', stage: 'discover', wave: null, detail: 'on T11', needs: [{ id: 'T11', title: 'Let a shop block out its lunch hour', label: 'Ready' }], ...onDb }),
   ];
   const caps = {
@@ -69,10 +72,12 @@ function full(now) {
     const [name, definition, tier, goal] = caps[id];
     const work = tasks.filter((t) => t.capability === id);
     return { id, name, definition, tier, entities: [{ name: name === 'Listing' ? 'Shop' : name, note: 'the record this capability owns' }], goals: [{ id: goalId, title: goal, why: 'every extra step loses riders standing next to a broken bike', acceptance: ['At most three taps'], functions: ['Offer the next open slots first'], future: '', tasks: work.filter((t) => t.goal === goalId).map((t) => t.id) }],
-      tasks: work.map((t) => t.id), passed: work.filter((t) => t.status === 'passed').length, active: work.filter((t) => ['in_progress', 'blocked'].includes(t.status)).length, stories: id === 'scheduling' ? [{ id: 'S01', story: 'As a rider, I book the next free slot in three taps, so I am back on the road today.', outcome: 'O01' }] : [] };
+      tasks: work.map((t) => t.id), total: work.length, passed: work.filter((t) => t.status === 'passed').length, active: work.filter((t) => ['in_progress', 'blocked'].includes(t.status)).length, stories: id === 'scheduling' ? [{ id: 'S01', story: 'As a rider, I book the next free slot in three taps, so I am back on the road today.', outcome: 'O01' }] : [] };
   };
   const stage = (id, name, question, goal, dom, domName, domGoal, list) => ({ id, name, question, goal, domains: [{ id: dom, name: domName, goal: domGoal, definition: `Holds ${domName.toLowerCase()} records, from first to last.`, capabilities: list.map(([c, g]) => cap(c, g)) }] });
-  const counts = { passed: tasks.filter((t) => t.status === 'passed').length, live: tasks.filter((t) => t.status === 'in_progress').length, needs_you: tasks.filter((t) => ['needs', 'awaiting'].includes(t.lane)).length, ready: 1, total: tasks.length };
+  const lane = (id) => tasks.filter((t) => t.lane === id).length;
+  const counts = { passed: tasks.filter((t) => t.status === 'passed').length, live: tasks.filter((t) => t.status === 'in_progress').length, awaiting: lane('awaiting'), stuck: lane('needs'), needs_you: 7, waves: Object.fromEntries(['W1', 'W2', 'W3', 'W4', '~none'].map((id) => { const mine = tasks.filter((t) => (t.wave ?? '~none') === id); return [id, { passed: mine.filter((t) => t.status === 'passed').length, total: mine.length }]; })),
+    goals: Object.fromEntries(['G0', 'G1', 'G2'].map((id) => { const mine = tasks.filter((t) => t.moves.includes(id)); return [id, { passed: mine.filter((t) => t.status === 'passed').length, total: mine.length, tasks: mine.map((t) => t.id) }]; })), ready: 1, total: tasks.length, says: SAYS };
   // A wave touches its own areas first, then those only its tasks name.
   const wave = (id, title, goal, status, budget, usd, own, o) => {
     const mine = tasks.filter((t) => t.wave === id);
@@ -85,7 +90,7 @@ function full(now) {
     wave('W3', 'Come back', 'Reminders that help and never nag', 'open', null, null, ['sms'], { moves: ['G1'], practices: ['S1'], gate: 'waiting', waits: ['no practices for sms', 'nothing chosen for sms'] }),
     wave('W4', 'Tidy up', 'Every page reads the same way', 'open', null, null, ['ui'], { moves: ['G1'], practices: ['S1'], gate: 'ready' }),
   ];
-  const decision = (id, hours, who, text, evidence, o = {}) => ({ id, ts: at(hours), who, text, evidence: [evidence], rule: null, mode: null, areas: [], superseded: false, pick: null, over: [], from: null, proposed: null, approves: [], approved: null, replaces: [], replaced_by: null, ...o });
+  const decision = (id, hours, who, text, evidence, o = {}) => ({ id, ts: at(hours), who, text, evidence: [evidence], rule: null, mode: null, areas: [], superseded: false, pick: null, over: [], from: null, proposed: null, approves: [], approved: null, replaces: [], replaced_by: null, signed: o.approves ? true : null, ...o });
   const url = (ref) => ({ type: 'url', ref }), file = (ref) => ({ type: 'file', ref });
   const POSTGRES = 'https://www.postgresql.org/docs/17/mvcc.html', STRIPE = 'https://docs.stripe.com/refunds';
   // Newest first. database is chosen, researched by T3 and approved; payments was swapped with T8 in hand and waits for a yes; sms is
@@ -133,20 +138,20 @@ function full(now) {
     chain: { ok: true, lines: feed.length, head: 'bb068743070d', error: null },
     north_star: { name: 'Fixit', statement: 'Riders get their bike fixed without losing a day; shops fill their week without chasing anyone.', positioning: 'Not a marketplace that sells repairs; the booking desk a good local shop would build if it had the time.' },
     modules_on: [...ALL], counts, velocity: { last7: tasks.filter((t) => t.verdict?.result === 'pass' && now - Date.parse(t.verdict.ts) < 7 * 864e5).length, prev7: tasks.filter((t) => t.verdict?.result === 'pass' && now - Date.parse(t.verdict.ts) >= 7 * 864e5 && now - Date.parse(t.verdict.ts) < 14 * 864e5).length },
-    // six want someone (a stop, five warnings); the two notes are listed and never counted
+    // seven want someone (a stop, six warnings); the note is listed and never counted
     attention: [
-      { tone: 'stop', why: 'Blocked: Which mileage do we remind at? Needs the owner.', href: '#/task/T14', id: 'T14' },
-      { tone: 'warn', why: 'The stack waits for the owner\'s yes: Stripe for payments', href: '#/built', id: '' },
-      { tone: 'warn', why: 'T8 was started on PayPal, and payments is now Stripe', href: '#/task/T8', id: 'T8' },
-      { tone: 'warn', why: 'T12 is done, waiting for another agent\'s verdict', href: '#/task/T12', id: 'T12' },
-      { tone: 'warn', why: 'Done, waiting for an independent verdict', href: '#/task/T7', id: 'T7' },
-      { tone: 'warn', why: 'Stalled: no update for three days', href: '#/task/T10', id: 'T10' },
-      { tone: 'info', why: 'Goal G2 has never been measured: bills with work not agreed', href: '#/goals', id: 'G2' },
-      { tone: 'info', why: 'no-steps has warned on 3 tasks: ready to enforce', href: '#/rules', id: 'no-steps' },
-    ],
+      { type: 'Blocked', tone: 'stop', why: 'T14 is blocked (decision): Which mileage do we remind at? Needs the owner.', href: '#/task/T14', id: 'T14' },
+      { type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Stripe for payments', href: '#/built', id: '' },
+      { type: 'Fix', tone: 'warn', why: 'T8 was started on PayPal, and payments is now Stripe', href: '#/task/T8', id: 'T8' },
+      { type: 'Grade', tone: 'warn', why: 'T12 is done, waiting for another agent\'s verdict', href: '#/task/T12', id: 'T12' },
+      { type: 'Grade', tone: 'warn', why: 'Done, waiting for an independent verdict', href: '#/task/T7', id: 'T7' },
+      { type: 'Late', tone: 'warn', why: 'Stalled: no update for three days', href: '#/task/T10', id: 'T10' },
+      { type: 'Note', tone: 'info', why: 'Goal G2 has never been measured: bills with work not agreed', href: '#/goals', id: 'G2' },
+      { type: 'Approve', tone: 'warn', why: 'no-steps has warned on 3 tasks: ready to enforce if the owner approves', href: '#/rules', id: 'no-steps' },
+    ].map((a) => (a.type === 'Note' ? { ...a, note: true } : a)),
     next: ['T11'], focus: { order: ['scheduling'], text: 'Booking first: a rider who cannot book never comes back.' },
     tasks, lanes: LANES, waves, decisions,
-    exceptions: [{ id: 'L88', task: 'T8', rule: 'no-validation', text: 'The bank sandbox is down today; checked by hand', who: 'owner', ts: at(26), evidence: [file('notes/sandbox.md')] }],
+    exceptions: [{ id: 'L88', task: 'T8', rule: 'no-validation', text: 'The bank sandbox is down today; checked by hand', who: 'owner', ts: at(26), evidence: [file('notes/sandbox.md')], signed: true }],
     failures: [
       { id: 'L61', task: 'T4', ts: at(24 * 6), who: 'rui', text: 'Two riders held the 10:00 slot', unmet: ['1. A second booking of one slot is refused'], broke: ['S7'], evidence: [{ type: 'test', ref: 'T4.check.mjs' }],
         because: { id: 'L63', ts: at(24 * 6 - 1), who: 'sam', text: 'The check ran in the app, not in the table', cause: 'skill', resolution: 'retry' } },
@@ -155,20 +160,21 @@ function full(now) {
     ],
     feed,
     rules: { five: RULES, day_one: DAY_ONE, ready_after: 3, enforced: ['self-verdict'], warnings: [
-      { rule: 'no-steps', count: 3, tasks: ['T9', 'T10', 'T11'], text: 'a task starts with no steps', fix: 'give it 2 to 4 steps, each an outcome', ready: true },
-      { rule: 'title-too-long', count: 1, tasks: ['T13'], text: 'title is 71 characters, limit 60', fix: 'shorten it; detail belongs in the acceptance criteria', ready: false }] },
+      { rule: 'no-steps', count: 3, tasks: ['T9', 'T10', 'T11'], text: 'a task starts with no steps', fix: 'give it 2 to 4 steps, each an outcome', ready: true, cite: ['L9', 'L14', 'L21'] },
+      { rule: 'title-too-long', count: 1, tasks: ['T13'], text: 'title is 71 characters, limit 60', fix: 'shorten it; detail belongs in the acceptance criteria', ready: false, cite: [] }] },
     modules: {
-      sessions: { handoff: { ts: at(1), who: 'ana', task: 'T8', did: 'Wrote the refund call and its retry.', next: 'Cover the case where the bank answers twice.', why: 'A rider was charged twice last week.', blocked: 'Sandbox keys expire tonight.' } },
+      sessions: {},
       recheck: { total: 3, matched: 2, changed: ['T5'], checked: at(20) },
-      spend: { total: 5.89, guard: 10, reserved: 1.5, day: 0.4, by_wave: [{ wave: 'W1', usd: 1.838, budget: 3 }, { wave: 'W2', usd: 4.052, budget: 4 }, { wave: 'W3', usd: 0, budget: null }], by_vendor: [{ vendor: 'Model API', usd: 4.61 }, { vendor: 'Build minutes', usd: 0.88 }, { vendor: 'SMS', usd: 0.4 }], series },
+      spend: { total: 5.89, guard: 10, reserved: 1.5, left: 2.61, day: 0.4, says: MONEY, uncosted_tasks: [], by_wave: [{ wave: 'W1', usd: 1.838, budget: 3, used: 61, over: false }, { wave: 'W2', usd: 4.052, budget: 4, used: 101, over: true }, { wave: 'W3', usd: 0, budget: null, used: null, over: false }], by_vendor: [{ vendor: 'Model API', usd: 4.61 }, { vendor: 'Build minutes', usd: 0.88 }, { vendor: 'SMS', usd: 0.4 }], series },
       runs: {
         running: [
           { id: 'R4', what: 'Nightly booking load test', where: 'ci runner', task: 'T8', started: at(0.6), est_end: at(-0.4), late: false, collect: 'gh run view 4411 --log' },
           { id: 'R3', what: 'Summarise 200 rider messages', where: 'model batch', task: 'T14', started: at(30), est_end: at(6), late: true, collect: 'node jobs/collect.mjs R3' },
         ],
+        failed: [],
         recent: [
-          { id: 'R2', what: 'Import shop opening hours', where: 'laptop', task: 'T3', state: 'done', started: at(200), ended: at(198), usd: 0.12 },
-          { id: 'R1', what: 'Payment sandbox replay', where: 'ci runner', task: 'T2', state: 'failed', started: at(230), ended: at(229.5), usd: null },
+          { id: 'R2', what: 'Import shop opening hours', task: 'T3', state: 'done', started: at(200), ended: at(198) },
+          { id: 'R1', what: 'Payment sandbox replay', task: 'T2', state: 'failed', started: at(230), ended: at(229.5) },
         ],
       },
       standards: {
@@ -225,6 +231,7 @@ function full(now) {
         },
       },
     },
+    owner: { fingerprint: '3f9a1c7b5e2d4a60', since: at(195), who: 'owner', unsigned: 0 },
   };
 }
 
@@ -251,9 +258,9 @@ export function withModules(view, ids) {
 function empty(now) {
   const v = full(now);
   return { ...v, name: 'New project', contract: null, last: null, chain: { ok: true, lines: 0, head: '000000000000', error: null }, north_star: { name: null, statement: null, positioning: null },
-    counts: { passed: 0, live: 0, needs_you: 0, ready: 0, total: 0 }, velocity: { last7: 0, prev7: 0 }, attention: [], next: [], focus: { order: [], text: '' }, tasks: [], waves: [], decisions: [], exceptions: [], failures: [], feed: [],
+    counts: { passed: 0, live: 0, awaiting: 0, stuck: 0, needs_you: 0, waves: {}, goals: {}, ready: 0, total: 0, says: SAYS }, velocity: { last7: 0, prev7: 0 }, attention: [], next: [], focus: { order: [], text: '' }, tasks: [], waves: [], decisions: [], exceptions: [], failures: [], feed: [],
     rules: { five: [], day_one: [], ready_after: 3, enforced: [], warnings: [] },
-    modules: { sessions: { handoff: null }, recheck: { total: 0, matched: 0, changed: [], checked: null }, spend: { total: 0, guard: null, reserved: 0, day: 0, by_wave: [], by_vendor: [], series: [] }, runs: { running: [], recent: [] },
+    modules: { sessions: {}, recheck: { total: 0, matched: 0, changed: [], checked: null }, spend: { total: 0, guard: null, reserved: 0, left: null, day: 0, says: MONEY, by_wave: [], by_vendor: [], series: [] }, runs: { running: [], failed: [], recent: [] },
       standards: { goals: [], approach: null, practices: [], parts: [], lock: null }, knowledge: { lessons: [], assumptions: [], patterns: [] }, sources: { total: 0, items: [] }, journey: { stages: [], people: { personas: [], outcomes: [], moments: [] } } } };
 }
 
@@ -287,7 +294,7 @@ export function buildView(variant = 'all', now = Date.now()) {
   if (variant === 'hostile' || variant === 'hostile-null') {
     const v = hostile(full(now), '', variant === 'hostile-null');
     v.modules_on = [...ALL];
-    v.lanes = LANES.map((l) => ({ id: l.id, title: l.title + HOSTILE }));   // lane ids are fixed words
+    v.lanes = LANES.map((l) => ({ id: l.id, title: l.title + HOSTILE, says: l.says + HOSTILE }));   // lane ids are fixed words
     return v;
   }
   return full(now);

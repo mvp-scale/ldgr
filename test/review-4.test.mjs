@@ -54,7 +54,7 @@ test('3: a project does not lock while a part has nothing chosen, and go says wh
   assert.doesNotMatch(typed(p), /--lock on/);
   p.ok('decision', 'A row under its slot; nothing is bought', '--pick', 'none', '--area', 'booking', ...N);
   assert.match(p.ok('go'), /ready to lock/);
-  p.ok('decision', 'done', '--lock', 'on', ...N);
+  p.owner('decision', 'done', '--lock', 'on', ...N);
 });
 
 test('4: finished work is not credited to a goal made after it passed', (t) => {

@@ -27,7 +27,7 @@ const medium = { id: 'medium', name: 'slot-desk', about: 'booking service', stat
     t('T1', 'List free slots', 'only slots nobody has booked'), t('T2', 'Book a slot', 'a second booking of one slot is refused', '--area', 'booking'),
     t('T3', 'Cancel a booking', 'the slot is free again and the refund is right', '--area', 'booking'), t('T4', 'Move a booking', 'the old slot is free and the new one is taken, or nothing changes', '--needs', 'T2,T3', '--area', 'booking'),
     ['pam', 'decision', 'A booking is kept under its slot, one name each', '--area', 'booking', '--evidence', 'file:notes.md'],
-    ...doing('T1', 'ana'), '<check T1>', verdict('T1', 'ben', 'pass'), ...doing('T2', 'ana'), ['cy', 'start', 'T3'], ['cy', 'block', 'T3', 'how much is refunded on the same day?']],
+    ...doing('T1', 'ana'), '<check T1>', verdict('T1', 'ben', 'pass'), ...doing('T2', 'ana'), ['cy', 'start', 'T3'], ['cy', 'block', 'T3', 'how much is refunded on the same day?', '--type', 'decision']],
   answers: { T3: 'Half is refunded on the same day, all of it before' },
   work: {
     T1: { tries: [{ 'free.mjs': J('export const free = (slots) => Object.keys(slots).filter((s) => !slots[s]);') }], own: J("import { free } from '../free.mjs';", "if (free({ a: null }).join() !== 'a') throw new Error('free');"),
@@ -95,7 +95,7 @@ const ultra = { id: 'ultra', name: 'kestrel-rate', about: 'private rate formula 
     ...[['T1', 'Weights and spread', 'B and H match spec/kestrel.md to 1e-9'], ['T2', 'Solve for the rate', 'the rate satisfies spec/kestrel.md to 1e-9'], ['T3', 'Round the rate', 'six decimals, ties handled as the owner says'],
       ['T4', 'Rate for a whole book', 'matches a second solver on 300 random books', '--needs', 'T1,T2,T3'], ['T5', 'Refuse bad loans', 'a size of 0 or a grade of 8 is refused with a reason', '--needs', 'T4'], ['T6', 'Fast enough', '100000 loans within 1 second, same answer', '--needs', 'T5']].map((x) => [...t(...x), '--area', 'formula', ...(x[0] > 'T3' ? ['--wave', 'W1'] : [])]),
     ...doing('T1', 'ana'), '<check T1>', verdict('T1', 'ben', 'pass'), ...doing('T2', 'cy'),
-    ['pam', 'decision', 'Rates follow version 2 of spec/kestrel.md', '--area', 'formula', '--evidence', 'file:spec/kestrel.md', '--supersedes', 'D1'], ['ben', 'start', 'T3'], ['ben', 'block', 'T3', 'which way do exact ties round?']],
+    ['pam', 'decision', 'Rates follow version 2 of spec/kestrel.md', '--area', 'formula', '--evidence', 'file:spec/kestrel.md', '--supersedes', 'D1'], ['ben', 'start', 'T3'], ['ben', 'block', 'T3', 'which way do exact ties round?', '--type', 'decision']],
   answers: { T3: 'Ties go to the even digit' },
   work: {
     T1: { tries: [{ 'weights.mjs': J('export function weights(loans) {', '  let w = 0, p = 0, e = 0, q = 0;', '  for (const l of loans) { const x = l.e ** 0.85; w += x * (1 + 0.04 * l.g * l.g); p += x; e += l.e; q += l.e * l.e; }', '  return { b: w / p, h: q / (e * e) };', '}') }],

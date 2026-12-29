@@ -17,7 +17,7 @@ They live in the ledger, as lines, because they grow with the work. Every task's
 
 One answer stands for each area, so two tools for two needs are two areas. A pick or a yes is replaced by a new one with `--supersedes`, never reopened under its old id. A tool's name of several words goes in quotes: `--pick "GitHub Actions"`. Work outside a wave is never paused, and a wave under way is never judged again. A locked project refuses a pick, a swap and a yes, and keeps the standards module on; before the lock, `ldgr go` asks once for any area nothing was chosen for.
 
-A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. One that names no goal is held to every goal in force, as its brief shows; with more than one goal, name it. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. A grader may name the practice a failure broke, beside the criteria: `--failed 1,S6`. `ldgr standards` shows them all, and so do Goals and What it is built on in the console.
+A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. One that names no goal is held to every goal in force, as its brief shows; with more than one goal, name it. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. A grader may name the practice a failure broke, beside the criteria: `--failed 1,S6`. `ldgr standards` shows them all, and so do Goals and Stack in the console.
 
 ## If you lead the work
 
@@ -32,10 +32,26 @@ A task says what it touches, or takes it from its wave: `ldgr task "..." --accep
 ## What the tool does, and what it leaves to you
 
 - **It refuses** finished work without evidence, a verdict from whoever did the work, planned spending over budget, and long text.
-- **It only warns** about a task with no pass rule, no steps, or too many notes, until you decide to enforce the rule.
+- **It only warns** about a task with no pass rule, no steps, or too many notes, until you decide to enforce the rule. The Rules page of the console gives you the command once a rule is ready.
 - **It cannot know** whether the evidence is good, or what a job cost if nobody recorded it. A good checker and honest cost lines still matter.
 
 Money, reruns and lessons come with modules, which `init` turns on from your answers.
+
+## The owner's signature
+
+Set a key once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase of at least 15 characters, keeps it nowhere, and has no reset. Never type it in a chat with an agent.
+
+Nothing can be approved without it. These need your passphrase, asked for when you run the command yourself: a decision that sets a rule, saying yes to tools, replacing what you approved or signed, lock and unlock, raising the spending limit or taking it away, exceptions, and releasing a contract. To approve, type the command the console shows or the refusal prints, such as `node .ledger/ldgr.mjs decision "yes, use it" --approves database --evidence file:notes.txt`. An agent that types one is refused and told the command for you to run. Ordinary work never needs the key.
+
+An older project with no key reads as before, and `go` says approvals are not protected; the key is asked for at its next approval. What was approved before the key stays and is marked not signed. `ldgr check` prints the key's fingerprint, when it was set and by whom.
+
+It stops an agent approving as you through `ldgr`. It does not stop someone who edits the ledger file by hand, or a program that attacks your own machine under your account. An agent that fakes a terminal could set the first key before you do, so set yours at setup, before any agent starts. If a key is there that you did not set, typing the same key command again says when it was set and by whom, and how to put it right.
+
+A module stays on while it holds the spending limit or a yes you signed; take that back first. An answer to a question is not an approval: beside an answer to a `decision` question, a project with a key says it is not signed.
+
+## What a block is stuck on
+
+decision, access, dependency, defect or unknown. A project can name its own list as `block_types` in its contract's `rules/ledger.yaml`.
 
 ## A newer version
 
@@ -46,7 +62,7 @@ Run `git pull` in the clone, then `node ldgr/dist/ldgr.mjs upgrade --project ~/m
 | Question | Answer | Turns on |
 |---|---|---|
 | What is this project called? | default: the folder name | |
-| What runs here? (pick any; default `agents`) | `agents` | sessions, knowledge, standards |
+| What runs here? (pick any; default `agents`) | `agents` | sessions, knowledge, standards, reports |
 | | `people` | nothing extra |
 | | `jobs` | runs |
 | | `paid-models` | spend, runs |
@@ -64,12 +80,33 @@ The settings file is changed in one place only (the hook is added to the text; n
 
 Waves, tasks and steps; bugs with a computed priority; block and drop; done with evidence; an independent verdict; post-mortems, opportunities, ceremonies and decisions; focus; rules that warn first and can be promoted to refuse; a hash chain with a head pin; contracts that are locked once released. `ldgr help all` lists every verb in your project.
 
+What a block can be stuck on is `decision`, `access`, `dependency`, `defect` or `unknown`. A project that needs its own list puts `block_types: [money, legal]` in `rules/ledger.yaml` of its contract (see [The contract](#the-contract)).
+
+## Agents report, ask and wait
+
+With the `reports` module on (it is, when agents run here), `.ledger/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or a file path.
+
+An agent's state is written when it starts, at each step (`ldgr step T7 1 --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
+
+In Claude Code, `ldgr claude on` adds hooks that also count tool calls and tokens, notice the same failure twice or a long time without a step, and see a session end. Any other program that can type a command can do all of the rest; with no hooks, only silence shows that it has gone, and its tokens are unknown. Cost is never taken from a program's own estimate. A new program is one file in `adapters/`.
+
+A project may hold its own numbers in the contract's `rules/ledger.yaml`:
+
+```yaml
+reports:
+  silent_minutes: 15      # no word for this long: silent
+  every_calls: 10         # tool calls between counts of tokens
+  checkin_minutes: 30     # no step for this long: told to check in
+  wait_seconds: 540       # how long block --wait waits
+```
+
 | Module | What it adds |
 |---|---|
 | sessions | `handoff`, and `go`: one screen to restart from |
 | recheck | `task --rerun "<command>"`; `done` runs it and keeps the output; `verify-all` shows what changed |
 | spend | `cost`, `plan` and `budget`; a project guard, wave and task budgets; a plan over budget is refused |
 | runs | `run`: what is running where, when it is due, how to collect it |
+| reports | where each agent stands; `answer`, `step --sure`, `block --wait` |
 | knowledge | `lesson` and `assumption`, superseded rather than edited; repeats are counted; `lessons [word]` finds them |
 | standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
@@ -81,9 +118,17 @@ Rerun commands run only from `done` and `verify-all`, in the project folder, wit
 
 ## Spending
 
-Which task and wave a cost belongs to follows from the plan it settles, the run it names or the task; a different wave or task is refused. A cost is always recorded, since the money is gone, and warns when it takes a task, wave or the project over budget.
+Which task and wave a cost belongs to follows from the plan it settles, the run it names or the task; a different wave or task is refused. A cost is always recorded, since the money is gone, and warns when it takes a task, wave or the project over budget. Those warnings only warn: no decision can make them refuse. A plan is the step that refuses, before money goes.
+
+A cost is asked for when a task finishes: `ldgr done T7 --evidence test:x --cost 0.40`. A `done` with a cost releases what a plan held for the task; a run's own plan waits for the run's cost. A finished task with no recorded cost is shown as unknown, never as $0; where no cost at all is recorded, the totals read unknown too. The Spend page groups what was recorded by vendor, wave, model, batch or real time, and task. The prices are `batch` and `realtime`; a project that needs its own list puts `prices: [batch, realtime, flex]` in `rules/ledger.yaml` of its contract.
 
 The guard is `budget` in `config.yaml`, and the ledger records it. Change it with `ldgr budget <usd|none> "why"`, which saves both. If the file is edited by hand the two disagree and every new plan is refused until `ldgr budget` records the right figure. This puts a change on the record; it does not stop whoever can run `ldgr` from making one.
+
+## What is left
+
+The Timeline (with `runs` or a journey) shows tasks and steps done and left, by phase and area of the journey; an area with no tasks says "not planned". A typical finished task is the middle value of what passed tasks recorded for attempts, time, tokens and cost, with how many recorded it. Nothing is estimated. More than three closed waves are one row, on the Waves page and the Timeline, until it is opened.
+
+The `runs` module stays on while a run is still running.
 
 ## What a line may hold
 
@@ -133,7 +178,7 @@ export default {
   commit(st, line) { if (line.kind === 'risk') st.mod.risks.risks.push(line); },
   verbs: { risk: { usage: 'risk "what"', flags: [], line: ({ who, text }) => ({ kind: 'risk', who, text }) } },
   view: (st) => ({ total: st.mod.risks.risks.length }),     // view.modules.risks
-  attention: (st) => [],                                    // [{tone: 'stop'|'warn'|'info', why, href, id}]
+  attention: (st) => [],                                    // [{type, tone: 'stop'|'warn'|'info', why, href, id}]  type: Blocked, Approve, Grade, Fix, Late or Note (not counted)
 };
 ```
 
@@ -147,6 +192,7 @@ The source is split into small files; a project never sees them.
 
 ```
 bin/  core/  modules/     the tool
+adapters/                 one file for each agent program that reports by itself
 console/  template/       what it carries: the live view, and the starting rules
 dist/ldgr.mjs             all of it folded into one file, which is what projects get
 examples/fixit/           a finished example: node bin/ldgr.mjs serve --project examples/fixit

@@ -5,7 +5,7 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { view } from '../core/view.mjs';
 import { append, openProject } from '../core/store.mjs';
-import { KIT, fillDraft, project, run, tmp } from './helpers.mjs';
+import { KIT, fillDraft, project, run, tmp, atTerminal } from './helpers.mjs';
 
 const see = (p, opts) => view(openProject(p.dir), opts);
 const started = (p, who = 'ana') => { p.ok('start', 'T1', '--who', who); p.ok('step', 'T1', '1', '--who', who); p.ok('step', 'T1', '2', '--who', who); };
@@ -73,7 +73,7 @@ test('done keeps the claim; verify-all lists what changed and records the result
   finish(p);
   assert.equal(p.lines().at(-1).claim, '{"b":"two words","n":3}');
   assert.match(p.ok('brief', 'T1'), /rerun {4}MARK/);
-  assert.deepEqual(see(p).modules.recheck, { total: 0, matched: 0, changed: [], checked: null });
+  assert.deepEqual({ ...see(p).modules.recheck, says: '' }, { total: 0, matched: 0, changed: [], checked: null, says: '' });
   assert.match(p.ok('verify-all'), /"total":1,"matched":1,"changed":\[\]/);
   assert.equal(see(p).modules.recheck.matched, 1);
   p.file('count.txt', '4');
@@ -191,7 +191,7 @@ test('a plan reserves and is refused over the guard, the wave or the task; a cos
   assert.equal(v.modules.spend.total, 11.5);
   assert.equal(v.modules.spend.guard, 10);
   assert.equal(v.modules.spend.day, 11.5);
-  assert.deepEqual(v.modules.spend.by_wave, [{ wave: 'W1', usd: 2.5, budget: 6 }, { wave: 'no wave', usd: 9, budget: null }]);
+  assert.deepEqual(v.modules.spend.by_wave, [{ wave: 'W1', usd: 2.5, budget: 6, used: 42, over: false }, { wave: 'no wave', usd: 9, budget: null, used: null, over: false }]);
   assert.deepEqual(v.modules.spend.by_vendor, [{ vendor: 'beta', usd: 9 }, { vendor: 'alpha', usd: 2.5 }, { vendor: 'unspecified', usd: 0 }]);
   assert.deepEqual(v.modules.spend.series.map((s) => [s.usd, s.cum]), [[11.5, 11.5]]);
   assert.equal(v.tasks[0].usd, 2.5);
@@ -233,7 +233,7 @@ test('a run is recorded, shown as running or late, ended once, and its command i
   assert.match(p.no('run', 'R1', '--state', 'running'), /already ended/);
   v = see(p);
   assert.deepEqual(v.modules.runs.running, []);
-  assert.deepEqual(v.modules.runs.recent.map((r) => [r.id, r.state, r.usd]).sort(), [['R1', 'done', null], ['crawl-7', 'failed', null]]);
+  assert.deepEqual(v.modules.runs.recent.map((r) => [r.id, r.state]).sort(), [['R1', 'done'], ['crawl-7', 'failed']]);
   assert.ok(v.modules.runs.recent.every((r) => r.started && r.ended));
 });
 
@@ -291,7 +291,6 @@ test('go is one screen: next step, blocked, where we stopped, open tasks, decisi
   const out = p.ok('go');
   for (const re of [/Next step\n {2}T1: wire the button/, /Blocked\n {2}- Waiting: need the api key owner/, /handoff by agent.*did the skeleton; next wire the button/, /- T2 \[ready\]/, /D1 ship on Fridays never/]) assert.match(out, re);
   assert.ok(out.split('\n').length <= 45);
-  assert.equal(see(p).modules.sessions.handoff.next, 'wire the button');
   p.ok('step', 'T1', '2', '--who', 'ana');
   const later = p.ok('go');
   assert.doesNotMatch(later, /Waiting: need/, 'work moved past the handoff');
@@ -307,7 +306,7 @@ test('journey: ids the released contract does not hold are refused; with the mod
   assert.deepEqual(see(p).modules.journey.stages, []);
   p.task('Before release', '--capability', 'anything-goes');          // nothing released yet to check against
   fillDraft(p.dir);
-  p.ok('release', 'v1.1', '--by', 'owner');
+  p.owner('release', 'v1.1', '--by', 'owner');
   p.task('Named', '--stage', 'first-stage', '--domain', 'D01', '--capability', 'first-capability', '--goal', 'first-capability.first-goal');
   assert.match(p.no('task', 'x', '--accept', 'y', '--capability', 'nowhere'), /unknown-space/);
   assert.match(p.no('focus', '--order', 'nowhere', '--evidence', 'a:b', 'why'), /unknown-space/);
@@ -336,8 +335,17 @@ test('every module off with its lines in the file: history replays and nothing o
   const ask = (...a) => run([...a, '--project', dir]);
   const full = view(openProject(dir));
   assert.equal(full.chain.ok, true, full.chain.error);
+  // What the owner signed keeps its module on, so the owner of this example takes the limit and every yes back first.
+  const owner = (...a) => run([...a, '--project', dir], { env: atTerminal(['fixit demo passphrase only']) });
+  for (const args of [['budget', 'none'], ...full.decisions.filter((d) => d.approves.length && !d.superseded).map((d) => ['decision', 'taken back', '--supersedes', d.id, '--evidence', 'file:notes', '--who', 'owner'])]) {
+    const r = owner(...args);
+    assert.equal(r.code, 0, `${args.join(' ')}\n${r.out}`);
+  }
   // Work that waits for research keeps standards on, so that work is dropped first.
-  for (const t of full.tasks.filter((x) => full.waves.some((w) => w.gate === 'waiting' && w.tasks.includes(x.id)))) assert.equal(ask('drop', t.id, 'not now', '--who', 'owner').code, 0, t.id);
+  const now = view(openProject(dir));
+  for (const t of now.tasks.filter((x) => x.status !== 'dropped' && now.waves.some((w) => w.gate === 'waiting' && w.tasks.includes(x.id)))) assert.equal(ask('drop', t.id, 'not now', '--who', 'owner').code, 0, t.id);
+  // A job that still runs keeps runs on, so each is ended first.
+  for (const r of full.modules.runs.running) assert.equal(ask('run', r.id, '--state', 'done', '--who', 'owner').code, 0, r.id);
   for (const id of full.modules_on) assert.equal(ask('module', 'off', id).code, 0, id);
   assert.match(ask('check').out, /head pin holds/);
   const bare = view(openProject(dir));

@@ -1,9 +1,9 @@
 import { E, arr, str, short, ago, stamp, ms, title, card, empty, taskLink, plural, HINT } from '../lib.js';
 
-export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', recheck: '↻', verify: '↻', module: '⚙' };
+export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', key: '✓', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', answer: '↩', recheck: '↻', verify: '↻', module: '⚙' };
 
-/** A goal is stored under an older word. */
-export const KIND = { aim: 'goal' };
+/** A goal is stored under an older word, and an answer to a question as a reply. */
+export const KIND = { aim: 'goal', reply: 'answer' };
 const dayName = (t) => (ms(t) === null ? 'Undated' : new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
 
 export default function activity(S, ui) {

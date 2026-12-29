@@ -70,7 +70,7 @@ test('the pause is judged once for a wave, the owner can waive it, and a wave un
   p.ok('wave', '--title', 'A', '--goal', 'b');
   p.task('One', '--wave', 'W1'); p.task('Two', '--wave', 'W1', '--area', 'ui');
   p.no('start', 'T1', '--who', 'ana');
-  p.ok('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
+  p.owner('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
   p.ok('start', 'T1', '--who', 'ana');
   p.ok('start', 'T2', '--who', 'cy');
   // Work outside a wave is never paused, so it is only sent on to its brief.

@@ -113,7 +113,7 @@ test('the guard has a person confirm what changes the rules, and nothing else', 
     'ldgr decision "never came --from a task" --pick Postgres --area database', "ldgr decision 'done; lock' --lock on --evidence file:n", 'node "/my projects/shop/.ledger/ldgr.mjs" decision "x | y" --lock on',
     // An apostrophe in a comment or a heredoc is no quote, a script given to a shell is read, and the last standing pick is not dropped quietly.
     '# the owner\'s word\nldgr decision "the owner\'s words" --lock off --evidence file:n', "# don't forget\nldgr decision 'ours' --lock off", 'cat > n.md <<EOF\nthe owner\'s yes\nEOF\nnode .ledger/ldgr.mjs decision "the owner\'s words" --approves database',
-    'sh -c \'ldgr decision "x" --lock off\'', 'out=$(ldgr budget 90 "more")', 'ldgr ldgr module off spend']) {
+    'sh -c \'ldgr decision "x" --lock off\'', 'out=$(ldgr budget 90 "more")', 'node .ledger/ldgr.mjs key', 'ldgr ldgr module off spend']) {
     const r = await ask(c);
     assert.equal(r.code, 0, c); assert.equal(r.says?.permissionDecision, 'ask', c); assert.equal(r.says.hookEventName, 'PreToolUse');
   }

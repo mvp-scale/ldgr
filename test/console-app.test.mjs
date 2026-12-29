@@ -85,3 +85,30 @@ test('an address that opens a part scrolls to it once the data is there', { time
   assert.match(view.innerHTML, /data-at="database"/);
   assert.equal(scrolled, 1);
 });
+
+test('the link of a warning still opens Running now after it was folded', { timeout: 30000 }, async (t) => {
+  const p = project(t, { runs: 'agents,jobs' });
+  p.ok('run', '--what', 'a long job', '--eta', '+1h');
+  const server = createLedgerServer(openProject(p.dir), { pollMs: 40 });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise((done) => { server.closeAllConnections(); server.close(done); }));
+  const base = `http://127.0.0.1:${server.address().port}`, real = globalThis.fetch;
+  const doc = element(), view = doc.querySelector('#view'), on = {}, kept = new Map();
+  Object.assign(globalThis, { document: Object.assign(doc, { documentElement: element(), activeElement: element(), contains: () => true, addEventListener: (name, fn) => { on[name] = fn; } }),
+    window: { addEventListener: (name, fn) => { on[name] = fn; } }, location: { hash: '#/overview/runs', search: '?static' },
+    history: { length: 1, go() {}, replaceState: (_, __, to) => { globalThis.location.hash = to; } },
+    localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) }, fetch: (url, opts) => real(new URL(url, base), opts) });
+  t.after(() => { globalThis.fetch = real; });
+  await import(`${pathToFileURL(join(KIT, 'console', 'app.js')).href}?fold`);
+  for (let i = 0; i < 200 && !view.innerHTML.includes('a long job'); i++) await new Promise((r) => setTimeout(r, 25));
+  const shown = () => /data-id="ov\.runs" data-open="(true|false)"/.exec(view.innerHTML)?.[1];
+  assert.equal(shown(), 'true');
+  const fold = { tagName: 'BUTTON', dataset: { act: 'fold', id: 'ov.runs', open: 'true' } };
+  on.click({ target: { closest: (s) => (s === '[data-act]' ? fold : null) } });
+  assert.equal(shown(), 'false', 'it folds on the first click');
+  // A browser says nothing when a link leads to the address it is already at, so the address has to be let go with the card.
+  assert.equal(globalThis.location.hash, '#/overview');
+  globalThis.location.hash = '#/overview/runs';
+  on.hashchange();
+  assert.equal(shown(), 'true', 'the warning opens it again');
+});

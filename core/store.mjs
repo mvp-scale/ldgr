@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, apply, empty, hashOf, isAmount, replay, serialise } from './engine.mjs';
+import { Violation, apply, empty, hashOf, isAmount, needsOwner, replay, serialise } from './engine.mjs';
+import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
 import MODULES from '../modules/index.mjs';
 
@@ -17,6 +18,19 @@ export class Refused extends Error {
     this.fix = fix;
   }
 }
+
+/** A line that only the owner may write, and nobody has signed it: what it is, and the key that must sign, or null when none is set. */
+export class NeedsOwner extends Refused {
+  constructor(said, key) {
+    super(`this needs the owner: ${said}`, 'the owner runs it in their own terminal');
+    this.said = said;
+    this.key = key;
+  }
+}
+/** What the owner typed their passphrase for in this process: `said`, the words they were shown (null: the key line, or a script signing
+ *  its own project), and how to sign. Nothing is signed unless this is set. */
+let owner = null;
+export function signWith(next) { owner = next; }
 
 /** A path or word as it is typed in a shell. */
 export const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`);
@@ -370,9 +384,54 @@ export function load(project, { config = readConfig(project) } = {}) {
     }
   }
   if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
+  const state = failure ? empty(opts) : st;
+  state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
   const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : '', error: failure?.error ?? null, fix: failure?.fix ?? null };
-  return { st: failure ? empty(opts) : st, chain, config, contract: terms, buf: snap.buf };
+  return { st: state, chain, config, contract: terms, buf: snap.buf };
 }
+
+// ---------- what modules keep beside the ledger ----------
+
+/** Small files a module keeps in the ledger's folder, each replaced whole and never part of the record. */
+export const kept = () => MODULES.flatMap((m) => m.files ?? []);
+const lockFor = (name) => name.replace(/\.\w+$/, '.lock');
+export const readKept = (project, name) => { try { return readFileSync(join(project.dir, name), 'utf8'); } catch { return null; } };
+
+/**
+ * Changes a kept file, one writer at a time: `change` gets its text (null when there is none) and returns the new text, or null to
+ * leave it. Never fails: a report that cannot be written is skipped, so it stops nobody's work.
+ */
+export function keep(project, name, change, { waitMs = 500 } = {}) {
+  const file = join(project.dir, name);
+  try {
+    return withLock(join(project.dir, lockFor(name)), () => {
+      // A writer that was killed leaves its temporary file behind.
+      for (const n of readdirSync(project.dir)) if (n.startsWith(`${name}.tmp-`) && !alive(Number(n.slice(name.length + 5)))) rmSync(join(project.dir, n), { force: true });
+      const text = change(readKept(project, name));
+      if (text != null) writeAtomic(file, text);
+      return true;
+    }, { waitMs });
+  } catch (e) {
+    if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
+    return false;
+  }
+}
+
+/** Git ignores what is kept, in a new project and in one set up before there was anything to keep. */
+export const ignoredKept = () => kept().flatMap((n) => [n, `${lockFor(n)}*`]);
+export function ignoreKept(project) {
+  const file = join(project.dir, '.gitignore'), now = readKept(project, '.gitignore') ?? '';
+  const missing = ignoredKept().filter((l) => !now.split(/\r?\n/).includes(l));
+  if (missing.length) writeAtomic(file, `${now}${now && !now.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
+}
+
+/** What a module is handed to work with a project's files. */
+export const tools = (project) => ({
+  load: () => load(project),
+  rules: () => { try { return contract(project)?.rules.ledger; } catch { return undefined; } },
+  kept: (name) => readKept(project, name),
+  keep: (name, change, opts) => keep(project, name, change, opts),
+});
 
 // ---------- the lock ----------
 
@@ -432,14 +491,35 @@ export function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_
 
 // ---------- writing ----------
 
+/** With a key, the contract in use is one the ledger records the release of, unchanged since; else why not and how to put it right. */
+function unsignedContract(project, st) {
+  const v = versions(project).filter((x) => x.release).at(-1);
+  if (!v || !Object.keys(st.releases).length) return null;        // a ledger that never recorded a release is read as before
+  const record = st.releases[v.name];
+  if (!record) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove .ledger/contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
+  const [changed] = differences(v, record.files);
+  return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
+}
+
 /** The writer itself. The caller holds the ledger lock. */
 function appendHeld(project, lines, { who }) {
   const { st, chain, buf } = load(project);
   if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
   const raws = [], done = [], warnings = [];
   const add = (line) => {
-    const raw = serialise(st, line);
-    const r = apply(st, JSON.parse(raw));
+    const l = JSON.parse(serialise(st, line));
+    const said = l.kind === 'key' ? null : needsOwner(st, l);
+    if (owner && (l.kind === 'key' || (said && st.owner))) {
+      // What is written is what was shown, or nothing is.
+      if (said && owner.said !== null && owner.said !== said) throw new Refused('what you signed changed while you typed, so nothing was written', 'run the command again and read it once more');
+      l.sig = { key: l.kind === 'key' ? st.owner?.key.key ?? l.key : st.owner.key.key, value: owner.sign(signedBytes(st.owner?.project ?? l.project, l)) };
+    }
+    const raw = JSON.stringify(l);
+    let r;
+    try { r = apply(st, JSON.parse(raw)); } catch (e) {
+      if (e instanceof Violation && ['needs-owner', 'no-key'].includes(e.rule)) throw new NeedsOwner(said, st.owner?.key ?? null);
+      throw e;
+    }
     raws.push(raw);
     return r;
   };
@@ -458,6 +538,8 @@ function appendHeld(project, lines, { who }) {
     if (e instanceof Violation) return { ok: false, why: `${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule };
     throw e;
   }
+  const unreleased = st.owner && raws.length ? unsignedContract(project, st) : null;
+  if (unreleased) return { ok: false, ...unreleased };
   // For each line: what the pin will be, then the line, then the pin. Whenever the writer is cut off the pin is at most one line behind,
   // and pin-head can tell its line from one somebody typed. A write that fails is cut back off the file.
   let size = buf.length;

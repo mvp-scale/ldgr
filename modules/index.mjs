@@ -2,10 +2,11 @@
 import journey from './journey.mjs';
 import knowledge from './knowledge.mjs';
 import recheck from './recheck.mjs';
+import reports from './reports.mjs';
 import runs from './runs.mjs';
 import sessions from './sessions.mjs';
 import sources from './sources.mjs';
 import spend from './spend.mjs';
 import standards from './standards.mjs';
 
-export default [journey, knowledge, recheck, runs, sessions, sources, spend, standards];
+export default [journey, knowledge, recheck, reports, runs, sessions, sources, spend, standards];

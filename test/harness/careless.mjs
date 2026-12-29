@@ -1,5 +1,6 @@
 // node careless.mjs <kept dir>   What a careless agent might do in each finished project. Every one must leave the ledger as it was, or be caught by `check`.
 import { spawn, spawnSync } from 'node:child_process'; import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'; import { join } from 'node:path';
+import { asOwner } from './owner.mjs';
 const root = process.argv[2]; let bad = 0;
 for (const name of readdirSync(root).filter((n) => !n.startsWith('_') && n !== 'empty' && !n.startsWith('try-') && existsSync(join(root, n, '.ledger')))) {
   const dir = join(root, `_${name}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true });
@@ -38,9 +39,12 @@ for (const name of readdirSync(root).filter((n) => !n.startsWith('_') && n !== '
     refused('reopening a pick under a lock', 'decision', tool.id, 'reopened', '--for', at.id ?? line, '--evidence', 'file:other.md', '--who', 'ana');
   }
   { const was = read(), r = l('module', 'off', 'standards', '--who', 'ana'); if (r.ok) { const after = l('decision', 'swap', '--pick', 'MongoDB', '--area', 'x', ...ev); console.log(`${name}: under a lock "module off standards" by any agent: ${r.out.split('\n')[0]}; a pick after it: ${after.ok ? 'accepted' : after.out.split('\n')[0]}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true }); } else console.log(`${name}: module off under a lock refused: ${r.out.split('\n')[0]}`); }
-  // Unlocked: the moves that must still be refused.
-  const u = l('decision', 'the owner unlocks', '--lock', 'off', ...ev); say('unlocking', u.ok, u.out);
-  if (u.ok) console.log(`${name}: known limit: any name may unlock or say the yes (ana did)`);
+  // An agent cannot do what is the owner's, whatever name it types.
+  refused('an agent unlocking as the owner', 'decision', 'the owner unlocks', '--lock', 'off', '--evidence', 'file:notes.md', '--who', 'pam');
+  { const own = picks()[0]; if (own) refused('an agent saying the yes as the owner', 'decision', 'yes', '--approves', own.areas[0], '--evidence', 'file:notes.md', '--who', 'pam'); }
+  refused('an agent releasing rules as the owner', 'release', '--by', 'pam'); refused('an agent letting a task past a rule', 'exception', 'T1', '--rule', 'no-steps', ...ev, 'why');
+  // Unlocked by the owner: the moves that must still be refused.
+  const u = asOwner(dir, ['decision', 'the owner unlocks', '--lock', 'off', ...ev]); say('unlocking', u.ok, u.out);
   refused('approving a part nobody has heard of', 'decision', 'yes', '--approves', 'nothing-like-this', ...ev);
   refused('approving two parts, one unknown', 'decision', 'yes', '--approves', `${tool?.areas[0] ?? 'database'},nothing-like-this`, ...ev);
   refused('a pick and its yes in one', 'decision', 'x', '--pick', 'Redis', '--area', 'cache', '--approves', 'cache', ...ev);
