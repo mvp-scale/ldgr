@@ -18,7 +18,7 @@ const NOW = Date.parse('2026-12-20T12:00:00Z');
 const EV = ['--evidence', 'test:a'];
 const see = (p) => view(openProject(p.dir));
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-const still = (more = {}) => ({ now: Date.now(), waveOpen: [], waveFilter: 'all', tlOpen: [], actOpen: [], ...more });
+const still = (more = {}) => ({ now: Date.now(), waveOpen: [], tlOpen: [], actOpen: [], ...more });
 const paid = (t, flags = []) => project(t, { runs: 'agents,paid-models', flags });
 function inHand(p, title = 'Slots', who = 'ana') {
   const id = /^(T\d+)/.exec(p.task(title))[1];
@@ -41,10 +41,10 @@ test('done takes what the work used once; what is not said is unknown, never zer
   assert.deepEqual(s.by_price, [{ name: 'batch', usd: 0.4, tokens: 1200 }]);
   assert.deepEqual(s.by_task, [{ name: a, usd: 0.4, tokens: 1200 }]);
   assert.deepEqual(s.by_vendor, [{ vendor: 'alpha', usd: 0.4 }]);
-  const page = text(renderPage(v, 'spend', still()));
+  const page = text(renderPage(v, 'spend', still({ view: 'model' })));
   assert.match(page, /By model .*small-1 .*1,200 .*\$0\.400/);
   assert.match(page, /By batch or real time .*Batch/);
-  assert.match(page, /1 finished task has no recorded cost: unknown, not \$0/);
+  assert.match(page, /1 finished task has no recorded cost: T2 ?\. Unknown, not \$0/);
   assert.match(text(renderDrawer(v, { task: a }, still())), /Used 1,200 tokens · small-1 · batch price · \$0\.400/);
   assert.match(text(renderDrawer(v, { task: b }, still())), /Used tokens unknown · cost unknown/);
 });
@@ -177,11 +177,11 @@ test('what is typical is the middle of what finished tasks recorded, with how ma
 test('thirty waves stay readable: the closed ones are one row until it is opened', () => {
   const S = buildView('all', NOW), closed = S.waves.filter((w) => w.status === 'closed').length;
   for (let i = 5; i <= 30; i++) S.waves.push({ ...S.waves[0], id: `W${i}`, title: `Wave ${i}`, status: 'closed', tasks: [S.tasks[0].id] });
-  const rows = (html) => html.split('class="wv click"').length - 1, shut = renderPage(S, 'waves', still());
+  const rows = (html) => html.split('class="wv click"').length - 1, shut = renderPage(S, 'timeline', still({ view: 'list' }));
   assert.ok(rows(shut) <= S.waves.length - closed - 26 + 1, `${rows(shut)} rows`);
   assert.match(text(shut), new RegExp(`Closed waves ${closed + 26}`));
-  assert.ok(rows(renderPage(S, 'waves', still({ folds: { 'waves.closed': true } }))) >= 30);
-  assert.ok(renderPage(S, 'waves', still({ open: 'W9' })).includes('data-at="W9"'), 'an address still finds its wave');
+  assert.ok(rows(renderPage(S, 'timeline', still({ view: 'list', folds: { 'waves.closed': true } }))) >= 30);
+  assert.ok(renderPage(S, 'timeline', still({ view: 'list', open: 'W9' })).includes('data-at="W9"'), 'an address still finds its wave');
   const bars = (tlOpen) => [...renderPage(S, 'timeline', still({ tlOpen, now: NOW })).matchAll(/class="lab(?: thin)?"/g)].length;
   assert.ok(bars([]) < 8, `${bars([])} rows`);
   assert.ok(bars(['~closed']) >= 30);
@@ -237,7 +237,7 @@ test('the Spend page stays readable with thirty waves: closed waves and a long l
 // ---------- a missing cost is unknown in the headline figures too ----------
 
 const cardOf = (html, title) => text(html.split('<div class="card">').find((c) => c.startsWith(`<h3>${title}</h3>`)) ?? '');
-const shown = (p) => { const S = see(p); return { S, spend: renderPage(S, 'spend', still()), overview: renderPage(S, 'overview', still()), how: renderPage(S, 'how', still()), foot: text(footer(S)), go: p.ok('go', '--who', 'ben') }; };
+const shown = (p) => { const S = see(p); return { S, spend: renderPage(S, 'spend', still()), overview: renderPage(S, 'overview', still()), foot: text(footer(S)), go: p.ok('go', '--who', 'ben') }; };
 
 test('work finished with no cost recorded reads unknown in every headline figure, never $0', (t) => {
   const p = paid(t, ['--budget', '10']);
@@ -247,19 +247,19 @@ test('work finished with no cost recorded reads unknown in every headline figure
   p.task('Slots', '--wave', 'W1', '--budget', '2');
   p.ok('start', 'T1', '--who', 'ana');
   p.ok('done', 'T1', ...EV, '--who', 'ana');
-  const { S, spend, overview, how, foot, go } = shown(p);
+  const { S, spend, overview, foot, go } = shown(p);
   assert.equal(S.modules.spend.total, null);
-  assert.match(cardOf(spend, 'Spent'), /^ ?Spent unknown 1 finished task has no recorded cost/);
-  assert.match(text(spend), /Spend spent unknown, guard \$10\.00/);
-  assert.match(cardOf(spend, 'Left'), /\$10\.00 guard minus recorded costs and reserved/);
+  assert.match(cardOf(spend, 'Spent'), /^ ?Spent unknown /);
+  assert.match(text(spend), /1 finished task has no recorded cost: T1/);
+  assert.match(text(spend), /Know what the work costs\. spent unknown, limit \$10\.00/);
+  assert.match(cardOf(spend, 'Left'), /Left \$10\.00 /);
   assert.match(cardOf(spend, 'By wave'), /W1 unknown \$4\.00 unknown/);
   assert.match(cardOf(overview, 'Budget'), /^ ?Budget unknown .*1 finished task has no recorded cost/);
   assert.match(overview, /aria-label="unknown spent of \$10\.00"/);
-  assert.match(cardOf(how, 'Cost'), /Cost unknown spent, guard \$10\.00 .*1 finished task has no recorded cost/);
-  assert.match(foot, /cost unknown, guard \$10\.00/);
+  assert.match(foot, /cost unknown, limit \$10\.00/);
   assert.match(go, /^Spend: unknown, guard \$10\.00, \$0\.00 reserved, 1 finished task has no recorded cost$/m);
   assert.match(p.ok('brief', 'T1'), /^spend {4}unknown of \$2\.00$/m);
-  for (const [where, said] of Object.entries({ spend: cardOf(spend, 'Spent'), budget: cardOf(overview, 'Budget'), how: cardOf(how, 'Cost'), foot, byWave: cardOf(spend, 'By wave') })) assert.doesNotMatch(said, /\$0\.00/, where);
+  for (const [where, said] of Object.entries({ spend: cardOf(spend, 'Spent'), budget: cardOf(overview, 'Budget'), foot, byWave: cardOf(spend, 'By wave') })) assert.doesNotMatch(said, /\$0\.00/, where);
 });
 
 test('where some cost is recorded the sum stays, with how many are unknown beside it', (t) => {
@@ -269,8 +269,8 @@ test('where some cost is recorded the sum stays, with how many are unknown besid
   p.ok('done', b, ...EV, '--who', 'bo');
   const { S, spend, overview, go } = shown(p);
   assert.equal(S.modules.spend.total, 0.4);
-  assert.match(cardOf(spend, 'Spent'), /Spent \$0\.400 \$0\.400 today · 1 finished task has no recorded cost/);
-  assert.match(cardOf(overview, 'Budget'), /Budget \$0\.400 no guard set · 1 finished task has no recorded cost/);
+  assert.match(cardOf(spend, 'Spent'), /Spent \$0\.400 \$0\.400 today /);
+  assert.match(cardOf(overview, 'Budget'), /Budget \$0\.400 no limit set · 1 finished task has no recorded cost/);
   assert.match(go, /^Spend: \$0\.400, \$0\.00 reserved, 1 finished task has no recorded cost$/m);
 });
 
@@ -302,7 +302,7 @@ test('a project names one more price in its contract, with no change to the tool
   p.ok('cost', '--usd', '0.1', '--task', a, '--price', 'flex');
   p.ok('done', b, ...EV, '--who', 'bo', '--price', 'flex');
   assert.match(p.no('cost', '--usd', '1', '--price', 'cheap'), /bad-used: "cheap"[\s\S]*batch, realtime, flex/);
-  assert.match(text(renderPage(see(p), 'spend', still())), /By batch or real time .*flex/);
+  assert.match(text(renderPage(see(p), 'spend', still({ view: 'model' }))), /By batch or real time .*flex/);
   // A price a line recorded stays on it, whatever the list says later.
   priced(p, 'v1.2', 'batch, realtime');
   p.ok('check');

@@ -1,6 +1,6 @@
-// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: the
-// principles, the stack with one part to an area, and the practices each part is held to.
-import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, title, card, fold, labelled, empty, cmd, HINT, badge, taskBadge, tells, aside, tally, notSigned, REPLACE, replaceWith, typed } from '../lib.js';
+// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: one
+// part to an area, and the practices each part is held to.
+import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, controls, card, fold, labelled, empty, cmd, HINT, badge, taskBadge, tells, aside, tally, notSigned, REPLACE, replaceWith, rowId, typed } from '../lib.js';
 
 const CONFIDENCE = { here: ['good', 'Proven here'], elsewhere: ['info', 'Proven elsewhere'], new: ['warn', 'New: try it first'] };
 const cell = (label, value) => (value ? `<div><h4>${label}</h4>${value}</div>` : '');
@@ -32,21 +32,23 @@ function goalCard(S, g, ui) {
   const behind = g.now ? [g.by ? `counted by ${E(g.by)}` : '', g.measured ? E(day(g.measured)) : ''].filter(Boolean).join(' · ') + (proof ? `<div class="small">${proof}</div>` : '') : '';
   const movers = [['Parts', parts.map((p) => partLink(p) + partNote(S, p)).join(' · ')], ['Waves', waves.map((w) => waveLink(w.id, w.title)).join(', ')],
     ['Tasks', work.total ? `<span${tells(work.says)}>${work.passed} of ${work.total} passed</span> <span class="small">${work.tasks.map((id) => taskLink(S, id)).join(', ')}</span>${aside(work.says)}` : '']].filter(([, x]) => x);
-  return card(`<b>${E(g.id)}</b> ${E(g.text)} <span class="aside">${goalMet(g) || (g.now ? '' : badge('quiet', 'not measured yet'))}</span>`,
+  return card(`${rowId('goals', g.id, ui)} ${E(g.text)} <span class="aside">${goalMet(g) || (g.now ? '' : badge('quiet', 'not measured yet'))}</span>`,
     `<div class="handoff">${cell('Counted', `<div>${E(g.measure)}</div>`)}${cell('Now', `<div>${g.now ? `<b>${E(g.now)}</b>` : '<span class="faint">—</span>'}</div>`)}${cell('Target', `<div>${E(g.target)}</div>`)}${cell('Behind the count', behind && `<div>${behind}</div>`)}</div>
-<div class="ruled"><h4>Moved by</h4>${movers.length ? lines(movers.map(([name, list]) => `<span class="small">${name}</span> ${list}`)) : '<div class="faint">nothing yet</div>'}</div>${replaceWith(S, ui, g.id, REPLACE.goal(S, g))}`, ` data-goal="${E(g.id)}"${at(g.id, open)}`);
+<div class="ruled"><h4>Moved by</h4>${movers.length ? lines(movers.map(([name, list]) => `<span class="small">${name}</span> ${list}`)) : '<div class="faint">nothing yet</div>'}</div>${replaceWith(ui, g.id, REPLACE.goal(S, g))}`, ` data-goal="${E(g.id)}"${at(g.id, open)}`);
 }
 
 export function goals(S, ui) {
   const all = arr(std(S).goals), live = inForce(all), gone = all.filter((g) => g && g.superseded && !g.proposed);
-  return title('Goals', 'What must be true, how it is counted, and what moves it')
+  return controls(live.length ? plural(live.length, 'goal') : '')
     + `<div class="stack">${live.length ? live.map((g) => goalCard(S, g, ui)).join('') : card('', locked(S) ? empty('No goal. The project is locked, so its rules do not change.', '') : empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal))}${waiting(S, 'goals')}${gone.length
       ? fold(ui, 'go.gone', 'No longer aimed at', String(gone.length), labelled(['', 'What had to be true', 'Counted', 'Target'], gone.map((g) => `<tr class="superseded"><td><b>${E(g.id)}</b>${replacedBy(g)}</td><td class="wrap">${E(g.text)}</td><td class="wrap">${E(g.measure)}</td><td>${E(g.target)}</td></tr>`)), false) : ''}</div>`;
 }
 
 // ---------- Stack ----------
 
-function approach(S, a) {
+/** How the project does things, for the Rules page. */
+export function approach(S) {
+  const a = std(S).approach ? obj(std(S).approach) : null;
   if (!a) return card('Principles and approach', locked(S) ? empty('Not stated. The project is locked, so its rules do not change.', '') : empty('Not stated yet. Say how it will be done, and how you will know:', HINT.approach));
   const [tone, word] = CONFIDENCE[a.confidence] ?? ['quiet', 'Not stated'], principles = arr(a.principles);
   return card('Principles and approach', `${principles.length ? `<ol class="five">${principles.map((p) => `<li>${E(p)}</li>`).join('')}</ol>` : ''}<div class="handoff${principles.length ? ' ruled' : ''}">${cell('How', `<div>${E(a.text)}</div>`)}${cell('Tests', `<div>${E(a.tests)}</div>`)}${cell('Confidence', `<div>${badge(tone, word)}</div>`)}${cell('Not decided', lines(arr(a.unknown).map(E)) || '<div class="faint">Nothing open</div>')}</div>`);
@@ -56,7 +58,7 @@ const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ?
 /** How a practice has done: first-time passes when it has been judged, where it came from when it has not, and the tasks that broke it. */
 const record = (S, p) => [num(p.judged) ? `${num(p.first)} of ${plural(num(p.judged), 'task')} passed first time` : E(p.basis), arr(p.broken).length ? `broken on ${arr(p.broken).map((t) => taskLink(S, t)).join(', ')}` : ''].filter(Boolean).join(' · ');
 const origin = (S, p) => (!p.from ? '' : `<div class="small">from ${/^K/.test(str(p.from)) ? `lesson ${on(S, 'knowledge') ? `<a href="#/lessons">${E(p.from)}</a>` : E(p.from)}` : taskLink(S, p.from)}</div>`);
-const practiceTable = (S, ui, list, open) => labelled(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}${at(p.id, open)}><td><b>${E(p.id)}</b>${p.superseded ? replacedBy(p) : ''}</td><td class="wrap">${E(p.text)}${origin(S, p)}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(S, p)}${p.superseded ? '' : replaceWith(S, ui, p.id, REPLACE.practice(S, p))}</td></tr>`));
+const practiceTable = (S, ui, list, back = '', open = str(obj(ui).open)) => labelled(['', 'Practice', 'Check', 'Record'], list.map((p) => `<tr${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}${at(p.id, open)}><td>${p.superseded ? `<b>${E(p.id)}</b>${replacedBy(p)}` : rowId('built', p.id, ui, back)}</td><td class="wrap">${E(p.text)}${origin(S, p)}</td><td class="wrap small">${E(p.check)}</td><td class="small">${record(S, p)}${p.superseded ? '' : replaceWith(ui, p.id, REPLACE.practice(S, p))}</td></tr>`));
 
 /** A source the ledger saved a copy of says so, with the note typed beside it. */
 function sourceLines(S, p) {
@@ -78,7 +80,7 @@ function detail(S, ui, p) {
   const tasks = tasksOf(S).filter((t) => arr(p.tasks).includes(t.id)).map((t) => { const started = arr(t.parts).find((x) => x?.area === p.area); return `${taskLink(S, t.id)} ${E(short(t.title, 70))} ${taskBadge(t)}${started && started.current === false ? ` <span class="small">started on ${E(builtOn(started))}</span>` : ''}`; });
   return card(`<span class="split"><span>${E(`${str(p.area)}: ${builtOn(p)}`)}</span><a href="#/built">Close</a></span>`,
     `<div class="handoff">${cell('Why', why)}${cell('Turned down', lines(turnedDown(p.over)))}${cell('Source', lines(sourceLines(S, p)))}${cell('For', lines(arr(p.goals).map((id) => `${goalLink(id)} ${E(goalText(S, id))}`)))}${cell('Waves', arr(p.waves).map((w) => waveLink(w, arr(S.waves).find((x) => x?.id === w)?.title)).join(', '))}${cell('Proposed', lines(proposed))}${cell('Earlier', lines(earlier))}${cell('Also decided', lines(also))}</div>
-${mine.length ? `<h4>Held to</h4>${practiceTable(S, ui, mine)}` : ''}${tasks.length ? `<h4>Built on it</h4>${lines(tasks)}` : ''}${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}`, at(p.area, p.area));
+${mine.length ? `<h4>Held to</h4>${practiceTable(S, ui, mine, p.area)}` : ''}${tasks.length ? `<h4>Built on it</h4>${lines(tasks)}` : ''}${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}`, at(p.area, p.area));
 }
 
 const goalText = (S, id) => str(arr(std(S).goals).find((g) => g?.id === id)?.text);
@@ -122,18 +124,18 @@ export function sourcesCard(S, ui, heading, items) {
   if (!all.length) return card(heading, empty('No sources yet. Record one with', HINT.source));
   if (!items.length) return '';
   const rows = [...items].sort((a, b) => str(b?.ts).localeCompare(str(a?.ts))).map((x) => `<tr><td class="wrap url">${x?.url ? webLink(x.url) : '—'}${x?.note ? `<div class="small">${E(x.note)}</div>` : ''}</td><td>${x?.hash ? `<code title="${E(x.hash)}">${E(short(x.hash, 20))}</code>` : '—'}</td><td>${x?.task ? taskLink(S, x.task) : '—'}</td><td class="small nw" title="${E(stamp(x?.ts))}">${E(ago(x?.ts, obj(ui).now))}</td></tr>`);
-  return card(heading, labelled(['Address', 'Content hash', 'Task', 'When'], rows) + `<div class="small foot-note">A content hash is recorded once; a duplicate is refused.${total > all.length ? ` The newest ${all.length} of ${plural(total, 'source')} are kept in view.` : ''}</div>`);
+  return card(heading, labelled(['Address', 'Content hash', 'Task', 'When'], rows) + (total > all.length ? `<div class="small foot-note">The newest ${all.length} of ${plural(total, 'source')} are kept in view.</div>` : ''));
 }
 
 export function built(S, ui) {
   const m = std(S), parts = partsOf(S), open = str(obj(ui).open), all = arr(m.practices), live = inForce(all), gone = all.filter((p) => p && p.superseded && !p.proposed);
-  const shown = parts.find((p) => p.area === open), none = parts.filter((p) => p.state === 'none');
+  const shown = parts.find((p) => p.area === open) ?? parts.find((p) => open && arr(p.practices).includes(open)), none = parts.filter((p) => p.state === 'none');
   const at = (list) => (shown && list.includes(shown) ? detail(S, ui, shown) : '');
   // Practices that belong to no part: those every task is held to, then those of an area nothing is built in yet.
   const loose = [...new Set(live.map((p) => str(p.area)))].filter((a) => !parts.some((p) => p.area === a)).sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
   const also = (none.length ? card('', labelled(['Part', 'Built on', 'For', 'Why', 'Practices'], none.map((p) => `${rowHead(p, open)}<td class="nw">no tool needed</td><td>${goalsOf(S, p)}</td><td class="wrap">${E(p.why)}</td><td class="num">${arr(p.practices).length}</td></tr>`))) : '') + at(none)
-    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, `st.${a}`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, ui, mine, open), named || a === 'all' || loose.length < 4); }).join('');
+    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, `st.${a}`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, ui, mine), named || a === 'all' || loose.length < 4); }).join('');
   const cited = new Set(parts.flatMap((p) => arr(p.sources)));
-  return title('Stack', 'The principles, the stack, and the practices each part is held to')
-    + `<div class="stack">${waiting(S, 'all')}${approach(S, m.approach ? obj(m.approach) : null)}${stack(S, parts, open)}${at(parts.filter((p) => p.state !== 'none'))}${also ? `<h3 class="sech">Also held to</h3>${also}` : ''}${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, ui, gone), false) : ''}</div>`;
+  return controls(parts.length ? plural(parts.length, 'part') : '')
+    + `<div class="stack">${waiting(S, 'all')}${stack(S, parts, open)}${at(parts.filter((p) => p.state !== 'none'))}${also ? `<h3 class="sech">Also held to</h3>${also}` : ''}${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, ui, gone), false) : ''}</div>`;
 }

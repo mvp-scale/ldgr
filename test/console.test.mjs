@@ -6,17 +6,17 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildView, serve, withModules, ALL } from './console-fixture.mjs';
-import { PAGES, renderPage, renderDrawer, sidebar, health, chainPill, footer, navGroups, parseRoute } from '../console/render.js';
+import { PAGES, renderPage, renderDrawer, sidebar, footer, navGroups, parseRoute } from '../console/render.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'console');
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const VARIANTS = ['all', 'none', 'agents', 'jobs', 'empty', 'empty-none', 'broken', 'hostile', 'hostile-null'];
-const ui = (S, more = {}) => ({ now: NOW, waveOpen: [...(S.waves ?? []).map((w) => w.id), '~none'], waveFilter: 'all', tlOpen: [], actOpen: (S.feed ?? []).map((e) => e.id), seen: S.feed?.[3]?.id ?? '', ...more });
+const ui = (S, more = {}) => ({ now: NOW, waveOpen: [...(S.waves ?? []).map((w) => w.id), '~none'], tlOpen: [], actOpen: (S.feed ?? []).map((e) => e.id), seen: S.feed?.[3]?.id ?? '', ...more });
 
 /** Every string the console would put on screen for a view. */
 function everything(S) {
   const u = ui(S), out = {};
-  for (const page of Object.keys(PAGES)) out[page] = renderPage(S, page, u);
+  for (const page of Object.keys(PAGES)) for (const view of Object.keys(PAGES[page].views ?? { '': '' })) out[`${page} ${view}`.trim()] = renderPage(S, page, { ...u, view });
   for (const p of S.modules?.standards?.parts ?? []) out['part ' + String(p?.area).slice(0, 12)] = renderPage(S, 'built', { ...u, open: p?.area });
   for (const t of S.tasks) out['task ' + t.id.slice(0, 8)] = renderDrawer(S, { task: t.id }, u);
   for (const stage of S.modules?.journey?.stages ?? []) for (const d of stage.domains) for (const c of d.capabilities) out['cap ' + c.id.slice(0, 12)] = renderDrawer(S, { cap: c.id }, u);
@@ -28,7 +28,7 @@ function everything(S) {
   return out;
 }
 
-const TAGS = new Set('a b br button circle code div g h2 h3 h4 h5 i li line ol option p path polyline pre rect section select span svg table tbody td text th thead title tr ul'.split(' '));
+const TAGS = new Set('a b br button circle code div g h1 h2 h3 h4 h5 i li line ol option p path polyline pre rect section select span svg table tbody td text th thead title tr ul'.split(' '));
 function checkMarkup(html, where) {
   assert.doesNotMatch(html, /\bundefined\b|\bNaN\b|\bnull\b|\[object |Invalid Date|Infinity/, where);
   assert.doesNotMatch(html, /<zz/, `${where}: unescaped input`);
@@ -80,34 +80,31 @@ test('null fields inside module lists do not show', () => {
   for (const [where, html] of Object.entries(everything(S))) checkMarkup(html, `blanked / ${where}`);
 });
 
-test('goals lead Value, and Governance is four pages', () => {
+test('the panel leaves out what a project has switched off', () => {
   const pages = (S) => navGroups(S).flatMap((g) => g.pages.map((p) => p.id));
-  const group = (S, id) => navGroups(S).find((g) => g.id === id)?.pages.map((p) => p.title);
-  assert.deepEqual(pages(buildView('none', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'decisions', 'lessons', 'rules']);
-  assert.deepEqual(navGroups(buildView('none', NOW)).map((g) => g.id), ['guide', 'pipeline', 'governance']);
-  assert.deepEqual(pages(buildView('all', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'spend', 'goals', 'journey', 'people', 'built', 'decisions', 'lessons', 'rules']);
-  assert.deepEqual(pages(buildView('agents', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'goals', 'built', 'decisions', 'lessons', 'rules']);
-  assert.deepEqual(pages(buildView('jobs', NOW)), ['how', 'overview', 'timeline', 'board', 'waves', 'activity', 'spend', 'decisions', 'lessons', 'rules']);
-  assert.deepEqual(group(buildView('all', NOW), 'value'), ['Goals', 'Journey', 'People']);
-  assert.deepEqual(group(buildView('all', NOW), 'governance'), ['Stack', 'Decisions', 'Lessons', 'Rules']);
-  assert.ok(!sidebar(buildView('none', NOW), 'overview').includes('Value'));
+  const every = ['overview', 'board', 'activity', 'timeline', 'spend', 'pitch', 'domain', 'journey', 'goals', 'built', 'lessons', 'decisions', 'rules', 'how'];
+  assert.deepEqual(pages(buildView('all', NOW)), every);
+  assert.deepEqual(pages(buildView('none', NOW)), every.filter((id) => !['spend', 'journey', 'goals', 'built'].includes(id)));
+  assert.deepEqual(pages(buildView('agents', NOW)), every.filter((id) => !['spend', 'journey'].includes(id)));
+  assert.deepEqual(pages(buildView('jobs', NOW)), every.filter((id) => !['journey', 'goals', 'built'].includes(id)));
+  assert.deepEqual(navGroups(buildView('none', NOW)).map((g) => g.id), ['home', 'pipeline', 'foundation', 'governance', 'guide']);
 });
 
 test('a module that is off leaves no trace on the core pages', () => {
-  const marks = { recheck: />Trust<|claims|Claimed output/, spend: />Budget<|>Spend|\$\d/, runs: /Running now|Recorded run|class="small cline txt t-(live|stop)">/, knowledge: /Recurring|lessons?\b/i, sources: /\bsources?\b/i, journey: />Target<|capabilit|>Journey/i };
+  const marks = { recheck: />Trust<|claims|Claimed output/, spend: />Budget<|>Spend|\$\d/, runs: /Running now|Recorded run|class="small cline txt t-(live|stop)">/, knowledge: /lessons?\b/i, sources: /\bsources?\b/i, journey: />Target<|capabilit|>Journey/i };
   for (const [id, mark] of Object.entries(marks)) {
     const S = withModules(buildView('all', NOW), ALL.filter((x) => x !== id));
-    for (const page of ['overview', 'board', 'waves']) assert.doesNotMatch(renderPage(S, page, ui(S)), mark, `${id} off, ${page}`);
+    for (const page of ['overview', 'board', 'timeline']) assert.doesNotMatch(renderPage(S, page, ui(S, { view: 'list' })), mark, `${id} off, ${page}`);
     for (const t of S.tasks) assert.doesNotMatch(renderDrawer(S, { task: t.id }, ui(S)).replace(/<h2[\s\S]*?<\/h2>|<h3>History[\s\S]*$/g, ''), mark, `${id} off, drawer ${t.id}`);
-    const on = buildView('all', NOW), seen = ['overview', 'board', 'waves'].map((p) => renderPage(on, p, ui(on))).join('') + on.tasks.map((t) => renderDrawer(on, { task: t.id }, ui(on))).join('');
-    assert.match(seen, mark, `${id} on: the mark itself must be findable`);
+    const on = buildView('all', NOW), seen = ['overview', 'board', 'timeline'].map((p) => renderPage(on, p, ui(on, { view: 'list' }))).join('') + on.tasks.map((t) => renderDrawer(on, { task: t.id }, ui(on))).join('');
+    if (id !== 'knowledge') assert.match(seen, mark, `${id} on: the mark itself must be findable`);      // what was learned is on Lessons, and on no other page
   }
 });
 
-test('the overview stays whole with no modules: three tiles, and one table of what needs you and what is next', () => {
+test('the overview stays whole with no modules: two tiles, what needs you and what is next', () => {
   const html = renderPage(buildView('none', NOW), 'overview', ui(buildView('none', NOW)));
-  assert.match(html, /class="grid tiles n3"/);
-  for (const name of ['Progress', 'Needs you', 'Velocity', 'Attention and next']) assert.ok(html.includes(`<h3>${name}</h3>`), name);
+  assert.match(html, /class="grid tiles n2"/);
+  for (const name of ['Needs you', 'Next', 'Progress', 'Velocity']) assert.ok(html.includes(`<h3>${name}`), name);
   assert.equal([...html.matchAll(/class="card"/g)].length, 4);
   assert.match(renderPage(buildView('all', NOW), 'overview', ui(buildView('all', NOW))), /class="grid tiles n4"[\s\S]*Target[\s\S]*Trust[\s\S]*Velocity[\s\S]*Budget/);
 });
@@ -137,12 +134,12 @@ test('the timeline leaves dropped work out, rather than drawing it as not starte
   assert.doesNotMatch(drawn(), /class="lab/, 'a wave with only dropped work has no row');
 });
 
-test('running work has one honest heading for when it ends, due or ended', () => {
+test('running work has one honest heading for when it ends, and a failed run is not running', () => {
   const S = all();
   S.modules.runs.failed = [{ id: 'R9', what: 'x', where: 'y', task: null, started: S.built, ended: S.built, collect: null }];
   const card = cardOf(page(S, 'overview'), 'Running now') || page(S, 'overview').split('data-card="runs"')[1];
   assert.match(card, /<th scope="col">End<\/th>/);
-  assert.match(card, /<td data-th="End"[^>]*>ended /);
+  assert.doesNotMatch(card, /R9/);
   assert.doesNotMatch(card, /Est\. end/);
 });
 
@@ -153,8 +150,7 @@ test('the project is the name on the door, and LDGR signs at the foot', async ()
   assert.doesNotMatch(page, />Collapse</);
   const S = buildView('all', NOW);
   const over = renderPage(S, 'overview', ui(S)), how = renderPage(S, 'how', ui(S));
-  assert.ok(over.indexOf(S.name) < over.indexOf('Overview') && text(over).includes(S.north_star.statement));
-  assert.match(how, new RegExp(`How ${S.name} gets built`));
+  assert.ok(over.startsWith(`<div class="hero"><h1>${S.name}</h1>`) && text(over).includes(S.north_star.statement));
   const goal = S.modules.standards.goals.find((g) => !g.superseded);
   assert.ok(text(how).includes(goal.text.slice(0, 20)), 'its own goal goes in');
   assert.match(renderPage(buildView('none', NOW), 'how', ui(S)), /you set it/);
@@ -163,7 +159,7 @@ test('the project is the name on the door, and LDGR signs at the foot', async ()
 test('a page of a module that is off says so in one line', () => {
   const S = buildView('none', NOW);
   for (const [id, p] of Object.entries(PAGES).filter(([, p]) => p.module)) {
-    const t = text(renderPage(S, id, ui(S))).trim();
+    const t = text(renderPage(S, id, ui(S)).split('</div>').slice(1).join('</div>')).trim();
     assert.match(t, new RegExp(`module is off for this project.*ldgr module on ${p.module}`), id);
     assert.ok(t.length < 120, t);
   }
@@ -178,22 +174,20 @@ test('a broken chain shows the error and none of the work', () => {
     for (const t of S.tasks) assert.ok(!html.includes(t.title), `${page} shows stale work`);
   }
   assert.equal(renderDrawer(S, { task: 'T1' }, ui(S)), '');
-  assert.equal(health(S).level, 'red');
-  assert.match(chainPill(S).long, /chain broken/);
   assert.doesNotMatch(footer(S), /\$/);
 });
 
 test('every empty state of a new project names a command', () => {
   const S = buildView('empty', NOW);
-  for (const page of Object.keys(PAGES)) {
-    const html = renderPage(S, page, ui(S));
+  // Domain has no command that fills it yet: it asks its question and stops there.
+  for (const page of Object.keys(PAGES).filter((id) => id !== 'domain')) for (const view of Object.keys(PAGES[page].views ?? { '': '' })) {
+    const html = renderPage(S, page, ui(S, { view }));
     for (const [, inner] of html.matchAll(/<div class="empty">([\s\S]*?)<\/div>/g)) {
-      if (['—', '✓ Clear', '✓ No rule has warned yet.'].includes(inner)) continue;
+      if (['—', '✓ Nothing needs you', '✓ No rule has warned yet.'].includes(inner)) continue;
       assert.match(inner, /<code>ldgr /, `${page}: ${text(inner)}`);
     }
-    if (page !== 'overview') assert.match(html, /<code>ldgr |✓ No rule/, page);
+    if (page !== 'overview') assert.match(html, /<code>ldgr |class="hcmd|✓ No rule/, page);
   }
-  assert.match(health(S).sentence, /no tasks yet/);
 });
 
 test('the board sorts tasks into lanes and keeps closed waves off it', () => {
@@ -204,14 +198,14 @@ test('the board sorts tasks into lanes and keeps closed waves off it', () => {
   assert.match(lanes[3], /T7[\s\S]*T12/);
   assert.match(lanes[4], /T6[\s\S]*T5/);
   assert.doesNotMatch(html, /#\/task\/T(1|4)"/);
-  assert.match(html, /4 in closed waves/);
+  assert.match(html, /<option value="~closed">Closed waves \(4\)<\/option>/);
 });
 
 test('commands are shown as text and only web addresses become links', () => {
   const S = buildView('all', NOW);
   assert.match(renderPage(S, 'overview', ui(S)), /<code>gh run view 4411 --log<\/code>/);
   const h = buildView('hostile', NOW);
-  assert.doesNotMatch(renderPage(h, 'sources', ui(h)), /href="javascript:/);
+  assert.doesNotMatch(renderPage(h, 'built', ui(h)), /href="javascript:/);
 });
 
 test('routes: pages, tasks, capabilities and anything else', () => {
@@ -220,7 +214,6 @@ test('routes: pages, tasks, capabilities and anything else', () => {
   assert.deepEqual(parseRoute('#/built'), { page: 'built' });
   assert.deepEqual(parseRoute('#/built/database'), { page: 'built', open: 'database' });
   assert.deepEqual(parseRoute('#/built/new%20ground'), { page: 'built', open: 'new ground' });
-  for (const [old, now] of [['standards', 'built'], ['assumptions', 'decisions'], ['sources', 'built']]) assert.deepEqual(parseRoute('#/' + old), { page: now }, old);
   assert.deepEqual(parseRoute('#/task/T1'), { task: 'T1' });
   assert.deepEqual(parseRoute('#/cap/a%20b'), { cap: 'a b' });
   assert.deepEqual(parseRoute('#/task/%E0%A4'), { task: '%E0%A4' });
@@ -314,33 +307,22 @@ test('the fixture has the fields the view has', () => {
   assert.ok(S.modules.sources.items.some((s) => !parts.some((p) => p.sources.includes(s.url))));
 });
 
-test('old addresses land somewhere right: standards, assumptions, sources', () => {
-  const S = all();
-  for (const [old, now, holds] of [['standards', 'built', /Boring tools before clever ones/], ['assumptions', 'decisions', /A ten minute hold is long enough to pay/], ['sources', 'built', /notes\/shop-interview-3\.txt/]]) {
-    assert.ok(!Object.hasOwn(PAGES, old), `${old} is no longer a page`);
-    assert.deepEqual(parseRoute('#/' + old), { page: now });
-    assert.equal(page(S, old), page(S, now));
-    assert.match(page(S, old), holds, old);
-  }
-});
-
 test('what it is built on: each part with its pick, goals, research, practices and yes', () => {
-  const S = all(), html = page(S, 'built'), t = plain(html);
-  assert.match(t, /Boring tools before clever ones.*The rider never waits on us.*Phone first, one shop at a time.*Do shops share one price list\?/);
-  assert.ok(html.indexOf('Boring tools') < html.indexOf('href="#/built/database"'), 'principles and approach come before the stack');
+  const S = all(), html = page(S, 'built');
+  assert.match(plain(page(S, 'rules')), /Boring tools before clever ones.*The rider never waits on us.*Phone first, one shop at a time.*Do shops share one price list\?/);
   assert.match(plain(rowTo(html, '#/built/database')), /database Postgres G1 G2 T3 .*postgresql\.org\/docs\/17\/mvcc\.html 2 D3 recorded by owner 2026-12-12/);
   assert.match(plain(rowTo(html, '#/built/payments')), /payments Stripe G2 recorded by owner .*docs\.stripe\.com\/refunds 1 waits for the owner's yes/);
   assert.match(plain(rowTo(html, '#/built/sms')), /sms not chosen yet W3 waits for it Twilio proposed in T12 G1 — 0 —/);
-  for (const link of ['#/goals/G1', '#/task/T3', '#/task/T12', '#/waves/W3', 'https://www.postgresql.org/docs/17/mvcc.html']) assert.ok(rowTo(html, '#/built/database').includes(`href="${link}"`) || rowTo(html, '#/built/sms').includes(`href="${link}"`), link);
+  for (const link of ['#/goals/G1', '#/task/T3', '#/task/T12', '#/timeline/W3', 'https://www.postgresql.org/docs/17/mvcc.html']) assert.ok(rowTo(html, '#/built/database').includes(`href="${link}"`) || rowTo(html, '#/built/sms').includes(`href="${link}"`), link);
   // What waits for a grade leads the page, picks with the rest; a struck proposal never shows.
   const waiting = plain(cardOf(html, 'Proposed, waiting for a grade'));
+  assert.ok(html.indexOf('Proposed, waiting for a grade') < html.indexOf('<h3>The stack</h3>'));
   assert.match(waiting, /G3 A rider knows the bike is ready within the hour.*S9 A text names the shop and the bike.*D8 sms: Twilio.*Riders already get texts from it.*T12/);
-  assert.ok(html.indexOf('Proposed, waiting for a grade') < html.indexOf('Boring tools'));
   assert.doesNotMatch(html, /A page framework/);
   // The commands it offers: a pick and no tool for the open area, one yes for what waits. None of them under a lock.
-  assert.ok(t.includes('ldgr decision "why this one" --pick "its name" --area sms --evidence url:https://example.org/page'));
-  assert.ok(t.includes('ldgr decision "why no tool is needed" --pick none --area sms --evidence file:notes.txt'));
-  assert.ok(t.includes('node .ledger/ldgr.mjs decision "the owner\'s words" --approves payments --evidence file:notes.txt'));      // the owner copies this one
+  assert.ok(plain(html).includes('ldgr decision "why this one" --pick "its name" --area sms --evidence url:https://example.org/page'));
+  assert.ok(plain(html).includes('ldgr decision "why no tool is needed" --pick none --area sms --evidence file:notes.txt'));
+  assert.ok(plain(html).includes('node .ledger/ldgr.mjs decision "the owner\'s words" --approves payments --evidence file:notes.txt'));      // the owner copies this one
   S.modules.standards.stage = { name: 'locked', why: 'the owner locked it' };
   assert.doesNotMatch(page(S, 'built'), /--pick|--approves/);
   const chosen = all();
@@ -414,26 +396,14 @@ test('no source disappears: a cited one folds into its part, the rest are listed
   assert.doesNotMatch(page(all(), 'decisions'), /shop-interview/, 'and only there when standards is off');
 });
 
-test('the header, the tile and the card count attention alike, and notes are not counted', () => {
-  const S = all(), counted = S.attention.filter((a) => a.type !== 'Note').length;
-  assert.equal(counted, 7);
-  assert.match(health(S).sentence, / · 7 need attention$/);
-  const card = cardOf(page(S, 'overview'), 'Attention and next'), [first, noted] = card.split('data-id="ov.notes"'), rows = (html) => html.split('<tr><td><span class="sev').length - 1;
-  assert.match(text(first), /7 need attention/);
-  assert.equal(rows(first), 7 + S.next.length, 'every one is listed, none behind a count');
-  assert.equal(rows(noted), 1);
-  assert.match(text(noted), /Goal G2 has never been measured/);
-  assert.ok(first.includes('href="#/built"') && plain(first).includes('The stack waits for the owner\'s yes: Stripe for payments'));
-  assert.match(text(cardOf(page(without(S, 'recheck'), 'overview'), 'Needs you')), /Needs you 7 to look at .*1 ready to start · 1 note/);
-  // One, none, and notes alone.
-  const one = { ...S, attention: S.attention.slice(0, 1), counts: { ...S.counts, needs_you: 1 } };
-  assert.match(health(one).sentence, / · 1 needs attention$/);
-  assert.match(text(cardOf(page(one, 'overview'), 'Attention and next')), /1 needs attention/);
+test('what needs the owner is counted and listed, the rest is under Next, and a note is in neither', () => {
+  const S = all(), part = (s, name) => page(s, 'overview').split('<div class="card">').find((c) => c.startsWith(`<h3>${name}`)) ?? '', rows = (html) => html.split('<tr><td><span class="sev').length - 1;
+  assert.deepEqual([rows(part(S, 'Needs you')), rows(part(S, 'Next'))], [3, 4 + S.next.length], 'every one is listed, none behind a count');
+  assert.ok(part(S, 'Needs you').includes('href="#/built"') && plain(part(S, 'Needs you')).includes('The stack waits for the owner\'s yes: Stripe for payments'));
+  assert.doesNotMatch(text(part(S, 'Needs you') + part(S, 'Next')), /never been measured/);
   const notes = { ...S, attention: S.attention.filter((a) => a.type === 'Note'), counts: { ...S.counts, needs_you: 0 } };
-  assert.match(health(notes).sentence, / · all clear$/);
-  assert.equal(health(notes).level, 'green');
-  assert.match(text(cardOf(page(notes, 'overview'), 'Attention and next')), /✓ Clear .*Next T11 .*Notes 1 .*Goal G2/);
-  assert.match(text(cardOf(page(without(notes, 'recheck'), 'overview'), 'Needs you')), /Needs you 0 to look at/);
+  assert.match(text(part(notes, 'Needs you')), /^ ?Needs you ✓ Nothing needs you/);
+  assert.match(text(part(notes, 'Next')), /Ready T11 /);
 });
 
 test('one budget figure: left after reserves, the same on Overview and Spend', () => {
@@ -442,10 +412,10 @@ test('one budget figure: left after reserves, the same on Overview and Spend', (
   assert.match(text(cardOf(page(S, 'spend'), 'Left')), /Left \$2\.61 /);
   assert.doesNotMatch(page(S, 'overview'), /to guard|\$4\.11/, 'the figure before reserves is gone');
   Object.assign(S.modules.spend, { reserved: 6, left: -1.89 });
-  assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /\$1\.89 over guard/);
-  assert.match(text(cardOf(page(S, 'spend'), 'Over guard')), /Over guard \$1\.89 /);
+  assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /\$1\.89 over limit/);
+  assert.match(text(cardOf(page(S, 'spend'), 'Over limit')), /Over limit \$1\.89 /);
   Object.assign(S.modules.spend, { guard: null, left: null });
-  assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /no guard set/);
+  assert.match(text(cardOf(page(S, 'overview'), 'Budget')), /no limit set/);
   assert.match(text(cardOf(page(S, 'spend'), 'Left')), /Left — /);
 });
 
@@ -462,7 +432,7 @@ test('the overview shows each goal with its count', () => {
 test('the goals page shows the evidence behind each count and the parts, waves and tasks that move it', () => {
   const S = all(), html = page(S, 'goals'), g1 = html.split('data-goal="G1"')[1].split('data-goal=')[0], g2 = html.split('data-goal="G2"')[1].split('<div class="card"')[0];
   assert.match(plain(g1), /A rider gets the bike booked without a phone call.*met.*bookings that needed a call.*4 of 100.*5 of 100 or fewer.*rui.*2026-12-20.*test:counts\/calls\.txt/);
-  for (const link of ['#/built/database', '#/built/sms', '#/built/ui', '#/waves/W1', '#/task/T1', '#/task/T4', '#/task/T12']) assert.ok(g1.includes(`href="${link}"`), link);
+  for (const link of ['#/built/database', '#/built/sms', '#/built/ui', '#/timeline/W1', '#/task/T1', '#/task/T4', '#/task/T12']) assert.ok(g1.includes(`href="${link}"`), link);
   assert.match(plain(g1), /Moved by .*database: Postgres.*sms: not chosen yet.*ui: no tool needed.*W1.*W3.*T1.*T13/);
   assert.doesNotMatch(g1, /#\/task\/T8"/);
   assert.match(plain(g2), /not measured yet.*Moved by .*payments: Stripe.*W2.*T8/);
@@ -491,7 +461,7 @@ test('a card names its part, and a failure set aside is not under Stuck', () => 
 });
 
 test('a wave shows its parts, its goals and whether it may start', () => {
-  const S = all(), html = page(S, 'waves'), wave = (id, h = html) => h.split('class="wv click"').find((c) => c.includes(`data-id="${id}"`));
+  const S = all(), html = page(S, 'timeline', { view: 'list' }), wave = (id, h = html) => h.split('class="wv click"').find((c) => c.includes(`data-id="${id}"`));
   assert.match(text(wave('W3')), /Waiting .*Built on: sms: not chosen yet.*Moves: G1 A rider gets the bike booked.*Waiting: no practices for sms; nothing chosen for sms/);
   assert.match(text(wave('W1')), /Built on: database: Postgres · ui: no tool needed.*Moves: G1/);
   assert.match(text(wave('W4')), /Ready to start/);
@@ -500,8 +470,8 @@ test('a wave shows its parts, its goals and whether it may start', () => {
   assert.doesNotMatch(text(wave('W1')) + text(wave('W2')), /Ready to start|Waiting:/, 'a started wave is never judged again');
   for (const link of ['#/built/sms', '#/goals/G1']) assert.ok(wave('W3').includes(`href="${link}"`), link);
   // Folded, a wave that waits still says so.
-  assert.match(text(wave('W3', page(S, 'waves', { waveOpen: [] }))), /Waiting/);
-  const off = page(without(S, 'standards'), 'waves');
+  assert.match(text(wave('W3', page(S, 'timeline', { view: 'list', waveOpen: [] }))), /Waiting/);
+  const off = page(without(S, 'standards'), 'timeline', { view: 'list' });
   assert.doesNotMatch(off, /Built on|Moves|Ready to start|Waiting:/);
 });
 
@@ -619,11 +589,11 @@ test('each of sources, knowledge, journey, spend, recheck and standards can be o
   const pages = (S) => navGroups(S).flatMap((g) => g.pages.map((p) => p.id));
   const std = without(all(), 'standards');
   assert.ok(!pages(std).includes('goals') && !pages(std).includes('built') && pages(std).includes('lessons'));
-  for (const id of ['goals', 'built', 'standards']) assert.match(text(page(std, id)), /Standards module is off for this project.*ldgr module on standards/);
-  assert.doesNotMatch(page(std, 'overview') + page(std, 'board') + page(std, 'waves') + std.tasks.map((t) => renderDrawer(std, { task: t.id }, ui(std))).join(''), /Built on|Held to|Postgres|href="#\/(goals|built)/);
+  for (const id of ['goals', 'built']) assert.match(text(page(std, id)), /Standards module is off for this project.*ldgr module on standards/);
+  assert.doesNotMatch(page(std, 'overview') + page(std, 'board') + page(std, 'timeline', { view: 'list' }) + std.tasks.map((t) => renderDrawer(std, { task: t.id }, ui(std))).join(''), /Built on|Held to|Postgres|href="#\/(goals|built)/);
   const know = without(all(), 'knowledge');
   assert.ok(!opened(know, 'payments').includes('href="#/lessons"') && plain(opened(know, 'payments')).includes('from lesson K1'), 'a lesson that cannot be opened is plain text');
-  assert.deepEqual(navGroups(without(all(), 'journey')).find((g) => g.id === 'value').pages.map((p) => p.id), ['goals']);
+  assert.deepEqual(navGroups(without(all(), 'journey')).find((g) => g.id === 'foundation').pages.map((p) => p.id), ['pitch', 'domain', 'goals', 'built']);
   assert.doesNotMatch(page(without(all(), 'spend'), 'overview') + page(without(all(), 'spend'), 'board'), /\$\d|left after reserves/);
   assert.match(page(without(all(), 'recheck'), 'journey'), /aria-label="Repair: all passed"/);
 });
@@ -631,20 +601,20 @@ test('each of sources, knowledge, journey, spend, recheck and standards can be o
 // ---------- found by the three checks before version one ----------
 
 test('a wave, a goal, a decision and a practice held by every task each have an address that opens them', () => {
-  for (const [hash, at] of [['#/waves/W2', 'waves'], ['#/goals/G1', 'goals'], ['#/decisions/D4', 'decisions'], ['#/built/S1', 'built']]) assert.deepEqual(parseRoute(hash), { page: at, open: hash.split('/')[2] });
+  for (const [hash, at] of [['#/goals/G1', 'goals'], ['#/decisions/D4', 'decisions'], ['#/built/S1', 'built']]) assert.deepEqual(parseRoute(hash), { page: at, open: hash.split('/')[2] });
   const S = all(), marked = (html) => html.split('data-at=').length - 1, drawer = renderDrawer(S, { task: 'T8' }, ui(S));
   // Task to wave, and the wave it names is the one that opens.
-  assert.ok(drawer.includes('<a href="#/waves/W2"'), 'the drawer names the wave as a link');
-  const waves = page(S, 'waves', { waveOpen: [], open: 'W2' }), w2 = waves.split('class="wv click"').find((c) => c.includes('data-id="W2"'));
+  assert.ok(drawer.includes('<a href="#/timeline/W2"'), 'the drawer names the wave as a link');
+  const waves = page(S, 'timeline', { view: 'list', waveOpen: [], open: 'W2' }), w2 = waves.split('class="wv click"').find((c) => c.includes('data-id="W2"'));
   assert.match(w2, /aria-expanded="true"/); assert.match(w2, /data-at="W2"/); assert.match(text(w2), /Built on: payments: Stripe/);
   assert.equal(marked(waves), 1); assert.equal(waves.split('aria-expanded="true"').length - 1, 1, 'and only that one');
-  assert.equal(marked(page(S, 'waves', { waveOpen: [] })), 0);
+  assert.equal(marked(page(S, 'timeline', { view: 'list', waveOpen: [] })), 0);
   // Goal and part to wave; part, wave and task to goal.
   const goals = page(S, 'goals', { open: 'G2' });
   assert.ok(goals.includes('data-goal="G2" data-at="G2"') && marked(goals) === 1);
-  for (const link of ['#/waves/W1', '#/waves/W3']) assert.ok(goals.split('data-goal="G1"')[1].split('data-goal=')[0].includes(`href="${link}"`), link);
-  assert.ok(rowTo(page(S, 'built'), '#/built/sms').includes('href="#/waves/W3"') && rowTo(page(S, 'built'), '#/built/database').includes('href="#/goals/G1"'));
-  assert.ok(drawer.includes('href="#/goals/G2"') && page(S, 'waves').includes('href="#/goals/G1"') && page(S, 'board').includes('href="#/waves/W2"'));
+  for (const link of ['#/timeline/W1', '#/timeline/W3']) assert.ok(goals.split('data-goal="G1"')[1].split('data-goal=')[0].includes(`href="${link}"`), link);
+  assert.ok(rowTo(page(S, 'built'), '#/built/sms').includes('href="#/timeline/W3"') && rowTo(page(S, 'built'), '#/built/database').includes('href="#/goals/G1"'));
+  assert.ok(drawer.includes('href="#/goals/G2"') && page(S, 'timeline', { view: 'list' }).includes('href="#/goals/G1"'));
   // A decision by its id.
   const decisions = page(S, 'decisions', { open: 'D4' });
   assert.match(decisions.split('<tr').find((r) => r.includes('<b>D4</b>')), /^ class="superseded on" data-at="D4"/); assert.equal(marked(decisions), 1);
@@ -661,7 +631,7 @@ test('wherever a part is named it says when the owner has not said yes, and a ye
   const S = all(), drawer = (id) => plain(renderDrawer(S, { task: id }, ui(S)));
   assert.match(drawer('T8'), /Built on payments: PayPal since replaced by Stripe, which waits for the owner's yes Held to/, 'what replaced it, and that it waits');
   assert.match(drawer('T2'), /Built on database: Postgres ui: no tool needed Held to/, 'an approved part and one that needs no tool say nothing more');
-  assert.match(plain(page(S, 'waves').split('class="wv click"').find((c) => c.includes('data-id="W2"'))), /Built on: payments: Stripe waits for the owner's yes/);
+  assert.match(plain(page(S, 'timeline', { view: 'list' }).split('class="wv click"').find((c) => c.includes('data-id="W2"'))), /Built on: payments: Stripe waits for the owner's yes/);
   assert.match(plain(page(S, 'goals').split('data-goal="G2"')[1]), /Parts .*payments: Stripe waits for the owner's yes/);
   const html = page(S, 'decisions'), row = (id) => plain(html.split('<tr').find((r) => r.includes(`<b>${id}</b>`)));
   assert.match(row('D7'), /payments: Stripe The shop has a Stripe account already .*waits for the owner's yes/);
@@ -676,7 +646,7 @@ test('wherever a part is named it says when the owner has not said yes, and a ye
 test('a claim that no longer holds is said beside Passed wherever the task is listed', () => {
   const S = all(), gone = /Passed no longer holds/;
   assert.match(text(renderDrawer(S, { task: 'T5' }, ui(S))), /Passed no longer holds verdict pass/);
-  assert.match(text(page(S, 'waves')), /T5 Ask the rider before any extra work Passed no longer holds/);
+  assert.match(text(page(S, 'timeline', { view: 'list' })), /T5 Ask the rider before any extra work Passed no longer holds/);
   assert.match(text(opened(S, 'payments')), /T5 Ask the rider before any extra work Passed no longer holds/);
   assert.match(text(renderDrawer(S, { cap: 'repair' }, ui(S))), /T5 Ask the rider before any extra work Passed no longer holds/);
   assert.doesNotMatch(text(renderDrawer(S, { task: 'T6' }, ui(S))), gone);
@@ -690,7 +660,7 @@ test('an opened part says what it is for and which waves touch it, and a part th
   const ui_ = opened(S, 'ui'), db = opened(S, 'database');
   assert.match(plain(ui_), /For G1 A rider gets the bike booked without a phone call .*Waves W1/);
   assert.match(plain(db), /For G1 .*G2 Nobody pays for work they did not agree to Waves W1/);
-  for (const link of ['#/goals/G1', '#/waves/W1']) assert.ok(ui_.includes(`href="${link}"`) && db.includes(`href="${link}"`), link);
+  for (const link of ['#/goals/G1', '#/timeline/W1']) assert.ok(ui_.includes(`href="${link}"`) && db.includes(`href="${link}"`), link);
   // A source that backed an earlier pick says so.
   S.modules.standards.parts.find((p) => p.area === 'payments').sources.push('https://developer.paypal.com/docs/checkout/');
   S.modules.sources.items.push({ ts: '2026-12-12T09:00:00.000Z', url: 'https://developer.paypal.com/docs/checkout/', hash: 'abcabcabcabc', task: null, note: 'Payment providers compared' });
@@ -704,24 +674,23 @@ test('with standards off, Lessons offers no practice; under a lock, the page off
   const S = all();
   S.modules.standards.stage = { name: 'locked', why: 'by owner, 2026-12-19' }; S.modules.standards.lock = { id: 'D10', who: 'owner', ts: '2026-12-19T09:00:00.000Z' };
   S.modules.standards.approach = null; S.modules.standards.practices = []; S.modules.standards.goals = [];
-  for (const id of ['built', 'goals', 'lessons']) assert.doesNotMatch(plain(page(S, id)), /ldgr (approach|standards|practice|goal|decision)/, id);
-  assert.match(plain(page(S, 'built')), /Principles and approach Not stated\. The project is locked.*Practices None held\. The project is locked/);
+  for (const id of ['built', 'goals', 'lessons', 'rules']) assert.doesNotMatch(plain(page(S, id)), /ldgr (approach|standards|practice|goal|decision)/, id);
+  assert.match(plain(page(S, 'rules')), /Principles and approach Not stated\. The project is locked/);
+  assert.match(plain(page(S, 'built')), /Practices None held\. The project is locked/);
   assert.match(plain(cardOf(page(S, 'rules'), 'Lock')), /holds its rules: the goals, the approach, the practices and the stack\. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it\. The work goes on\./);
-  assert.match(plain(cardOf(page(all(), 'rules'), 'Exceptions')), /An exception lets one task past one rule, once\. Past wave-not-ready, that one start opens the wave for the rest of its tasks\./);
+  assert.match(plain(page(all(), 'how')), /An exception lets one task past one rule, once\. Past wave-not-ready, that one start opens the wave for the rest of its tasks\./);
 });
 
 test('work its wave holds back is not shown as nothing to do', () => {
   const S = all();
   S.next = []; S.tasks = S.tasks.filter((t) => ['T12', 'T13'].includes(t.id)).map((t) => (t.id === 'T12' ? { ...t, status: 'passed', lane: 'passed', tone: 'good', label: 'Passed', detail: '' } : { ...t, detail: 'W3 waits for research on sms' }));
-  S.waves = S.waves.filter((w) => w.id === 'W3'); S.attention = [{ tone: 'info', why: 'W3 waits for research on sms', href: '#/waves', id: 'W3' }]; S.counts.needs_you = 0;
-  const next = cardOf(page(S, 'overview'), 'Attention and next');
+  S.waves = S.waves.filter((w) => w.id === 'W3'); S.attention = [{ tone: 'info', why: 'W3 waits for research on sms', href: '#/timeline/W3', id: 'W3' }]; S.counts.needs_you = 0;
+  const next = cardOf(page(S, 'overview'), 'Next');
   assert.match(plain(next), /Nothing can start yet: W3 waits\. no practices for sms; nothing chosen for sms/);
-  assert.ok(next.includes('href="#/waves/W3"')); assert.doesNotMatch(next, /ldgr task/);
-  assert.match(health(S).sentence, /^Waiting · W3: no practices for sms; nothing chosen for sms · all clear$/);
+  assert.ok(next.includes('href="#/timeline/W3"')); assert.doesNotMatch(next, /ldgr task/);
   // Nothing held: as before.
   S.waves[0].gate = 'ready'; S.waves[0].waits = [];
-  assert.match(plain(cardOf(page(S, 'overview'), 'Attention and next')), /Nothing is ready\. File work with ldgr task/);
-  assert.match(health(S).sentence, /^Idle · nothing ready/);
+  assert.match(plain(cardOf(page(S, 'overview'), 'Next')), /Nothing is ready\. File work with ldgr task/);
 });
 
 test('what moves a goal: no dropped work, and how much of it has passed', () => {

@@ -38,8 +38,12 @@ export const tallied = (tasks) => ({ passed: tasks.filter((t) => TALLY.passed(t)
 /** What each thing that wants attention is, said where it is made: stuck on a question, needs the owner's yes, waits for a verdict, is wrong
  *  and to be put right, has stalled or run past its end, or is nothing urgent. Its tone says only how loud it is. */
 export const ATTENTION_TYPES = ['Blocked', 'Approve', 'Grade', 'Fix', 'Late', 'Note'];
-/** Which attention items need someone, and so are counted as "Needs you": everything but a note. */
-export const NEEDS_YOU = { id: 'needs_you', says: 'Everything that needs someone. Notes are not counted.', of: (a) => a.type !== 'Note' };
+/** Which attention items need someone, an agent or the owner: everything but a note. */
+export const needsSomeone = (a) => a.type !== 'Note';
+/** What a block can be stuck on that agents clear themselves. Anything else waits for a person, and so does what nobody named. */
+const AGENTS_CLEAR = ['dependency', 'defect'];
+/** Which of them need the owner, and so are counted as "Needs you": a yes, and a question. An item may say so itself, as `owner`. */
+export const NEEDS_YOU = { id: 'needs_you', says: 'What only the owner can settle: a yes, an answer, or money and records at risk.', of: (a) => a.owner ?? ['Approve', 'Blocked'].includes(a.type) };
 
 /** The Board's lanes, in order: each holds the tasks in these states. One more lane is one entry. A dropped task is in none. */
 export const LANES = [{ id: 'needs', title: 'Stuck', holds: ['blocked', 'failed'], says: 'Tasks that are blocked, or failed and not yet explained.' },
@@ -704,12 +708,12 @@ export function attention(st, { now = new Date().toISOString() } = {}) {
   const task = (t, type, tone, why) => item(type, tone, why, `#/task/${t.id}`, t.id);
   const late = stale(st, now, staleHours(st));
   const out = [
-    ...tasks.filter((t) => t.status === 'blocked' && !answered(st, t)).map((t) => task(t, 'Blocked', 'stop', `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)),
+    ...tasks.filter((t) => t.status === 'blocked' && !answered(st, t)).map((t) => task(t, 'Blocked', 'stop', `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)).map((a) => (AGENTS_CLEAR.includes(st.tasks[a.id].blockType) ? { ...a, owner: false } : a)),
     ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'Fix', 'warn', `${t.id} failed and has no post-mortem`)),
     ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`)),
     ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
     ...readyToEnforce(st).map((r) => item('Approve', 'warn', `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, '#/rules', r.rule)),
-    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, '#/waves', w)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', type: 'Untyped', ...a })),
   ];
   const rank = { stop: 0, warn: 1, info: 2 };

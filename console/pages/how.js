@@ -1,5 +1,5 @@
-// How it works: one task's story in four steps, how a large problem is broken down, and what this project shows right now.
-import { E, arr, obj, num, plural, money, on, mod, title, card, badge, cmd, HINT, tasksOf, str, short, needs, budget, tells, aside, sentences } from '../lib.js';
+// How it works: one task's story in four steps, and how a large problem is broken down.
+import { E, arr, obj, num, plural, on, mod, card, badge, str, short, aside, sentences } from '../lib.js';
 
 /** The story, one screen for each letter. The commands in `type` each add a line, in order, in one project; those in `read` only look.
  *  `record` is what the command at `key` stores, without its time and its link to the line before; `checks` is what the tool does
@@ -75,24 +75,10 @@ function large() {
 <div class="small foot-note">A wave closes with a ceremony: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>`);
 }
 
-const fact = (big, text, says = '', more = '') => `<div class="big"${tells(says)}>${big}</div><div class="small"${tells(more)}>${text}</div>${aside([says, more].filter(Boolean).join(' '))}`;
-function today(S) {
-  const tasks = tasksOf(S), c = obj(S.counts), total = num(c.total);
-  const { n, says } = needs(S), awaiting = num(c.awaiting);
-  const next = tasks.find((t) => t.id === arr(S.next)[0]);
-  const spend = budget(S), top = arr(mod(S, 'knowledge').patterns)[0];
-  const clarity = total ? fact(`${num(c.passed)} <span class="unit">of ${plural(total, 'task')} passed</span>`, next ? `Next: <a href="#/board">${E(short(next.title, 60))}</a>` : 'See it all on the <a href="#/board">board</a>', sentences(c.says, 'passed', 'total'))
-    : fact('0 <span class="unit">tasks yet</span>', `Start with ${cmd(HINT.task)}`);
-  const control = fact(`${n} <span class="unit">${n === 1 ? 'needs' : 'need'} you</span>`, `${awaiting} waiting for a second pair of eyes. Nobody can pass their own work.`, says, sentences(c.says, 'awaiting'));
-  const unit = spend.spent === 'unknown' ? `spent${spend.guard === null ? '' : `, guard ${money(spend.guard)}`}` : spend.guard === null ? 'recorded' : `of ${money(spend.guard)}`;
-  const cost = on(S, 'spend') ? fact(`${spend.spent} <span class="unit">${unit}</span>`, `${spend.guard === null ? 'No limit is set. ' : 'Planned spending over the limit is refused. '}Only recorded costs are counted.${spend.uncosted ? ` ${spend.uncosted}.` : ''}`, sentences(spend.says, 'total', ...(spend.guard === null ? [] : ['guard'])))
-    : fact('Not tracked', `Turn it on with ${cmd('ldgr module on spend')}`);
-  const learning = on(S, 'knowledge') ? (top ? fact(`${num(top.count)} <span class="unit">${num(top.count) === 1 ? 'lesson' : 'lessons'} on one theme</span>`, `“${E(str(top.pattern))}” comes up most. Fix its cause first.`) : fact('0 <span class="unit">lessons yet</span>', 'They collect here as work is checked.'))
-    : fact('Not tracked', `Turn it on with ${cmd('ldgr module on knowledge')}`);
-  return `<h3 class="sech">This project, right now</h3><div class="grid tiles">${card('Clarity', clarity)}${card('Control', control)}${card('Cost', cost)}${card('Learning', learning)}</div>`;
-}
+/** How the Rules page is read: what a warning leads to, and what an exception lets through. */
+const bend = (S) => card('Rules warn first', `<p>A rule in warn mode lets the work through and records why. After it warns on ${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</p>`);
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return `<div class="hero"><h2>How ${E(str(S.name) || 'this project')} gets built</h2><p>A goal goes in and proven work comes out. In between, LDGR takes every task round the same four steps until someone else passes it.</p></div>` + title('How it works') + `<div class="stack">${story(S, at)}${large()}${today(S)}</div>`;
+  return `<div class="stack">${story(S, at)}${large()}${bend(S)}</div>`;
 }

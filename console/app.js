@@ -1,6 +1,6 @@
 // The console in the browser: fetch the view, listen for changes, draw with the pure functions in render.js.
-import { E, ago, obj, str, arr, aside } from './lib.js';
-import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, health, chainPill, footer, broken } from './render.js';
+import { ago, obj, str, arr } from './lib.js';
+import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, freshness, footer, broken } from './render.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -10,11 +10,13 @@ const store = {
 
 let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
 let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
-const nav = { open: {}, ...obj(store.get('nav', {})) };
+const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), waveFilter: store.get('waves.filter', 'all'), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, folds: obj(store.get('folds', {})) });
-const actOpen = new Set();
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+const actOpen = new Set(), views = {};
+/** The way a page was last seen is how it is seen next time. */
+const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
 const seenKey = () => 'seen.' + str(S?.name);
 
 async function load() {
@@ -46,7 +48,7 @@ function connect() {
   es.onopen = () => { fails = 0; mode = 'Live'; load(); };
   es.onerror = () => { mode = 'Reconnecting'; tick(); if (++fails >= 3) { es.close(); poll(); } };
 }
-function poll() { mode = 'Live (polling)'; if (!polling) polling = setInterval(load, 10000); }
+function poll() { mode = 'Live'; if (!polling) polling = setInterval(load, 10000); }
 
 /** Replace markup only when it changed, and give the keyboard its place back afterwards. */
 function paint(el, html) {
@@ -61,25 +63,18 @@ function paint(el, html) {
 
 function tick() {
   const pill = $('#live');
-  const live = mode.startsWith('Live');
+  const live = mode === 'Live';
   pill.className = 'pill num ' + (live ? 'live' : 'stale');
-  const detail = S ? ` · updated ${ago(S.last)} · checked ${ago(fetched ? new Date(fetched).toISOString() : null)}` : '';
-  pill.title = mode + detail;
-  paint(pill, mode);
+  pill.title = `${mode} · checked ${ago(fetched ? new Date(fetched).toISOString() : null)}`;
+  paint(pill, freshness(S, Date.now(), mode));
 }
 
 function chrome() {
-  const h = health(S), c = chainPill(S);
-  $('#hdot').className = 'dot ' + (failed ? 'amber' : h.level);
-  const sentence = failed ? (S ? 'Server not reachable · showing the last update' : 'Server not reachable') : h.sentence;
-  const says = failed ? '' : h.says ?? '';
-  $('#hsent').innerHTML = E(sentence) + aside(says);
-  $('#hsent').title = says ? `${sentence}. ${says}` : sentence;
-  const chain = $('#chain');
-  chain.className = S ? c.cls : 'pill';
-  chain.title = c.tip;
-  paint(chain, S ? `<span class="long"></span><span class="brief"></span>` : 'chain —');
-  if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
+  // Said only when it is wrong: a file nobody has touched needs no badge.
+  const chain = $('#chain'), bad = broken(S);
+  chain.hidden = !bad;
+  chain.textContent = bad ? 'Ledger was changed' : '';
+  chain.title = bad ? str(S.chain?.error) : '';
   const name = str(S?.name);
   $('#brand').textContent = name;
   $('#mark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
@@ -96,7 +91,6 @@ function chrome() {
 }
 
 function view() {
-  $('#htitle').textContent = PAGES[page].title;
   const el = $('#view');
   if (!S) { paint(el, failed ? '<div class="card broken" role="alert"><h2>The ledger server is not reachable</h2><p>Start it with <code>ldgr serve</code>, then reload this page.</p></div>' : '<div class="empty">Loading…</div>'); return; }
   const top = el.scrollTop, left = el.querySelector('.kan')?.scrollLeft ?? 0;
@@ -133,7 +127,7 @@ function route() {
     const deeper = PAGES[r.page].levels && (r.open ?? '') !== open;
     drawer = null; depth = 0;
     if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
-    page = r.page; open = r.open ?? '';
+    page = r.page; open = r.open ?? ''; look(page, r.view);
     const group = PAGES[page].group;
     if (moved) { nav.open[group] = true; saveNav(); }
     render();
@@ -203,7 +197,7 @@ function start() {
     const row = e.target.closest('[data-href]');
     if (row && !e.target.closest('a,button')) { opener = row.querySelector('a'); location.hash = row.dataset.href; }
   });
-  document.addEventListener('change', (e) => { if (e.target.dataset?.act === 'wavefilter') { store.set('waves.filter', e.target.value); view(); } });
+  document.addEventListener('change', (e) => { if (e.target.dataset?.act === 'filter') { store.set('filters', { ...obj(store.get('filters', {})), [e.target.dataset.id]: e.target.value }); view(); $('#view').scrollTop = 0; } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (drawer) closeDrawer(); else menu(false); }
     const act = e.target.closest?.('g[data-act]');
@@ -213,8 +207,9 @@ function start() {
   matchMedia('(max-width:820px)').addEventListener('change', () => render());   // the charts are drawn for the width
   setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
   setInterval(() => { if (mode === 'Live') load(); }, 60000);
+  setInterval(tick, 1000);   // seconds pass in the pill
   const first = parseRoute(location.hash);
-  if (first.page) { page = first.page; open = first.open ?? ''; } else drawer = first;
+  if (first.page) { page = first.page; open = first.open ?? ''; look(page, first.view); } else drawer = first;
   if (page === 'activity') seenAtEntry = store.get('seen.last', '');
   nav.open[PAGES[page].group] ??= true;
   chrome(); view();

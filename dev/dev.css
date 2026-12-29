@@ -2,7 +2,7 @@
 .dv-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:12.5px;margin-bottom:10px;min-width:0}
 .dv-crumb>span{color:var(--ink3)}.dv-crumb b{overflow-wrap:anywhere}.dv-gap{flex:1}
 .dv-go{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px;font-weight:600;white-space:nowrap}.dv-go:hover{border-color:var(--accent)}
-.dv-head{margin:0 0 10px}.dv-head h2{margin:0;font-size:22px;letter-spacing:-.02em;overflow-wrap:anywhere}.dv-head p{margin:4px 0 0;font-size:14px;color:var(--ink2);max-width:70ch}
+.dv-head{margin:0 0 10px}.dv-head h2{margin:0;font-size:22px;letter-spacing:-.02em;overflow-wrap:anywhere}.dv-head p{margin:4px 0 0;font-size:14px;color:var(--ink2)}
 .dv-meta{margin:-4px 0 6px}
 .dv-share{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:0 0 10px;font-size:13px}.dv-share>span:last-child{flex:1;min-width:200px}
 .dv .fold h4:first-child{margin-top:0}

@@ -1,4 +1,4 @@
-import { E, arr, num, isNum, str, short, money, count, costOf, PRICE, day, ms, mod, budget, tasksOf, taskLink, title, card, table, bar, empty, fold, folding, CLOSED_SHOWN, HINT, tells, aside } from '../lib.js';
+import { E, arr, num, isNum, str, short, money, count, costOf, PRICE, day, ms, mod, budget, tasksOf, taskLink, controls, card, table, bar, empty, fold, folding, CLOSED_SHOWN, HINT, tells, aside, switcher } from '../lib.js';
 
 /** Words for the latest day of spend, from the series, so the label can never claim a window it did not measure. */
 export function latestSpend(S, ui) {
@@ -18,7 +18,7 @@ function chart(series, guard, narrow) {
   const X = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((W - L - R) * (t - t0)) / (t1 - t0)), Y = (v) => H - B - ((H - T - B) * v) / max;
   const line = pts.map((r) => `${X(r.t).toFixed(1)},${Y(r.cum).toFixed(1)}`).join(' ');
   const grid = [0, 0.5, 1].map((f) => { const v = (max / 1.08) * f; return `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${E(money(v))}</text>`; }).join('');
-  const guardLine = guard === null ? '' : `<line x1="${L}" x2="${W - R}" y1="${Y(guard).toFixed(1)}" y2="${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - R}" y="${(Y(guard) - 6).toFixed(1)}" text-anchor="end">guard ${E(money(guard))}</text>`;
+  const guardLine = guard === null ? '' : `<line x1="${L}" x2="${W - R}" y1="${Y(guard).toFixed(1)}" y2="${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - R}" y="${(Y(guard) - 6).toFixed(1)}" text-anchor="end">limit ${E(money(guard))}</text>`;
   const dots = pts.map((r) => `<g class="pt"><circle class="hit" cx="${X(r.t).toFixed(1)}" cy="${Y(r.cum).toFixed(1)}" r="12"/><circle cx="${X(r.t).toFixed(1)}" cy="${Y(r.cum).toFixed(1)}" r="4" fill="var(--accent)"/><title>${E(r.date)} · ${E(money(r.usd))} that day · ${E(money(r.cum))} in total</title></g>`).join('');
   return `<div class="xscroll"><svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative spend by day">${grid}${guardLine}<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}<text x="${L}" y="${H - 8}">${E(pts[0].date)}</text>${t1 !== t0 ? `<text x="${W - R}" y="${H - 8}" text-anchor="end">${E(pts[pts.length - 1].date)}</text>` : ''}</svg></div>`;
 }
@@ -33,12 +33,12 @@ const grouped = (first, rows, name) => (rows.length ? table([first, 'Tokens', 'C
 
 export default function spend(S, ui) {
   const s = mod(S, 'spend'), { spent, uncosted, reserved, guard, left, says } = budget(S);
-  const tile = (name, big, note, what) => card(E(name), `<div class="big num"${tells(what)}>${E(big)}</div><div class="small">${E(note)}</div>${aside(what)}`);
+  const tile = (name, big, what, note = '') => card(E(name), `<div class="big num"${tells(what)}>${E(big)}</div>${note ? `<div class="small">${E(note)}</div>` : ''}${aside(what)}`);
   const tiles = `<div class="grid tiles n4">
-${tile('Spent', spent, [spent === 'unknown' ? '' : latestSpend(S, ui), uncosted].filter(Boolean).join(' · '), says.total)}
-${tile('Guard', money(guard), guard === null ? 'no spending limit set' : 'the spending limit', says.guard)}
-${tile('Reserved', money(reserved), 'held by open plan lines', says.reserved)}
-${tile(left < 0 ? 'Over guard' : 'Left', left === null ? '—' : money(Math.abs(left)), left === null ? 'set a guard to see what is left' : uncosted ? 'guard minus recorded costs and reserved' : 'guard minus spent and reserved', says.left)}</div>`;
+${tile('Spent', spent, says.total, spent === 'unknown' ? '' : latestSpend(S, ui))}
+${tile('Limit', guard === null ? 'not set' : money(guard), says.guard)}
+${tile('Reserved', money(reserved), says.reserved)}
+${tile(left < 0 ? 'Over limit' : 'Left', left === null ? '—' : money(Math.abs(left)), says.left)}</div>`;
   const vendors = [...arr(s.by_vendor)].sort((a, b) => num(b.usd) - num(a.usd)), vmax = Math.max(0.000001, ...vendors.map((v) => num(v.usd)));
   const byVendor = card('By vendor', vendors.length ? vendors.map((v) => `<div class="vrow"><div class="split"><span>${E(v.vendor || 'unnamed')}</span><span class="num">${E(money(v.usd))}</span></div>${bar([[(100 * num(v.usd)) / vmax, 'var(--accent)']])}</div>`).join('') : empty('No vendor yet. Record a cost with', HINT.cost));
   const waves = arr(s.by_wave);
@@ -59,7 +59,8 @@ ${tile(left < 0 ? 'Over guard' : 'Left', left === null ? '—' : money(Math.abs(
   const byTask = fold(ui, 'spend.tasks', 'By task', String(rows.length), grouped('Task', rows, (n) => (titles.has(n) ? `<b>${taskLink(S, n)}</b> ${E(short(titles.get(n), 60))}` : E(n === 'unknown' ? 'no task' : n))), rows.length <= TASKS_SHOWN);
   // Those left out of the sum are named, the first of them where there are many.
   const none = arr(s.uncosted_tasks), named = none.slice(0, NAMED).map((id) => taskLink(S, id)).join(', ');
-  const note = uncosted ? `<div class="small foot-note">${E(uncosted)}: unknown, not $0.${named ? ` No recorded cost: ${named}${none.length > NAMED ? ` and ${none.length - NAMED} more` : ''}` : ''}</div>` : '';
-  const sub = spent === 'unknown' ? `spent unknown${guard === null ? '' : `, guard ${money(guard)}`}` : guard === null ? `${spent} spent` : `${spent} of ${money(guard)} guard`;
-  return title('Spend', sub) + `<div class="stack">${tiles}${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}<div class="grid halves">${byVendor}${byWave}</div><div class="grid halves">${byModel}${byPrice}</div>${byTask}${note}</div>`;
+  const note = uncosted ? `<div class="small foot-note">${E(uncosted)}${named ? `: ${named}${none.length > NAMED ? ` and ${none.length - NAMED} more` : ''}` : ''}. Unknown, not $0.</div>` : '';
+  const sub = spent === 'unknown' ? `spent unknown${guard === null ? '' : `, limit ${money(guard)}`}` : guard === null ? `${spent} spent` : `${spent} of ${money(guard)} limit`;
+  const shown = ui.view === 'vendor' ? byVendor : ui.view === 'model' ? `<div class="grid halves">${byModel}${byPrice}</div>` : byWave;
+  return controls(sub, '', switcher('spend', ui)) + `<div class="stack">${tiles}${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}${shown}${byTask}${note}</div>`;
 }

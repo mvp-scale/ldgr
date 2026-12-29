@@ -82,8 +82,8 @@ test('the Spend page names the finished tasks with no cost', (t) => {
     p.ok('done', id, '--who', 'ana', '--evidence', 'test:x', ...extra);
   }
   const html = draw(view(openProject(p.dir)), 'spend');
-  const note = /No recorded cost:.*?<\/div>/.exec(html)?.[0] ?? '';
-  assert.match(plain(note), /No recorded cost: T1 , T3/, html);
+  const note = /have no recorded cost:.*?<\/div>/.exec(html)?.[0] ?? '';
+  assert.match(plain(note), /no recorded cost: T1 , T3/, html);
   assert.ok(note.includes('href="#/task/T1"'), note);
 });
 

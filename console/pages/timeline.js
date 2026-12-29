@@ -1,11 +1,12 @@
-import { E, arr, obj, num, isNum, str, short, stamp, ms, dur, money, count, on, mod, tasksOf, taskHref, title, card, table, plural, empty, HINT, CLOSED_SHOWN, sentences, aside, tells, tally } from '../lib.js';
+import { E, arr, obj, num, isNum, str, short, stamp, ms, dur, money, count, on, mod, tasksOf, taskHref, controls, card, table, plural, empty, HINT, CLOSED_SHOWN, sentences, aside, tells, tally, switcher, picker, chosen } from '../lib.js';
+import waves, { waveOptions, shows } from './waves.js';
 
 /** A lane's colour; a lane with none is grey. The names come from the one list of lanes. */
 const SWATCH = { passed: 'var(--good)', in_progress: 'var(--wip)', awaiting: 'var(--q3)', needs: 'var(--amber)' };
 const key = (colour, name) => `<span><i style="background:${colour}"></i>${E(name)}</span>`;
 
 /** Waves, their tasks and the runs on one time axis. Idle gaps longer than two hours are compressed. */
-function gantt(S, ui) {
+function gantt(S, ui, filter) {
   const open = new Set(arr(ui.tlOpen)), built = ms(S.built) ?? ui.now, rows = [];
   const work = tasksOf(S).filter((t) => t.status !== 'dropped');      // dropped work is not waiting to be started
   const span = (t) => {
@@ -27,15 +28,17 @@ function gantt(S, ui) {
   };
   const line = (t) => { const s = span(t); return s && { label: `${str(t.id)} ${str(t.title)}`, start: s[0], end: s[1], color: color(t), href: taskHref(t.id), thin: true, tip: `${str(t.id)} · ${str(t.label)}` }; };
   // Many closed waves are one row, which opens to the waves themselves.
-  const shut = arr(S.waves).filter((w) => w.status === 'closed'), many = shut.length > CLOSED_SHOWN, inside = [];
-  for (const w of arr(S.waves)) {
+  const shut = arr(S.waves).filter((w) => w.status === 'closed'), many = shut.length > CLOSED_SHOWN && filter === 'all', inside = [];
+  for (const w of arr(S.waves).filter((x) => shows(filter, x))) {
     const ts = work.filter((t) => arr(w.tasks).includes(t.id));
     const tint = w.status === 'closed' ? COLOR.passed : ts.some((t) => t.lane === 'needs') ? COLOR.needs : ts.some((t) => ['in_progress', 'awaiting', 'passed'].includes(t.lane)) ? COLOR.in_progress : 'var(--idle)';
     group(w.id, `${str(w.id)} ${str(w.title)}`, `${tally(S, 'waves', w.id).passed} of ${tally(S, 'waves', w.id).total}`, ts.map(line).filter(Boolean), tint, str(w.goal || w.title), tally(S, 'waves', w.id).says, many && w.status === 'closed' ? inside : rows);
   }
   if (inside.length) group('~closed', 'Closed waves', plural(shut.length, 'wave'), inside.map((r) => (r.wave ? { ...r, within: true } : r)), COLOR.passed, 'Waves closed by a ceremony');
+  if (filter !== 'all' && !rows.length) return '<div class="empty">No wave matches this filter.</div>';
+  // What is in no wave, and the runs, belong to the whole picture.
   const loose = work.filter((x) => !arr(S.waves).some((w) => arr(w.tasks).includes(x.id)));
-  group('~none', 'Not in a wave', plural(tally(S, 'waves', '~none').total, 'task'), loose.map(line).filter(Boolean), 'var(--idle)', 'Tasks filed outside any wave', sentences(obj(S.counts).says, 'total'));
+  if (filter === 'all') group('~none', 'Not in a wave', plural(tally(S, 'waves', '~none').total, 'task'), loose.map(line).filter(Boolean), 'var(--idle)', 'Tasks filed outside any wave', sentences(obj(S.counts).says, 'total'));
   const r = mod(S, 'runs'), runs = [];
   for (const x of [...arr(r.recent), ...arr(r.running)].filter((v, i, a) => a.findIndex((o) => o.id === v.id) === i)) {
     const live = arr(r.running).find((o) => o.id === x.id);
@@ -45,7 +48,7 @@ function gantt(S, ui) {
     runs.push({ label: `${str(x.id)} ${str(x.what)}`, start, end: Math.max(start, ms(x.ended) ?? built), color: bad ? 'var(--red)' : live ? COLOR.in_progress : COLOR.passed, bad, thin: true, href: x.task && tasksOf(S).some((t) => t.id === x.task) ? taskHref(x.task) : '', tip: `${str(x.id)} · ${live?.late ? 'late' : str(x.state ?? 'running')}` });
   }
   const badRuns = runs.filter((x) => x.bad).length;
-  group('~runs', 'Runs', badRuns ? plural(badRuns, 'problem') : plural(runs.length, 'run'), runs, badRuns ? 'var(--red)' : 'var(--idle)', 'Work that runs elsewhere');
+  if (filter === 'all') group('~runs', 'Runs', badRuns ? plural(badRuns, 'problem') : plural(runs.length, 'run'), runs, badRuns ? 'var(--red)' : 'var(--idle)', 'Work that runs elsewhere');
   if (!rows.length) return on(S, 'runs') ? empty('No timeline yet. It draws from tasks and runs; record a run with', HINT.run) : empty('No timeline yet. It draws from tasks; file one with', HINT.task);
 
   const iv = rows.map((x) => [x.start, Math.max(x.end, x.start + 60000)]).sort((a, b) => a[0] - b[0]);
@@ -107,11 +110,14 @@ function typical(S) {
   const one = ([id, name, show, module]) => {
     if (module && !on(S, module)) return '';
     const x = obj(t[id]), says = str(obj(t.says)[id]);
-    return `<div${tells(says)}><h4>${name}</h4><div class="big num">${isNum(x.mid) ? E(show(x.mid)) : 'unknown'}</div><div class="small">${num(x.n)} of ${of} recorded</div>${aside(says)}</div>`;
+    return `<div${tells(says)}><h4>${name}</h4><div class="big num">${isNum(x.mid) ? E(show(x.mid)) : 'unknown'}</div>${num(x.n) < of ? `<div class="small">${num(x.n)} of ${of} recorded</div>` : ''}${aside(says)}</div>`;
   };
-  return card('Typical finished task', `<div class="grid tiles n4 records">${RECORDS.map(one).join('')}</div><div class="small foot-note">The middle value of the ${plural(of, 'task')} passed so far. Past records only.</div>`);
+  return card('Typical finished task', `<div class="grid tiles n4 records">${RECORDS.map(one).join('')}</div>`);
 }
 
+/** What is left, and when. The waves are drawn on a time axis or listed; what is under them is the same either way. */
 export default function timeline(S, ui) {
-  return title('Timeline', 'Open a wave to see its tasks') + `<div class="stack">${card('', gantt(S, ui))}${remaining(S)}${typical(S)}</div>`;
+  const options = waveOptions(S), filter = chosen('timeline', ui, options);
+  return controls(options.length ? plural(options.find(([id]) => id === filter)[2], 'wave') : '', picker('timeline', ui, 'Show waves', options), switcher('timeline', ui))
+    + `<div class="stack">${ui.view === 'list' ? waves(S, ui, filter) : card('', gantt(S, ui, filter))}${remaining(S)}${typical(S)}</div>`;
 }

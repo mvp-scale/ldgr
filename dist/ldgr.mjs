@@ -119,7 +119,9 @@ var roomFor = (l, field) => field === "text" && BRIEF.has(l.kind) ? SENTENCE : F
 var TOOL_WRITTEN = /* @__PURE__ */ new Set(["claim", "criteria"]);
 var TALLY = { total: (t) => t.status !== "dropped", passed: (t) => t.status === "passed" };
 var tallied = (tasks) => ({ passed: tasks.filter((t) => TALLY.passed(t)).length, total: tasks.filter((t) => TALLY.total(t)).length });
-var NEEDS_YOU = { id: "needs_you", says: "Everything that needs someone. Notes are not counted.", of: (a) => a.type !== "Note" };
+var needsSomeone = (a) => a.type !== "Note";
+var AGENTS_CLEAR = ["dependency", "defect"];
+var NEEDS_YOU = { id: "needs_you", says: "What only the owner can settle: a yes, an answer, or money and records at risk.", of: (a) => a.owner ?? ["Approve", "Blocked"].includes(a.type) };
 var LANES = [
   { id: "needs", title: "Stuck", holds: ["blocked", "failed"], says: "Tasks that are blocked, or failed and not yet explained." },
   { id: "open", title: "Open", holds: ["ready", "waiting", "retry"], says: "Tasks nobody is working on: ready, waiting, or to be tried again." },
@@ -837,12 +839,12 @@ function attention(st, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}
   const task = (t, type, tone, why) => item(type, tone, why, `#/task/${t.id}`, t.id);
   const late2 = stale(st, now, staleHours(st));
   const out = [
-    ...tasks.filter((t) => t.status === "blocked" && !answered(st, t)).map((t) => task(t, "Blocked", "stop", `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)),
+    ...tasks.filter((t) => t.status === "blocked" && !answered(st, t)).map((t) => task(t, "Blocked", "stop", `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)).map((a) => AGENTS_CLEAR.includes(st.tasks[a.id].blockType) ? { ...a, owner: false } : a),
     ...tasks.filter((t) => t.status === "failed" && t.unexplained > 0).map((t) => task(t, "Fix", "warn", `${t.id} failed and has no post-mortem`)),
     ...tasks.filter((t) => t.status === "completed").map((t) => task(t, "Grade", "warn", `${t.id} is done, waiting for another agent's verdict`)),
     ...tasks.filter((t) => late2.includes(t.id)).map((t) => task(t, "Late", "warn", `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
     ...readyToEnforce(st).map((r) => item("Approve", "warn", `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, "#/rules", r.rule)),
-    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => item("Note", "info", `Wave ${w} is complete: hold its ceremony`, "#/waves", w)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => item("Note", "info", `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: "", type: "Untyped", ...a }))
   ];
   const rank = { stop: 0, warn: 1, info: 2 };
@@ -7547,7 +7549,8 @@ aside.rail{width:68px;flex-basis:68px;padding-left:10px;padding-right:10px}
 .mark{flex:0 0 38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#96f42a;color:#0b1400;font-size:21px;font-weight:800}.mark:empty{visibility:hidden}
 .brand .bt{flex:1;min-width:0;font-weight:800;font-size:23px;line-height:1.12;letter-spacing:-.025em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .tool{display:flex;align-items:center;gap:8px;padding:2px 10px 0;font-size:12px;color:#949494;white-space:nowrap}.tool svg{width:16px;height:16px;flex:none}
-.hero{margin:4px 0 16px}.hero h2{font-size:clamp(30px,3.4vw,42px);line-height:1.08;letter-spacing:-.03em;font-weight:800;margin:0;overflow-wrap:anywhere}.hero p{font-size:16px;line-height:1.45;color:var(--ink2);margin:7px 0 0;max-width:62ch}
+.hero{margin:4px 0 16px}.hero h1{font-size:clamp(30px,3.4vw,42px);line-height:1.08;letter-spacing:-.03em;font-weight:800;margin:0;overflow-wrap:anywhere}
+.hero p{font-size:18px;line-height:1.35;letter-spacing:-.01em;font-weight:700;color:var(--accent);margin:6px 0 0}
 #hproj{display:none}aside.rail~main #hproj{display:inline}
 .nav{overflow-y:auto;min-height:0}
 .railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3b3b3}
@@ -7575,22 +7578,22 @@ aside.rail .brand{flex-direction:column;padding:0 0 14px}aside.rail .tool{justif
 /* main */
 main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
 header{display:flex;align-items:center;gap:12px;padding:9px 20px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow);z-index:2;min-height:49px}
-header h1{font-size:16px;margin:0;font-weight:700;white-space:nowrap}
-.crumb{display:flex;align-items:baseline;gap:8px;min-width:0}.crumb span{color:var(--ink2);font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crumb span:not(:empty)::after{content:"/";margin-left:8px;color:var(--ink3)}
-.health{display:flex;align-items:center;gap:8px;color:var(--ink2);min-width:0}
-.dot{width:10px;height:10px;border-radius:50%;flex:0 0 10px;background:var(--ink3)}.dot.green{background:var(--good)}.dot.amber{background:var(--amber)}.dot.red{background:var(--red)}
-.hsent{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.spacer{flex:1}
+#hproj{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.spacer{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink2);background:var(--panel2);white-space:nowrap;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
 a.pill:hover{border-color:var(--accent)}
-.pill.lead{display:inline-block;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .pill.bad{border-color:var(--red);color:var(--red);font-weight:600}
-.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good);animation:pulse 2s infinite}
-.pill.stale::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber)}
+#live{width:164px;flex:0 0 164px}   /* one width whatever it says */
+.pill.live::before{content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--good);animation:pulse 2s infinite}
+.pill.stale::before{content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--amber)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(12,163,12,.45)}70%{box-shadow:0 0 0 7px rgba(12,163,12,0)}100%{box-shadow:0 0 0 0 rgba(12,163,12,0)}}
-#chain .brief,#menubtn{display:none}
-.content{flex:1;overflow:auto;padding:16px 20px 28px}
-.title{display:flex;align-items:baseline;gap:10px;margin:0 0 10px;flex-wrap:wrap;min-width:0}.title h2{margin:0;font-size:19px}.title .sub{color:var(--ink2)}
-#view .title h2{display:none}#view .title:has(>h2:only-child){display:none}#view .title select{margin-left:auto}   /* the header already names the page */
+#menubtn,#chain[hidden]{display:none}
+.content{position:relative;flex:1;overflow:auto;padding:16px 20px 28px}
+/* the bar on top of every page: a count, then the filter and the views */
+.title{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;margin:0 0 10px;min-height:34px;flex-wrap:wrap;min-width:0}.title .sub{color:var(--ink2)}
+.ctl{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0}.ctl select{height:34px;max-width:230px;min-width:0;text-overflow:ellipsis}
+.views{display:flex;gap:2px;height:34px;box-sizing:border-box;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}.views a{display:flex;align-items:center}
+.views a{padding:3px 11px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--ink2)}.views a:hover{color:var(--ink)}.views a.on{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
 
 /* cards and grids */
 .grid{display:grid;gap:10px}.grid>*{min-width:0}
@@ -7628,7 +7631,7 @@ a.pill:hover{border-color:var(--accent)}
 table{width:100%;border-collapse:collapse}
 th{font-size:12px;color:var(--ink3);text-align:left;font-weight:500;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-td.wrap{min-width:180px;overflow-wrap:anywhere}td.url{max-width:520px}
+td.wrap{min-width:180px;overflow-wrap:anywhere}td.main{width:100%}td.url{max-width:520px}
 .nw{white-space:nowrap}
 table.list td:first-child{overflow-wrap:anywhere}
 tr[data-href]{cursor:pointer}tr[data-href]:hover td,tr.on td{background:var(--panel2)}
@@ -7728,7 +7731,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .hchecks{margin:0;padding-left:16px;color:var(--ink2)}.hchecks li{margin:3px 0}.hkey{color:var(--accent)}
 @media (min-width:1101px){.hflow{min-height:225px}}
 @media (max-width:1100px){.hflow{grid-template-columns:minmax(0,1fr)}}
-.hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px;max-width:62ch}
+.hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px}
 .hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:var(--btn);border-color:var(--btn);color:#fff}
 .htask{box-shadow:none}.htask:hover{border-color:var(--line)}
 .hgoal{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:14px}
@@ -7750,7 +7753,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .scrim.open{display:block;z-index:5}
 
 /* broken chain */
-.broken{border:2px solid var(--red);max-width:760px;margin:12px auto;padding:20px 24px;font-size:14px}
+.broken{border:2px solid var(--red);margin:12px 0;padding:20px 24px;font-size:14px}
 .broken h2{margin:0 0 8px;color:var(--red);font-size:20px}
 
 @media (max-width:1100px){
@@ -7769,8 +7772,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   .menuscrim.open{display:block}
   #menubtn{display:block;padding:4px 9px}
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
-  header .spacer{display:none}.crumb{flex:1 1 0;flex-direction:column;gap:0}#hproj,aside.rail~main #hproj{display:block;font-weight:800;font-size:17px;line-height:1.2;color:var(--ink);max-width:100%}.crumb span:not(:empty)::after{content:none}header h1{overflow:hidden;text-overflow:ellipsis;max-width:100%}header h1{font-size:13px;font-weight:500;color:var(--ink2)}
-  .health{order:9;flex:1 0 100%;font-size:12px}
+  header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
   .kan{grid-template-columns:minmax(0,1fr)}
   /* a table of runs is stacked, so nothing is off to the side */
@@ -7804,8 +7806,8 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `,
   "app.js": `// The console in the browser: fetch the view, listen for changes, draw with the pure functions in render.js.
-import { E, ago, obj, str, arr, aside } from './lib.js';
-import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, health, chainPill, footer, broken } from './render.js';
+import { ago, obj, str, arr } from './lib.js';
+import { PAGES, parseRoute, renderPage, renderDrawer, sidebar, freshness, footer, broken } from './render.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -7815,11 +7817,13 @@ const store = {
 
 let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
 let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
-const nav = { open: {}, ...obj(store.get('nav', {})) };
+const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), waveFilter: store.get('waves.filter', 'all'), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, folds: obj(store.get('folds', {})) });
-const actOpen = new Set();
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+const actOpen = new Set(), views = {};
+/** The way a page was last seen is how it is seen next time. */
+const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
 const seenKey = () => 'seen.' + str(S?.name);
 
 async function load() {
@@ -7851,7 +7855,7 @@ function connect() {
   es.onopen = () => { fails = 0; mode = 'Live'; load(); };
   es.onerror = () => { mode = 'Reconnecting'; tick(); if (++fails >= 3) { es.close(); poll(); } };
 }
-function poll() { mode = 'Live (polling)'; if (!polling) polling = setInterval(load, 10000); }
+function poll() { mode = 'Live'; if (!polling) polling = setInterval(load, 10000); }
 
 /** Replace markup only when it changed, and give the keyboard its place back afterwards. */
 function paint(el, html) {
@@ -7866,25 +7870,18 @@ function paint(el, html) {
 
 function tick() {
   const pill = $('#live');
-  const live = mode.startsWith('Live');
+  const live = mode === 'Live';
   pill.className = 'pill num ' + (live ? 'live' : 'stale');
-  const detail = S ? \` · updated \${ago(S.last)} · checked \${ago(fetched ? new Date(fetched).toISOString() : null)}\` : '';
-  pill.title = mode + detail;
-  paint(pill, mode);
+  pill.title = \`\${mode} · checked \${ago(fetched ? new Date(fetched).toISOString() : null)}\`;
+  paint(pill, freshness(S, Date.now(), mode));
 }
 
 function chrome() {
-  const h = health(S), c = chainPill(S);
-  $('#hdot').className = 'dot ' + (failed ? 'amber' : h.level);
-  const sentence = failed ? (S ? 'Server not reachable · showing the last update' : 'Server not reachable') : h.sentence;
-  const says = failed ? '' : h.says ?? '';
-  $('#hsent').innerHTML = E(sentence) + aside(says);
-  $('#hsent').title = says ? \`\${sentence}. \${says}\` : sentence;
-  const chain = $('#chain');
-  chain.className = S ? c.cls : 'pill';
-  chain.title = c.tip;
-  paint(chain, S ? \`<span class="long"></span><span class="brief"></span>\` : 'chain —');
-  if (S) { chain.querySelector('.long').textContent = c.long; chain.querySelector('.brief').textContent = c.short; }
+  // Said only when it is wrong: a file nobody has touched needs no badge.
+  const chain = $('#chain'), bad = broken(S);
+  chain.hidden = !bad;
+  chain.textContent = bad ? 'Ledger was changed' : '';
+  chain.title = bad ? str(S.chain?.error) : '';
   const name = str(S?.name);
   $('#brand').textContent = name;
   $('#mark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
@@ -7901,7 +7898,6 @@ function chrome() {
 }
 
 function view() {
-  $('#htitle').textContent = PAGES[page].title;
   const el = $('#view');
   if (!S) { paint(el, failed ? '<div class="card broken" role="alert"><h2>The ledger server is not reachable</h2><p>Start it with <code>ldgr serve</code>, then reload this page.</p></div>' : '<div class="empty">Loading…</div>'); return; }
   const top = el.scrollTop, left = el.querySelector('.kan')?.scrollLeft ?? 0;
@@ -7938,7 +7934,7 @@ function route() {
     const deeper = PAGES[r.page].levels && (r.open ?? '') !== open;
     drawer = null; depth = 0;
     if (moved && r.page === 'activity') { seenAtEntry = store.get(seenKey(), ''); }
-    page = r.page; open = r.open ?? '';
+    page = r.page; open = r.open ?? ''; look(page, r.view);
     const group = PAGES[page].group;
     if (moved) { nav.open[group] = true; saveNav(); }
     render();
@@ -8008,7 +8004,7 @@ function start() {
     const row = e.target.closest('[data-href]');
     if (row && !e.target.closest('a,button')) { opener = row.querySelector('a'); location.hash = row.dataset.href; }
   });
-  document.addEventListener('change', (e) => { if (e.target.dataset?.act === 'wavefilter') { store.set('waves.filter', e.target.value); view(); } });
+  document.addEventListener('change', (e) => { if (e.target.dataset?.act === 'filter') { store.set('filters', { ...obj(store.get('filters', {})), [e.target.dataset.id]: e.target.value }); view(); $('#view').scrollTop = 0; } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (drawer) closeDrawer(); else menu(false); }
     const act = e.target.closest?.('g[data-act]');
@@ -8018,8 +8014,9 @@ function start() {
   matchMedia('(max-width:820px)').addEventListener('change', () => render());   // the charts are drawn for the width
   setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
   setInterval(() => { if (mode === 'Live') load(); }, 60000);
+  setInterval(tick, 1000);   // seconds pass in the pill
   const first = parseRoute(location.hash);
-  if (first.page) { page = first.page; open = first.open ?? ''; } else drawer = first;
+  if (first.page) { page = first.page; open = first.open ?? ''; look(page, first.view); } else drawer = first;
   if (page === 'activity') seenAtEntry = store.get('seen.last', '');
   nav.open[PAGES[page].group] ??= true;
   chrome(); view();
@@ -8054,10 +8051,9 @@ start();
   <main>
     <header>
       <button id="menubtn" type="button" data-act="menu" aria-label="Menu" aria-controls="side" aria-expanded="false">☰</button>
-      <div class="crumb"><span id="hproj"></span><h1 id="htitle">Overview</h1></div>
-      <div class="health"><span class="dot" id="hdot" aria-hidden="true"></span><span class="hsent" id="hsent">Loading…</span></div>
+      <span id="hproj"></span>
       <div class="spacer"></div>
-      <span class="pill" id="chain">chain —</span>
+      <span class="pill bad" id="chain" hidden></span>
       <span class="pill stale num" id="live">Connecting</span>
       <button id="theme" type="button" data-act="theme" title="Light / dark" aria-label="Switch light or dark">◐</button>
     </header>
@@ -8154,7 +8150,14 @@ export const shq = (s) => (/^[\\w.:-]+$/.test(str(s)) ? str(s) : \`'\${str(s).re
 export const taskIn = (flag, id) => \`\${HINT.task} --\${flag} \${shq(id)}\`;
 /** An empty state always says which command fills it. \`say\` is trusted text written in this console. */
 export const empty = (say, command) => \`<div class="empty">\${E(say)}\${command ? \` \${cmd(command)}\` : ''}</div>\`;
-export const title = (name, sub = '', extra = '') => \`<div class="title"><h2>\${E(name)}</h2>\${sub ? \`<span class="sub">\${E(sub)}</span>\` : ''}\${extra}</div>\`;
+/** The bar under a page's promise: what is counted here, then the filter and the views. Nothing else goes in it, and with none of them it is not there. */
+export const controls = (count = '', filter = '', views = '') => (count || filter || views ? \`<div class="title">\${count ? \`<span class="sub">\${E(count)}</span>\` : ''}\${filter || views ? \`<div class="ctl">\${filter}\${views}</div>\` : ''}</div>\` : '');
+/** What a page is filtered by. A choice that is no longer offered is all of it. */
+export const chosen = (page, ui, options) => { const want = str(obj(ui?.filters)[page]); return options.some(([id]) => id === want) ? want : 'all'; };
+/** The one filter of a page: [id, name, how many] for each choice, the first being all. With one choice there is nothing to pick. */
+export const picker = (page, ui, label, options) => (options.length < 2 ? '' : \`<select data-act="filter" data-id="\${page}" aria-label="\${E(label)}">\${options.map(([id, name, n]) => \`<option value="\${E(id)}"\${id === chosen(page, ui, options) ? ' selected' : ''}>\${E(name)} (\${n})</option>\`).join('')}</select>\`);
+/** The one switch of a page that is seen more than one way. Each view has its own address. */
+export const switcher = (page, ui) => \`<div class="views">\${Object.entries(obj(ui?.views)).map(([id, name]) => \`<a\${id === ui.view ? ' class="on" aria-current="true"' : ''} href="#/\${page}/\${id}">\${E(name)}</a>\`).join('')}</div>\`;
 export const card = (heading, body, attrs = '') => \`<div class="card"\${attrs}>\${heading ? \`<h3>\${heading}</h3>\` : ''}\${body}</div>\`;
 /** A heading that opens and shuts what is under it. \`ui.folds\` remembers what the reader chose; \`open\` is how it starts. */
 export const folding = (ui, id, level, heading, summary, body, open = true) => {
@@ -8188,10 +8191,10 @@ export function tally(S, of, id) {
   const c = obj(obj(obj(S?.counts)[of])[id]);
   return { passed: num(c.passed), total: num(c.total), tasks: arr(c.tasks), says: sentences(obj(S?.counts).says, 'passed', 'total') };
 }
-/** The rows that need someone, as the view marked them. The rest are notes, listed beside them. How many there are is \`counts.needs_you\`. */
-export const needing = (S) => arr(S?.attention).filter((a) => a && !a.note);
+/** What an agent has to see to, and what only the owner can settle, as the view marked them. How many the owner has is \`counts.needs_you\`. */
+export const needing = (S) => arr(S?.attention).filter((a) => a && !a.note && !a.you);
+export const needsOwner = (S) => arr(S?.attention).filter((a) => a?.you);
 export const needs = (S) => ({ n: num(obj(S?.counts).needs_you), says: str(obj(obj(S?.counts).says).needs_you) });
-export const needWords = (n) => (n ? \`\${n} need\${n === 1 ? 's' : ''} attention\` : 'all clear');
 /** The budget as the spend module worked it out; \`guard\` and \`left\` are null with no guard. \`spent\` is the total in words: unknown where
  *  work finished and no cost was recorded at all, and \`uncosted\` says how much work that sum leaves out. */
 export function budget(S) {
@@ -8229,12 +8232,11 @@ export const REPLACE = {
 };
 /** The command that answers what a task asks, for whoever knows to copy. Only while it waits: once answered its state says so. */
 export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? \`<div class="small">Answer: \${typed(\`ldgr answer \${t.id} "your answer" --who owner\`)}</div>\` : '');
-/** Under an entry: the command, folded away until asked for. \`owners\` says that only the owner can run it. */
-export function replaceWith(S, ui, id, command, owners = false) {
-  if (!command || !str(id)) return '';
-  const show = obj(ui?.folds)[\`fix.\${id}\`] === true;
-  return \`<div class="small"><button type="button" class="link" data-act="fold" data-id="fix.\${E(id)}" data-open="\${show}" aria-expanded="\${show}">replace</button><div\${show ? '' : ' hidden'}>\${owners ? \`\${typed(command)} the owner runs this in their own terminal\` : cmd(command)}</div></div>\`;
-}
+/** The id of an entry, which opens its row and, once open, shuts it. \`back\` is where shutting leads. */
+export const rowId = (page, id, ui, back = '') => (str(id) ? \`<a href="\${E(id === ui?.open ? hrefTo(page, back) : hrefTo(page, id))}"><b>\${E(id)}</b></a>\` : '');
+/** On the row that is open: the command that replaces the entry. \`owners\` says that only the owner can run it. */
+export const replaceWith = (ui, id, command, owners = false) => (command && str(id) && id === ui?.open
+  ? \`<div class="small">Replace it: \${owners ? \`\${typed(command)} the owner runs this in their own terminal\` : cmd(command)}</div>\` : '');
 
 // Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
 export const std = (S) => (on(S, 'standards') ? mod(S, 'standards') : {});
@@ -8243,11 +8245,11 @@ export const locked = (S) => obj(std(S).stage).name === 'locked';
 export const partsOf = (S) => arr(std(S).parts).filter((p) => str(p?.area));
 /** Not replaced, and not a proposal still waiting for its grade. */
 export const inForce = (list) => arr(list).filter((x) => x && !x.superseded && !x.proposed);
-// An address may name one thing on its page: "#/waves/W2". The page opens it and marks it with \`at\`, and the app scrolls there.
+// An address may name one thing on its page: "#/timeline/W2". The page opens it and marks it with \`at\`, and the app scrolls there.
 export const hrefTo = (page, id) => \`#/\${page}\` + (str(id) ? '/' + encodeURIComponent(str(id)) : '');
 export const at = (id, open) => (str(id) && str(id) === str(open) ? \` data-at="\${E(id)}"\` : '');
 export const builtHref = (area) => hrefTo('built', area);
-export const waveLink = (id, tip = '') => \`<a href="\${E(hrefTo('waves', id))}"\${tip ? \` title="\${E(tip)}"\` : ''}>\${E(id)}</a>\`;
+export const waveLink = (id, tip = '') => \`<a href="\${E(hrefTo('timeline', id))}"\${tip ? \` title="\${E(tip)}"\` : ''}>\${E(id)}</a>\`;
 export const decisionLink = (id) => \`<a href="\${E(hrefTo('decisions', id))}">\${E(id)}</a>\`;
 export const isNone = (pick) => str(pick).toLowerCase() === 'none';
 /** What an area is built on, said one way everywhere. Takes a part, or the part a task was started on. */
@@ -8288,7 +8290,7 @@ export function capState(S, c) {
   return num(c.active) || begun ? [num(c.active) ? 'live' : 'warn', \`\${passed} of \${n} passed, in work\`] : ['quiet', \`\${passed} of \${n} passed, not started\`];
 }
 `,
-  "pages/activity.js": `import { E, arr, str, short, ago, stamp, ms, title, card, empty, taskLink, plural, HINT } from '../lib.js';
+  "pages/activity.js": `import { E, arr, str, short, ago, stamp, ms, controls, card, empty, taskLink, plural, HINT, picker, chosen } from '../lib.js';
 
 export const GLYPH = { goal: '◎', wave: '▤', task: '□', add: '□', start: '▶', step: '·', note: '…', block: '✕', drop: '⊘', done: '✓', verdict: '⚑', exception: '!', decision: '✓', lesson: '✎', assumption: '≈', key: '✓', ceremony: '◇', postmortem: '◇', opportunity: '✦', focus: '➤', warning: '!', handoff: '⇄', cost: '$', plan: '$', run: '⇪', source: '⤓', answer: '↩', recheck: '↻', verify: '↻', module: '⚙' };
 
@@ -8297,7 +8299,9 @@ export const KIND = { aim: 'goal', reply: 'answer' };
 const dayName = (t) => (ms(t) === null ? 'Undated' : new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }));
 
 export default function activity(S, ui) {
-  const feed = arr(S.feed), groups = [];
+  const all = arr(S.feed), kindOf = (e) => str(KIND[e.kind] ?? e.kind), groups = [];
+  const options = [['all', 'All entries', all.length], ...[...new Set(all.map(kindOf))].filter(Boolean).sort().map((k) => [k, k.replace(/^./, (x) => x.toUpperCase()), all.filter((e) => kindOf(e) === k).length])];
+  const filter = chosen('activity', ui, options), feed = filter === 'all' ? all : all.filter((e) => kindOf(e) === filter);
   for (const e of feed) {   // neighbours with the same kind, task and text fold into one row
     const k = \`\${str(e.kind)}|\${str(e.task)}|\${str(e.text)}\`, g = groups[groups.length - 1];
     if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] });
@@ -8312,10 +8316,10 @@ export default function activity(S, ui) {
     out += row(e, g.items.length, key, false);
     if (g.items.length > 1 && open.has(key)) out += g.items.slice(1).map((x) => row(x, 1, '', true)).join('');
   });
-  return title('Activity', feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '') + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
+  return controls(feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '', picker('activity', ui, 'Show entries of', options)) + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
 }
 `,
-  "pages/board.js": `import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, hrefTo, tone, runsOn, capName, empty, HINT, tells, aside, tally, stateWords, answerWith } from '../lib.js';
+  "pages/board.js": `import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -8338,14 +8342,16 @@ function taskCard(S, t) {
   return answer ? \`<div>\${card}\${answer}</div>\` : card;
 }
 
-export default function board(S) {
+export default function board(S, ui) {
   const lanes = arr(S.lanes);
   const closed = new Set(arr(S.waves).filter((w) => w.status === 'closed').map((w) => w.id));
   const all = tasksOf(S).filter((t) => lanes.some((l) => l.id === t.lane));
-  const live = all.filter((t) => !closed.has(t.wave));
-  const archived = all.length - live.length;
-  const chips = arr(S.waves).filter((w) => w.status !== 'closed').slice(0, 6).map((w) => { const { passed, total, says } = tally(S, 'waves', w.id); return \`<a class="pill" href="\${E(hrefTo('waves', w.id))}" title="\${E([w.goal || w.title, says].filter(Boolean).join(' · '))}">\${E(w.id)} \${passed}/\${total}\${on(S, 'spend') && num(w.usd) > 0 ? ' · ' + E(money(w.usd)) : ''}\${aside(says)}</a>\`; }).join(' ');
-  const head = \`<div class="title"><h2>Board</h2><span class="sub">\${plural(live.length, 'task')}</span>\${chips}\${archived ? \` <a class="small" href="#/waves">\${archived} in closed waves →</a>\` : ''}</div>\`;
+  const old = all.filter((t) => closed.has(t.wave)), now = all.filter((t) => !closed.has(t.wave)), waves = arr(S.waves).filter((w) => !closed.has(w.id));
+  const loose = now.filter((t) => !waves.some((w) => w.id === t.wave));
+  const options = [['all', 'All open waves', now.length], ...waves.map((w) => [w.id, short(\`\${str(w.id)} \${str(w.title)}\`, 40), now.filter((t) => t.wave === w.id).length]),
+    ...(waves.length && loose.length ? [['~none', 'Not in a wave', loose.length]] : []), ...(old.length ? [['~closed', 'Closed waves', old.length]] : [])];
+  const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
+  const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : \`<div class="card note">\${empty('No tasks yet. File the first with', HINT.task)}</div>\`;
   return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
     let ts = live.filter((t) => t.lane === lane.id);
@@ -8353,14 +8359,14 @@ export default function board(S) {
     let hidden = 0;
     if (lane.id === 'passed') { ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - 5); ts = ts.slice(0, 5); }
     if (lane.id === 'open') { const order = arr(S.next); const at = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length); ts = [...ts].sort((a, b) => at(a) - at(b)); }
-    const says = [lane.says, closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}\${hidden ? \`<a class="small" href="#/waves">\${hidden} older passed →</a>\` : ''}</section>\`;
+    const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
+    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</section>\`;
   }).join('')}</div>\`;
 }
 `,
   "pages/decisions.js": `// Decisions, newest first: plain ones, the picks that say what an area is built on, and the owner's yes. Assumptions sit below, since
 // a decision rests on them.
-import { E, arr, str, short, ago, stamp, on, mod, std, builtHref, isNone, newest, at, taskLink, decisionLink, title, card, table, empty, evidenceList, plural, notSigned, REPLACE, replaceWith, HINT } from '../lib.js';
+import { E, arr, str, short, ago, stamp, on, mod, std, builtHref, isNone, newest, at, taskLink, decisionLink, controls, card, table, empty, evidenceList, plural, notSigned, REPLACE, replaceWith, rowId, HINT } from '../lib.js';
 import { sourcesCard } from './standards.js';
 
 
@@ -8391,22 +8397,23 @@ function said(S, d) {
 
 function assumptions(S, ui) {
   const list = newest(mod(S, 'knowledge').assumptions);
-  const rows = list.map((a) => \`<tr class="\${a.superseded ? 'superseded' : ''}"><td><b>\${E(a.id)}</b>\${a.superseded ? \`<div class="small">\${a.replaced_by ? \`replaced by \${E(a.replaced_by)}\` : 'superseded'}</div>\` : ''}</td><td class="wrap">\${E(a.text)}\${a.superseded ? '' : replaceWith(S, ui, a.id, REPLACE.assumption(S, a))}</td><td class="small">\${E(a.scope ?? '')}</td><td class="small nw" title="\${E(stamp(a.ts))}">\${E(ago(a.ts, ui.now))}</td></tr>\`);
+  const rows = list.map((a) => \`<tr class="\${a.superseded ? 'superseded' : a.id === ui.open ? 'on' : ''}"\${at(a.id, ui.open)}><td>\${rowId('decisions', a.id, ui)}\${a.superseded ? \`<div class="small">\${a.replaced_by ? \`replaced by \${E(a.replaced_by)}\` : 'superseded'}</div>\` : ''}</td><td class="wrap">\${E(a.text)}\${a.superseded ? '' : replaceWith(ui, a.id, REPLACE.assumption(S, a))}</td><td class="small">\${E(a.scope ?? '')}</td><td class="small nw" title="\${E(stamp(a.ts))}">\${E(ago(a.ts, ui.now))}</td></tr>\`);
   return card('Assumptions', rows.length ? table(['ID', 'What the results depend on', 'Scope', 'When'], rows) : empty('No assumptions recorded yet. Record one with', HINT.assumption));
 }
 
 export default function decisions(S, ui) {
   const list = [...arr(S.decisions)].filter(Boolean).sort((a, b) => str(b.ts).localeCompare(str(a.ts)));
+  const ruled = list.some((d) => d.rule);      // most projects never turn a rule by decision, and then there is no column for it
   const rows = list.map((d) => {
     const ev = evidenceList(d.evidence).join(', '), state = [standing(S, d), notSigned(d)].filter(Boolean).join(' · ');
     const theirs = d.signed === true || Boolean(d.rule || d.approved) || arr(d.approves).length > 0 || std(S).lock?.id === d.id;
-    const redo = d.superseded || d.proposed ? '' : replaceWith(S, ui, d.id, REPLACE.decision(S, d), theirs);
-    return \`<tr class="\${[d.superseded ? 'superseded' : '', d.id === ui.open ? 'on' : ''].filter(Boolean).join(' ')}"\${at(d.id, ui.open)}><td><b>\${E(d.id)}</b>\${state ? \`<div class="small">\${state}</div>\` : ''}</td><td class="wrap">\${said(S, d)}\${redo}</td><td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td><td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
+    const redo = d.superseded || d.proposed ? '' : replaceWith(ui, d.id, REPLACE.decision(S, d), theirs);
+    return \`<tr class="\${[d.superseded ? 'superseded' : '', d.id === ui.open ? 'on' : ''].filter(Boolean).join(' ')}"\${at(d.id, ui.open)}><td>\${rowId('decisions', d.id, ui)}\${state ? \`<div class="small">\${state}</div>\` : ''}</td><td class="wrap main">\${said(S, d)}\${redo}</td>\${ruled ? \`<td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td>\` : ''}<td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
   });
   // With standards off there is no page for what the project is built on, so the sources it kept show here.
   const sources = on(S, 'sources') && !on(S, 'standards') ? sourcesCard(S, ui, 'Sources', arr(mod(S, 'sources').items)) : '';
-  return title('Decisions', list.length ? \`\${plural(list.length, 'decision')} · newest first\` : '')
-    + \`<div class="stack">\${card('', rows.length ? table(['ID', 'Decision', 'Rule', 'Evidence', 'By', 'When'], rows) : empty('No decisions yet. Record one with', HINT.decision))}\${on(S, 'knowledge') ? assumptions(S, ui) : ''}\${sources}</div>\`;
+  return controls(list.length ? plural(list.length, 'decision') : '')
+    + \`<div class="stack">\${card('', rows.length ? table(['ID', 'Decision', ...(ruled ? ['Rule'] : []), 'Evidence', 'By', 'When'], rows) : empty('No decisions yet. Record one with', HINT.decision))}\${on(S, 'knowledge') ? assumptions(S, ui) : ''}\${sources}</div>\`;
 }
 `,
   "pages/drawer.js": `// The drawer: one task, or one capability when the journey is on.
@@ -8479,8 +8486,8 @@ export function capDrawer(S, id) {
 \${sec('In its domain', c.domain.definition || c.domain.goal ? \`<div class="small">\${E(c.domain.definition || c.domain.goal)}</div>\` : '')}\`;
 }
 `,
-  "pages/how.js": `// How it works: one task's story in four steps, how a large problem is broken down, and what this project shows right now.
-import { E, arr, obj, num, plural, money, on, mod, title, card, badge, cmd, HINT, tasksOf, str, short, needs, budget, tells, aside, sentences } from '../lib.js';
+  "pages/how.js": `// How it works: one task's story in four steps, and how a large problem is broken down.
+import { E, arr, obj, num, plural, on, mod, card, badge, str, short, aside, sentences } from '../lib.js';
 
 /** The story, one screen for each letter. The commands in \`type\` each add a line, in order, in one project; those in \`read\` only look.
  *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
@@ -8556,48 +8563,33 @@ function large() {
 <div class="small foot-note">A wave closes with a ceremony: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>\`);
 }
 
-const fact = (big, text, says = '', more = '') => \`<div class="big"\${tells(says)}>\${big}</div><div class="small"\${tells(more)}>\${text}</div>\${aside([says, more].filter(Boolean).join(' '))}\`;
-function today(S) {
-  const tasks = tasksOf(S), c = obj(S.counts), total = num(c.total);
-  const { n, says } = needs(S), awaiting = num(c.awaiting);
-  const next = tasks.find((t) => t.id === arr(S.next)[0]);
-  const spend = budget(S), top = arr(mod(S, 'knowledge').patterns)[0];
-  const clarity = total ? fact(\`\${num(c.passed)} <span class="unit">of \${plural(total, 'task')} passed</span>\`, next ? \`Next: <a href="#/board">\${E(short(next.title, 60))}</a>\` : 'See it all on the <a href="#/board">board</a>', sentences(c.says, 'passed', 'total'))
-    : fact('0 <span class="unit">tasks yet</span>', \`Start with \${cmd(HINT.task)}\`);
-  const control = fact(\`\${n} <span class="unit">\${n === 1 ? 'needs' : 'need'} you</span>\`, \`\${awaiting} waiting for a second pair of eyes. Nobody can pass their own work.\`, says, sentences(c.says, 'awaiting'));
-  const unit = spend.spent === 'unknown' ? \`spent\${spend.guard === null ? '' : \`, guard \${money(spend.guard)}\`}\` : spend.guard === null ? 'recorded' : \`of \${money(spend.guard)}\`;
-  const cost = on(S, 'spend') ? fact(\`\${spend.spent} <span class="unit">\${unit}</span>\`, \`\${spend.guard === null ? 'No limit is set. ' : 'Planned spending over the limit is refused. '}Only recorded costs are counted.\${spend.uncosted ? \` \${spend.uncosted}.\` : ''}\`, sentences(spend.says, 'total', ...(spend.guard === null ? [] : ['guard'])))
-    : fact('Not tracked', \`Turn it on with \${cmd('ldgr module on spend')}\`);
-  const learning = on(S, 'knowledge') ? (top ? fact(\`\${num(top.count)} <span class="unit">\${num(top.count) === 1 ? 'lesson' : 'lessons'} on one theme</span>\`, \`“\${E(str(top.pattern))}” comes up most. Fix its cause first.\`) : fact('0 <span class="unit">lessons yet</span>', 'They collect here as work is checked.'))
-    : fact('Not tracked', \`Turn it on with \${cmd('ldgr module on knowledge')}\`);
-  return \`<h3 class="sech">This project, right now</h3><div class="grid tiles">\${card('Clarity', clarity)}\${card('Control', control)}\${card('Cost', cost)}\${card('Learning', learning)}</div>\`;
-}
+/** How the Rules page is read: what a warning leads to, and what an exception lets through. */
+const bend = (S) => card('Rules warn first', \`<p>A rule in warn mode lets the work through and records why. After it warns on \${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</p>\`);
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return \`<div class="hero"><h2>How \${E(str(S.name) || 'this project')} gets built</h2><p>A goal goes in and proven work comes out. In between, LDGR takes every task round the same four steps until someone else passes it.</p></div>\` + title('How it works') + \`<div class="stack">\${story(S, at)}\${large()}\${today(S)}</div>\`;
+  return \`<div class="stack">\${story(S, at)}\${large()}\${bend(S)}</div>\`;
 }
 `,
-  "pages/journey.js": `// The two value pages, journey and people: the content structure of the kit's viewer in the console's look.
-import { E, arr, obj, num, str, words, on, mod, title, card, table, bar, dot, capHref, capState, plural, HINT, cmd, tells, aside, sentences } from '../lib.js';
-import { northStar } from './rules.js';
+  "pages/journey.js": `// The journey, seen by phase or by the people who go through it.
+import { E, arr, obj, num, str, words, on, mod, controls, card, table, bar, dot, capHref, capState, plural, HINT, cmd, tells, aside, sentences, switcher } from '../lib.js';
 
-export function journey(S) {
-  const stages = arr(mod(S, 'journey').stages), head = title('Journey', stages.length ? 'stage, then domain, then capability' : '');
-  if (!stages.length) return head + \`<div class="stack">\${northStar(S)}\${card('', \`<div class="empty">The contract holds no journey yet. Open a version to fill in with \${cmd(HINT.draft)} then release it with \${cmd(HINT.release)}</div>\`)}</div>\`;
+function phases(S, ui) {
+  const stages = arr(mod(S, 'journey').stages), head = controls(stages.length ? plural(stages.length, 'phase') : '', '', switcher('journey', ui));
+  if (!stages.length) return head + card('', \`<div class="empty">The contract holds no journey yet. Open a version to fill in with \${cmd(HINT.draft)} then release it with \${cmd(HINT.release)}</div>\`);
   const cols = stages.map((s, i) => {
     const caps = arr(s.domains).flatMap((d) => arr(d.capabilities));
     const all = caps.reduce((n, c) => n + num(c.total), 0), done = caps.reduce((n, c) => n + num(c.passed), 0), says = sentences(obj(S.counts).says, 'passed', 'total');
-    return \`<section class="card stage"><h3>Stage \${i + 1}</h3><h4>\${E(s.name)}</h4><div class="q" title="\${E(s.goal)}">\${E(s.question ?? '')}</div>\${bar([[all ? (100 * done) / all : 0, 'var(--good)']], '', \`\${done} of \${all} tasks passed\`)}<div class="small num"\${tells(says)}>\${done}/\${all} tasks passed</div>\${aside(says)}\${arr(s.domains).map((d) => \`<div class="domain"><div class="dn" title="\${E(d.definition || d.goal)}">\${E(d.name)}</div>\${arr(d.capabilities).map((c) => {
+    return \`<section class="card stage"><h3>Phase \${i + 1}</h3><h4>\${E(s.name)}</h4><div class="q" title="\${E(s.goal)}">\${E(s.question ?? '')}</div>\${bar([[all ? (100 * done) / all : 0, 'var(--good)']], '', \`\${done} of \${all} tasks passed\`)}<div class="small num"\${tells(says)}>\${done}/\${all} tasks passed</div>\${aside(says)}\${arr(s.domains).map((d) => \`<div class="domain"><div class="dn" title="\${E(d.definition || d.goal)}">\${E(d.name)}</div>\${arr(d.capabilities).map((c) => {
       const [t, say] = capState(S, c);
       return \`<a class="cap" href="\${E(capHref(c.id))}" aria-label="\${E(\`\${str(c.name)}: \${say}\`)}" title="\${E(say)}">\${dot(t)}<span class="cn">\${E(c.name)}</span><span class="small num">\${num(c.total) ? \`\${num(c.passed)}/\${num(c.total)}\` : ''}</span></a>\`;
     }).join('') || '<div class="small faint">no capabilities</div>'}</div>\`).join('')}</section>\`;
   }).join('');
   const legend = '<div class="legend">' + [['good', 'all passed'], ['live', 'in work, an agent on it'], ['warn', 'in work'], ...(on(S, 'recheck') ? [['stop', 'no longer holds']] : []), ['quiet', 'not started']].map(([t, l]) => \`<span>\${dot(t)} \${l}</span>\`).join('') + '</div>';
-  return head + \`<div class="stack">\${northStar(S)}\${legend}<div class="stages">\${cols}</div></div>\`;
+  return head + \`<div class="stack">\${legend}<div class="stages">\${cols}</div></div>\`;
 }
 
-export function people(S) {
+function people(S, ui) {
   const p = obj(mod(S, 'journey').people), personas = arr(p.personas), outcomes = arr(p.outcomes), moments = arr(p.moments);
   const names = new Map(personas.map((x) => [str(x.id), str(x.name ?? x.id)]));
   const chips = (list) => arr(list).map((x) => \`<span class="chip">\${E(words(x))}</span>\`).join('');
@@ -8612,14 +8604,16 @@ export function people(S) {
     return (views.length ? views : [['', {}]]).map(([who, v]) => \`<tr><td><b>\${E(m.id)}</b></td><td>\${E(stageName(m.stage) ?? '—')}</td><td>\${E(names.get(who) ?? who) || '—'}</td><td class="wrap">\${E(obj(v).needs ?? '—')}</td><td class="wrap">\${E(obj(v).friction ?? '—')}</td></tr>\`);
   });
   const any = personas.length || outcomes.length || moments.length;
-  return title('People', any ? \`\${plural(personas.length, 'persona')} · \${plural(outcomes.length, 'outcome')}\` : '')
-    + (any ? \`<div class="stack">\${personas.length ? \`<h3 class="sech">Who it serves</h3><div class="grid thirds">\${personas.map(persona).join('')}</div>\` : ''}\${outcomes.length ? \`<h3 class="sech">What they get</h3><div class="grid thirds">\${outcomes.map(outcome).join('')}</div>\` : ''}\${moments.length ? card('Moments', table(['Moment', 'Stage', 'Who', 'Needs', 'Friction'], rows)) : ''}</div>\`
+  return controls(any ? \`\${plural(personas.length, 'persona')} · \${plural(outcomes.length, 'outcome')}\` : '', '', switcher('journey', ui))
+    + (any ? \`<div class="stack">\${personas.length ? \`<h3 class="sech">Who it serves</h3><div class="grid thirds">\${personas.map(persona).join('')}</div>\` : ''}\${outcomes.length ? \`<h3 class="sech">What they get</h3><div class="grid thirds">\${outcomes.map(outcome).join('')}</div>\` : ''}\${moments.length ? card('Moments', table(['Moment', 'Phase', 'Who', 'Needs', 'Friction'], rows)) : ''}</div>\`
       : card('', \`<div class="empty">The contract has no experience overlay yet. Open a version with \${cmd(HINT.draft)} add experience.yaml to it, then \${cmd(HINT.release)}</div>\`));
 }
+
+export default (S, ui) => (ui.view === 'people' ? people : phases)(S, ui);
 `,
   "pages/lessons.js": `// Lessons: why work failed, what keeps coming back, and what was learned. A failure is the core's own record, so it shows with the
 // knowledge module off; patterns and lessons need it on.
-import { E, arr, obj, num, short, ago, stamp, on, mod, std, inForce, locked, newest, taskLink, practiceLink, evidenceLink, title, card, table, empty, plural, badge, cmd, REPLACE, replaceWith, HINT } from '../lib.js';
+import { E, arr, obj, num, short, ago, stamp, on, mod, std, inForce, locked, newest, taskLink, practiceLink, evidenceLink, controls, card, table, empty, plural, badge, cmd, REPLACE, replaceWith, rowId, at, HINT } from '../lib.js';
 
 /** Every failed verdict: what was not met, the practice it broke, and the reason once someone has given it. */
 function failed(S, ui) {
@@ -8635,7 +8629,7 @@ function failed(S, ui) {
 
 export default function lessons(S, ui) {
   const fails = failed(S, ui);
-  if (!on(S, 'knowledge')) return title('Lessons') + \`<div class="stack">\${fails || card('', empty('No work has failed. What is learned along the way is kept by the knowledge module:', 'ldgr module on knowledge'))}</div>\`;
+  if (!on(S, 'knowledge')) return \`<div class="stack">\${fails || card('', empty('No work has failed. What is learned along the way is kept by the knowledge module:', 'ldgr module on knowledge'))}</div>\`;
   const k = mod(S, 'knowledge'), list = newest(k.lessons), patterns = [...arr(k.patterns)].sort((a, b) => num(b.count) - num(a.count));
   // A lesson that a practice in force names has been acted on: it reaches every task the practice applies to.
   const became = new Map(inForce(std(S).practices).filter((p) => p.from).map((p) => [p.from, p.id]));
@@ -8646,12 +8640,12 @@ export default function lessons(S, ui) {
     const mine = list.filter((l) => l.pattern === p.pattern), done = mine.map(acted).filter(Boolean);
     return \`<tr><td><span class="chip">\${E(p.pattern)}</span></td><td class="num">\${num(p.count)}\${mine.length ? ' · ' + mine.map((l) => E(l.id)).join(', ') : ''}</td><td class="wrap">\${mine[0] ? E(mine[0].text) : '—'}</td>\${held ? \`<td class="nw">\${done.join(', ') || (due.includes(p) ? badge('warn', 'not a practice yet') : '—')}</td>\` : ''}</tr>\`;
   })) + (due.length && !locked(S) ? \`<div class="small foot-note">What keeps coming back is worth holding every task to. Give it a check: \${cmd(HINT.practice)}</div>\` : '')) : '';
-  const cards = list.map((l) => \`<div class="card lesson\${l.superseded ? ' superseded' : ''}"><div class="small">\${[E(l.id), l.scope ? E(l.scope) : '', l.pattern ? \`<span class="chip">\${E(l.pattern)}</span>\` : '', \`<span title="\${E(stamp(l.ts))}">\${E(ago(l.ts, ui.now))}</span>\`, acted(l), l.superseded ? (l.replaced_by ? \`replaced by \${E(l.replaced_by)}\` : 'superseded') : ''].filter(Boolean).join(' · ')}</div><div class="body">\${E(l.text)}</div>\${l.superseded ? '' : replaceWith(S, ui, l.id, REPLACE.lesson(S, l))}</div>\`).join('');
-  return title('Lessons', list.length ? \`\${plural(list.length, 'lesson')} · newest first\` : '')
+  const cards = list.map((l) => \`<div class="card lesson\${l.superseded ? ' superseded' : ''}"\${at(l.id, ui.open)}><div class="small">\${[rowId('lessons', l.id, ui), l.scope ? E(l.scope) : '', l.pattern ? \`<span class="chip">\${E(l.pattern)}</span>\` : '', \`<span title="\${E(stamp(l.ts))}">\${E(ago(l.ts, ui.now))}</span>\`, acted(l), l.superseded ? (l.replaced_by ? \`replaced by \${E(l.replaced_by)}\` : 'superseded') : ''].filter(Boolean).join(' · ')}</div><div class="body">\${E(l.text)}</div>\${l.superseded ? '' : replaceWith(ui, l.id, REPLACE.lesson(S, l))}</div>\`).join('');
+  return controls(list.length ? plural(list.length, 'lesson') : '')
     + \`<div class="stack">\${fails}\${pat}\${list.length ? \`<div class="grid thirds">\${cards}</div>\` : card('', empty('No lessons yet. Record one with', HINT.lesson))}</div>\`;
 }
 `,
-  "pages/overview.js": `import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, capsOf, capState, needing, needs, needWords, budget, tells, aside, sentences, std, inForce, goalMet, answerWith, notSigned, heldWave, waveLink, hrefTo, card, fold, folding, table, bar, empty, cmd, NOT_PROTECTED, HINT, at } from '../lib.js';
+  "pages/overview.js": `import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, capsOf, capState, needing, needsOwner, needs, budget, tells, aside, sentences, std, inForce, goalMet, answerWith, notSigned, heldWave, waveLink, hrefTo, card, fold, table, bar, empty, cmd, NOT_PROTECTED, HINT, at } from '../lib.js';
 
 const DAY = 864e5;
 /** A figure with what it is called, a bar and a line of note. \`says\` is what the big number counts, \`tip\` is on hover of the note. */
@@ -8662,12 +8656,6 @@ function progressTile(S) {
   const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(c.awaiting), 'var(--q3)', 'awaiting verdict'], [pct(c.live), 'var(--wip)', 'in progress'], [pct(c.stuck), 'var(--amber)', 'stuck']], '', \`\${passed} of \${total} tasks passed\`);
   return tile('Progress', String(passed), \`/\${total} tasks passed\`, meter, total ? \`\${num(c.live)} in progress · \${num(c.awaiting)} awaiting verdict\` : \`No tasks yet: \${cmd(HINT.task)}\`,
     { says: sentences(c.says, 'passed', 'total'), more: total ? sentences(c.says, 'live', 'awaiting') : '' });
-}
-
-function needsTile(S) {
-  const { n, says } = needs(S), notes = arr(S.attention).length - needing(S).length;
-  return tile('Needs you', String(n), 'to look at', bar([[n ? 100 : 0, 'var(--amber)']]), \`\${num(obj(S.counts).ready)} ready to start\${notes ? \` · \${plural(notes, 'note')}\` : ''}\`,
-    { says, more: sentences(obj(S.counts).says, 'ready') });
 }
 
 function velocityTile(S, ui) {
@@ -8690,8 +8678,8 @@ function trustTile(S, ui) {
 function budgetTile(S, ui) {
   const { total, spent, uncosted, reserved, guard, left, says } = budget(S);
   const top = Math.max(guard ?? 0, total + reserved, 0.000001), pct = (n) => (100 * n) / top;
-  const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? \`<i class="guard" style="left:\${Math.min(99.4, pct(guard)).toFixed(2)}%" title="\${E('guard ' + money(guard))}"></i>\` : '', \`\${spent} spent of \${money(guard)}\`);
-  const room = left === null ? 'no guard set' : left >= 0 ? \`\${money(left)} left after reserves\` : \`\${money(-left)} over guard\`;
+  const meter = bar([[pct(total), guard !== null && total > guard ? 'var(--red)' : 'var(--accent)', 'spent'], [pct(reserved), 'var(--q3)', 'reserved by plans']], guard !== null ? \`<i class="guard" style="left:\${Math.min(99.4, pct(guard)).toFixed(2)}%" title="\${E('limit ' + money(guard))}"></i>\` : '', \`\${spent} spent of \${money(guard)}\`);
+  const room = left === null ? 'no limit set' : left >= 0 ? \`\${money(left)} left after reserves\` : \`\${money(-left)} over limit\`;
   return tile('Budget', spent, '', meter, E([room, uncosted].filter(Boolean).join(' · ')),
     { says: says.total, more: left === null ? '' : says.left });
 }
@@ -8729,24 +8717,19 @@ function agentRows(S, ui, agents) {
   });
 }
 
-/** The one place running work is watched: each agent's line, and each run with the command that collects it, what failed staying for as
- *  long as it is warned about. With none of these it is not there. An address that opens it unfolds it. */
+/** The one place running work is watched: each agent's line, and each run with the command that collects it. With none of these it is not
+ *  there. A run that failed is no longer running: it is under Next. An address that opens the card unfolds it. */
 function running(S, ui) {
-  const runs = on(S, 'runs') ? mod(S, 'runs') : {}, agents = on(S, 'reports') ? arr(mod(S, 'reports').agents) : [];
-  const live = arr(runs.running), failed = arr(runs.failed), opened = ui.open === 'runs';
-  if (!live.length && !failed.length && !agents.length) return '';
-  const row = (r, state, time, end) => [[state, 'nw'], [\`<b>\${E(r.id)}</b>\`], [E(r.what ?? ''), 'wrap'], [E(r.where ?? '—')], [r.task ? taskLink(S, r.task) : '—'], [time, 'num nw'], [end, 'num nw'],
-    [r.collect ? \`<code>\${E(r.collect)}</code>\` : '—', 'wrap']];
-  const rows = [...live.map((r) => {
+  const live = on(S, 'runs') ? arr(mod(S, 'runs').running) : [], agents = on(S, 'reports') ? arr(mod(S, 'reports').agents) : [], opened = ui.open === 'runs';
+  if (!live.length && !agents.length) return '';
+  const rows = live.map((r) => {
     const start = ms(r.started), end = ms(r.est_end);
-    return row(r, r.late ? '<span class="t-stop txt">✕ Late</span>' : '● Running', start === null ? '—' : E(since(r.started, ui.now)), end === null ? '—' : E((end < ui.now ? 'was due ' : 'due ') + ago(r.est_end, ui.now)));
-  }), ...failed.map((r) => row(r, '<span class="t-stop txt">✕ Failed</span>', '—', E('ended ' + ago(r.ended, ui.now))))];
-  const late = live.filter((r) => r.late).length, bad = (n, word) => (n ? \`<span class="txt t-stop">\${n} \${word}</span>\` : '');
-  const gone = (state) => agents.filter((a) => a.state === state).length;
-  const summary = [agents.length ? plural(agents.length, 'agent') : '', live.length ? \`\${live.length} running\` : '', bad(gone('silent'), 'silent'), bad(gone('ended'), 'ended'), bad(late, 'late'), bad(failed.length, 'failed')].filter(Boolean).join(', ');
+    return [[r.late ? '<span class="t-stop txt">✕ Late</span>' : '● Running', 'nw'], [\`<b>\${E(r.id)}</b>\`], [E(r.what ?? ''), 'wrap'], [E(r.where ?? '—')], [r.task ? taskLink(S, r.task) : '—'], [start === null ? '—' : E(since(r.started, ui.now)), 'num nw'],
+      [end === null ? '—' : E((end < ui.now ? 'was due ' : 'due ') + ago(r.est_end, ui.now)), 'num nw'], [r.collect ? \`<code>\${E(r.collect)}</code>\` : '—', 'wrap']];
+  });
   const body = (agents.length ? stacked(['State', 'Agent', 'Now', 'Task', 'Heard'], agentRows(S, ui, agents)) : '')
-    + (rows.length ? \`\${stacked(['State', 'Run', 'What', 'Where', 'Task', 'Running', 'End', 'Collect with'], rows)}<div class="small foot-note">Late = past its estimated end. The collect command is shown to copy. The console never runs it.</div>\` : '');
-  return fold(opened ? { ...ui, folds: { ...ui.folds, 'ov.runs': true } } : ui, 'ov.runs', 'Running now', summary, body, true, \` data-card="runs"\${at('runs', ui.open)}\`);
+    + (rows.length ? stacked(['State', 'Run', 'What', 'Where', 'Task', 'Running', 'End', 'Collect with'], rows) : '');
+  return fold(opened ? { ...ui, folds: { ...ui.folds, 'ov.runs': true } } : ui, 'ov.runs', 'Running now', '', body, true, \` data-card="runs"\${at('runs', ui.open)}\`);
 }
 
 /** The reason without the task's own id in front of it, which the row already shows. */
@@ -8756,28 +8739,31 @@ function reason(a) {
   return rest.replace(/^./, (x) => x.toUpperCase());
 }
 
-/** What needs attention and what is next, in one table with the type of each. Everything that needs someone is listed, so the count beside
- *  it is the count on the page; the notes, which are never counted, are folded under it. */
-function todo(S, ui) {
-  const all = arr(S.attention).filter(Boolean), tasks = byId(S), counted = needing(S), { n, says } = needs(S);
-  const sev = { stop: ['red', '✕'], warn: ['amber', '!'], info: ['blue', 'i'] };
-  const line = (cls, glyph, type, what) => \`<tr><td><span class="sev \${cls}" aria-hidden="true">\${glyph}</span> \${E(type)}</td><td>\${what}</td></tr>\`;
-  const row = (a) => {
-    const [cls, glyph] = sev[a.tone] ?? sev.info;
-    const href = str(a.href).startsWith('#/') ? str(a.href) : tasks.has(str(a.id)) ? taskHref(a.id) : '';
-    const name = tasks.get(str(a.id))?.title;
-    return line(cls, glyph, str(a.type), name ? \`<a href="\${E(href)}"><b>\${E(a.id)}</b> \${E(short(name, 60))}</a><div class="small">\${E(short(reason(a), 110))}</div>\${a.type === 'Blocked' ? answerWith(S, tasks.get(str(a.id))) : ''}\` : href ? \`<a href="\${E(href)}">\${E(short(a.why, 110))}</a>\` : E(short(a.why, 110)));
-  };
-  const kinds = (rows) => \`<table class="kinds"><thead><tr><th scope="col">Type</th><th scope="col">What</th></tr></thead><tbody>\${rows.join('')}</tbody></table>\`;
-  const next = arr(S.next).map((id) => tasks.get(str(id))).filter(Boolean);
-  const rows = [...counted.map(row), ...next.slice(0, 5).map((t) => line('', '→', 'Next', \`<a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b> \${E(short(t.title, 60))}</a>\${t.wave ? \` <span class="small">\${E(short(t.wave, 16))}</span>\` : ''}\`))];
-  const held = heldWave(S), notes = all.filter((a) => !counted.includes(a));
-  const patterns = on(S, 'knowledge') ? arr(mod(S, 'knowledge').patterns).filter((p) => num(p.count) > 1) : [];
-  const recurring = patterns.length ? \`<div class="small foot-note ruled">Recurring: \${patterns.slice(0, 5).map((p) => \`\${E(p.pattern)} ×\${num(p.count)}\`).join(' · ')}</div>\` : '';
-  return card('Attention and next', (counted.length ? \`<div class="small"\${tells(says)}>\${needWords(n)}</div>\${aside(says)}\` : '<div class="empty">✓ Clear</div>')
-    + (rows.length ? kinds(rows) : '')
-    + (next.length ? \`<div class="small foot-note">\${plural(next.length, 'task')} ready · <a href="#/board">Board →</a></div>\` : held ? heldBack(held) : empty('Nothing is ready. File work with', HINT.task))
-    + (notes.length ? \`<div class="fold">\${folding(ui, 'ov.notes', 'h4', 'Notes', String(notes.length), kinds(notes.map(row)), false)}</div>\` : '') + recurring);
+const SEV = { stop: ['red', '✕'], warn: ['amber', '!'], info: ['blue', 'i'] };
+const line = (cls, glyph, type, what) => \`<tr><td><span class="sev \${cls}" aria-hidden="true">\${glyph}</span> \${E(type)}</td><td>\${what}</td></tr>\`;
+const kinds = (rows) => \`<table class="kinds"><thead class="sr"><tr><th scope="col">Type</th><th scope="col">What</th></tr></thead><tbody>\${rows.join('')}</tbody></table>\`;
+/** One thing that wants someone: its type, what it is on, and why. A run that failed brings the command that collects it. */
+function wants(S, a) {
+  const [cls, glyph] = SEV[a.tone] ?? SEV.info, task = byId(S).get(str(a.id)), run = on(S, 'runs') ? arr(mod(S, 'runs').failed).find((r) => str(r?.id) && r.id === a.id) : null;
+  const href = run ? '' : str(a.href).startsWith('#/') ? str(a.href) : task ? taskHref(a.id) : '';
+  return line(cls, glyph, str(a.type), task?.title ? \`<a href="\${E(href)}"><b>\${E(a.id)}</b> \${E(short(task.title, 60))}</a><div class="small">\${E(short(reason(a), 110))}</div>\${a.type === 'Blocked' ? answerWith(S, task) : ''}\`
+    : \`\${href ? \`<a href="\${E(href)}">\${E(short(a.why, 110))}</a>\` : E(short(a.why, 110))}\${run?.collect ? \`<div class="small"><code>\${E(run.collect)}</code></div>\` : ''}\`);
+}
+
+/** What only the owner can settle. It is why the page is opened, so it comes first. */
+function needsYou(S) {
+  const mine = needsOwner(S), { n, says } = needs(S);
+  return card(\`Needs you\${n ? \` <span class="aside num"\${tells(says)}>\${n}</span>\` : ''}\`, (mine.length ? kinds(mine.map((a) => wants(S, a))) : '<div class="empty">✓ Nothing needs you</div>') + aside(says));
+}
+
+/** How many ready tasks are named before the rest are left to the Board. */
+const READY_SHOWN = 5;
+/** What the agents take next: what is wrong or waits for a grade, then the work that is ready, in the order the owner's focus gives it. */
+function upNext(S) {
+  const tasks = byId(S), ready = arr(S.next).map((id) => tasks.get(str(id))).filter(Boolean), held = heldWave(S), more = ready.length - READY_SHOWN;
+  const rows = [...needing(S).map((a) => wants(S, a)), ...ready.slice(0, READY_SHOWN).map((t) => line('', '→', 'Ready', \`<a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b> \${E(short(t.title, 60))}</a>\${t.wave ? \` <span class="small">\${E(short(t.wave, 16))}</span>\` : ''}\`))];
+  return card('Next', (S.focus?.text ? \`<div class="small"><b>Focus:</b> \${E(S.focus.text)}</div>\` : '') + (rows.length ? kinds(rows) : '')
+    + (more > 0 ? \`<div class="small foot-note"><a href="#/board">\${more} more on the Board →</a></div>\` : ready.length ? '' : held ? heldBack(held) : empty('Nothing is ready. File work with', HINT.task)));
 }
 
 /** What the project is measured on, and where each count stands. */
@@ -8796,30 +8782,31 @@ const claimed = (S) => tasksOf(S).filter((t) => t.claim && t.status !== 'dropped
  *  is there and what shows \`otherwise\`. */
 export const TILES = [
   { draw: targetTile, when: (S) => on(S, 'journey') && capsOf(S).some((c) => num(c.total) > 0), otherwise: progressTile },   // tasks name a capability
-  { draw: trustTile, when: (S) => on(S, 'recheck') && claimed(S).length > 0, otherwise: needsTile },
+  { draw: trustTile, when: (S) => on(S, 'recheck') && claimed(S).length > 0 },
   { draw: velocityTile },
   { draw: budgetTile, when: (S) => on(S, 'spend') },
 ];
 
 export default function overview(S, ui) {
   const tiles = TILES.map((t) => (!t.when || t.when(S) ? t.draw : t.otherwise)).filter(Boolean).map((draw) => draw(S, ui));
-  const first = byId(S).get(str(arr(S.next)[0]));
-  const lead = S.focus?.text ? \`Focus · \${str(S.focus.text)}\` : first ? \`Next · \${str(first.id)} \${str(first.title)}\` : '';
-  // The project opens its own page: its name, and what it is for when the owner has said so.
-  const purpose = str(S.north_star?.statement);
-  const phase = on(S, 'standards') ? obj(mod(S, 'standards').stage) : {};
-  return \`<div class="hero"><h2>\${E(str(S.name))}</h2>\${purpose ? \`<p>\${E(purpose)}</p>\` : ''}</div><div class="title"><h2>Overview</h2>\${phase.name ? \`<span class="pill" title="\${E(phase.why)}">Stage · \${E(phase.name)}</span>\` : ''}\${lead ? \`<span class="pill lead" title="\${E(lead)}">\${E(short(lead, 90))}</span>\` : ''}</div>
-<div class="stack">\${S.owner || !S.name ? '' : \`<div class="small">\${E(NOT_PROTECTED)}</div>\`}\${running(S, ui)}<div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
-\${on(S, 'standards') ? goals(S) : ''}\${todo(S, ui)}</div>\`;
+  return \`<div class="stack">\${needsYou(S)}\${upNext(S)}\${running(S, ui)}<div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
+\${on(S, 'standards') ? goals(S) : ''}\${S.owner || !S.name ? '' : \`<div class="small">\${E(NOT_PROTECTED)}</div>\`}</div>\`;
 }
 `,
-  "pages/rules.js": `import { E, arr, obj, num, plural, day, ago, stamp, std, locked, title, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed } from '../lib.js';
+  "pages/pitch.js": `// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess.
+import { E, obj, card, cmd, HINT } from '../lib.js';
 
-export function northStar(S) {
+const notYet = (question, how = '') => card('', \`<div class="empty">Not defined yet. \${E(question)}\${how}</div>\`);
+
+export function pitch(S) {
   const n = obj(S.north_star);
-  if (!n.statement && !n.positioning) return '';
-  return card('North star', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`);
+  return (n.statement || n.positioning ? card('', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`) : notYet('Why does this project exist?', \` Open a version with \${cmd(HINT.draft)} say it in its north-star.yaml, then \${cmd(HINT.release)}\`));
 }
+
+export const domain = () => notYet('What world is this project in?');
+`,
+  "pages/rules.js": `import { E, arr, obj, num, plural, day, ago, stamp, std, locked, controls, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed, on } from '../lib.js';
+import { approach } from './standards.js';
 
 /** Whether the rules can still change: who locked the project and with which decision, or the stage it has reached and why. */
 function lock(S) {
@@ -8842,8 +8829,7 @@ function ownerKey(S) {
 function exceptions(S, ui) {
   const list = arr(S.exceptions).filter(Boolean);
   if (!list.length) return '';
-  return card('Exceptions', labelled(['Task', 'Rule', 'Why', 'By', 'Evidence', 'When'], list.map((x) => \`<tr><td>\${x.task ? \`<b>\${taskLink(S, x.task)}</b>\` : '—'}</td><td><span class="chip">\${E(x.rule)}</span></td><td class="wrap">\${E(x.text)}</td><td class="small">\${E(x.who ?? '')}\${notSigned(x) ? \`<div>\${notSigned(x)}</div>\` : ''}</td><td class="small wrap">\${arr(x.evidence).map(evidenceLink).join(', ') || '—'}</td><td class="small nw" title="\${E(stamp(x.ts))}">\${E(ago(x.ts, obj(ui).now))}</td></tr>\`))
-    + '<div class="small foot-note">An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</div>');
+  return card('Exceptions', labelled(['Task', 'Rule', 'Why', 'By', 'Evidence', 'When'], list.map((x) => \`<tr><td>\${x.task ? \`<b>\${taskLink(S, x.task)}</b>\` : '—'}</td><td><span class="chip">\${E(x.rule)}</span></td><td class="wrap">\${E(x.text)}</td><td class="small">\${E(x.who ?? '')}\${notSigned(x) ? \`<div>\${notSigned(x)}</div>\` : ''}</td><td class="small wrap">\${arr(x.evidence).map(evidenceLink).join(', ') || '—'}</td><td class="small nw" title="\${E(stamp(x.ts))}">\${E(ago(x.ts, obj(ui).now))}</td></tr>\`)));
 }
 
 /** What the owner types to make a rule strict, citing its warnings. No agent is offered it by the command line. */
@@ -8855,12 +8841,11 @@ export default function rules(S, ui) {
   const chips = (list) => list.map((x) => \`<span class="chip">\${E(x)}</span>\`).join('');
   const hard = card('Enforced', \`<h4>From day one · \${dayOne.length}</h4>\${dayOne.length ? chips(dayOne) : '<div class="small">none listed</div>'}<h4>By decision · \${enforced.length}</h4>\${enforced.length ? chips(enforced) : '<div class="small">none yet: a decision citing warnings turns a rule on</div>'}\`);
   const rows = warnings.map((w) => \`<tr><td><b>\${E(w.rule)}</b></td><td class="num">\${num(w.count)}</td><td class="wrap">\${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">\${E(w.text ?? '')}\${w.fix ? \`<div class="small">Fix: \${E(w.fix)}</div>\` : ''}</td><td>\${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}\${w.ready && arr(w.cite).length && !locked(S) ? \`<div class="small">The owner turns it on, in their own terminal: \${typed(enforce(w))}</div>\` : ''}</td></tr>\`);
-  const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>')
-    + \`<div class="small foot-note">A rule in warn mode lets the work through and records why. After it warns on \${plural(num(r.ready_after, 3), 'separate task')} it is ready to enforce.</div>\`);
-  return title('Rules') + \`<div class="stack">\${northStar(S)}<div class="grid halves">\${five}\${hard}</div><div class="grid halves">\${ownerKey(S)}\${lock(S)}</div>\${warn}\${exceptions(S, ui)}</div>\`;
+  const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>'));
+  return controls(dayOne.length + enforced.length ? \`\${plural(dayOne.length + enforced.length, 'rule')} enforced\` : '') + \`<div class="stack"><div class="grid halves">\${five}\${hard}</div><div class="grid halves">\${ownerKey(S)}\${lock(S)}</div>\${on(S, 'standards') ? approach(S) : ''}\${warn}\${exceptions(S, ui)}</div>\`;
 }
 `,
-  "pages/spend.js": `import { E, arr, num, isNum, str, short, money, count, costOf, PRICE, day, ms, mod, budget, tasksOf, taskLink, title, card, table, bar, empty, fold, folding, CLOSED_SHOWN, HINT, tells, aside } from '../lib.js';
+  "pages/spend.js": `import { E, arr, num, isNum, str, short, money, count, costOf, PRICE, day, ms, mod, budget, tasksOf, taskLink, controls, card, table, bar, empty, fold, folding, CLOSED_SHOWN, HINT, tells, aside, switcher } from '../lib.js';
 
 /** Words for the latest day of spend, from the series, so the label can never claim a window it did not measure. */
 export function latestSpend(S, ui) {
@@ -8880,7 +8865,7 @@ function chart(series, guard, narrow) {
   const X = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((W - L - R) * (t - t0)) / (t1 - t0)), Y = (v) => H - B - ((H - T - B) * v) / max;
   const line = pts.map((r) => \`\${X(r.t).toFixed(1)},\${Y(r.cum).toFixed(1)}\`).join(' ');
   const grid = [0, 0.5, 1].map((f) => { const v = (max / 1.08) * f; return \`<line class="grid" x1="\${L}" x2="\${W - R}" y1="\${Y(v).toFixed(1)}" y2="\${Y(v).toFixed(1)}"/><text x="\${L - 8}" y="\${(Y(v) + 4).toFixed(1)}" text-anchor="end">\${E(money(v))}</text>\`; }).join('');
-  const guardLine = guard === null ? '' : \`<line x1="\${L}" x2="\${W - R}" y1="\${Y(guard).toFixed(1)}" y2="\${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="\${W - R}" y="\${(Y(guard) - 6).toFixed(1)}" text-anchor="end">guard \${E(money(guard))}</text>\`;
+  const guardLine = guard === null ? '' : \`<line x1="\${L}" x2="\${W - R}" y1="\${Y(guard).toFixed(1)}" y2="\${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="\${W - R}" y="\${(Y(guard) - 6).toFixed(1)}" text-anchor="end">limit \${E(money(guard))}</text>\`;
   const dots = pts.map((r) => \`<g class="pt"><circle class="hit" cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="12"/><circle cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="4" fill="var(--accent)"/><title>\${E(r.date)} · \${E(money(r.usd))} that day · \${E(money(r.cum))} in total</title></g>\`).join('');
   return \`<div class="xscroll"><svg class="chart" viewBox="0 0 \${W} \${H}" width="100%" role="img" aria-label="Cumulative spend by day">\${grid}\${guardLine}<polyline points="\${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>\${dots}<text x="\${L}" y="\${H - 8}">\${E(pts[0].date)}</text>\${t1 !== t0 ? \`<text x="\${W - R}" y="\${H - 8}" text-anchor="end">\${E(pts[pts.length - 1].date)}</text>\` : ''}</svg></div>\`;
 }
@@ -8895,12 +8880,12 @@ const grouped = (first, rows, name) => (rows.length ? table([first, 'Tokens', 'C
 
 export default function spend(S, ui) {
   const s = mod(S, 'spend'), { spent, uncosted, reserved, guard, left, says } = budget(S);
-  const tile = (name, big, note, what) => card(E(name), \`<div class="big num"\${tells(what)}>\${E(big)}</div><div class="small">\${E(note)}</div>\${aside(what)}\`);
+  const tile = (name, big, what, note = '') => card(E(name), \`<div class="big num"\${tells(what)}>\${E(big)}</div>\${note ? \`<div class="small">\${E(note)}</div>\` : ''}\${aside(what)}\`);
   const tiles = \`<div class="grid tiles n4">
-\${tile('Spent', spent, [spent === 'unknown' ? '' : latestSpend(S, ui), uncosted].filter(Boolean).join(' · '), says.total)}
-\${tile('Guard', money(guard), guard === null ? 'no spending limit set' : 'the spending limit', says.guard)}
-\${tile('Reserved', money(reserved), 'held by open plan lines', says.reserved)}
-\${tile(left < 0 ? 'Over guard' : 'Left', left === null ? '—' : money(Math.abs(left)), left === null ? 'set a guard to see what is left' : uncosted ? 'guard minus recorded costs and reserved' : 'guard minus spent and reserved', says.left)}</div>\`;
+\${tile('Spent', spent, says.total, spent === 'unknown' ? '' : latestSpend(S, ui))}
+\${tile('Limit', guard === null ? 'not set' : money(guard), says.guard)}
+\${tile('Reserved', money(reserved), says.reserved)}
+\${tile(left < 0 ? 'Over limit' : 'Left', left === null ? '—' : money(Math.abs(left)), says.left)}</div>\`;
   const vendors = [...arr(s.by_vendor)].sort((a, b) => num(b.usd) - num(a.usd)), vmax = Math.max(0.000001, ...vendors.map((v) => num(v.usd)));
   const byVendor = card('By vendor', vendors.length ? vendors.map((v) => \`<div class="vrow"><div class="split"><span>\${E(v.vendor || 'unnamed')}</span><span class="num">\${E(money(v.usd))}</span></div>\${bar([[(100 * num(v.usd)) / vmax, 'var(--accent)']])}</div>\`).join('') : empty('No vendor yet. Record a cost with', HINT.cost));
   const waves = arr(s.by_wave);
@@ -8921,14 +8906,15 @@ export default function spend(S, ui) {
   const byTask = fold(ui, 'spend.tasks', 'By task', String(rows.length), grouped('Task', rows, (n) => (titles.has(n) ? \`<b>\${taskLink(S, n)}</b> \${E(short(titles.get(n), 60))}\` : E(n === 'unknown' ? 'no task' : n))), rows.length <= TASKS_SHOWN);
   // Those left out of the sum are named, the first of them where there are many.
   const none = arr(s.uncosted_tasks), named = none.slice(0, NAMED).map((id) => taskLink(S, id)).join(', ');
-  const note = uncosted ? \`<div class="small foot-note">\${E(uncosted)}: unknown, not $0.\${named ? \` No recorded cost: \${named}\${none.length > NAMED ? \` and \${none.length - NAMED} more\` : ''}\` : ''}</div>\` : '';
-  const sub = spent === 'unknown' ? \`spent unknown\${guard === null ? '' : \`, guard \${money(guard)}\`}\` : guard === null ? \`\${spent} spent\` : \`\${spent} of \${money(guard)} guard\`;
-  return title('Spend', sub) + \`<div class="stack">\${tiles}\${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}<div class="grid halves">\${byVendor}\${byWave}</div><div class="grid halves">\${byModel}\${byPrice}</div>\${byTask}\${note}</div>\`;
+  const note = uncosted ? \`<div class="small foot-note">\${E(uncosted)}\${named ? \`: \${named}\${none.length > NAMED ? \` and \${none.length - NAMED} more\` : ''}\` : ''}. Unknown, not $0.</div>\` : '';
+  const sub = spent === 'unknown' ? \`spent unknown\${guard === null ? '' : \`, limit \${money(guard)}\`}\` : guard === null ? \`\${spent} spent\` : \`\${spent} of \${money(guard)} limit\`;
+  const shown = ui.view === 'vendor' ? byVendor : ui.view === 'model' ? \`<div class="grid halves">\${byModel}\${byPrice}</div>\` : byWave;
+  return controls(sub, '', switcher('spend', ui)) + \`<div class="stack">\${tiles}\${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}\${shown}\${byTask}\${note}</div>\`;
 }
 `,
-  "pages/standards.js": `// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: the
-// principles, the stack with one part to an area, and the practices each part is held to.
-import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, title, card, fold, labelled, empty, cmd, HINT, badge, taskBadge, tells, aside, tally, notSigned, REPLACE, replaceWith, typed } from '../lib.js';
+  "pages/standards.js": `// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: one
+// part to an area, and the practices each part is held to.
+import { E, arr, obj, num, str, short, plural, ago, day, stamp, on, mod, tasksOf, taskLink, std, locked, partsOf, inForce, builtHref, builtOn, partLink, partNote, goalLink, waveLink, decisionLink, at, goalMet, isNone, evidenceLink, webLink, shq, controls, card, fold, labelled, empty, cmd, HINT, badge, taskBadge, tells, aside, tally, notSigned, REPLACE, replaceWith, rowId, typed } from '../lib.js';
 
 const CONFIDENCE = { here: ['good', 'Proven here'], elsewhere: ['info', 'Proven elsewhere'], new: ['warn', 'New: try it first'] };
 const cell = (label, value) => (value ? \`<div><h4>\${label}</h4>\${value}</div>\` : '');
@@ -8960,21 +8946,23 @@ function goalCard(S, g, ui) {
   const behind = g.now ? [g.by ? \`counted by \${E(g.by)}\` : '', g.measured ? E(day(g.measured)) : ''].filter(Boolean).join(' · ') + (proof ? \`<div class="small">\${proof}</div>\` : '') : '';
   const movers = [['Parts', parts.map((p) => partLink(p) + partNote(S, p)).join(' · ')], ['Waves', waves.map((w) => waveLink(w.id, w.title)).join(', ')],
     ['Tasks', work.total ? \`<span\${tells(work.says)}>\${work.passed} of \${work.total} passed</span> <span class="small">\${work.tasks.map((id) => taskLink(S, id)).join(', ')}</span>\${aside(work.says)}\` : '']].filter(([, x]) => x);
-  return card(\`<b>\${E(g.id)}</b> \${E(g.text)} <span class="aside">\${goalMet(g) || (g.now ? '' : badge('quiet', 'not measured yet'))}</span>\`,
+  return card(\`\${rowId('goals', g.id, ui)} \${E(g.text)} <span class="aside">\${goalMet(g) || (g.now ? '' : badge('quiet', 'not measured yet'))}</span>\`,
     \`<div class="handoff">\${cell('Counted', \`<div>\${E(g.measure)}</div>\`)}\${cell('Now', \`<div>\${g.now ? \`<b>\${E(g.now)}</b>\` : '<span class="faint">—</span>'}</div>\`)}\${cell('Target', \`<div>\${E(g.target)}</div>\`)}\${cell('Behind the count', behind && \`<div>\${behind}</div>\`)}</div>
-<div class="ruled"><h4>Moved by</h4>\${movers.length ? lines(movers.map(([name, list]) => \`<span class="small">\${name}</span> \${list}\`)) : '<div class="faint">nothing yet</div>'}</div>\${replaceWith(S, ui, g.id, REPLACE.goal(S, g))}\`, \` data-goal="\${E(g.id)}"\${at(g.id, open)}\`);
+<div class="ruled"><h4>Moved by</h4>\${movers.length ? lines(movers.map(([name, list]) => \`<span class="small">\${name}</span> \${list}\`)) : '<div class="faint">nothing yet</div>'}</div>\${replaceWith(ui, g.id, REPLACE.goal(S, g))}\`, \` data-goal="\${E(g.id)}"\${at(g.id, open)}\`);
 }
 
 export function goals(S, ui) {
   const all = arr(std(S).goals), live = inForce(all), gone = all.filter((g) => g && g.superseded && !g.proposed);
-  return title('Goals', 'What must be true, how it is counted, and what moves it')
+  return controls(live.length ? plural(live.length, 'goal') : '')
     + \`<div class="stack">\${live.length ? live.map((g) => goalCard(S, g, ui)).join('') : card('', locked(S) ? empty('No goal. The project is locked, so its rules do not change.', '') : empty('No goal yet. Say what must be true, and how it is counted:', HINT.goal))}\${waiting(S, 'goals')}\${gone.length
       ? fold(ui, 'go.gone', 'No longer aimed at', String(gone.length), labelled(['', 'What had to be true', 'Counted', 'Target'], gone.map((g) => \`<tr class="superseded"><td><b>\${E(g.id)}</b>\${replacedBy(g)}</td><td class="wrap">\${E(g.text)}</td><td class="wrap">\${E(g.measure)}</td><td>\${E(g.target)}</td></tr>\`)), false) : ''}</div>\`;
 }
 
 // ---------- Stack ----------
 
-function approach(S, a) {
+/** How the project does things, for the Rules page. */
+export function approach(S) {
+  const a = std(S).approach ? obj(std(S).approach) : null;
   if (!a) return card('Principles and approach', locked(S) ? empty('Not stated. The project is locked, so its rules do not change.', '') : empty('Not stated yet. Say how it will be done, and how you will know:', HINT.approach));
   const [tone, word] = CONFIDENCE[a.confidence] ?? ['quiet', 'Not stated'], principles = arr(a.principles);
   return card('Principles and approach', \`\${principles.length ? \`<ol class="five">\${principles.map((p) => \`<li>\${E(p)}</li>\`).join('')}</ol>\` : ''}<div class="handoff\${principles.length ? ' ruled' : ''}">\${cell('How', \`<div>\${E(a.text)}</div>\`)}\${cell('Tests', \`<div>\${E(a.tests)}</div>\`)}\${cell('Confidence', \`<div>\${badge(tone, word)}</div>\`)}\${cell('Not decided', lines(arr(a.unknown).map(E)) || '<div class="faint">Nothing open</div>')}</div>\`);
@@ -8984,7 +8972,7 @@ const areaName = (a) => (a === 'all' ? 'Every task' : a === 'ui' || a === 'ai' ?
 /** How a practice has done: first-time passes when it has been judged, where it came from when it has not, and the tasks that broke it. */
 const record = (S, p) => [num(p.judged) ? \`\${num(p.first)} of \${plural(num(p.judged), 'task')} passed first time\` : E(p.basis), arr(p.broken).length ? \`broken on \${arr(p.broken).map((t) => taskLink(S, t)).join(', ')}\` : ''].filter(Boolean).join(' · ');
 const origin = (S, p) => (!p.from ? '' : \`<div class="small">from \${/^K/.test(str(p.from)) ? \`lesson \${on(S, 'knowledge') ? \`<a href="#/lessons">\${E(p.from)}</a>\` : E(p.from)}\` : taskLink(S, p.from)}</div>\`);
-const practiceTable = (S, ui, list, open) => labelled(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}\${at(p.id, open)}><td><b>\${E(p.id)}</b>\${p.superseded ? replacedBy(p) : ''}</td><td class="wrap">\${E(p.text)}\${origin(S, p)}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(S, p)}\${p.superseded ? '' : replaceWith(S, ui, p.id, REPLACE.practice(S, p))}</td></tr>\`));
+const practiceTable = (S, ui, list, back = '', open = str(obj(ui).open)) => labelled(['', 'Practice', 'Check', 'Record'], list.map((p) => \`<tr\${p.superseded ? ' class="superseded"' : p.id === open ? ' class="on"' : ''}\${at(p.id, open)}><td>\${p.superseded ? \`<b>\${E(p.id)}</b>\${replacedBy(p)}\` : rowId('built', p.id, ui, back)}</td><td class="wrap">\${E(p.text)}\${origin(S, p)}</td><td class="wrap small">\${E(p.check)}</td><td class="small">\${record(S, p)}\${p.superseded ? '' : replaceWith(ui, p.id, REPLACE.practice(S, p))}</td></tr>\`));
 
 /** A source the ledger saved a copy of says so, with the note typed beside it. */
 function sourceLines(S, p) {
@@ -9006,7 +8994,7 @@ function detail(S, ui, p) {
   const tasks = tasksOf(S).filter((t) => arr(p.tasks).includes(t.id)).map((t) => { const started = arr(t.parts).find((x) => x?.area === p.area); return \`\${taskLink(S, t.id)} \${E(short(t.title, 70))} \${taskBadge(t)}\${started && started.current === false ? \` <span class="small">started on \${E(builtOn(started))}</span>\` : ''}\`; });
   return card(\`<span class="split"><span>\${E(\`\${str(p.area)}: \${builtOn(p)}\`)}</span><a href="#/built">Close</a></span>\`,
     \`<div class="handoff">\${cell('Why', why)}\${cell('Turned down', lines(turnedDown(p.over)))}\${cell('Source', lines(sourceLines(S, p)))}\${cell('For', lines(arr(p.goals).map((id) => \`\${goalLink(id)} \${E(goalText(S, id))}\`)))}\${cell('Waves', arr(p.waves).map((w) => waveLink(w, arr(S.waves).find((x) => x?.id === w)?.title)).join(', '))}\${cell('Proposed', lines(proposed))}\${cell('Earlier', lines(earlier))}\${cell('Also decided', lines(also))}</div>
-\${mine.length ? \`<h4>Held to</h4>\${practiceTable(S, ui, mine)}\` : ''}\${tasks.length ? \`<h4>Built on it</h4>\${lines(tasks)}\` : ''}\${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}\`, at(p.area, p.area));
+\${mine.length ? \`<h4>Held to</h4>\${practiceTable(S, ui, mine, p.area)}\` : ''}\${tasks.length ? \`<h4>Built on it</h4>\${lines(tasks)}\` : ''}\${!mine.length && !tasks.length && !why ? '<div class="faint">Nothing is recorded for this area yet.</div>' : ''}\`, at(p.area, p.area));
 }
 
 const goalText = (S, id) => str(arr(std(S).goals).find((g) => g?.id === id)?.text);
@@ -9050,30 +9038,31 @@ export function sourcesCard(S, ui, heading, items) {
   if (!all.length) return card(heading, empty('No sources yet. Record one with', HINT.source));
   if (!items.length) return '';
   const rows = [...items].sort((a, b) => str(b?.ts).localeCompare(str(a?.ts))).map((x) => \`<tr><td class="wrap url">\${x?.url ? webLink(x.url) : '—'}\${x?.note ? \`<div class="small">\${E(x.note)}</div>\` : ''}</td><td>\${x?.hash ? \`<code title="\${E(x.hash)}">\${E(short(x.hash, 20))}</code>\` : '—'}</td><td>\${x?.task ? taskLink(S, x.task) : '—'}</td><td class="small nw" title="\${E(stamp(x?.ts))}">\${E(ago(x?.ts, obj(ui).now))}</td></tr>\`);
-  return card(heading, labelled(['Address', 'Content hash', 'Task', 'When'], rows) + \`<div class="small foot-note">A content hash is recorded once; a duplicate is refused.\${total > all.length ? \` The newest \${all.length} of \${plural(total, 'source')} are kept in view.\` : ''}</div>\`);
+  return card(heading, labelled(['Address', 'Content hash', 'Task', 'When'], rows) + (total > all.length ? \`<div class="small foot-note">The newest \${all.length} of \${plural(total, 'source')} are kept in view.</div>\` : ''));
 }
 
 export function built(S, ui) {
   const m = std(S), parts = partsOf(S), open = str(obj(ui).open), all = arr(m.practices), live = inForce(all), gone = all.filter((p) => p && p.superseded && !p.proposed);
-  const shown = parts.find((p) => p.area === open), none = parts.filter((p) => p.state === 'none');
+  const shown = parts.find((p) => p.area === open) ?? parts.find((p) => open && arr(p.practices).includes(open)), none = parts.filter((p) => p.state === 'none');
   const at = (list) => (shown && list.includes(shown) ? detail(S, ui, shown) : '');
   // Practices that belong to no part: those every task is held to, then those of an area nothing is built in yet.
   const loose = [...new Set(live.map((p) => str(p.area)))].filter((a) => !parts.some((p) => p.area === a)).sort((a, b) => (b === 'all') - (a === 'all') || a.localeCompare(b));
   const also = (none.length ? card('', labelled(['Part', 'Built on', 'For', 'Why', 'Practices'], none.map((p) => \`\${rowHead(p, open)}<td class="nw">no tool needed</td><td>\${goalsOf(S, p)}</td><td class="wrap">\${E(p.why)}</td><td class="num">\${arr(p.practices).length}</td></tr>\`))) : '') + at(none)
-    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, \`st.\${a}\`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, ui, mine, open), named || a === 'all' || loose.length < 4); }).join('');
+    + loose.map((a) => { const mine = live.filter((p) => str(p.area) === a), named = mine.some((p) => p.id === open); return fold(named ? { ...ui, folds: {} } : ui, \`st.\${a}\`, areaName(a), plural(mine.length, 'practice'), practiceTable(S, ui, mine), named || a === 'all' || loose.length < 4); }).join('');
   const cited = new Set(parts.flatMap((p) => arr(p.sources)));
-  return title('Stack', 'The principles, the stack, and the practices each part is held to')
-    + \`<div class="stack">\${waiting(S, 'all')}\${approach(S, m.approach ? obj(m.approach) : null)}\${stack(S, parts, open)}\${at(parts.filter((p) => p.state !== 'none'))}\${also ? \`<h3 class="sech">Also held to</h3>\${also}\` : ''}\${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}\${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}\${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, ui, gone), false) : ''}</div>\`;
+  return controls(parts.length ? plural(parts.length, 'part') : '')
+    + \`<div class="stack">\${waiting(S, 'all')}\${stack(S, parts, open)}\${at(parts.filter((p) => p.state !== 'none'))}\${also ? \`<h3 class="sech">Also held to</h3>\${also}\` : ''}\${live.length ? '' : card('Practices', locked(S) ? empty('None held. The project is locked, so its rules do not change.', '') : empty('None held yet. Start from a tested few:', HINT.standards))}\${on(S, 'sources') ? sourcesCard(S, ui, cited.size ? 'Other sources' : 'Sources', arr(mod(S, 'sources').items).filter((x) => !cited.has(x?.url))) : ''}\${gone.length ? fold(ui, 'st.gone', 'No longer held', String(gone.length), practiceTable(S, ui, gone), false) : ''}</div>\`;
 }
 `,
-  "pages/timeline.js": `import { E, arr, obj, num, isNum, str, short, stamp, ms, dur, money, count, on, mod, tasksOf, taskHref, title, card, table, plural, empty, HINT, CLOSED_SHOWN, sentences, aside, tells, tally } from '../lib.js';
+  "pages/timeline.js": `import { E, arr, obj, num, isNum, str, short, stamp, ms, dur, money, count, on, mod, tasksOf, taskHref, controls, card, table, plural, empty, HINT, CLOSED_SHOWN, sentences, aside, tells, tally, switcher, picker, chosen } from '../lib.js';
+import waves, { waveOptions, shows } from './waves.js';
 
 /** A lane's colour; a lane with none is grey. The names come from the one list of lanes. */
 const SWATCH = { passed: 'var(--good)', in_progress: 'var(--wip)', awaiting: 'var(--q3)', needs: 'var(--amber)' };
 const key = (colour, name) => \`<span><i style="background:\${colour}"></i>\${E(name)}</span>\`;
 
 /** Waves, their tasks and the runs on one time axis. Idle gaps longer than two hours are compressed. */
-function gantt(S, ui) {
+function gantt(S, ui, filter) {
   const open = new Set(arr(ui.tlOpen)), built = ms(S.built) ?? ui.now, rows = [];
   const work = tasksOf(S).filter((t) => t.status !== 'dropped');      // dropped work is not waiting to be started
   const span = (t) => {
@@ -9095,15 +9084,17 @@ function gantt(S, ui) {
   };
   const line = (t) => { const s = span(t); return s && { label: \`\${str(t.id)} \${str(t.title)}\`, start: s[0], end: s[1], color: color(t), href: taskHref(t.id), thin: true, tip: \`\${str(t.id)} · \${str(t.label)}\` }; };
   // Many closed waves are one row, which opens to the waves themselves.
-  const shut = arr(S.waves).filter((w) => w.status === 'closed'), many = shut.length > CLOSED_SHOWN, inside = [];
-  for (const w of arr(S.waves)) {
+  const shut = arr(S.waves).filter((w) => w.status === 'closed'), many = shut.length > CLOSED_SHOWN && filter === 'all', inside = [];
+  for (const w of arr(S.waves).filter((x) => shows(filter, x))) {
     const ts = work.filter((t) => arr(w.tasks).includes(t.id));
     const tint = w.status === 'closed' ? COLOR.passed : ts.some((t) => t.lane === 'needs') ? COLOR.needs : ts.some((t) => ['in_progress', 'awaiting', 'passed'].includes(t.lane)) ? COLOR.in_progress : 'var(--idle)';
     group(w.id, \`\${str(w.id)} \${str(w.title)}\`, \`\${tally(S, 'waves', w.id).passed} of \${tally(S, 'waves', w.id).total}\`, ts.map(line).filter(Boolean), tint, str(w.goal || w.title), tally(S, 'waves', w.id).says, many && w.status === 'closed' ? inside : rows);
   }
   if (inside.length) group('~closed', 'Closed waves', plural(shut.length, 'wave'), inside.map((r) => (r.wave ? { ...r, within: true } : r)), COLOR.passed, 'Waves closed by a ceremony');
+  if (filter !== 'all' && !rows.length) return '<div class="empty">No wave matches this filter.</div>';
+  // What is in no wave, and the runs, belong to the whole picture.
   const loose = work.filter((x) => !arr(S.waves).some((w) => arr(w.tasks).includes(x.id)));
-  group('~none', 'Not in a wave', plural(tally(S, 'waves', '~none').total, 'task'), loose.map(line).filter(Boolean), 'var(--idle)', 'Tasks filed outside any wave', sentences(obj(S.counts).says, 'total'));
+  if (filter === 'all') group('~none', 'Not in a wave', plural(tally(S, 'waves', '~none').total, 'task'), loose.map(line).filter(Boolean), 'var(--idle)', 'Tasks filed outside any wave', sentences(obj(S.counts).says, 'total'));
   const r = mod(S, 'runs'), runs = [];
   for (const x of [...arr(r.recent), ...arr(r.running)].filter((v, i, a) => a.findIndex((o) => o.id === v.id) === i)) {
     const live = arr(r.running).find((o) => o.id === x.id);
@@ -9113,7 +9104,7 @@ function gantt(S, ui) {
     runs.push({ label: \`\${str(x.id)} \${str(x.what)}\`, start, end: Math.max(start, ms(x.ended) ?? built), color: bad ? 'var(--red)' : live ? COLOR.in_progress : COLOR.passed, bad, thin: true, href: x.task && tasksOf(S).some((t) => t.id === x.task) ? taskHref(x.task) : '', tip: \`\${str(x.id)} · \${live?.late ? 'late' : str(x.state ?? 'running')}\` });
   }
   const badRuns = runs.filter((x) => x.bad).length;
-  group('~runs', 'Runs', badRuns ? plural(badRuns, 'problem') : plural(runs.length, 'run'), runs, badRuns ? 'var(--red)' : 'var(--idle)', 'Work that runs elsewhere');
+  if (filter === 'all') group('~runs', 'Runs', badRuns ? plural(badRuns, 'problem') : plural(runs.length, 'run'), runs, badRuns ? 'var(--red)' : 'var(--idle)', 'Work that runs elsewhere');
   if (!rows.length) return on(S, 'runs') ? empty('No timeline yet. It draws from tasks and runs; record a run with', HINT.run) : empty('No timeline yet. It draws from tasks; file one with', HINT.task);
 
   const iv = rows.map((x) => [x.start, Math.max(x.end, x.start + 60000)]).sort((a, b) => a[0] - b[0]);
@@ -9175,16 +9166,20 @@ function typical(S) {
   const one = ([id, name, show, module]) => {
     if (module && !on(S, module)) return '';
     const x = obj(t[id]), says = str(obj(t.says)[id]);
-    return \`<div\${tells(says)}><h4>\${name}</h4><div class="big num">\${isNum(x.mid) ? E(show(x.mid)) : 'unknown'}</div><div class="small">\${num(x.n)} of \${of} recorded</div>\${aside(says)}</div>\`;
+    return \`<div\${tells(says)}><h4>\${name}</h4><div class="big num">\${isNum(x.mid) ? E(show(x.mid)) : 'unknown'}</div>\${num(x.n) < of ? \`<div class="small">\${num(x.n)} of \${of} recorded</div>\` : ''}\${aside(says)}</div>\`;
   };
-  return card('Typical finished task', \`<div class="grid tiles n4 records">\${RECORDS.map(one).join('')}</div><div class="small foot-note">The middle value of the \${plural(of, 'task')} passed so far. Past records only.</div>\`);
+  return card('Typical finished task', \`<div class="grid tiles n4 records">\${RECORDS.map(one).join('')}</div>\`);
 }
 
+/** What is left, and when. The waves are drawn on a time axis or listed; what is under them is the same either way. */
 export default function timeline(S, ui) {
-  return title('Timeline', 'Open a wave to see its tasks') + \`<div class="stack">\${card('', gantt(S, ui))}\${remaining(S)}\${typical(S)}</div>\`;
+  const options = waveOptions(S), filter = chosen('timeline', ui, options);
+  return controls(options.length ? plural(options.find(([id]) => id === filter)[2], 'wave') : '', picker('timeline', ui, 'Show waves', options), switcher('timeline', ui))
+    + \`<div class="stack">\${ui.view === 'list' ? waves(S, ui, filter) : card('', gantt(S, ui, filter))}\${remaining(S)}\${typical(S)}</div>\`;
 }
 `,
-  "pages/waves.js": `import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, title, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
+  "pages/waves.js": `// The list view of the Timeline: each wave with its state, its tasks and its spend, opened one at a time.
+import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
 
 const WORD = { open: 'Open', completed: 'Done, not closed', closed: 'Closed', none: 'Not in a wave' };
 const TONE = { open: 'live', completed: 'warn', closed: 'good', none: 'quiet' };
@@ -9224,26 +9219,30 @@ function closedRows(S, ui, list) {
   return [head, ...(open ? list.map((w) => row(S, ui, w, 'closed')) : [])];
 }
 
-export default function waves(S, ui) {
-  const all = arr(S.waves), filter = ui.waveFilter || 'all', spend = on(S, 'spend');
-  const kind = (w) => (w.status === 'closed' || w.status === 'completed' ? w.status : 'open');
+const kind = (w) => (w.status === 'closed' || w.status === 'completed' ? w.status : 'open');
+/** The choices both views of the Timeline are filtered by. */
+export const waveOptions = (S) => { const all = arr(S.waves); return all.length ? [['all', 'All waves', all.length], ...['open', 'completed', 'closed'].map((k) => [k, WORD[k], all.filter((w) => kind(w) === k).length])] : []; };
+/** Whether a wave is one the filter shows. */
+export const shows = (filter, w) => filter === 'all' || kind(w) === filter;
+
+/** The waves as a list. */
+export default function waves(S, ui, filter) {
+  const all = arr(S.waves), spend = on(S, 'spend');
   const loose = tasksOf(S).filter((t) => !all.some((w) => arr(w.tasks).includes(t.id)));
-  const select = \`<select data-act="wavefilter" aria-label="Show waves">\${['all', 'open', 'completed', 'closed'].map((k) => \`<option value="\${k}"\${k === filter ? ' selected' : ''}>\${k === 'all' ? 'All waves' : WORD[k]} (\${k === 'all' ? all.length : all.filter((w) => kind(w) === k).length})</option>\`).join('')}</select>\`;
   const head = \`<div class="wv wvh\${spend ? '' : ' nospend'}" aria-hidden="true"><span>State</span><span>Wave</span><span>Title</span><span>Tasks passed</span>\${spend ? '<span>Spend / budget</span>' : ''}<span>Last change</span></div>\`;
   const of = (k) => all.filter((w) => kind(w) === k && (filter === 'all' || filter === k));
   // Picked by the filter, the closed ones are what was asked for, so each is listed.
   const rows = [...['open', 'completed'].flatMap((k) => of(k).map((w) => row(S, ui, w, k))), ...(filter === 'all' ? closedRows(S, ui, of('closed')) : of('closed').map((w) => row(S, ui, w, 'closed')))];
   if (loose.length && filter === 'all') rows.push(row(S, ui, { id: '~none', title: 'Tasks filed outside any wave', tasks: loose.map((t) => t.id) }, 'none'));
   const nothing = !all.length ? card('', empty('No waves yet. Open one with', HINT.wave)) : !rows.length ? card('', '<div class="empty">No wave matches this filter.</div>') : '';
-  return title('Waves', 'Open a wave to see its tasks', all.length ? select : '') + nothing + (rows.length ? \`<div class="card waves\${spend ? '' : ' nospend'}">\${head}\${rows.join('')}</div>\` : '');
+  return nothing + (rows.length ? \`<div class="card waves\${spend ? '' : ' nospend'}">\${head}\${rows.join('')}</div>\` : '');
 }
 `,
   "render.js": `// Routes, navigation and the frame around a page, as pure functions of the view: no DOM, so node can test every one.
-import { E, arr, obj, num, str, short, plural, money, on, byId, card, cmd, needing, needs, needWords, heldWave, budget, tells, aside, sentences } from './lib.js';
+import { E, obj, num, str, plural, money, on, card, cmd, needs, budget, tells, aside, sentences } from './lib.js';
 import how from './pages/how.js';
 import overview from './pages/overview.js';
 import board from './pages/board.js';
-import waves from './pages/waves.js';
 import activity from './pages/activity.js';
 import spend from './pages/spend.js';
 import timeline from './pages/timeline.js';
@@ -9251,43 +9250,46 @@ import decisions from './pages/decisions.js';
 import { goals, built } from './pages/standards.js';
 import rules from './pages/rules.js';
 import lessons from './pages/lessons.js';
-import { journey, people } from './pages/journey.js';
+import journey from './pages/journey.js';
+import { pitch, domain } from './pages/pitch.js';
 import { taskDrawer, capDrawer } from './pages/drawer.js';
 
+/** Every page, in the order the panel shows them. \`promise\` is the one thing the page is for, said at its top. A page seen more than one way names its \`views\`, the first being how it starts; \`opens\` is
+ *  the view that shows one thing the address names. */
 export const PAGES = {
-  how: { title: 'How it works', group: 'guide', fn: how },
-  overview: { title: 'Overview', group: 'pipeline', fn: overview },
-  timeline: { title: 'Timeline', group: 'pipeline', fn: timeline },
-  board: { title: 'Board', group: 'pipeline', fn: board },
-  waves: { title: 'Waves', group: 'pipeline', fn: waves },
-  activity: { title: 'Activity', group: 'pipeline', fn: activity },
-  spend: { title: 'Spend', group: 'pipeline', module: 'spend', fn: spend },
-  goals: { title: 'Goals', group: 'value', module: 'standards', fn: goals },
-  journey: { title: 'Journey', group: 'value', module: 'journey', fn: journey },
-  people: { title: 'People', group: 'value', module: 'journey', fn: people },
-  built: { title: 'Stack', group: 'governance', module: 'standards', fn: built },
-  decisions: { title: 'Decisions', group: 'governance', fn: decisions },
-  lessons: { title: 'Lessons', group: 'governance', fn: lessons },
-  rules: { title: 'Rules', group: 'governance', fn: rules },
+  overview: { title: 'Overview', promise: 'See what needs you.', group: 'home', fn: overview },
+  board: { title: 'Board', promise: 'See where every task stands.', group: 'pipeline', fn: board },
+  activity: { title: 'Activity', promise: 'See everything that changed.', group: 'pipeline', fn: activity },
+  timeline: { title: 'Timeline', promise: 'See what is left, and when.', group: 'pipeline', fn: timeline, views: { chart: 'Chart', list: 'List' }, opens: 'list' },
+  spend: { title: 'Spend', promise: 'Know what the work costs.', group: 'pipeline', module: 'spend', fn: spend, views: { wave: 'Wave', model: 'Model', vendor: 'Vendor' } },
+  pitch: { title: 'Pitch', promise: 'Why this project exists.', group: 'foundation', fn: pitch },
+  domain: { title: 'Domain', promise: 'The world it lives in.', group: 'foundation', fn: domain },
+  journey: { title: 'Journey', promise: 'What people go through, step by step.', group: 'foundation', module: 'journey', fn: journey, views: { phases: 'Phases', people: 'People' } },
+  goals: { title: 'Goals', promise: 'Know if we are succeeding.', group: 'foundation', module: 'standards', fn: goals },
+  built: { title: 'Stack', promise: 'What it is built on, and why.', group: 'foundation', module: 'standards', fn: built },
+  lessons: { title: 'Lessons', promise: 'What we learned, so it is not repeated.', group: 'governance', fn: lessons },
+  decisions: { title: 'Decisions', promise: 'What we chose, and why.', group: 'governance', fn: decisions },
+  rules: { title: 'Rules', promise: 'What every agent must follow.', group: 'governance', fn: rules },
+  how: { title: 'How it works', promise: 'Agents are guided. Knowledge is never guessed.', group: 'guide', fn: how },
 };
-/** Addresses that were pages once still land where their content went. */
-const MOVED = { standards: 'built', assumptions: 'decisions', sources: 'built' };
-const pageId = (id) => { const now = Object.hasOwn(MOVED, id) ? MOVED[id] : id; return Object.hasOwn(PAGES, now) ? now : 'overview'; };
+const pageId = (id) => (Object.hasOwn(PAGES, id) ? id : 'overview');
 const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards', reports: 'Reports' };
 
 const ICON = (d, cls) => \`<svg class="\${cls}" viewBox="0 0 24 24" aria-hidden="true">\${d}</svg>\`;
 const CHEV = ICON('<path d="m9 6 6 6-6 6"/>', 'chev');
 export const GROUPS = [
-  { id: 'guide', title: 'Guide', icon: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>' },
+  { id: 'home', title: 'Overview', icon: '<path d="M4 11 12 4l8 7"/><path d="M6 9.500V20h12V9.500"/>' },
   { id: 'pipeline', title: 'Pipeline', icon: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H14a4 4 0 0 1 4 4v5.5"/>' },
-  { id: 'value', title: 'Value', icon: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12"/>' },
+  { id: 'foundation', title: 'Foundation', icon: '<path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M12 21 8 9l4-6 4 6-4 12"/>' },
   { id: 'governance', title: 'Governance', icon: '<path d="M12 3v18M7 21h10M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0z"/><path d="m19 7-3 6a3 3 0 0 0 6 0z"/>' },
+  { id: 'guide', title: 'How it works', icon: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>' },
 ];
 
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
-/** "#/board" is a page; "#/built/database" is that page with one part opened, and "#/waves/W2", "#/goals/G1" and "#/decisions/D4"
- *  likewise name one thing on theirs, as "#/overview/runs" names its running card; "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
-const OPENS = ['overview', 'built', 'waves', 'goals', 'decisions'];
+/** "#/board" is a page; "#/timeline/list" is that page seen one way; "#/built/database" is that page with one part opened, and
+ *  "#/timeline/W2", "#/goals/G1" and "#/decisions/D4" likewise name one thing on theirs, as "#/overview/runs" names its running card;
+ *  "#/task/T1" and "#/cap/x" open the drawer over whatever page is showing. */
+const OPENS = ['overview', 'built', 'timeline', 'goals', 'decisions', 'lessons'];
 
 /** Adds a page, and the sidebar group it sits in, that is not part of the console: what is shown while working on the tool.
  *  A page with \`levels\` has addresses under its own. */
@@ -9300,9 +9302,11 @@ export function parseRoute(hash) {
   const h = str(hash).replace(/^#\\/?/, '');
   if (h.startsWith('task/')) return { task: safeDecode(h.slice(5)) };
   if (h.startsWith('cap/')) return { cap: safeDecode(h.slice(4)) };
-  const [name, ...rest] = h.split('/'), page = pageId(name);
-  const known = Object.hasOwn(PAGES, name) || Object.hasOwn(MOVED, name);   // an unknown address opens nothing
-  return known && OPENS.includes(page) && rest.join('/') ? { page, open: safeDecode(rest.join('/')) } : { page };
+  const [name, ...rest] = h.split('/'), page = pageId(name), said = safeDecode(rest.join('/'));
+  if (!said || page !== name) return { page };          // an unknown address opens nothing
+  const { views, opens } = PAGES[page];
+  if (views && Object.hasOwn(views, said)) return { page, view: said };
+  return OPENS.includes(page) ? { page, open: said, ...(opens ? { view: opens } : {}) } : { page };
 }
 
 export const broken = (S) => !!S && S.chain?.ok === false;
@@ -9315,11 +9319,18 @@ export function brokenPage(S) {
 /** Whether a project has a page: the module it draws from is on. */
 const there = (S, p) => !p.module || on(S, p.module);
 
+/** The top of every page: its name and its promise. On Overview that is the project, and the first sentence of its pitch. */
+function heading(S, id) {
+  const { title, promise } = PAGES[id], pitch = id === 'overview' ? str(S.north_star?.statement).split(/(?<=[.!?])\\s/)[0] : '';
+  return promise ? \`<div class="hero"><h1>\${E((id === 'overview' && str(S.name)) || title)}</h1><p>\${E(pitch || promise)}</p></div>\` : '';
+}
+
 export function renderPage(S, page, ui) {
   const p = PAGES[pageId(page)];
   if (broken(S)) return brokenPage(S);
-  if (!there(S, p)) return card('', \`<div class="empty">The \${E(MODULE_TITLES[p.module])} module is off for this project. Turn it on with \${cmd('ldgr module on ' + p.module)}</div>\`);
-  return p.fn(S, ui);
+  const top = heading(S, pageId(page));
+  if (!there(S, p)) return top + card('', \`<div class="empty">The \${E(MODULE_TITLES[p.module])} module is off for this project. Turn it on with \${cmd('ldgr module on ' + p.module)}</div>\`);
+  return top + p.fn(S, p.views ? { ...ui, view: Object.hasOwn(p.views, str(ui?.view)) ? ui.view : Object.keys(p.views)[0], views: p.views } : ui);
 }
 
 export function renderDrawer(S, route, ui) {
@@ -9341,30 +9352,22 @@ export function sidebar(S, page, open = {}, rail = false) {
   }).join('');
 }
 
-/** The status light and sentence in the header. */
-export function health(S) {
-  if (!S) return { level: 'amber', sentence: 'Loading…' };
-  if (broken(S)) return { level: 'red', sentence: 'Ledger broken · work is hidden until it replays' };
-  const counted = needing(S), tasks = byId(S);
-  const level = counted.some((a) => a.tone === 'stop') ? 'red' : counted.length ? 'amber' : 'green';
-  const live = [...tasks.values()].find((t) => t.lane === 'in_progress'), next = tasks.get(str(arr(S.next)[0])), held = heldWave(S);
-  // Work that a wave holds back is waiting, not idle.
-  const doing = live ? \`Working · \${str(live.id)} \${str(live.title)}\` : next ? \`Idle · next \${str(next.id)} \${str(next.title)}\` : !tasks.size ? 'New project · no tasks yet' : held ? \`Waiting · \${str(held.id)}: \${arr(held.waits).join('; ')}\` : 'Idle · nothing ready';
-  return { level, sentence: \`\${short(doing, 90)} · \${needWords(needs(S).n)}\`, says: needs(S).says };
-}
-
-export function chainPill(S) {
-  const c = obj(S?.chain);
-  return broken(S) ? { cls: 'pill bad', long: \`✕ chain broken · \${plural(num(c.lines), 'line')}\`, short: '✕ broken', tip: str(c.error) }
-    : { cls: 'pill', long: '✓ Intact', short: '✓ Intact', tip: \`\${plural(num(c.lines), 'entry', 'entries')}, none changed or missing. Last: \${str(c.head)}\` };
+/** What the pill in the header says: how long ago the work last changed, in one unit; or that the page cannot know. */
+export function freshness(S, now, mode) {
+  const at = Date.parse(S?.last ?? '');
+  if (S && Number.isNaN(at) && mode === 'Live') return 'No updates yet';
+  if (Number.isNaN(at) || !['Live', 'Static'].includes(mode)) return mode;
+  const s = Math.max(0, Math.floor((now - at) / 1000));
+  return \`Last update \${s < 60 ? \`\${s}s\` : s < 3600 ? \`\${Math.floor(s / 60)}m\` : s < 86400 ? \`\${Math.floor(s / 3600)}h\` : \`\${Math.floor(s / 86400)}d\`} ago\`;
 }
 
 export function footer(S) {
   if (!S) return '—';
   const { spent: sum, guard, says } = budget(S), shown = on(S, 'spend') && !broken(S), why = sentences(says, 'total', ...(guard === null ? [] : ['guard']));
-  const said = sum === 'unknown' ? \`cost unknown\${guard === null ? '' : ', guard ' + money(guard)}\` : \`\${sum}\${guard === null ? '' : ' of ' + money(guard)}\`;
+  const said = sum === 'unknown' ? \`cost unknown\${guard === null ? '' : ', limit ' + money(guard)}\` : \`\${sum}\${guard === null ? '' : ' of ' + money(guard)}\`;
   const spent = shown ? \` · <span\${tells(why)}>\${E(said)}</span>\${aside(why)}\` : '';
-  return \`\${plural(num(S.chain?.lines), 'entry', 'entries')}\${spent}\`;
+  const kept = broken(S) ? '' : 'Every entry is as it was written: none changed or missing.';
+  return \`<span\${tells(kept)}>\${plural(num(S.chain?.lines), 'entry', 'entries')}</span>\${aside(kept)}\${spent}\`;
 }
 `
 }, template: {
@@ -10754,7 +10757,7 @@ var standards_default = {
     return [
       ...tools2.length ? [{ type: "Approve", tone: "warn", why: `The stack waits for the owner's yes: ${few2(tools2)}`, href: "#/built", id: "" }] : [],
       ...moved(st).map((x) => ({ type: "Fix", tone: "warn", why: `${x.task} was started on ${toolOf(x.was)}, and ${x.area} ${isTool(x.now) ? `is now ${x.now.pick}` : "now needs no tool"}`, href: `#/task/${x.task}`, id: x.task })),
-      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ type: "Note", tone: "info", why: h.says, href: "#/waves", id: w })),
+      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ type: "Note", tone: "info", why: h.says, href: `#/timeline/${w}`, id: w })),
       ...active(S(st).goals).filter((g) => g.now === null).map((g) => ({ type: "Note", tone: "info", why: `Goal ${g.id} has never been measured: ${g.measure}`, href: "#/goals", id: g.id }))
     ];
   }
@@ -11639,7 +11642,7 @@ function brief2(st, config, now, who) {
   const h = st.mod.sessions.handoff;
   const at = st.on.map((m) => m.stage?.(st)).find(Boolean);
   const out = [`${config.name}: session brief`, ...st.owner ? [] : ["", "Approvals are not protected: no owner key is set"], ...at ? ["", "Stage", `  ${at.name}: ${at.why}`] : [], "", "Next step", `  ${nextStep(st, h, who)}`];
-  const stops = attention(st, { now }).filter((a) => NEEDS_YOU.of(a));
+  const stops = attention(st, { now }).filter(needsSomeone);
   const beside = (a) => a.type === "Blocked" ? st.on.map((m) => m.toAnswer?.(st, a.id)).filter(Boolean).map((x) => `    ${x}`) : [];
   out.push("", "Blocked", ...stops.length ? stops.slice(0, LIMIT).flatMap((a) => [`  - ${cut(a.why)}`, ...beside(a)]) : ["  nothing"]);
   if (stops.length > LIMIT) out.push(`  and ${stops.length - LIMIT} more`);
@@ -12051,7 +12054,7 @@ var spend_default = {
     const set2 = st.config.budget ?? null;
     if ((S2(st).guard ?? null) !== set2) out.push({ type: "Approve", tone: "stop", why: `The spending limit in config.yaml (${orNone(set2)}) is not the recorded one (${orNone(S2(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: "#/spend" });
     const committed2 = round(spent(st) + reserved(st));
-    if (guard != null && left(st) < 0) out.push({ type: "Fix", tone: "stop", why: `Spend and reservations are over the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
+    if (guard != null && left(st) < 0) out.push({ type: "Fix", owner: true, tone: "stop", why: `Spend and reservations are over the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
     else if (guard > 0 && committed2 >= guard * 0.9) out.push({ type: "Approve", tone: "warn", why: `Spend and reservations are near the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
     for (const w of Object.values(st.waves)) {
       const x = spent(st, (e) => e.wave === w.id);
@@ -12888,8 +12891,8 @@ function view(project, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}
     altered = [e.message];
   }
   const wants = [
-    ...chain.ok ? [] : [{ type: "Fix", tone: "stop", why: `The ledger does not replay: ${chain.error}`, href: "#/overview", id: "" }],
-    ...altered.slice(0, 3).map((why) => ({ type: "Fix", tone: "stop", why: `Contract altered: ${why}`, href: "#/rules", id: "" })),
+    ...chain.ok ? [] : [{ type: "Fix", owner: true, tone: "stop", why: `The ledger does not replay: ${chain.error}`, href: "#/overview", id: "" }],
+    ...altered.slice(0, 3).map((why) => ({ type: "Fix", owner: true, tone: "stop", why: `Contract altered: ${why}`, href: "#/rules", id: "" })),
     ...chain.ok ? attention(st, { now }) : []
   ];
   const { error, ok, head, lines: count } = chain;
@@ -12904,8 +12907,8 @@ function view(project, { now = (/* @__PURE__ */ new Date()).toISOString() } = {}
     modules_on: st.on.map((m) => m.id),
     counts: { ...counted(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
     velocity: { last7: passedIn(t - 7 * DAY, t), prev7: passedIn(t - 14 * DAY, t - 7 * DAY), says: "Tasks a different agent passed in the last seven days." },
-    // A note is marked: it is listed beside what needs someone and never counted.
-    attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? "", ...NEEDS_YOU.of(a) ? {} : { note: true } })),
+    // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
+    attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? "", ...NEEDS_YOU.of(a) ? { you: true } : needsSomeone(a) ? {} : { note: true } })),
     next,
     left: { ...leftOf(st, tasks, contract2), typical: typicalOf(tasks) },
     focus: { order: st.focus, text: st.focusText },

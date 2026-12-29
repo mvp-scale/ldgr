@@ -13,7 +13,7 @@ import { CLI, KIT, faulty, fillDraft, project, run, tmp, atTerminal } from './he
 const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 /** Every command a page shows: an agent's as `ldgr ...`, and the owner's as they type it in their own terminal. */
 const hintsIn = (html) => [...html.matchAll(/<code(?: class="copy")?>((?:ldgr|node \.ledger\/ldgr\.mjs) [^<]*)<\/code>/g)].map((m) => unescape(m[1]).replace(/^node \.ledger\/ldgr\.mjs /, 'ldgr '));
-const UI = () => ({ now: Date.now(), open: {}, filter: {}, q: '', waveOpen: ['W1'], actOpen: [], tlOpen: [], waveFilter: 'all' });
+const UI = () => ({ now: Date.now(), open: {}, filter: {}, q: '', waveOpen: ['W1'], actOpen: [], tlOpen: [] });
 
 /** A shell in which `ldgr` is this kit's command. */
 const sh = (command, cwd, env = {}) => spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }\n${command}`], { cwd, encoding: 'utf8', timeout: 30000, env: { ...process.env, LDGR_WHO: '', ...env } });

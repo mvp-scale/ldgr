@@ -76,7 +76,7 @@ function full(now) {
   };
   const stage = (id, name, question, goal, dom, domName, domGoal, list) => ({ id, name, question, goal, domains: [{ id: dom, name: domName, goal: domGoal, definition: `Holds ${domName.toLowerCase()} records, from first to last.`, capabilities: list.map(([c, g]) => cap(c, g)) }] });
   const lane = (id) => tasks.filter((t) => t.lane === id).length;
-  const counts = { passed: tasks.filter((t) => t.status === 'passed').length, live: tasks.filter((t) => t.status === 'in_progress').length, awaiting: lane('awaiting'), stuck: lane('needs'), needs_you: 7, waves: Object.fromEntries(['W1', 'W2', 'W3', 'W4', '~none'].map((id) => { const mine = tasks.filter((t) => (t.wave ?? '~none') === id); return [id, { passed: mine.filter((t) => t.status === 'passed').length, total: mine.length }]; })),
+  const counts = { passed: tasks.filter((t) => t.status === 'passed').length, live: tasks.filter((t) => t.status === 'in_progress').length, awaiting: lane('awaiting'), stuck: lane('needs'), needs_you: 3, waves: Object.fromEntries(['W1', 'W2', 'W3', 'W4', '~none'].map((id) => { const mine = tasks.filter((t) => (t.wave ?? '~none') === id); return [id, { passed: mine.filter((t) => t.status === 'passed').length, total: mine.length }]; })),
     goals: Object.fromEntries(['G0', 'G1', 'G2'].map((id) => { const mine = tasks.filter((t) => t.moves.includes(id)); return [id, { passed: mine.filter((t) => t.status === 'passed').length, total: mine.length, tasks: mine.map((t) => t.id) }]; })), ready: 1, total: tasks.length, says: SAYS };
   // A wave touches its own areas first, then those only its tasks name.
   const wave = (id, title, goal, status, budget, usd, own, o) => {
@@ -138,7 +138,7 @@ function full(now) {
     chain: { ok: true, lines: feed.length, head: 'bb068743070d', error: null },
     north_star: { name: 'Fixit', statement: 'Riders get their bike fixed without losing a day; shops fill their week without chasing anyone.', positioning: 'Not a marketplace that sells repairs; the booking desk a good local shop would build if it had the time.' },
     modules_on: [...ALL], counts, velocity: { last7: tasks.filter((t) => t.verdict?.result === 'pass' && now - Date.parse(t.verdict.ts) < 7 * 864e5).length, prev7: tasks.filter((t) => t.verdict?.result === 'pass' && now - Date.parse(t.verdict.ts) >= 7 * 864e5 && now - Date.parse(t.verdict.ts) < 14 * 864e5).length },
-    // seven want someone (a stop, six warnings); the note is listed and never counted
+    // three want the owner, four an agent; the note wants nobody
     attention: [
       { type: 'Blocked', tone: 'stop', why: 'T14 is blocked (decision): Which mileage do we remind at? Needs the owner.', href: '#/task/T14', id: 'T14' },
       { type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Stripe for payments', href: '#/built', id: '' },
@@ -148,7 +148,7 @@ function full(now) {
       { type: 'Late', tone: 'warn', why: 'Stalled: no update for three days', href: '#/task/T10', id: 'T10' },
       { type: 'Note', tone: 'info', why: 'Goal G2 has never been measured: bills with work not agreed', href: '#/goals', id: 'G2' },
       { type: 'Approve', tone: 'warn', why: 'no-steps has warned on 3 tasks: ready to enforce if the owner approves', href: '#/rules', id: 'no-steps' },
-    ].map((a) => (a.type === 'Note' ? { ...a, note: true } : a)),
+    ].map((a) => (a.type === 'Note' ? { ...a, note: true } : ['Approve', 'Blocked'].includes(a.type) ? { ...a, you: true } : a)),
     next: ['T11'], focus: { order: ['scheduling'], text: 'Booking first: a rider who cannot book never comes back.' },
     tasks, lanes: LANES, waves, decisions,
     exceptions: [{ id: 'L88', task: 'T8', rule: 'no-validation', text: 'The bank sandbox is down today; checked by hand', who: 'owner', ts: at(26), evidence: [file('notes/sandbox.md')], signed: true }],

@@ -1,10 +1,5 @@
-import { E, arr, obj, num, plural, day, ago, stamp, std, locked, title, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed } from '../lib.js';
-
-export function northStar(S) {
-  const n = obj(S.north_star);
-  if (!n.statement && !n.positioning) return '';
-  return card('North star', `${n.statement ? `<div class="statement">${E(n.statement)}</div>` : ''}${n.positioning ? `<div class="small">${E(n.positioning)}</div>` : ''}`);
-}
+import { E, arr, obj, num, plural, day, ago, stamp, std, locked, controls, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed, on } from '../lib.js';
+import { approach } from './standards.js';
 
 /** Whether the rules can still change: who locked the project and with which decision, or the stage it has reached and why. */
 function lock(S) {
@@ -27,8 +22,7 @@ function ownerKey(S) {
 function exceptions(S, ui) {
   const list = arr(S.exceptions).filter(Boolean);
   if (!list.length) return '';
-  return card('Exceptions', labelled(['Task', 'Rule', 'Why', 'By', 'Evidence', 'When'], list.map((x) => `<tr><td>${x.task ? `<b>${taskLink(S, x.task)}</b>` : '—'}</td><td><span class="chip">${E(x.rule)}</span></td><td class="wrap">${E(x.text)}</td><td class="small">${E(x.who ?? '')}${notSigned(x) ? `<div>${notSigned(x)}</div>` : ''}</td><td class="small wrap">${arr(x.evidence).map(evidenceLink).join(', ') || '—'}</td><td class="small nw" title="${E(stamp(x.ts))}">${E(ago(x.ts, obj(ui).now))}</td></tr>`))
-    + '<div class="small foot-note">An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</div>');
+  return card('Exceptions', labelled(['Task', 'Rule', 'Why', 'By', 'Evidence', 'When'], list.map((x) => `<tr><td>${x.task ? `<b>${taskLink(S, x.task)}</b>` : '—'}</td><td><span class="chip">${E(x.rule)}</span></td><td class="wrap">${E(x.text)}</td><td class="small">${E(x.who ?? '')}${notSigned(x) ? `<div>${notSigned(x)}</div>` : ''}</td><td class="small wrap">${arr(x.evidence).map(evidenceLink).join(', ') || '—'}</td><td class="small nw" title="${E(stamp(x.ts))}">${E(ago(x.ts, obj(ui).now))}</td></tr>`)));
 }
 
 /** What the owner types to make a rule strict, citing its warnings. No agent is offered it by the command line. */
@@ -40,7 +34,6 @@ export default function rules(S, ui) {
   const chips = (list) => list.map((x) => `<span class="chip">${E(x)}</span>`).join('');
   const hard = card('Enforced', `<h4>From day one · ${dayOne.length}</h4>${dayOne.length ? chips(dayOne) : '<div class="small">none listed</div>'}<h4>By decision · ${enforced.length}</h4>${enforced.length ? chips(enforced) : '<div class="small">none yet: a decision citing warnings turns a rule on</div>'}`);
   const rows = warnings.map((w) => `<tr><td><b>${E(w.rule)}</b></td><td class="num">${num(w.count)}</td><td class="wrap">${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">${E(w.text ?? '')}${w.fix ? `<div class="small">Fix: ${E(w.fix)}</div>` : ''}</td><td>${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}${w.ready && arr(w.cite).length && !locked(S) ? `<div class="small">The owner turns it on, in their own terminal: ${typed(enforce(w))}</div>` : ''}</td></tr>`);
-  const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>')
-    + `<div class="small foot-note">A rule in warn mode lets the work through and records why. After it warns on ${plural(num(r.ready_after, 3), 'separate task')} it is ready to enforce.</div>`);
-  return title('Rules') + `<div class="stack">${northStar(S)}<div class="grid halves">${five}${hard}</div><div class="grid halves">${ownerKey(S)}${lock(S)}</div>${warn}${exceptions(S, ui)}</div>`;
+  const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>'));
+  return controls(dayOne.length + enforced.length ? `${plural(dayOne.length + enforced.length, 'rule')} enforced` : '') + `<div class="stack"><div class="grid halves">${five}${hard}</div><div class="grid halves">${ownerKey(S)}${lock(S)}</div>${on(S, 'standards') ? approach(S) : ''}${warn}${exceptions(S, ui)}</div>`;
 }

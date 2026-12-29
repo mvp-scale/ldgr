@@ -126,7 +126,7 @@ The guard is `budget` in `config.yaml`, and the ledger records it. Change it wit
 
 ## What is left
 
-The Timeline (with `runs` or a journey) shows tasks and steps done and left, by phase and area of the journey; an area with no tasks says "not planned". A typical finished task is the middle value of what passed tasks recorded for attempts, time, tokens and cost, with how many recorded it. Nothing is estimated. More than three closed waves are one row, on the Waves page and the Timeline, until it is opened.
+The Timeline (with `runs` or a journey) shows tasks and steps done and left, by phase and area of the journey; an area with no tasks says "not planned". A typical finished task is the middle value of what passed tasks recorded for attempts, time, tokens and cost, with how many recorded it. Nothing is estimated. More than three closed waves are one row, in both views of the Timeline, until it is opened.
 
 The `runs` module stays on while a run is still running.
 
@@ -178,7 +178,7 @@ export default {
   commit(st, line) { if (line.kind === 'risk') st.mod.risks.risks.push(line); },
   verbs: { risk: { usage: 'risk "what"', flags: [], line: ({ who, text }) => ({ kind: 'risk', who, text }) } },
   view: (st) => ({ total: st.mod.risks.risks.length }),     // view.modules.risks
-  attention: (st) => [],                                    // [{type, tone: 'stop'|'warn'|'info', why, href, id}]  type: Blocked, Approve, Grade, Fix, Late or Note (not counted)
+  attention: (st) => [],                                    // [{type, tone: 'stop'|'warn'|'info', why, href, id}]  type: Blocked, Approve, Grade, Fix, Late or Note (not counted); owner: true when only the owner can settle it
 };
 ```
 

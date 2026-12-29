@@ -110,7 +110,7 @@ test('the view keeps the shape the console codes against', () => {
   same(explained, 'id task ts who text unmet broke evidence because', 'failure');
   same(explained.because, 'id ts who text cause resolution', 'failure.because');
   same(v.feed[0], 'id ts kind who text task', 'feed');
-  same(v.attention[0], 'type tone why href id', 'attention');
+  same(v.attention[0], 'type tone why href id you', 'attention');
   same(v.rules, 'five day_one ready_after enforced warnings', 'rules');
   same(v.rules.warnings[0], 'rule count tasks text fix ready cite', 'warning');
   const m = v.modules;

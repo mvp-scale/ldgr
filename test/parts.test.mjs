@@ -202,7 +202,7 @@ test('go never offers work its wave holds back: it prints one line for the wave,
   p.ok('drop', 'T3', 'not needed');
   assert.match(p.ok('go'), /Next step\n {2}W1 waits for research on database\n/);
   assert.equal(see(p).counts.ready, 0);
-  assert.ok(see(p).attention.some((a) => a.tone === 'info' && a.why === 'W1 waits for research on database' && a.href === '#/waves' && a.id === 'W1'));
+  assert.ok(see(p).attention.some((a) => a.tone === 'info' && a.why === 'W1 waits for research on database' && a.href === '#/timeline/W1' && a.id === 'W1'));
   // Once its recon is filed the wave waits for that, and the recon is the work to take.
   assert.match(type(p, cmd), /^T4 task recorded.*\nnext: Learn\. ldgr brief T4, then ldgr start T4 --who <you>\s*$/);
   const then = p.ok('go');
@@ -253,7 +253,7 @@ test('the owner\'s yes and another tool are each one line in go, and one yes lin
   assert.ok(list.includes(`  - The owner says yes to Postgres for database, Hono for api and Kafka for queue: ${BY_OWNER}\n`), list);
   assert.equal(list.match(/The owner says yes/g).length, 1);
   assert.equal(list.match(/another tool/g).length, 1);
-  assert.deepEqual(stack(), [{ type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Postgres for database, Hono for api and Kafka for queue', href: '#/built', id: '' }]);
+  assert.deepEqual(stack(), [{ type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Postgres for database, Hono for api and Kafka for queue', href: '#/built', id: '', you: true }]);
   assert.match(p.ok('go'), /Blocked\n {2}- The stack waits for the owner's yes: Postgres for database, Hono for api and Kafka for queue\n/);
   pick(p, 'Twilio', 'sms'); pick(p, 'Stripe', 'payments');
   assert.equal(stack()[0].why, 'The stack waits for the owner\'s yes: Postgres for database, Hono for api, Kafka for queue and 2 more');
@@ -394,7 +394,7 @@ test('the view carries parts, and areas, goals and practices on every task and w
   assert.deepEqual(shape(t4), { areas: [], moves: ['G1'], practices: all, parts: [] }, 'it names no goal, so it is held to the one in force, as its brief says');
   assert.deepEqual((({ areas, moves, practices, gate, waits }) => ({ areas, moves, practices, gate, waits }))(w1),
     { areas: ['database', 'ui'], moves: ['G1'], practices: [...all, 'S6', 'S7'], gate: 'waiting', waits: ['no practices for ui', 'nothing chosen for ui'] });
-  assert.deepEqual(v.attention.map((a) => [a.tone, a.why, a.href, a.id]), [['info', 'W1 waits for research on ui', '#/waves', 'W1'], ['info', 'Goal G1 has never been measured: wrong balances', '#/goals', 'G1']]);
+  assert.deepEqual(v.attention.map((a) => [a.tone, a.why, a.href, a.id]), [['info', 'W1 waits for research on ui', '#/timeline/W1', 'W1'], ['info', 'Goal G1 has never been measured: wrong balances', '#/goals', 'G1']]);
   assert.deepEqual([s.lock, v.exceptions, v.failures], [null, [], []]);
   assert.deepEqual(v.modules.sources.items.map((x) => [x.url, x.note]), [['notes/shop.txt', ''], [page, 'How writers queue']]);
   // The wave is answered, then started; a task keeps the practices it started with.

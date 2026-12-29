@@ -1,6 +1,6 @@
 // The view JSON the console reads, built fresh from the ledger, the contract and the settings. It only reads:
 // no command recorded in the ledger is ever run from here.
-import { LANES, answerMark, answered, NEEDS_YOU, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, shown, stale, staleHours, tallied, waveStatus } from './engine.mjs';
+import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, shown, stale, staleHours, tallied, waveStatus } from './engine.mjs';
 import { fingerprintOf } from './owner.mjs';
 import { load, verify } from './store.mjs';
 
@@ -134,8 +134,8 @@ export function view(project, { now = new Date().toISOString() } = {}) {
   let altered = [];
   try { altered = verify(project, chain.ok ? st.releases : null); } catch (e) { altered = [e.message]; }
   const wants = [
-    ...(chain.ok ? [] : [{ type: 'Fix', tone: 'stop', why: `The ledger does not replay: ${chain.error}`, href: '#/overview', id: '' }]),
-    ...altered.slice(0, 3).map((why) => ({ type: 'Fix', tone: 'stop', why: `Contract altered: ${why}`, href: '#/rules', id: '' })),
+    ...(chain.ok ? [] : [{ type: 'Fix', owner: true, tone: 'stop', why: `The ledger does not replay: ${chain.error}`, href: '#/overview', id: '' }]),
+    ...altered.slice(0, 3).map((why) => ({ type: 'Fix', owner: true, tone: 'stop', why: `Contract altered: ${why}`, href: '#/rules', id: '' })),
     ...(chain.ok ? attention(st, { now }) : []),
   ];
   const { error, ok, head, lines: count } = chain;
@@ -148,8 +148,8 @@ export function view(project, { now = new Date().toISOString() } = {}) {
     modules_on: st.on.map((m) => m.id),
     counts: { ...counted(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
     velocity: { last7: passedIn(t - 7 * DAY, t), prev7: passedIn(t - 14 * DAY, t - 7 * DAY), says: 'Tasks a different agent passed in the last seven days.' },
-    // A note is marked: it is listed beside what needs someone and never counted.
-    attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? '', ...(NEEDS_YOU.of(a) ? {} : { note: true }) })),
+    // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
+    attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? '', ...(NEEDS_YOU.of(a) ? { you: true } : needsSomeone(a) ? {} : { note: true }) })),
     next,
     left: { ...leftOf(st, tasks, contract), typical: typicalOf(tasks) },
     focus: { order: st.focus, text: st.focusText },

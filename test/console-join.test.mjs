@@ -9,9 +9,9 @@ import sessions from '../modules/sessions.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TILES } from '../console/pages/overview.js';
-import { needing } from '../console/lib.js';
+import { needing, needs } from '../console/lib.js';
 import { openProject } from '../core/store.mjs';
-import { health, parseRoute, renderDrawer, renderPage } from '../console/render.js';
+import { parseRoute, renderDrawer, renderPage } from '../console/render.js';
 import { KIT, fillDraft, project } from './helpers.mjs';
 
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
@@ -40,14 +40,14 @@ test('what the ledger records about the stack is what the pages say', (t) => {
   p.task('Send a text', '--wave', 'W2');
   p.owner('exception', 'T4', '--rule', 'wave-not-ready', ...note, 'a trial');
 
-  const S = view(openProject(p.dir)), ui = { now: Date.now(), waveOpen: ['W1', 'W2'], waveFilter: 'all', tlOpen: [], actOpen: [] };
+  const S = view(openProject(p.dir)), ui = { now: Date.now(), waveOpen: ['W1', 'W2'], tlOpen: [], actOpen: [] };
   const page = (name, more = {}) => text(renderPage(S, name, { ...ui, ...more }));
   assert.match(page('decisions'), /D2 replaced by D1 database: SQLite/, 'struck by a pass, so it does not say its task failed');
   assert.doesNotMatch(page('decisions'), /did not pass/);
   assert.match(page('built'), /database SQLite .*recorded by .*waits for the owner's yes.*sms not chosen yet W2 waits for it/);
   assert.match(page('built', { open: 'database' }), /Earlier D1 Postgres: Recon 2 says so replaced by D4.*T1 Store orders In progress started on Postgres/);
   assert.match(page('built', { open: 'database' }), /saved a1b2c3.*broken on T1/);
-  assert.match(page('waves'), /Built on: database: SQLite .*Held to: S1 · .*S6.*Built on: sms: not chosen yet .*Waiting: no practices for sms; nothing chosen for sms/);
+  assert.match(page('timeline', { view: 'list' }), /Built on: database: SQLite .*Held to: S1 · .*S6.*Built on: sms: not chosen yet .*Waiting: no practices for sms; nothing chosen for sms/);
   assert.match(page('lessons'), /T1 .*S6 A change to a live table can be undone no way back was written/);
   assert.match(page('rules'), /T4 wave-not-ready a trial/);
   // W2 and its task name no goal, so they are held to the one in force, as their briefs say: the chain starts at the goal for all of it.
@@ -74,7 +74,7 @@ function mixed(t) {
   p.ok('plan', '--est', '1.5', '--task', 'T5');
   return p;
 }
-const still = () => ({ now: Date.now(), waveOpen: [], waveFilter: 'all', tlOpen: [], actOpen: [] });
+const still = (more = {}) => ({ now: Date.now(), waveOpen: [], tlOpen: [], actOpen: [], ...more });
 /** A number's sentence is on hover of what holds it, and read out. */
 const told = (html, says, where) => {
   const escaped = says.replace(/'/g, '&#39;');
@@ -83,28 +83,24 @@ const told = (html, says, where) => {
 };
 
 test('dropped and awaiting tasks give the same figures on every page, each with the sentence that says what it counts', (t) => {
-  const S = view(openProject(mixed(t).dir)), html = (name) => renderPage(S, name, still()), page = (name) => text(html(name));
+  const S = view(openProject(mixed(t).dir)), html = (name, more) => renderPage(S, name, still(more)), page = (name, more) => text(html(name, more));
   const { says, needs_you: _, waves, goals, ...counts } = S.counts;
   assert.deepEqual(counts, { total: 4, passed: 1, live: 0, awaiting: 1, stuck: 1, ready: 1 });
   assert.deepEqual([S.waves[0].passed, waves.W1.passed, waves.W1.total, waves['~none'].total], [1, 1, 4, 0]);
   assert.match(page('overview'), /Progress 1 \/4 tasks passed/);
   assert.match(page('how'), /Proven work 1 of 4 tasks passed/);
-  assert.match(page('how'), /Clarity 1 of 4 tasks passed/);
-  assert.match(page('waves'), /1\/4/);
+  assert.match(page('timeline', { view: 'list' }), /1\/4/);
   assert.match(page('timeline'), /1 of 4/);
-  for (const name of ['overview', 'how', 'waves', 'timeline']) for (const id of ['passed', 'total']) told(html(name), says[id], name);
+  for (const name of ['overview', 'how', 'timeline']) for (const id of ['passed', 'total']) told(html(name), says[id], name);
 
-  // "Needs you" is one thing: every stop and warning. The lane that holds blocked and unexplained work is Stuck.
+  // "Needs you" is one thing: what only the owner can settle. The lane that holds blocked and unexplained work is Stuck.
   const n = S.counts.needs_you;
-  assert.deepEqual([n, needing(S).length], [2, 2], 'one blocked, one waiting for a grade');
-  assert.match(health(S).sentence, new RegExp(` ${n} need attention$`));
-  assert.match(page('overview'), new RegExp(`Needs you ${n} to look at`));
-  assert.match(page('overview'), new RegExp(`Attention and next ${n} need attention`));
-  assert.match(page('how'), new RegExp(`Control ${n} need you`));
+  assert.deepEqual([n, needing(S).length], [1, 1], 'one blocked for the owner, one waiting for an agent to grade');
+  assert.match(page('overview'), /Needs you 1 .*Blocked .*Next .*Grade /);
   assert.match(page('board'), /Stuck 1 /);
-  for (const name of ['overview', 'board', 'how', 'timeline']) assert.doesNotMatch(page(name), /Needs you 1\b|need a decision/, name);
+  assert.doesNotMatch(page('overview'), /need a decision/);
   assert.doesNotMatch(page('board') + page('timeline'), /Needs you/);
-  for (const name of ['overview', 'how']) told(html(name), health(S).says, name);
+  told(html('overview'), needs(S).says, 'overview');
 
   // Money left and the share used are the spend module's.
   const money = S.modules.spend;
@@ -123,7 +119,7 @@ test('one more count, money figure, tile or lane is one entry in one list', (t) 
   added(FIGURES, { id: 'spoken_for', says: 'Spent and held together.', of: () => 3.5 });
   added(LANES, { id: 'parked', title: 'Parked', holds: ['dropped'] });
   added(TILES, { draw: (S) => `<div class="card"><h3>Dropped</h3>${S.counts.dropped} ${S.counts.says.dropped}</div>` });
-  const S = view(openProject(p.dir)), page = (name) => text(renderPage(S, name, still()));
+  const S = view(openProject(p.dir)), page = (name, more) => text(renderPage(S, name, still(more)));
   assert.equal(S.counts.dropped, 1);
   assert.deepEqual([S.modules.spend.spoken_for, S.modules.spend.says.spoken_for], [3.5, 'Spent and held together.']);
   assert.match(page('overview'), /Dropped 1 Tasks set aside for good\./);
@@ -157,17 +153,17 @@ test('the Target and Trust tiles show only when the project holds data for them'
   p.file('check.mjs', 'console.log("{}")\n');
   const tiles = () => {
     const html = renderPage(view(openProject(p.dir)), 'overview', still());
-    return [...html.split('<div class="stack">')[1].split('<div class="grid lead2">')[0].matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]).slice(0, 3);
+    return [...html.split('<div class="stack">')[1].split('<div class="grid lead2">')[0].matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]).filter((x) => ['Progress', 'Target', 'Trust', 'Velocity'].includes(x));
   };
   p.task('Plain work');
-  assert.deepEqual(tiles(), ['Progress', 'Needs you', 'Velocity'], 'no task names a capability, and there is no claim');
+  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'no task names a capability, and there is no claim');
   p.task('Booking work', '--capability', 'first-capability');
-  assert.deepEqual(tiles(), ['Target', 'Needs you', 'Velocity']);
+  assert.deepEqual(tiles(), ['Target', 'Velocity']);
   p.ok('drop', 'T2', 'not wanted', '--who', 'ana');
-  assert.deepEqual(tiles(), ['Progress', 'Needs you', 'Velocity'], 'dropped work names nothing');
+  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'dropped work names nothing');
   p.task('Claimed work', '--rerun', 'node check.mjs');
   p.ok('start', 'T3', '--who', 'ana');
-  assert.deepEqual(tiles(), ['Progress', 'Needs you', 'Velocity'], 'a command to replay is not yet a claim');
+  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'a command to replay is not yet a claim');
   p.ok('done', 'T3', '--who', 'ana', '--evidence', 'test:x');
   assert.deepEqual(tiles(), ['Progress', 'Trust', 'Velocity']);
 });
@@ -177,8 +173,8 @@ test('tasks outside any wave are counted the same way: a dropped one is not in t
   p.task('Kept'); p.task('Finished'); p.task('Set aside');
   p.ok('start', 'T2', '--who', 'ana'); p.ok('done', 'T2', '--who', 'ana', ...note); p.ok('verdict', 'T2', '--result', 'pass', '--who', 'ben', ...note);
   p.ok('drop', 'T3', 'not wanted', '--who', 'ana');
-  const S = view(openProject(p.dir)), page = (name) => text(renderPage(S, name, still()));
-  assert.match(page('waves'), /Tasks filed outside any wave 1\/2 /);
+  const S = view(openProject(p.dir)), page = (name, more) => text(renderPage(S, name, still(more)));
+  assert.match(page('timeline', { view: 'list' }), /Tasks filed outside any wave 1\/2 /);
   assert.match(page('timeline'), /Not in a wave .*2 tasks/);
 });
 
@@ -192,7 +188,7 @@ test('a rule changed in its one place moves every page with it: what needs someo
   j.ok('drop', 'T3', 'not wanted', '--who', 'ana');
   const pages = () => {
     const S = view(openProject(p.dir)), J = view(openProject(j.dir));
-    const page = (of, name) => text(renderPage(of, name, still()));
+    const page = (of, name, more) => text(renderPage(of, name, still(more)));
     const found = (s, re) => re.exec(s)?.[1];
     const { st, config } = load(openProject(p.dir)), said = t.mock.method(console, 'log', () => {});
     sessions.verbs.go.run({ st, config, who: 'agent' });
@@ -200,31 +196,31 @@ test('a rule changed in its one place moves every page with it: what needs someo
     said.mock.restore();
     return {
       go: go.split('\nBlocked\n')[1].split('\n\n')[0].split('\n').filter((l) => l.startsWith('  - ')).length,      // the command under one is not another
-      header: found(health(S).sentence, / (\d+) needs? attention$/), tile: found(page(S, 'overview'), /Needs you (\d+) to look at/),
-      card: found(page(S, 'overview'), /Attention and next (\d+) needs? attention/), listed: needing(S).length, control: found(page(S, 'how'), /Control (\d+) needs? you/),
-      progress: found(page(S, 'overview'), /Progress (\d+ \/\d+) tasks passed/), clarity: found(page(S, 'how'), /Clarity (\d+ of \d+) tasks passed/),
-      wave: found(page(S, 'waves'), /(\d+\/\d+)/), line: found(page(S, 'timeline'), /(\d+ of \d+)/), goal: found(page(S, 'goals'), /Tasks (\d+ of \d+) passed/),
+      card: found(page(S, 'overview'), /Needs you (\d+) /), listed: S.attention.filter((a) => a.you).length,
+      progress: found(page(S, 'overview'), /Progress (\d+ \/\d+) tasks passed/), loop: found(page(S, 'how'), /Proven work (\d+ of \d+) tasks passed/),
+      wave: found(page(S, 'timeline', { view: 'list' }), /(\d+\/\d+)/), line: found(page(S, 'timeline'), /(\d+ of \d+)/), goal: found(page(S, 'goals'), /Tasks (\d+ of \d+) passed/),
       journey: found(page(J, 'journey'), /(\d+\/\d+) tasks passed/),
     };
   };
-  assert.deepEqual(pages(), { go: 2, header: '2', tile: '2', card: '2', listed: 2, control: '2', progress: '1 /4', clarity: '1 of 4', wave: '1/4', line: '1 of 4', goal: '1 of 4', journey: '1/2' });
+  assert.deepEqual(pages(), { go: 2, card: '1', listed: 1, progress: '1 /4', loop: '1 of 4', wave: '1/4', line: '1 of 4', goal: '1 of 4', journey: '1/2' });
   const was = { of: NEEDS_YOU.of, ...TALLY };
   t.after(() => { NEEDS_YOU.of = was.of; Object.assign(TALLY, { total: was.total, passed: was.passed }); });
-  NEEDS_YOU.of = (a) => a.tone === 'stop';
+  NEEDS_YOU.of = (a) => a.type !== 'Note';
   Object.assign(TALLY, { total: () => true, passed: (x) => ['passed', 'completed'].includes(x.status) });
-  assert.deepEqual(pages(), { go: 1, header: '1', tile: '1', card: '1', listed: 1, control: '1', progress: '2 /5', clarity: '2 of 5', wave: '2/5', line: '2 of 5', goal: '2 of 5', journey: '2/3' });
+  assert.deepEqual(pages(), { go: 2, card: '2', listed: 2, progress: '2 /5', loop: '2 of 5', wave: '2/5', line: '2 of 5', goal: '2 of 5', journey: '2/3' });
 });
 
-test('a failed run stays in Running now, with its collect command, for as long as its warning lasts', (t) => {
+test('a failed run is under Next, with its collect command, for as long as its warning lasts', (t) => {
   const p = project(t, { runs: 'agents,jobs' });
   p.ok('run', '--what', 'broken job', '--collect', 'fetch-results batch-9');
   p.ok('run', 'R1', '--state', 'failed');
   const at = (hours) => view(openProject(p.dir), { now: new Date(Date.now() + hours * 3600e3).toISOString() });
-  const card = (S) => renderPage(S, 'overview', still()).split('data-card="runs"')[1] ?? '';
+  const card = (S) => /<h3>Next<\/h3>[\s\S]*?<h3>/.exec(renderPage(S, 'overview', still()))[0];
   assert.equal(at(1).attention.filter((a) => /R1 failed/.test(a.why)).length, 1);
-  assert.match(text(card(at(1))), /1 failed .*✕ Failed R1 broken job .*fetch-results batch-9/);
+  assert.match(text(card(at(1))), /Fix Run R1 failed: broken job .*fetch-results batch-9/);
   assert.equal(at(25).attention.filter((a) => /R1 failed/.test(a.why)).length, 0);
-  assert.equal(card(at(25)), '', 'the warning has gone, and the row with it');
+  assert.doesNotMatch(card(at(25)), /R1/, 'the warning has gone, and the row with it');
+  assert.doesNotMatch(renderPage(at(1), 'overview', still()), /Running now/, 'and it is not running');
 });
 
 test('Running now comes first on the Overview, open when anything is in it, and takes no room with nothing to show', (t) => {

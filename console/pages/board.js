@@ -1,4 +1,4 @@
-import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, hrefTo, tone, runsOn, capName, empty, HINT, tells, aside, tally, stateWords, answerWith } from '../lib.js';
+import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -21,14 +21,16 @@ function taskCard(S, t) {
   return answer ? `<div>${card}${answer}</div>` : card;
 }
 
-export default function board(S) {
+export default function board(S, ui) {
   const lanes = arr(S.lanes);
   const closed = new Set(arr(S.waves).filter((w) => w.status === 'closed').map((w) => w.id));
   const all = tasksOf(S).filter((t) => lanes.some((l) => l.id === t.lane));
-  const live = all.filter((t) => !closed.has(t.wave));
-  const archived = all.length - live.length;
-  const chips = arr(S.waves).filter((w) => w.status !== 'closed').slice(0, 6).map((w) => { const { passed, total, says } = tally(S, 'waves', w.id); return `<a class="pill" href="${E(hrefTo('waves', w.id))}" title="${E([w.goal || w.title, says].filter(Boolean).join(' · '))}">${E(w.id)} ${passed}/${total}${on(S, 'spend') && num(w.usd) > 0 ? ' · ' + E(money(w.usd)) : ''}${aside(says)}</a>`; }).join(' ');
-  const head = `<div class="title"><h2>Board</h2><span class="sub">${plural(live.length, 'task')}</span>${chips}${archived ? ` <a class="small" href="#/waves">${archived} in closed waves →</a>` : ''}</div>`;
+  const old = all.filter((t) => closed.has(t.wave)), now = all.filter((t) => !closed.has(t.wave)), waves = arr(S.waves).filter((w) => !closed.has(w.id));
+  const loose = now.filter((t) => !waves.some((w) => w.id === t.wave));
+  const options = [['all', 'All open waves', now.length], ...waves.map((w) => [w.id, short(`${str(w.id)} ${str(w.title)}`, 40), now.filter((t) => t.wave === w.id).length]),
+    ...(waves.length && loose.length ? [['~none', 'Not in a wave', loose.length]] : []), ...(old.length ? [['~closed', 'Closed waves', old.length]] : [])];
+  const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
+  const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : `<div class="card note">${empty('No tasks yet. File the first with', HINT.task)}</div>`;
   return head + first + `<div class="kan" style="--lanes:${lanes.length || 1}">${lanes.map((lane) => {
     let ts = live.filter((t) => t.lane === lane.id);
@@ -36,7 +38,7 @@ export default function board(S) {
     let hidden = 0;
     if (lane.id === 'passed') { ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - 5); ts = ts.slice(0, 5); }
     if (lane.id === 'open') { const order = arr(S.next); const at = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length); ts = [...ts].sort((a, b) => at(a) - at(b)); }
-    const says = [lane.says, closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return `<section class="col" aria-label="${E(lane.title)}"><h4${tells(says)}>${E(lane.title)}<span>${n}</span></h4>${aside(says)}${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}${hidden ? `<a class="small" href="#/waves">${hidden} older passed →</a>` : ''}</section>`;
+    const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
+    return `<section class="col" aria-label="${E(lane.title)}"><h4${tells(says)}>${E(lane.title)}<span>${n}</span></h4>${aside(says)}${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}${hidden ? `<a class="small" href="#/timeline/list">${hidden} older passed →</a>` : ''}</section>`;
   }).join('')}</div>`;
 }

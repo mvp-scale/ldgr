@@ -31,7 +31,7 @@ test('a wave with nothing to aim for pauses, a graded recon fills the pool, and 
   assert.doesNotMatch(p.ok('brief', 'T1'), /Whole cents|Never lose/);
   assert.match(flat(p.ok('brief', 'T2')), /proposes G1 Never lose a cent; wrong balances, target 0 of 200 proposes S1 Whole cents only; \[money\] check/);
   assert.match(p.ok('standards'), /waiting for a grade\n  G1 .*\(T2\)\n  S1/);
-  assert.match(renderPage(see(p), 'standards', {}), /waiting for a grade[\s\S]*Whole cents only/);
+  assert.match(renderPage(see(p), 'built', {}), /waiting for a grade[\s\S]*Whole cents only/);
   assert.match(finish(p, 'T2', 'pass'), /next: Do\. What T2 proposed is now held/);
 
   assert.deepEqual(held(p), ['S1']);

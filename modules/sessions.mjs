@@ -1,5 +1,5 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the one-screen restart brief.
-import { ANSWERED, NEEDS_YOU, answerMark, answered, attention, heldBy, normWho, ready, shown, waveStatus } from '../core/engine.mjs';
+import { ANSWERED, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, shown, waveStatus } from '../core/engine.mjs';
 import { moves } from '../core/flow.mjs';
 
 const LIMIT = 5;
@@ -40,7 +40,7 @@ function brief(st, config, now, who) {
   const h = st.mod.sessions.handoff;
   const at = st.on.map((m) => m.stage?.(st)).find(Boolean);
   const out = [`${config.name}: session brief`, ...(st.owner ? [] : ['', 'Approvals are not protected: no owner key is set']), ...(at ? ['', 'Stage', `  ${at.name}: ${at.why}`] : []), '', 'Next step', `  ${nextStep(st, h, who)}`];
-  const stops = attention(st, { now }).filter((a) => NEEDS_YOU.of(a));
+  const stops = attention(st, { now }).filter(needsSomeone);
   const beside = (a) => (a.type === 'Blocked' ? st.on.map((m) => m.toAnswer?.(st, a.id)).filter(Boolean).map((x) => `    ${x}`) : []);
   out.push('', 'Blocked', ...(stops.length ? stops.slice(0, LIMIT).flatMap((a) => [`  - ${cut(a.why)}`, ...beside(a)]) : ['  nothing']));
   if (stops.length > LIMIT) out.push(`  and ${stops.length - LIMIT} more`);

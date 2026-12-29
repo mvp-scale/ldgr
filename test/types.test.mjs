@@ -79,18 +79,19 @@ test('a project names one more type in its contract, with no change to the tool'
 // ---------- what wants attention says what it wants ----------
 
 const HOUR = 36e5, ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString();
-/** Every item of a view has a known type, and the ones named are each there with theirs. A Note is the only kind not counted. */
+/** Every item of a view has a known type, and the ones named are each there with theirs. A Note is the only kind that wants nobody. */
 function typed(S, ...wanted) {
   for (const a of S.attention) {
     assert.ok(ATTENTION_TYPES.includes(a.type), `no type: ${a.why}`);
-    assert.equal(Boolean(a.note), a.type === 'Note', `${a.type} is ${a.note ? 'not ' : ''}counted: ${a.why}`);
+    assert.equal(Boolean(a.note), a.type === 'Note', `${a.type} is ${a.note ? '' : 'not '}a note: ${a.why}`);
   }
   for (const [why, type] of wanted) {
     const found = S.attention.filter((a) => why.test(a.why));
     assert.ok(found.length, `${why} is not listed in:\n${S.attention.map((a) => a.why).join('\n')}`);
     for (const a of found) assert.equal(a.type, type, a.why);
   }
-  assert.equal(S.counts.needs_you, S.attention.filter((a) => a.type !== 'Note').length);
+  assert.equal(S.counts.needs_you, S.attention.filter((a) => a.you).length);
+  for (const a of S.attention) assert.ok(!(a.you && a.note), a.why);
 }
 const later = (p, hours) => view(openProject(p.dir), { now: new Date(Date.now() + hours * HOUR).toISOString() });
 const done = (p, id) => p.ok('done', id, '--who', 'ana', '--evidence', 'test:a');
@@ -117,7 +118,7 @@ test('a rule ready to enforce is for the owner to approve, and is counted', (t) 
   const p = project(t);
   for (const n of [1, 2, 3]) { p.ok('task', `no steps ${n}`, '--accept', 'ok'); p.ok('start', `T${n}`, '--who', 'ana'); }
   typed(see(p), [/ready to enforce/, 'Approve']);
-  assert.match(plain(page(see(p), 'overview')), /1 needs attention .*! Approve no-steps has warned on 3 tasks: ready to enforce/);
+  assert.match(plain(page(see(p), 'overview')), /Needs you 1 .*! Approve no-steps has warned on 3 tasks: ready to enforce/);
 });
 
 test('runs and money: late, failed, near the limit, over it, over a budget and a limit changed by hand', (t) => {
@@ -165,33 +166,40 @@ test('a journey with nothing released is a note', (t) => {
   typed(see(p), [/journey is on/, 'Note']);
 });
 
-test('one more type needs no change in the core: a module sets it, and it is counted and drawn', () => {
-  const module = { id: 'extra', attention: () => [{ type: 'Sign', tone: 'warn', why: 'Something to sign', href: '#/rules' }] };
+test('one more type needs no change in the core: a module sets it, says who it is for, and it is drawn', () => {
+  const module = { id: 'extra', attention: () => [{ type: 'Sign', tone: 'warn', why: 'Something to sign', owner: true, href: '#/rules' }] };
   const st = empty({ modules: [module], enabled: ['extra'] });
   const items = attention(st);
   assert.deepEqual(items.map((a) => [a.type, NEEDS_YOU.of(a)]), [['Sign', true]]);
-  assert.match(plain(page({ tasks: [], waves: [], attention: items, counts: { needs_you: 1 } }, 'overview')), /! Sign Something to sign/);
+  assert.match(plain(page({ tasks: [], waves: [], attention: items.map((a) => ({ ...a, you: true })), counts: { needs_you: 1 } }, 'overview')), /! Sign Something to sign/);
 });
 
 // ---------- one table for what needs attention and what is next ----------
 
-test('the Overview has one table of what needs attention and what is next, with its type, and the notes folded', (t) => {
+test('the Overview puts the owner first, then the agents, and leaves the notes to the pages they are about', (t) => {
   const p = project(t);
   p.ok('goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200');   // never measured: a note
   p.task('Stuck work'); p.ok('start', 'T1', '--who', 'ana'); block(p, 'T1', '--type', 'access');
   p.task('Done work'); p.ok('start', 'T2', '--who', 'ana'); done(p, 'T2');
   p.task('Waiting to be taken');
-  const html = page(see(p), 'overview'), card = html.split(/<div class="card/).find((c) => c.includes('<h3>Attention and next</h3>'));
-  assert.doesNotMatch(html, /<h3>(Needs attention|Up next)<\/h3>/);
-  const [open, notes] = card.split('data-id="ov.notes"');
-  assert.equal(open.split('<table').length - 1, 1, 'one table');
-  assert.match(plain(open), /Type What/);
-  const rows = open.split('<tbody>')[1].split('<tr').slice(1).map((r) => plain(`<tr${r}`));
-  assert.match(rows[0], /Blocked T1 Stuck work .*\(access\)/);
-  assert.match(rows[1], /Grade T2 Done work/);
-  assert.match(rows[2], /Next T3 Waiting to be taken/);
-  assert.doesNotMatch(open, /never been measured/);
-  assert.match(notes, /^ data-open="false"/, 'the notes start folded');
-  assert.match(notes, /<div hidden>[\s\S]*Note[\s\S]*never been measured/);
-  assert.match(renderPage(see(p), 'overview', { now: Date.now(), folds: { 'ov.notes': true } }), /data-id="ov\.notes" data-open="true"/);
+  const html = page(see(p), 'overview'), rows = (name) => html.split('<div class="card"').find((c) => c.includes(`<h3>${name}`)).split('<tbody>')[1].split('</tbody>')[0].split('<tr').slice(1).map((r) => plain(`<tr${r}`));
+  assert.match(rows('Needs you')[0], /Blocked T1 Stuck work .*\(access\)/); assert.equal(rows('Needs you').length, 1);
+  assert.match(rows('Next')[0], /Grade T2 Done work/);
+  assert.match(rows('Next')[1], /Ready T3 Waiting to be taken/); assert.equal(rows('Next').length, 2);
+  assert.doesNotMatch(plain(html), /never been measured/);
+  assert.match(plain(page(see(p), 'goals')), /not measured yet/, 'it is on Goals');
+});
+
+// ---------- who it needs ----------
+
+test('what only a person can settle needs the owner; the rest is for the agents', (t) => {
+  const p = project(t);
+  for (const [i, type] of ['decision', 'access', 'unknown', 'dependency', 'defect'].entries()) { p.task(`Stuck ${type}`); p.ok('start', `T${i + 1}`, '--who', 'ana'); block(p, `T${i + 1}`, '--type', type); }
+  p.task('Finished'); p.ok('start', 'T6', '--who', 'ana'); done(p, 'T6');
+  const S = see(p), you = S.attention.filter((a) => a.you).map((a) => a.id).sort();
+  assert.deepEqual(you, ['T1', 'T2', 'T3']);
+  assert.equal(S.counts.needs_you, 3);
+  assert.match(p.ok('go', '--who', 'ben'), /T5 is blocked/, 'an agent is still told of all of it');
+  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
+  assert.ok(see(p).attention.find((a) => /^Contract altered/.test(a.why)).you, 'a changed contract is for the owner to know');
 });

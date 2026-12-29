@@ -1,4 +1,5 @@
-import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, title, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
+// The list view of the Timeline: each wave with its state, its tasks and its spend, opened one at a time.
+import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
 
 const WORD = { open: 'Open', completed: 'Done, not closed', closed: 'Closed', none: 'Not in a wave' };
 const TONE = { open: 'live', completed: 'warn', closed: 'good', none: 'quiet' };
@@ -38,16 +39,21 @@ function closedRows(S, ui, list) {
   return [head, ...(open ? list.map((w) => row(S, ui, w, 'closed')) : [])];
 }
 
-export default function waves(S, ui) {
-  const all = arr(S.waves), filter = ui.waveFilter || 'all', spend = on(S, 'spend');
-  const kind = (w) => (w.status === 'closed' || w.status === 'completed' ? w.status : 'open');
+const kind = (w) => (w.status === 'closed' || w.status === 'completed' ? w.status : 'open');
+/** The choices both views of the Timeline are filtered by. */
+export const waveOptions = (S) => { const all = arr(S.waves); return all.length ? [['all', 'All waves', all.length], ...['open', 'completed', 'closed'].map((k) => [k, WORD[k], all.filter((w) => kind(w) === k).length])] : []; };
+/** Whether a wave is one the filter shows. */
+export const shows = (filter, w) => filter === 'all' || kind(w) === filter;
+
+/** The waves as a list. */
+export default function waves(S, ui, filter) {
+  const all = arr(S.waves), spend = on(S, 'spend');
   const loose = tasksOf(S).filter((t) => !all.some((w) => arr(w.tasks).includes(t.id)));
-  const select = `<select data-act="wavefilter" aria-label="Show waves">${['all', 'open', 'completed', 'closed'].map((k) => `<option value="${k}"${k === filter ? ' selected' : ''}>${k === 'all' ? 'All waves' : WORD[k]} (${k === 'all' ? all.length : all.filter((w) => kind(w) === k).length})</option>`).join('')}</select>`;
   const head = `<div class="wv wvh${spend ? '' : ' nospend'}" aria-hidden="true"><span>State</span><span>Wave</span><span>Title</span><span>Tasks passed</span>${spend ? '<span>Spend / budget</span>' : ''}<span>Last change</span></div>`;
   const of = (k) => all.filter((w) => kind(w) === k && (filter === 'all' || filter === k));
   // Picked by the filter, the closed ones are what was asked for, so each is listed.
   const rows = [...['open', 'completed'].flatMap((k) => of(k).map((w) => row(S, ui, w, k))), ...(filter === 'all' ? closedRows(S, ui, of('closed')) : of('closed').map((w) => row(S, ui, w, 'closed')))];
   if (loose.length && filter === 'all') rows.push(row(S, ui, { id: '~none', title: 'Tasks filed outside any wave', tasks: loose.map((t) => t.id) }, 'none'));
   const nothing = !all.length ? card('', empty('No waves yet. Open one with', HINT.wave)) : !rows.length ? card('', '<div class="empty">No wave matches this filter.</div>') : '';
-  return title('Waves', 'Open a wave to see its tasks', all.length ? select : '') + nothing + (rows.length ? `<div class="card waves${spend ? '' : ' nospend'}">${head}${rows.join('')}</div>` : '');
+  return nothing + (rows.length ? `<div class="card waves${spend ? '' : ' nospend'}">${head}${rows.join('')}</div>` : '');
 }

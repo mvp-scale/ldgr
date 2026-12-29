@@ -273,7 +273,7 @@ const files = {
     extend: 'A new action is a name in ACTS and a data-act on the element.', tests: ['test/console-app.test.mjs', 'test/console.test.mjs'],
   }),
   'console/render.js': page('The page table, addresses, sidebar and header, as pure functions.', 'Which pages exist and where each address lands.', {
-    rules: [r('A broken chain hides the work', 'if (broken(S)) return brokenPage(S);'), r('An unknown address lands on the overview', "Object.hasOwn(PAGES, now) ? now : 'overview'")],
+    rules: [r('A broken chain hides the work', 'if (broken(S)) return brokenPage(S);'), r('An unknown address lands on the overview', "Object.hasOwn(PAGES, id) ? id : 'overview'")],
     extend: 'A new page is one import and one row in PAGES. An address with a part after it needs its page in OPENS.',
   }),
   'console/lib.js': page('Helpers every page shares: escaping, time, money, links and cards.', 'Every page that imports it.', {
@@ -290,14 +290,15 @@ const files = {
   'console/pages/how.js': page('The How it works page: the four steps, told as one story.', 'The first page a new person sees. Its commands are run by tests.', {
     rules: [r('Every command in the story is run by test/commands.test.mjs', 'export const STEPS')], extend: 'Change STEPS. Keep each command one that runs.', tests: ['test/console.test.mjs', 'test/commands.test.mjs', 'test/flow.test.mjs'],
   }),
-  'console/pages/journey.js': page('The Journey and People pages.', 'The Journey and People pages.'),
+  'console/pages/journey.js': page('The Journey page, by phase or by people.', 'Both views of the Journey page.'),
   'console/pages/lessons.js': page('The Lessons page: why work failed and what was learned.', 'The Lessons page.'),
   'console/pages/overview.js': page('The Overview page: progress, what needs someone, what is next and what is running.', 'The page the console opens on.', { extend: 'A tile is one entry in TILES. Otherwise it is one function of the view that returns HTML. Use the helpers in console/lib.js; escape what comes from the ledger.' }),
-  'console/pages/rules.js': page('The Rules page and the north star.', 'The Rules page, and the north star on Journey.'),
+  'console/pages/pitch.js': page('The Pitch and Domain pages.', 'Both pages.'),
+  'console/pages/rules.js': page('The Rules page, with the principles and approach.', 'The Rules page.'),
   'console/pages/spend.js': page('The Spend page: budget, waves, vendors, models, prices and tasks.', 'The Spend page.'),
-  'console/pages/standards.js': page('The Goals and Stack pages.', 'Both pages, and the sources card on Decisions.'),
+  'console/pages/standards.js': page('The Goals and Stack pages.', 'Both pages, the approach on Rules, and the sources card on Decisions.'),
   'console/pages/timeline.js': page('The Timeline page: waves and runs over time, what is left and what is typical.', 'The Timeline page.'),
-  'console/pages/waves.js': page('The Waves page.', 'The Waves page.'),
+  'console/pages/waves.js': page('The list view of the Timeline.', 'The Timeline seen as a list.'),
 };
 
 // ---------- I want to add... ----------
@@ -387,7 +388,7 @@ const recipes = [
       hooked('attention', 'Set the value on the items each of these modules returns.'),
       s('core/view.mjs', 'The view adds items of its own (broken chain, altered contract). Give them the value.', 'const wants = ['),
       s('core/view.mjs', 'The view copies items field by field: name the value, or the console never gets it.', 'attention: wants.map('),
-      s('console/pages/overview.js', 'Draw it in the Attention and next table.', 'function todo(S, ui)'),
+      s('console/pages/overview.js', 'Draw it under Needs you or Next.', 'function wants(S, a)'),
       s('console/lib.js', 'Only if it changes what is counted: the header and the card both count here.', 'export const needing'),
       s('modules/sessions.mjs', 'If agents should see it, add it to the Blocked list in go.', 'const stops = attention('),
       s('test/console-fixture.mjs', 'Give the sample items a value.', '    attention: ['),

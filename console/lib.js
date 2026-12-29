@@ -82,7 +82,14 @@ export const shq = (s) => (/^[\w.:-]+$/.test(str(s)) ? str(s) : `'${str(s).repla
 export const taskIn = (flag, id) => `${HINT.task} --${flag} ${shq(id)}`;
 /** An empty state always says which command fills it. `say` is trusted text written in this console. */
 export const empty = (say, command) => `<div class="empty">${E(say)}${command ? ` ${cmd(command)}` : ''}</div>`;
-export const title = (name, sub = '', extra = '') => `<div class="title"><h2>${E(name)}</h2>${sub ? `<span class="sub">${E(sub)}</span>` : ''}${extra}</div>`;
+/** The bar under a page's promise: what is counted here, then the filter and the views. Nothing else goes in it, and with none of them it is not there. */
+export const controls = (count = '', filter = '', views = '') => (count || filter || views ? `<div class="title">${count ? `<span class="sub">${E(count)}</span>` : ''}${filter || views ? `<div class="ctl">${filter}${views}</div>` : ''}</div>` : '');
+/** What a page is filtered by. A choice that is no longer offered is all of it. */
+export const chosen = (page, ui, options) => { const want = str(obj(ui?.filters)[page]); return options.some(([id]) => id === want) ? want : 'all'; };
+/** The one filter of a page: [id, name, how many] for each choice, the first being all. With one choice there is nothing to pick. */
+export const picker = (page, ui, label, options) => (options.length < 2 ? '' : `<select data-act="filter" data-id="${page}" aria-label="${E(label)}">${options.map(([id, name, n]) => `<option value="${E(id)}"${id === chosen(page, ui, options) ? ' selected' : ''}>${E(name)} (${n})</option>`).join('')}</select>`);
+/** The one switch of a page that is seen more than one way. Each view has its own address. */
+export const switcher = (page, ui) => `<div class="views">${Object.entries(obj(ui?.views)).map(([id, name]) => `<a${id === ui.view ? ' class="on" aria-current="true"' : ''} href="#/${page}/${id}">${E(name)}</a>`).join('')}</div>`;
 export const card = (heading, body, attrs = '') => `<div class="card"${attrs}>${heading ? `<h3>${heading}</h3>` : ''}${body}</div>`;
 /** A heading that opens and shuts what is under it. `ui.folds` remembers what the reader chose; `open` is how it starts. */
 export const folding = (ui, id, level, heading, summary, body, open = true) => {
@@ -116,10 +123,10 @@ export function tally(S, of, id) {
   const c = obj(obj(obj(S?.counts)[of])[id]);
   return { passed: num(c.passed), total: num(c.total), tasks: arr(c.tasks), says: sentences(obj(S?.counts).says, 'passed', 'total') };
 }
-/** The rows that need someone, as the view marked them. The rest are notes, listed beside them. How many there are is `counts.needs_you`. */
-export const needing = (S) => arr(S?.attention).filter((a) => a && !a.note);
+/** What an agent has to see to, and what only the owner can settle, as the view marked them. How many the owner has is `counts.needs_you`. */
+export const needing = (S) => arr(S?.attention).filter((a) => a && !a.note && !a.you);
+export const needsOwner = (S) => arr(S?.attention).filter((a) => a?.you);
 export const needs = (S) => ({ n: num(obj(S?.counts).needs_you), says: str(obj(obj(S?.counts).says).needs_you) });
-export const needWords = (n) => (n ? `${n} need${n === 1 ? 's' : ''} attention` : 'all clear');
 /** The budget as the spend module worked it out; `guard` and `left` are null with no guard. `spent` is the total in words: unknown where
  *  work finished and no cost was recorded at all, and `uncosted` says how much work that sum leaves out. */
 export function budget(S) {
@@ -157,12 +164,11 @@ export const REPLACE = {
 };
 /** The command that answers what a task asks, for whoever knows to copy. Only while it waits: once answered its state says so. */
 export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? `<div class="small">Answer: ${typed(`ldgr answer ${t.id} "your answer" --who owner`)}</div>` : '');
-/** Under an entry: the command, folded away until asked for. `owners` says that only the owner can run it. */
-export function replaceWith(S, ui, id, command, owners = false) {
-  if (!command || !str(id)) return '';
-  const show = obj(ui?.folds)[`fix.${id}`] === true;
-  return `<div class="small"><button type="button" class="link" data-act="fold" data-id="fix.${E(id)}" data-open="${show}" aria-expanded="${show}">replace</button><div${show ? '' : ' hidden'}>${owners ? `${typed(command)} the owner runs this in their own terminal` : cmd(command)}</div></div>`;
-}
+/** The id of an entry, which opens its row and, once open, shuts it. `back` is where shutting leads. */
+export const rowId = (page, id, ui, back = '') => (str(id) ? `<a href="${E(id === ui?.open ? hrefTo(page, back) : hrefTo(page, id))}"><b>${E(id)}</b></a>` : '');
+/** On the row that is open: the command that replaces the entry. `owners` says that only the owner can run it. */
+export const replaceWith = (ui, id, command, owners = false) => (command && str(id) && id === ui?.open
+  ? `<div class="small">Replace it: ${owners ? `${typed(command)} the owner runs this in their own terminal` : cmd(command)}</div>` : '');
 
 // Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
 export const std = (S) => (on(S, 'standards') ? mod(S, 'standards') : {});
@@ -171,11 +177,11 @@ export const locked = (S) => obj(std(S).stage).name === 'locked';
 export const partsOf = (S) => arr(std(S).parts).filter((p) => str(p?.area));
 /** Not replaced, and not a proposal still waiting for its grade. */
 export const inForce = (list) => arr(list).filter((x) => x && !x.superseded && !x.proposed);
-// An address may name one thing on its page: "#/waves/W2". The page opens it and marks it with `at`, and the app scrolls there.
+// An address may name one thing on its page: "#/timeline/W2". The page opens it and marks it with `at`, and the app scrolls there.
 export const hrefTo = (page, id) => `#/${page}` + (str(id) ? '/' + encodeURIComponent(str(id)) : '');
 export const at = (id, open) => (str(id) && str(id) === str(open) ? ` data-at="${E(id)}"` : '');
 export const builtHref = (area) => hrefTo('built', area);
-export const waveLink = (id, tip = '') => `<a href="${E(hrefTo('waves', id))}"${tip ? ` title="${E(tip)}"` : ''}>${E(id)}</a>`;
+export const waveLink = (id, tip = '') => `<a href="${E(hrefTo('timeline', id))}"${tip ? ` title="${E(tip)}"` : ''}>${E(id)}</a>`;
 export const decisionLink = (id) => `<a href="${E(hrefTo('decisions', id))}">${E(id)}</a>`;
 export const isNone = (pick) => str(pick).toLowerCase() === 'none';
 /** What an area is built on, said one way everywhere. Takes a part, or the part a task was started on. */

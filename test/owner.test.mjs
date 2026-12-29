@@ -20,7 +20,7 @@ const signs = (p, ...args) => { const r = typed(p, [PASS], ...args); assert.equa
 const setKey = (p, pass = PASS) => { const r = typed(p, [pass, pass], 'key'); assert.equal(r.code, 0, r.out); return r.out; };
 const see = (p) => view(openProject(p.dir));
 const plain = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const page = (p, name) => plain(renderPage(see(p), name, { now: Date.now(), folds: {} }));
+const page = (p, name, more = {}) => plain(renderPage(see(p), name, { now: Date.now(), folds: {}, ...more }));
 const pick = (p, area = 'database', tool = 'Postgres', ...more) => p.ok('decision', 'it fits the work', '--pick', tool, '--area', area, ...EV, ...more);
 
 /** Nothing is written, the reason is that it needs the owner, and the fix is the very command for the owner to run. */
@@ -377,9 +377,8 @@ test('the Decisions page offers a new spending limit on the limit in force only'
   const p = project(t, { runs: 'agents,paid-models', flags: ['--budget', '40'] });
   p.ok('budget', '30');
   const S = see(p), folds = { now: Date.now(), folds: {} };
-  const html = plain(renderPage(S, 'decisions', folds));
-  assert.equal(html.match(/ldgr budget 50 "why"/g)?.length, 1, html);
-  assert.match(html.slice(0, html.indexOf('set at init')), /ldgr budget 50 "why"/, 'it is on the newest, not on the one made at init');
+  const offered = (open) => plain(renderPage(S, 'decisions', { ...folds, open })).match(/ldgr budget 50 "why"/g)?.length ?? 0;
+  assert.deepEqual([offered('D2'), offered('D1')], [1, 0], 'it is on the newest, not on the one made at init');
 });
 
 // ---------- what was approved before the key, and what a keyed project trusts ----------
@@ -451,8 +450,8 @@ test('each entry that can be corrected shows the one command that replaces it, a
     lessons: ['lesson "what is true instead" --pattern money --supersedes K1'],
   };
   for (const [name, commands] of Object.entries(shown)) {
-    const html = page(p, name);
     for (const c of commands) {
+      const html = page(p, name, { open: / --supersedes (\S+)/.exec(c)[1] });
       const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( --evidence [a-z]+:\\S+)?`).exec(html)?.[0];
       assert.ok(full, `${name}: ${c}\n${html}`);
       const dir = join(tmp(t), 'p');
@@ -469,16 +468,16 @@ test('a rule, a lock and the spending limit each show a replacement that runs', 
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
   p.owner('decision', 'steps are wanted', '--rule', 'no-steps', '--mode', 'warn', ...EV);
   p.owner('decision', 'ship it', '--lock', 'on', ...EV);
-  const runs = (c) => {
-    const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(page(p, 'decisions'))?.[0];
+  const runs = (c, open) => {
+    const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(page(p, 'decisions', { open }))?.[0];
     assert.ok(full, `${c}\n${page(p, 'decisions')}`);
     const r = commandRuns(p, full, atTerminal());
     assert.equal(r.status, 0, `${full}\n${r.stdout}${r.stderr}`);
   };
-  assert.doesNotMatch(page(p, 'decisions'), /--mode warn --supersedes/, 'a locked rule is not offered for change');
-  runs('decision "why it opens again" --lock off --evidence file:notes.txt');
-  runs('decision "why it no longer holds" --rule no-steps --mode warn --supersedes D2 --evidence file:notes.txt');
-  runs('budget 50 "why"');
+  assert.doesNotMatch(page(p, 'decisions', { open: 'D2' }), /--mode warn --supersedes/, 'a locked rule is not offered for change');
+  runs('decision "why it opens again" --lock off --evidence file:notes.txt', 'D3');
+  runs('decision "why it no longer holds" --rule no-steps --mode warn --supersedes D2 --evidence file:notes.txt', 'D2');
+  runs('budget 50 "why"', 'D1');
 });
 
 // ---------- a real terminal ----------

@@ -273,7 +273,7 @@ export default {
     const set = st.config.budget ?? null;
     if ((S(st).guard ?? null) !== set) out.push({ type: 'Approve', tone: 'stop', why: `The spending limit in config.yaml (${orNone(set)}) is not the recorded one (${orNone(S(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: '#/spend' });
     const committed = round(spent(st) + reserved(st));
-    if (guard != null && left(st) < 0) out.push({ type: 'Fix', tone: 'stop', why: `Spend and reservations are over the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
+    if (guard != null && left(st) < 0) out.push({ type: 'Fix', owner: true, tone: 'stop', why: `Spend and reservations are over the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
     else if (guard > 0 && committed >= guard * 0.9) out.push({ type: 'Approve', tone: 'warn', why: `Spend and reservations are near the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
     for (const w of Object.values(st.waves)) {
       const x = spent(st, (e) => e.wave === w.id);

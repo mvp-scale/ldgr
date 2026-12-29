@@ -609,7 +609,7 @@ export default {
     return [
       ...(tools.length ? [{ type: 'Approve', tone: 'warn', why: `The stack waits for the owner's yes: ${few(tools)}`, href: '#/built', id: '' }] : []),
       ...moved(st).map((x) => ({ type: 'Fix', tone: 'warn', why: `${x.task} was started on ${toolOf(x.was)}, and ${x.area} ${isTool(x.now) ? `is now ${x.now.pick}` : 'now needs no tool'}`, href: `#/task/${x.task}`, id: x.task })),
-      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ type: 'Note', tone: 'info', why: h.says, href: '#/waves', id: w })),
+      ...waits(st).filter(([, h]) => h.state === 4).map(([w, h]) => ({ type: 'Note', tone: 'info', why: h.says, href: `#/timeline/${w}`, id: w })),
       ...active(S(st).goals).filter((g) => g.now === null).map((g) => ({ type: 'Note', tone: 'info', why: `Goal ${g.id} has never been measured: ${g.measure}`, href: '#/goals', id: g.id })),
     ];
   },

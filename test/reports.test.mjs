@@ -300,7 +300,7 @@ test('the Overview shows each agent\'s line under Running now, and says when tok
   const p = started(t);
   p.ok('step', 'T1', '1', '--sure', 'medium', '--who', 'ana');
   const html = overview(viewAt(p), { now: Date.now(), folds: {} });
-  assert.match(html, /data-card="runs"[\s\S]*Running now[\s\S]*1 agent[\s\S]*ana[\s\S]*Step 1 of 2 · sure medium · tokens unknown/);
+  assert.match(html, /data-card="runs"[\s\S]*Running now[\s\S]*ana[\s\S]*Step 1 of 2 · sure medium · tokens unknown/);
   assert.match(overview(viewAt(p, 20), { now: Date.now() + 20 * 60000, folds: {} }), /✕ Silent/);
 });
 
@@ -522,7 +522,7 @@ test('an answered task reads "answered, ready to carry on" everywhere, never "bl
   assert.deepEqual([task.status, task.lane, task.label, task.blocker], ['answered', 'open', 'Answered, ready to carry on', null]);
   assert.equal(S.next[0], 'T1');
   assert.equal(S.counts.stuck, 0);
-  for (const [where, html] of [['Overview', shownOn(p, 'overview', { folds: { 'ov.notes': true } })], ['Board', shownOn(p, 'board')], ['task panel', drawerOf(p)], ['Waves', shownOn(p, 'waves')], ['Timeline', shownOn(p, 'timeline')]]) {
+  for (const [where, html] of [['Overview', shownOn(p, 'overview', { folds: { 'ov.notes': true } })], ['Board', shownOn(p, 'board')], ['task panel', drawerOf(p)], ['Timeline as a list', shownOn(p, 'timeline', { view: 'list' })], ['Timeline', shownOn(p, 'timeline')]]) {
     const text = words(html);
     if (['Overview', 'Board', 'task panel'].includes(where)) assert.match(text, SAID, where);
     // The history keeps the line that asked, and the Board its lane for what is stuck: the task is in neither as blocked.
