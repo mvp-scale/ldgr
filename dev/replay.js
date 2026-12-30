@@ -1,7 +1,7 @@
 // A real run, played: one compact loop that branches only where the run did, and under it the map of How it works, lit as far as the run has
 // come. The scenes are made in sim/route.mjs. Pages are strings; register.js moves the state { at, playing, speed, picked }.
 import { E, badge, card, plural } from '../console/lib.js';
-import { STOPS, callMap } from '../console/callmap.js';
+import { LINES, STOPS, callMap } from '../console/callmap.js';
 import { loop } from '../console/pages/how.js';
 
 const LETTERS = ['Learn', 'Do', 'Grade', 'Repeat'], ORDER = ['Goal', ...LETTERS, 'Next'];
@@ -17,14 +17,49 @@ function track(s, narrow) {
   return `<svg class="rloop" viewBox="0 6 ${w} 126" role="img" aria-label="${E(`The loop, now at ${s.phase}${s.turn === 'fail' ? ', going back after a fail' : s.turn === 'cut' ? ', going back after its memory was lost' : ''}`)}"><path class="rtrack" d="M${x[0]} ${y}H${x[5]}"/>${turn}<path class="rtrack c-loop" d="M${x[0]} ${y}H${x[at]}"/>${stops}</svg>`;
 }
 
-/** Each call of the map: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does. */
+// ---------- how far the run has come on the map ----------
+
+/** A track as points close together, so that a stretch of it can be cut out. The tracks use only M, H, V and Q. */
+function points(d) {
+  const out = []; let x = 0, y = 0;
+  const line = (a, b) => { const n = Math.max(1, Math.ceil(Math.hypot(a - x, b - y) / 2)); for (let i = 1; i <= n; i++) out.push([x + ((a - x) * i) / n, y + ((b - y) * i) / n]); x = a; y = b; };
+  for (const [, c, v] of d.matchAll(/([MHVQ])([^MHVQ]*)/g)) {
+    const n = v.trim().split(/[\s,]+/).map(Number);
+    if (c === 'M') { [x, y] = n; out.push([x, y]); } else if (c === 'H') line(n[0], y); else if (c === 'V') line(x, n[0]);
+    else { const [a, b] = [x, y], [p, q, e, f] = n; for (let i = 1; i <= 8; i++) { const t = i / 8, u = 1 - t; out.push([u * u * a + 2 * u * t * p + t * t * e, u * u * b + 2 * u * t * q + t * t * f]); } x = e; y = f; }
+  }
+  return out;
+}
+const near = (ps, id) => { let best = 0; ps.forEach(([x, y], i) => { const d = (p) => Math.hypot(p[0] - STOPS[id].x, p[1] - STOPS[id].y); if (d([x, y]) < d(ps[best])) best = i; }); return best; };
+const cut = (ps, a, b) => { const part = ps.slice(Math.min(a, b), Math.max(a, b) + 1); return `M${part.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`; };
+
+/** The stretches travelled: from one call to the next one used on the same line, where it was typed after the first. A side line is travelled only
+ *  by a call of its own; the loop closes once work has passed and somebody typed go again. */
+function travelled(r, at) {
+  const seq = r.scenes.slice(0, at + 1).flatMap((s) => s.calls.filter((id) => STOPS[id]).map((id) => ({ id, pass: s.turn === 'pass' }))), paths = {};
+  const then = (a, b, only = () => true) => { const i = seq.findIndex((x) => x.id === a && only(x)); return i >= 0 && seq.findIndex((x, j) => j > i && x.id === b) >= 0; };
+  for (const l of LINES) {
+    const ps = points(l.path), loop = l.id === 'loop', calls = loop ? l.calls.slice(0, -1) : l.calls;
+    calls.forEach((a, i) => {
+      const b = calls.slice(i + 1).find((id) => seq.some((x) => x.id === id)); if (!b || !then(a, b) || (!loop && STOPS[a].main && STOPS[b].main)) return;
+      (paths[l.id] ??= []).push(cut(ps, near(ps, a), near(ps, b)));
+    });
+    // Round again: from the grade that passed, or the lesson after it, along the way back to go.
+    const from = then('lesson', 'go') ? 'lesson' : then('verdict', 'go', (x) => x.pass) ? 'verdict' : null;
+    if (loop && from) paths.loop.push(cut(ps, near(ps, from), ps.length - 1), cut(ps, 0, near(ps, 'go')));
+  }
+  return { paths, round: then('lesson', 'go') || then('verdict', 'go', (x) => x.pass), has: (id) => seq.some((x) => x.id === id) };
+}
+
+/** Each call: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does; and the tracks and letters passed. */
 export function went(r, at) {
   const first = {}; r.scenes.forEach((s, i) => s.calls.forEach((c) => { first[c] ??= i; }));
-  return Object.fromEntries(Object.keys(STOPS).map((id) => [id, r.scenes[at].calls.includes(id) ? 'now' : !(id in first) ? 'no' : first[id] < at ? 'ok' : 'later']));
+  const stops = Object.fromEntries(Object.keys(STOPS).map((id) => [id, r.scenes[at].calls.includes(id) ? 'now' : !(id in first) ? 'no' : first[id] < at ? 'ok' : 'later'])), { paths, round, has } = travelled(r, at);
+  return { stops, paths, letters: [['Learn', has('go')], ['Do', has('start')], ['Grade', has('verdict')], ['Repeat', round || has('lesson')]].filter(([, on]) => on).map(([n]) => n) };
 }
 
 export default function replay(r, { at: asked = 0, playing = false, speed = 1, picked = null } = {}, ui = {}) {
-  const at = clampAt(r, asked), s = r.scenes[at], last = at === r.scenes.length - 1, on = went(r, at), used = Object.values(on).filter((x) => x !== 'no').length;
+  const at = clampAt(r, asked), s = r.scenes[at], last = at === r.scenes.length - 1, on = went(r, at), used = Object.values(on.stops).filter((x) => x !== 'no').length;
   const btn = (act, label, words, cls = 'hbtn', off = false) => `<button type="button" class="${cls}" data-replay="${act}" aria-label="${words}"${off ? ' disabled' : ''}>${label}</button>`;
   const bars = r.scenes.map((x, i) => `<button type="button" class="${i === at ? 'on' : i < at ? 'past' : ''}" data-replay="at" data-n="${i}" title="${E(x.title)}" aria-label="${i + 1}: ${E(x.title)}"${i === at ? ' aria-current="step"' : ''}></button>`).join('');
   const typed = s.typed.length ? s.typed.map((c) => `<div class="hcmd${c.refused ? ' no' : ''}">${E(c.command.length > 170 ? `${c.command.slice(0, 169)}…` : c.command)}${c.refused ? '<div class="small">Refused, with the way to put it right</div>' : ''}</div>`).join('') : `<div class="small">${s.phase === 'Next' ? 'Nothing: the run ends here.' : 'Typed by a script, before any agent came.'}</div>`;
@@ -34,6 +69,6 @@ export default function replay(r, { at: asked = 0, playing = false, speed = 1, p
 ${ui.narrow ? '' : loop({ counts: { passed: s.passed, total: s.total } }, LETTERS.indexOf(s.phase))}</div>
 <div class="rbar"><span class="small num">${at + 1} of ${r.scenes.length}</span>${btn('back', '←', 'Step back', 'hbtn', at === 0)}${btn('play', playing ? 'Pause' : last ? 'Play again' : 'Play', playing ? 'Pause' : 'Play', 'hbtn main')}${btn('next', '→', 'Step on', 'hbtn', last)}${btn('speed', `${speed}×`, `Speed, now ${speed} times`)}</div><div class="rprog">${bars}</div>
 ${track(s, ui.narrow)}<div class="hflow">${part('What was typed', typed)}${part('What LDGR holds to', `<p class="rsay">${E(s.rule)}</p>`)}${part('Written in the ledger', `<p class="rsay">${s.lines.length ? E(s.lines.join(', ')) : 'Nothing: it only read.'}</p>`)}</div>`)
-  + card(`The whole system: this run used ${used} of ${plural(Object.keys(on).length, 'call')}`, `${callMap({}, { call: picked ?? s.calls.at(-1) ?? 'go', narrow: ui.narrow, went: on })}
-<p class="small">Green: used so far. Hollow: still to come. Faint: this run never went there. H1 is Haiku at low effort: the model’s first letter, then the effort from 1, low, to 5, max.${r.renamed ? ' This run’s agents had first names; they are shown here by what they did.' : ''}</p>`);
+  + card(`The whole system: this run used ${used} of ${plural(Object.keys(on.stops).length, 'call')}`, `${callMap({}, { call: picked ?? s.calls.at(-1) ?? 'go', narrow: ui.narrow, went: on })}
+<p class="small">Lit: where the run has been so far. The rest is dimmed, and lights up if the run gets there. H1 is Haiku at low effort: the model’s first letter, then the effort from 1, low, to 5, max.${r.renamed ? ' This run’s agents had first names; they are shown here by what they did.' : ''}</p>`);
 }

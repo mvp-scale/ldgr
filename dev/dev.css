@@ -36,7 +36,12 @@
 .rstop text{text-anchor:middle;font-size:14px;font-weight:650;fill:var(--ink2)}.rstop.past text{fill:var(--accent)}.rstop.past .rname,.rstop.on .rname{fill:var(--ink)}.rstop.on .rl{fill:#fff}
 .rturn{font-size:13px;font-weight:650;fill:var(--cc);text-anchor:middle}.rsay{margin:0;color:var(--ink2);font-size:13px}
 .hcmd.no{border-left-color:var(--amber)}
-#replay .hloop{max-width:400px}#replay .hflow{min-height:150px}.went .track.unused{opacity:.25}
-.went .cst.w-ok .stop{fill:var(--accent);stroke:var(--accent)}.went .cst.w-now .stop{fill:var(--accent);stroke:var(--ink);stroke-width:3.5}.went .cst.w-later .stop{fill:var(--panel);stroke:var(--ink3)}
-.went .cst.hub.w-later .cl{fill:var(--ink)}.went .cst.w-no{opacity:.38}.went .cst.w-no:hover,.went .cst.w-no.on,.went .cst.w-no:focus-visible{opacity:1}
-.cchip.w-now,.cchip.w-ok{border-color:var(--accent)}.cchip.w-now{background:var(--btn);color:#fff}.cchip.w-no{opacity:.45}
+#replay .hloop{max-width:400px}#replay .hflow{min-height:150px}
+/* The map, dimmed but for the way travelled. */
+.went .track.dim{stroke:var(--idle);opacity:.35}.went .track.lit{stroke-width:3.25}.went .track.lit.c-loop{stroke-width:4}.went .cname.dim,.went .cwhen.dim{opacity:.3}
+.went .cletter.dim{opacity:.35}.went .cletter.dim .clt{fill:var(--panel);stroke:var(--idle)}.went .cletter.dim .cn{fill:var(--ink2)}
+.went .cst.w-ok .stop{fill:var(--accent);stroke:var(--accent)}.went .cst.w-now .stop{fill:var(--accent);stroke:var(--ink);stroke-width:4}.went .cst.w-now .cl{fill:var(--accent);font-weight:800}
+.went .cst.w-no,.went .cst.w-later{opacity:.35}.went .cst.w-no .stop,.went .cst.w-later .stop{fill:var(--panel);stroke:var(--ink3)}.went .cst.hub.w-later .cl{fill:var(--ink2)}
+.went .cst.w-no:hover,.went .cst.w-later:hover,.went .cst.w-no.on,.went .cst:focus-visible{opacity:1}
+.crow.dim{border-left-color:var(--line)}.crow.dim>div:first-child{opacity:.5}
+.cchip.w-now,.cchip.w-ok{border-color:var(--accent)}.cchip.w-now{background:var(--btn);color:#fff}.cchip.w-no,.cchip.w-later{opacity:.45}

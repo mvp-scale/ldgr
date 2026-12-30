@@ -101,11 +101,14 @@ test('a run is told scene by scene from what was typed and written, and the map 
   const fail = at(r, 'Grade', 'fail'), cut = at(r, 'Do', 'cut'); assert.ok(fail > 0 && cut > fail); assert.match(r.scenes[cut + 1].title, /Memory gone/); assert.equal(r.scenes[cut + 1].who, 'worker-2');
   assert.deepEqual([r.scenes.at(-1).title, r.scenes.at(-1).passed, r.scenes.at(-1).state[1]], ['Every task passed.', 2, 'Finished']);
   assert.ok(r.scenes.some((s) => s.pass === 2 && s.phase === 'Do'), 'the second try says so');
-  const end = went(r, r.scenes.length - 1); for (const id of ['go', 'brief', 'start', 'done', 'verdict', 'postmortem', 'lesson']) assert.equal(end[id], 'ok', id); for (const id of ['block', 'answer', 'handoff', 'wave', 'lock']) assert.equal(end[id], 'no', id);
-  assert.equal(went(r, 0).verdict, 'later'); assert.equal(routeOf(tmp(t), kept), null, 'without its ledger there is nothing to play');
+  const end = went(r, r.scenes.length - 1).stops; for (const id of ['go', 'brief', 'start', 'done', 'verdict', 'postmortem', 'lesson']) assert.equal(end[id], 'ok', id); for (const id of ['block', 'answer', 'handoff', 'wave', 'lock']) assert.equal(end[id], 'no', id);
+  assert.equal(went(r, 0).stops.verdict, 'later'); assert.equal(routeOf(tmp(t), kept), null, 'without its ledger there is nothing to play');
   for (const [i] of r.scenes.entries()) for (const narrow of [false, true]) { const html = replay(r, { at: i }, { narrow }); assert.doesNotMatch(html, /undefined|NaN|\[object/, `scene ${i + 1}`); }
   assert.match(replay(r, { at: fail }), /rtrack c-failed/); assert.match(replay(r, { at: cut }), /rtrack c-stop/); assert.doesNotMatch(replay(r, { at: 0 }), /c-failed" d="M\d+ 30H/);
-  const lines = replay(r, { at: 0 }); assert.match(lines, /track c-ask unused/); assert.match(lines, /track c-failed"/, 'a line the run used stays bright');
+  // Only the way travelled is lit, and it grows: nothing at first, the failed line once somebody said why, never a line the run did not take.
+  const lit = (i) => Object.keys(went(r, i).paths).sort(), why = r.scenes.findIndex((s) => s.calls.includes('postmortem'));
+  assert.deepEqual(lit(0), []); assert.ok(!lit(fail).includes('failed') && lit(why).includes('failed')); assert.deepEqual(lit(r.scenes.length - 1), ['failed', 'loop', 'plan']);
+  assert.deepEqual(went(r, fail).letters, ['Learn', 'Do', 'Grade']); assert.match(replay(r, { at: why }), /track lit c-failed/); assert.match(replay(r, { at: why }), /cname c-ask dim/); assert.doesNotMatch(replay(r, { at: 5 }), /NaN/);
   assert.match(sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]), /id="replay"/);
 });
 
