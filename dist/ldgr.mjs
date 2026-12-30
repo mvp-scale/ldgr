@@ -362,6 +362,7 @@ function holdOf(st, t, now2) {
   const minutes3 = Math.ceil((Date.parse(last.ts) - Date.parse(now2)) / 6e4) + quietLimit(st.contract, last, t);
   return minutes3 > 0 ? { who, minutes: minutes3, handoff: st.on.some((m) => m.kinds?.includes("handoff")) } : { who, free: true };
 }
+var handedOver = (st, t, now2) => Boolean(holdOf(st, t, now2)?.free) && handedOff(st.said.get(normWho(t.who)), t);
 var whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ""}`;
 var WRITERS = /* @__PURE__ */ new Set(["id", "ts", "prev", "sig"]);
 function alike(line, on) {
@@ -10766,13 +10767,14 @@ function otherMoves(st, who) {
 }
 function moves(st, first2, who) {
   const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t));
-  const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
+  const passedOn = who && !open2.some((t) => t.status === "in_progress" && holds(t, who)) ? open2.find((t) => t.status === "in_progress" && !holds(t, who) && handedOver(st, t, (/* @__PURE__ */ new Date()).toISOString())) : null;
+  const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));
   const one2 = ["in_progress", "completed", "failed", "blocked", "retry", "ready"].flatMap((s) => {
     const of = open2.filter((t) => shown(st, t) === s).sort(answeredFirst);
     return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first2) ?? of[0] ?? [];
   });
-  const free = one2.some((t) => ["ready", "retry"].includes(shown(st, t)) || who && holds(t, who) && answered(st, t)), mine2 = one2.filter((t) => !(who && free && shown(st, t) === "in_progress" && !holds(t, who)));
+  const free = one2.some((t) => ["ready", "retry"].includes(shown(st, t)) || who && holds(t, who) && answered(st, t)), mine2 = one2.filter((t) => passedOn ? !["ready", "retry"].includes(shown(st, t)) : !(who && free && shown(st, t) === "in_progress" && !holds(t, who)));
   return [...filled(mine2.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
 function span(minutes3) {
@@ -13145,7 +13147,11 @@ var commandRows = (list3) => list3.map(([when, type]) => `  ${when}: ${type}`);
 var commands = (rank, list3) => part(rank, list3.length ? "Next" : null, commandRows(list3), "Next");
 var under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
 var stateOf = (st, t) => answered(st, t) ? ANSWERED : stateSaid(stateNow(st, t));
-var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
+var afterRow = (st, t) => {
+  const needs = t.status === "open" ? unmet(st, t) : [];
+  return needs.length ? ` · after ${needs.join(", ")}` : "";
+};
+var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}${afterRow(st, t)}`;
 function gradeRows(st, signs2) {
   const done = tasksOf(st).filter((t) => t.status === "completed"), ids = new Set(done.map((t) => t.id));
   const under2 = new Map(signs2.filter((a) => a.over?.includes("grade") && ids.has(a.id)).map((a) => [a.id, a]));
@@ -15880,12 +15886,20 @@ var rightForm = (verb) => {
   const form = own(SHORT, verb)?.[0] ?? commands2({ modules: modules_default.map((m) => m.id) }).get(verb);
   return form ? `ldgr ${form}` : "ldgr help shows the few you need";
 };
-function onlyFlags(flag, allowed, verb) {
+var BLANK = /^(?:[a-z]+:)?<[^<>]+>$|, (?:max \d+|\d+-\d+) words$/;
+var TOLD = ["task", "lesson", "note", "block"];
+function filledIn(flag, words3, verb) {
+  const given = TOLD.includes(verb) ? [...words3, ...flag.names().flatMap((name) => flag(name))] : flag("--who");
+  const left2 = given.find((v) => typeof v === "string" && BLANK.test(v.trim()));
+  if (left2) usage(`"${left2}" is a blank to fill in`, "type the line again with your own words there");
+}
+function onlyFlags(flag, allowed, verb, words3 = []) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || ["--project", "--who"].includes(name)) continue;
     const m = modules_default.find((x) => own(x.extend, verb)?.flags?.includes(name));
     usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : rightForm(verb));
   }
+  filledIn(flag, words3, ALIASES[verb] ?? verb);
 }
 var refusal = (why2, fix) => {
   console.log(`refused: ${why2}${fix ? `
@@ -15932,7 +15946,7 @@ function outcome(r, def) {
 }
 async function writeLine(project, config, verb, def, extensions, { flag, words: words3, cut: cut3 }, moduleVerb) {
   const flags2 = [...def.flags ?? [], "--who", ...moduleVerb ? [] : ["--evidence", ...extensions.flatMap((e) => e.flags)]];
-  onlyFlags(flag, flags2, verb);
+  onlyFlags(flag, flags2, verb, words3);
   const who = whoIs(flag);
   const pattern = def.id === void 0 ? moduleVerb ? null : /./ : def.id;
   const hasId = pattern && words3.length > 0 && pattern.test(words3[0]);

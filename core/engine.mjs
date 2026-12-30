@@ -212,6 +212,8 @@ export function holdOf(st, t, now) {
   const minutes = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 60000) + quietLimit(st.contract, last, t);
   return minutes > 0 ? { who, minutes, handoff: st.on.some((m) => m.kinds?.includes('handoff')) } : { who, free: true };
 }
+/** Whether the agent holding this work has handed it over and another may take it now. One whose program still runs keeps it. */
+export const handedOver = (st, t, now) => Boolean(holdOf(st, t, now)?.free) && handedOff(st.said.get(normWho(t.who)), t);
 /** When held work frees, in the one form every refusal and screen says it. */
 export const whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ''}`;
 

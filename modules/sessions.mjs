@@ -196,7 +196,9 @@ const commands = (rank, list) => part(rank, list.length ? 'Next' : null, command
 const under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
 
 const stateOf = (st, t) => (answered(st, t) ? ANSWERED : stateSaid(stateNow(st, t)));
-const openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
+/** What a waiting task waits for, beside it. */
+const afterRow = (st, t) => { const needs = t.status === 'open' ? unmet(st, t) : []; return needs.length ? ` · after ${needs.join(', ')}` : ''; };
+const openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}${afterRow(st, t)}`;
 
 // ---------- the lead's screen ----------
 

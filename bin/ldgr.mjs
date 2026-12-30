@@ -175,13 +175,25 @@ function helpOn(verb, config, contract) {
 /** How one command is typed: the short form when it is one of the few, so a wrong guess is put right in one line. */
 const rightForm = (verb) => { const form = own(SHORT, verb)?.[0] ?? commands({ modules: MODULES.map((m) => m.id) }).get(verb); return form ? `ldgr ${form}` : 'ldgr help shows the few you need'; };
 
+/** A blank of a printed line: a name in angle brackets, or words that end by saying how long they may be. */
+const BLANK = /^(?:[a-z]+:)?<[^<>]+>$|, (?:max \d+|\d+-\d+) words$/;
+/** The commands whose words every later agent reads. The others judge their own blanks, and say more about them. */
+const TOLD = ['task', 'lesson', 'note', 'block'];
+/** Refuses a printed line typed with its blanks left in: a name on any command, the words of those above. */
+function filledIn(flag, words, verb) {
+  const given = TOLD.includes(verb) ? [...words, ...flag.names().flatMap((name) => flag(name))] : flag('--who');
+  const left = given.find((v) => typeof v === 'string' && BLANK.test(v.trim()));
+  if (left) usage(`"${left}" is a blank to fill in`, 'type the line again with your own words there');
+}
+
 /** A flag nothing reads is a typo or a module that is off: say which. */
-function onlyFlags(flag, allowed, verb) {
+function onlyFlags(flag, allowed, verb, words = []) {
   for (const name of flag.names()) {
     if (allowed.includes(name) || ['--project', '--who'].includes(name)) continue;
     const m = MODULES.find((x) => own(x.extend, verb)?.flags?.includes(name));
     usage(m ? `${name} belongs to the ${m.id} module, which is off` : `${verb} does not take ${name}`, m ? `ldgr module on ${m.id}` : rightForm(verb));
   }
+  filledIn(flag, words, ALIASES[verb] ?? verb);
 }
 
 const refusal = (why, fix) => { console.log(`refused: ${why}${fix ? `\n  fix: ${fix}` : ''}`); return 1; };
@@ -239,7 +251,7 @@ function outcome(r, def) {
 
 async function writeLine(project, config, verb, def, extensions, { flag, words, cut }, moduleVerb) {
   const flags = [...(def.flags ?? []), '--who', ...(moduleVerb ? [] : ['--evidence', ...extensions.flatMap((e) => e.flags)])];
-  onlyFlags(flag, flags, verb);
+  onlyFlags(flag, flags, verb, words);
   const who = whoIs(flag);
   const pattern = def.id === undefined ? (moduleVerb ? null : /./) : def.id;
   const hasId = pattern && words.length > 0 && pattern.test(words[0]);

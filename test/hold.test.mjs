@@ -245,3 +245,13 @@ test('the ledger keeps the takeover it was given, and reads it back', (t) => {
   p.ok('check');
   assert.ok(readFileSync(p.ledger, 'utf8').includes('"who":"ben"'));
 });
+
+test('work handed over by an agent still running is not offered, and free work still is', (t) => {
+  const p = held(t);
+  p.ok('task', 'Free work', '--accept', 'ok');
+  bind(p);
+  p.ok('handoff', 'T1', '--did', 'half', '--next', 'the rest', '--who', 'ana');
+  const said = p.ok('go', '--who', 'cy');
+  assert.match(said, /You take T\d+: ldgr brief T\d+/);
+  assert.doesNotMatch(said, /You take T1 over|is running T1/);
+});
