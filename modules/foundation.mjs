@@ -2,6 +2,7 @@
 // counted and what it is built on. Each is not defined, proposed, or the owner's. An agent proposes, with where it saw it; only the
 // owner's signature makes a pitch, a domain or a journey theirs, and what they signed stands until they sign what replaces it. Goals and
 // the stack live in the standards module and are read from there. What is missing is one small question at a time, and holds no work.
+import { readdirSync } from 'node:fs';
 import { RUN, bare, nextId, wrapped } from '../core/engine.mjs';
 
 const PHASE_COUNT = [5, 7], AREA_COUNT = [2, 4], PHASE_LENGTH = 24;
@@ -111,12 +112,20 @@ function touched(st, l) {
   return [...goalsHeld(st).map((g) => g.id), ...open.map((t) => t.id)];
 }
 
+/** The pages somebody wrote here before the ledger, notes first, while nothing is filed yet: a project that is joined, not begun. */
+function pages(st) {
+  if (!st.root || Object.keys(st.tasks).length) return [];
+  try { return readdirSync(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3); } catch { return []; }
+}
+const JOINING = ['', 'What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.', 'What is half done: file it as a task, with --why "where it stands".'];
+
 /** What `ldgr foundation` prints: the five, the next question, and what only the owner can type. */
 function screen(st) {
-  const all = standings(st), next = all.find((x) => x.state === 'open'), waits = waiting(st);
+  const all = standings(st), next = all.find((x) => x.state === 'open'), waits = waiting(st), here = pages(st);
   const { looked } = st.mod.foundation;
   return [`Foundation: ${settled(all)}`, ...all.flatMap(said), ...(looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ''}: still true`] : []),
-    ...(all.every((x) => x.state === 'open') ? ['', 'Is something built already? Ask first: May I take a quick look at how this is built?', '  then propose what you saw, each with where: --evidence file:README.md'] : []),
+    ...(all.every((x) => x.state === 'open') ? ['', 'Is something built already? Ask first: May I take a quick look at how this is built?', `  then propose what you saw, each with where: --evidence file:${here[0] ?? 'README.md'}`] : []),
+    ...(here.length ? JOINING : []),
     ...(next ? ['', `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : []),
     ...(waits.length ? ['', `The owner says yes to ${listed(titles(waits))}, in their own terminal: ${RUN} foundation yes`] : [])].join('\n');
 }
@@ -227,6 +236,8 @@ export default {
       },
     },
   },
+  /** An agent that joins is sent to what is here before it files anything. */
+  moves(st, who) { const here = who ? pages(st) : []; return here.length ? [[`Read what is here already, ${here.join(', ')}`, 'ldgr foundation']] : []; },
   /** Said to whoever leads, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
     const idle = Object.values(st.tasks).every((t) => ['passed', 'dropped'].includes(t.status));

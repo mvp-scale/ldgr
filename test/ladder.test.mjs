@@ -1,5 +1,7 @@
 // Faults the simulation's ladder found, each with the rung that showed it.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { project } from './helpers.mjs';
 
@@ -83,4 +85,17 @@ test('rung 2: brief takes the id of anything on record, and says when it was rep
   assert.match(p.ok('brief', 'W1'), /^W1 +Split$[^]*A bill is split/m);
   assert.match(p.no('brief', 'D9'), /nothing here is called "D9"|no task "D9"/);
   assert.equal(p.read(), before);
+});
+
+test('rung 3: joining a folder with notes, an agent is sent to them, and told how to record what works already', (t) => {
+  const p = project(t), sent = /Read what is here already, notes\.md, README\.md: ldgr foundation/;
+  assert.doesNotMatch(p.ok('go', '--who', 'ana'), /ldgr foundation/, 'an empty project has nothing to read');
+  writeFileSync(join(p.dir, 'README.md'), 'Riding\n'); writeFileSync(join(p.dir, 'notes.md'), 'Done: list\n');
+  assert.match(p.ok('go', '--who', 'ana'), sent);
+  const five = p.ok('foundation');
+  assert.match(five, /--evidence file:notes\.md/);
+  assert.match(five, /What works already: file it as a task, start it, then hand it in with its test\. Another agent grades it\./);
+  assert.match(five, /What is half done: file it as a task, with --why "where it stands"\./);
+  p.task();
+  assert.doesNotMatch(p.ok('go', '--who', 'ana'), sent); assert.doesNotMatch(p.ok('foundation'), /works already/);
 });

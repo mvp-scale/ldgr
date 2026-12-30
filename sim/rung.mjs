@@ -20,14 +20,17 @@ export function rung(n, title) {
   const sentences = () => { const l = linesOf(DIR); if (l.length !== sent[0]) sent = [l.length, sentencesOf(l)]; return sent[1]; };
   const T = {
     DIR, SIDE, calls, checks,
+    /** How far on the project's clock is, in ms: a pause is played by moving it. */
+    clock: 0,
     put(f, text) { mkdirSync(dirname(join(DIR, f)), { recursive: true }); writeFileSync(join(DIR, f), text); },
-    init() { const r = exec(TOOL, ['init', '--project', DIR, '--yes'], { cwd: DIR }); if (!r.ok) throw new Error(r.out); return r.out; },
+    /** Starts the project with this LDGR, or with an older one. */
+    init(tool = TOOL) { const r = exec(tool, ['init', '--project', DIR, '--yes'], { cwd: DIR }); if (!r.ok) throw new Error(r.out); return r.out; },
     check(what, ok, seen = '') { checks.push({ what, ok: Boolean(ok), seen }); },
     /** One agent's memory. `fresh` clears it. */
     who(id, fresh) { return (sessions[id] = !fresh && sessions[id] ? sessions[id] : newSession(id, ++n_)); },
     /** One command by one agent, counted; a refusal ends the run, unless it is what is looked for. */
     type(who, a, { mayFail } = {}) {
-      const r = exec(BIN(DIR), a, { cwd: DIR });
+      const r = exec(BIN(DIR), a, { cwd: DIR, clock: T.clock });
       keep(calls, { n: calls.length + 1, who, verb: a[0], cmd: `ldgr ${quote(a)}`, ok: r.ok, ms: Math.round(r.ms), out: r.out }, T.who(who), sentences());
       if (!r.ok && !mayFail) throw new Error(`refused: ${quote(a)}\n${r.out}`);
       return r.out;
@@ -41,7 +44,7 @@ export function rung(n, title) {
       return T.type(who, [...words(c).slice(1), ...more]);
     },
     /** The script's own look, counted for nobody. */
-    look: (a, dir = DIR, o = {}) => exec(BIN(dir), a, { cwd: dir, ...o }),
+    look: (a, dir = DIR, o = {}) => exec(BIN(dir), a, { cwd: dir, clock: T.clock, ...o }),
     /** The same on a copy, so that nothing of the project changes. */
     tryOn(f) { rmSync(SIDE, { recursive: true, force: true }); cpSync(DIR, SIDE, { recursive: true }); return f((...a) => T.look(a, SIDE)); },
     /** An agent with no memory types go under its own name: is the line it needs there? */

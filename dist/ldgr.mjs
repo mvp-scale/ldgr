@@ -1121,7 +1121,7 @@ function brief(st, id, asked) {
 }
 
 // core/store.mjs
-import { chmodSync, closeSync, existsSync as existsSync4, fsyncSync, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync4, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync as existsSync4, fsyncSync, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import { basename, dirname as dirname3, join as join4, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
@@ -10262,6 +10262,7 @@ function missingProof(root, evidence2) {
 }
 
 // modules/foundation.mjs
+import { readdirSync as readdirSync2 } from "node:fs";
 var PHASE_COUNT = [5, 7];
 var AREA_COUNT = [2, 4];
 var PHASE_LENGTH = 24;
@@ -10362,14 +10363,24 @@ function touched(st, l) {
   if (l.part === "journey") return open2.filter((t) => at[t.id] && !placeOf(l.phases.map(phase), at[t.id])).map((t) => `${t.id} (in ${at[t.id]}, which is gone)`);
   return [...goalsHeld(st).map((g) => g.id), ...open2.map((t) => t.id)];
 }
+function pages(st) {
+  if (!st.root || Object.keys(st.tasks).length) return [];
+  try {
+    return readdirSync2(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+var JOINING = ["", "What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.", 'What is half done: file it as a task, with --why "where it stands".'];
 function screen(st) {
-  const all2 = standings(st), next = all2.find((x) => x.state === "open"), waits2 = waiting(st);
+  const all2 = standings(st), next = all2.find((x) => x.state === "open"), waits2 = waiting(st), here2 = pages(st);
   const { looked } = st.mod.foundation;
   return [
     `Foundation: ${settled2(all2)}`,
     ...all2.flatMap(said),
     ...looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ""}: still true`] : [],
-    ...all2.every((x) => x.state === "open") ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", "  then propose what you saw, each with where: --evidence file:README.md"] : [],
+    ...all2.every((x) => x.state === "open") ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", `  then propose what you saw, each with where: --evidence file:${here2[0] ?? "README.md"}`] : [],
+    ...here2.length ? JOINING : [],
     ...next ? ["", `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : [],
     ...waits2.length ? ["", `The owner says yes to ${listed2(titles(waits2))}, in their own terminal: ${RUN} foundation yes`] : []
   ].join("\n");
@@ -10490,6 +10501,11 @@ next: ldgr foundation`);
         return 0;
       }
     }
+  },
+  /** An agent that joins is sent to what is here before it files anything. */
+  moves(st, who) {
+    const here2 = who ? pages(st) : [];
+    return here2.length ? [[`Read what is here already, ${here2.join(", ")}`, "ldgr foundation"]] : [];
   },
   /** Said to whoever leads, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
@@ -11699,7 +11715,7 @@ var knowledge_default = {
 };
 
 // modules/patterns.mjs
-import { readFileSync as readFileSync2, readdirSync as readdirSync2, statSync } from "node:fs";
+import { readFileSync as readFileSync2, readdirSync as readdirSync3, statSync } from "node:fs";
 import { join as join2 } from "node:path";
 var KINDS2 = ["teams", "skills", "workers", "tools", "workflows"];
 var NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
@@ -11799,7 +11815,7 @@ function parsed(root, file) {
 function found(root) {
   let names;
   try {
-    names = readdirSync2(root, { recursive: true });
+    names = readdirSync3(root, { recursive: true });
   } catch {
     return [];
   }
@@ -12189,7 +12205,7 @@ import { createHash as createHash3 } from "node:crypto";
 import { isAbsolute as isAbsolute2, relative, resolve as resolve3, sep } from "node:path";
 
 // adapters/claude-code.mjs
-import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync3 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync4 } from "node:fs";
 import { dirname as dirname2, isAbsolute, join as join3 } from "node:path";
 var KINDS3 = { PreToolUse: "before", PostToolUse: "after", PostToolUseFailure: "failed", SubagentStop: "helper-ended", Stop: "idle", SessionEnd: "ended" };
 var text = (x) => typeof x === "string" && x ? x : null;
@@ -12243,7 +12259,7 @@ var claude_code_default = {
   usage(input, { helper = null, skip = [] } = {}) {
     try {
       const helpers = join3(dirname2(input.transcript_path), input.session_id, "subagents"), of = (id) => join3(helpers, `agent-${id}.jsonl`);
-      const files = helper ? [of(helper)] : [input.transcript_path, ...existsSync3(helpers) ? readdirSync3(helpers).filter((f) => f.endsWith(".jsonl") && !skip.some((id) => f === `agent-${id}.jsonl`)).map((f) => join3(helpers, f)) : []];
+      const files = helper ? [of(helper)] : [input.transcript_path, ...existsSync3(helpers) ? readdirSync4(helpers).filter((f) => f.endsWith(".jsonl") && !skip.some((id) => f === `agent-${id}.jsonl`)).map((f) => join3(helpers, f)) : []];
       const messages = /* @__PURE__ */ new Map();
       for (const f of files) read2(f, messages);
       const all2 = [...messages.values()];
@@ -14231,7 +14247,7 @@ var fingerprint = (file) => createHash5("sha256").update(readFileSync5(file)).di
 function filesOf2(dir) {
   const out = [];
   const walk = (d) => {
-    for (const n of readdirSync4(d).sort()) {
+    for (const n of readdirSync5(d).sort()) {
       const p = join4(d, n);
       let s;
       try {
@@ -14250,7 +14266,7 @@ var versionNumbers = (v) => v.slice(1).split(".").map(Number);
 function versions(project) {
   const dir = join4(project.dir, "contract");
   if (!existsSync4(dir)) return [];
-  return readdirSync4(dir).filter((n) => /^v\d+\.\d+$/.test(n)).sort((a, b) => {
+  return readdirSync5(dir).filter((n) => /^v\d+\.\d+$/.test(n)).sort((a, b) => {
     const [x, y] = [versionNumbers(a), versionNumbers(b)];
     return x[0] - y[0] || x[1] - y[1];
   }).map((name) => ({ name, dir: join4(dir, name), release: existsSync4(join4(dir, name, RELEASE)) ? parseYaml(join4(dir, name, RELEASE)) : null }));
@@ -14369,7 +14385,7 @@ function contract(project, on = []) {
     domains: objects(read5.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === "string") : [] }))
   };
   const capDir = join4(v.dir, "capabilities");
-  const files = existsSync4(capDir) ? readdirSync4(capDir).filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -5)).sort() : [];
+  const files = existsSync4(capDir) ? readdirSync5(capDir).filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -5)).sort() : [];
   const placed2 = journey.domains.flatMap((d) => d.capabilities);
   const order = [.../* @__PURE__ */ new Set([...placed2.filter((id) => files.includes(id)), ...files])];
   const capabilities = /* @__PURE__ */ Object.create(null);
@@ -14493,7 +14509,7 @@ function keep(project, name, change, { waitMs = 500 } = {}) {
   const file = join4(project.dir, name);
   try {
     return withLock(join4(project.dir, lockFor(name)), () => {
-      for (const n of readdirSync4(project.dir)) if (n.startsWith(`${name}.tmp-`) && !alive2(Number(n.slice(name.length + 5)))) rmSync(join4(project.dir, n), { force: true });
+      for (const n of readdirSync5(project.dir)) if (n.startsWith(`${name}.tmp-`) && !alive2(Number(n.slice(name.length + 5)))) rmSync(join4(project.dir, n), { force: true });
       const text2 = change(readKept(project, name));
       if (text2 != null) writeAtomic(file, text2);
       return true;
@@ -15025,7 +15041,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
 // core/serve.mjs
 import { createHash as createHash6 } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync as existsSync5, readdirSync as readdirSync5, statSync as statSync3 } from "node:fs";
+import { existsSync as existsSync5, readdirSync as readdirSync6, statSync as statSync3 } from "node:fs";
 import { extname, join as join5 } from "node:path";
 import { pathToFileURL } from "node:url";
 var TYPES2 = {
@@ -15041,7 +15057,7 @@ function signature(project) {
   const add = (file) => {
     try {
       const s = statSync3(file);
-      if (s.isDirectory()) for (const n of readdirSync5(file).sort()) add(join5(file, n));
+      if (s.isDirectory()) for (const n of readdirSync6(file).sort()) add(join5(file, n));
       else seen.push(`${file}:${s.size}:${s.mtimeMs}`);
     } catch {
       seen.push(`${file}:none`);
@@ -15360,7 +15376,7 @@ function claudeOn(project) {
 }
 
 // core/setup.mjs
-import { cpSync, existsSync as existsSync7, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readdirSync as readdirSync6, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync5, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, existsSync as existsSync7, lstatSync as lstatSync2, mkdirSync as mkdirSync2, readdirSync as readdirSync7, renameSync as renameSync2, rmSync as rmSync2, statSync as statSync5, writeFileSync as writeFileSync2 } from "node:fs";
 import { basename as basename2, dirname as dirname5, join as join7, relative as relative3, resolve as resolve5 } from "node:path";
 var RUNS = ["people", "agents", "jobs", "paid-models"];
 var Unanswered = class extends Refused {
@@ -15547,7 +15563,7 @@ var present = (path) => {
 };
 async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, dryRun = false, tty = false, ask: ask3 = null }) {
   const project = projectAt(dir ?? process.cwd());
-  const onlyTool = present(project.dir) && lstatSync2(project.dir).isDirectory() && readdirSync6(project.dir).join() === "ldgr.mjs" && versionIn(readText(join7(project.dir, "ldgr.mjs")) ?? "");
+  const onlyTool = present(project.dir) && lstatSync2(project.dir).isDirectory() && readdirSync7(project.dir).join() === "ldgr.mjs" && versionIn(readText(join7(project.dir, "ldgr.mjs")) ?? "");
   if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, "change modules with ldgr module on|off <id>");
   if (existsSync7(project.root) && !statSync5(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
   if (!yes2 && !answersFile && !tty) throw new Unanswered("init needs answers and this is not a terminal", "pass --yes (with flags such as --runs agents) or --answers <file.yaml>");
