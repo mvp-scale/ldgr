@@ -210,8 +210,17 @@ test('real agents: a note that names a grader keeps nobody else from grading, an
   p.ok('verdict', 'T1', '--result', 'pass', '--who', 'eli', '--evidence', 'test:b');
 });
 
-test('real agents: whoever writes why work failed is asked then for a lesson, while it is fresh', (t) => {
-  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
-  const said = p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'cy', '--evidence', 'test:b', 'each share is rounded alone');
-  assert.match(said, /next: Do\. Try again with a better idea: ldgr start T1 --who <you>\n +Could other work fail this way\? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>/);
+test('real agents: whoever passes work that failed first is told why it failed, to save it for the others', (t) => {
+  const p = project(t); p.task(); const hand = (x) => { p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', `test:${x}`); };
+  hand('a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'cy', '--evidence', 'test:b', 'each share is rounded alone'); hand('c');
+  assert.match(p.ok('verdict', 'T1', '--result', 'pass', '--who', 'eli', '--evidence', 'test:d'), /next: Repeat\. Learned something\? ldgr lesson .* --who <you>\. It failed first, "each share is rounded alone": save that, so no other work fails the same way\. Then ldgr go/);
+  p.task('Other'); p.ok('start', 'T2', '--who', 'ana'); p.ok('done', 'T2', '--who', 'ana', '--evidence', 'test:a');
+  assert.doesNotMatch(p.ok('verdict', 'T2', '--result', 'pass', '--who', 'eli', '--evidence', 'test:d'), /failed first/);
+});
+
+test('real agents: a note with no name is kept, and its writer is told that nobody is named on it', (t) => {
+  const p = project(t); p.task();
+  assert.match(p.ok('note', 'T1', 'half way'), /next: Nobody is named on this note\. Put --who <you> on every line you write\./);
+  assert.doesNotMatch(p.ok('note', 'T1', 'more', '--who', 'ana'), /Nobody is named/);
 });

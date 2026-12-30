@@ -190,10 +190,11 @@ function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
   if (stuck(st, id)) return nextFor(st, id);
   const again = line.resolution === 'retry' && t.status === 'failed' && !mustWait(st, t).length;
-  // Asked here, while the reason is fresh: whoever passes the work later has nothing of it to tell.
-  const lesson = st.on.some((m) => Object.hasOwn(m.verbs ?? {}, 'lesson')) ? '\n      Could other work fail this way? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>' : '';
-  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>${lesson}` : `Learn. ${goOf(st)}`;
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
+
+/** What work that passed failed on before, if it did: whoever passed it is the one still there to save it for the others. */
+const failedFirst = (st, id) => { const why = st.failures.findLast((f) => f.task === id)?.because?.text; return why ? ` It failed first, "${why}": save that, so no other work fails the same way.` : ''; };
 
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
 export function nextAfter(st, line) {
@@ -210,7 +211,8 @@ export function nextAfter(st, line) {
     case 'done': return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${st.on.map((m) => m.used?.(st, line)).filter(Boolean).map((x) => `\n      ${x}`).join('')}`;
     case 'verdict':
       if (line.result === 'fail') return sayWhy(id);
-      return `Repeat. ${has('lesson') ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>. Then' : 'Carry on:'} ${go}`;
+      return `Repeat. ${has('lesson') ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.' + failedFirst(st, id) + ' Then' : 'Carry on:'} ${go}`;
+    case 'note': return normWho(line.who) === 'agent' ? 'Nobody is named on this note. Put --who <you> on every line you write.' : null;
     case 'postmortem': return afterWhy(st, line);
     case 'lesson': return `Learn. ${go}`;
     default: return null;

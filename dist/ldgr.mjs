@@ -10843,9 +10843,12 @@ function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
   if (stuck(st, id)) return nextFor(st, id);
   const again = line.resolution === "retry" && t.status === "failed" && !mustWait(st, t).length;
-  const lesson = st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "lesson")) ? '\n      Could other work fail this way? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>' : "";
-  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>${lesson}` : `Learn. ${goOf(st)}`;
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
+var failedFirst = (st, id) => {
+  const why2 = st.failures.findLast((f) => f.task === id)?.because?.text;
+  return why2 ? ` It failed first, "${why2}": save that, so no other work fails the same way.` : "";
+};
 function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go2 = goOf(st);
@@ -10869,7 +10872,9 @@ function nextAfter(st, line) {
       ${x}`).join("")}`;
     case "verdict":
       if (line.result === "fail") return sayWhy(id);
-      return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>. Then' : "Carry on:"} ${go2}`;
+      return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.' + failedFirst(st, id) + " Then" : "Carry on:"} ${go2}`;
+    case "note":
+      return normWho(line.who) === "agent" ? "Nobody is named on this note. Put --who <you> on every line you write." : null;
     case "postmortem":
       return afterWhy(st, line);
     case "lesson":

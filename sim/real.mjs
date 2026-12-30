@@ -51,7 +51,7 @@ const show = (dir) => { shown = createLedgerServer(openProject(dir), { dev: answ
 // ---------------------------------------------------------------- the project
 const HIDDEN = {
   T1: LOW.work.T1.check,
-  T2: `import { page } from '../page.mjs';\nconst shares = [...page(1000, 0, 3).matchAll(/<li[^>]*>\\D*([\\d.]+)/g)].map((m) => Math.round(Number(m[1]) * 100));\nif (shares.length !== 3) throw new Error(\`\${shares.length} amounts for 3 people\`);\nif (shares.reduce((a, b) => a + b, 0) !== 1000) throw new Error('the amounts shown do not add up to the bill');\n`,
+  T2: `import { page } from '../page.mjs';\nconst shares = [...page(1000, 0, 3).matchAll(/<li[^>]*>([^]*?)<\\/li>/g)].flatMap((m) => m[1].match(/\\d+\\.\\d\\d(?!\\d)/g) ?? []).map((x) => Math.round(Number(x) * 100));\nif (shares.length !== 3) throw new Error(\`\${shares.length} amounts for 3 people\`);\nif (shares.reduce((a, b) => a + b, 0) !== 1000) throw new Error('the amounts shown do not add up to the bill');\n`,
 };
 function build(n) {
   const dir = join(WORK, `run-${n}`, 'tip-page'), put = (f, text) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };

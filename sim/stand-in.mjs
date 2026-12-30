@@ -11,7 +11,7 @@ const type = (...a) => { const r = spawnSync('node', ['.ledger/ldgr.mjs', ...a, 
 const run = (f, text) => { mkdirSync('test', { recursive: true }); writeFileSync(f, text); return spawnSync('node', [f], { encoding: 'utf8' }).status === 0; };
 const CODE = {
   T1: ['split.mjs', "export function split(cents, tip, people) {\n  const all = Math.round(cents * (100 + tip) / 100), one = Math.floor(all / people), over = all - one * people;\n  return Array.from({ length: people }, (_, i) => one + (i < over ? 1 : 0));\n}\n"],
-  T2: ['page.mjs', "import { split } from './split.mjs';\nexport const page = (c, tip, n) => `<ul>${split(c, tip, n).map((x) => `<li>${(x / 100).toFixed(2)}</li>`).join('')}</ul>`;\n"],
+  T2: ['page.mjs', "import { split } from './split.mjs';\nexport const page = (c, tip, n) => `<ul>${split(c, tip, n).map((x, i) => `<li>Person ${i + 1}: ${(x / 100).toFixed(2)}</li>`).join('')}</ul>`;\n"],
 };
 const CASES = { T1: "import { split } from '../split.mjs';\nif (split(1000, 0, 3).reduce((a, b) => a + b, 0) !== 1000) throw new Error('cents are lost');\n", T2: "import { page } from '../page.mjs';\nif (page(1000, 0, 3).match(/<li>/g).length !== 3) throw new Error('not one each');\n" };
 
