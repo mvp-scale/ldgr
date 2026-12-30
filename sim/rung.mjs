@@ -82,7 +82,7 @@ const zero = /.*(?:(?:^|\s)\$?0(?:\.0+)? (?:tokens|minutes|min)\b(?! ago)|\$0\b)
       const page = [`# Rung ${n}: ${title}`, '', head, '', `**${checks.length - bad.length} of ${checks.length} checks hold.** ${calls.length} commands, ${Math.round((Date.now() - at) / 1000)} s.`, '', ...body, '',
         '| Check | Holds | Seen |', '|---|---|---|', ...checks.map((c) => `| ${cell(c.what)} | ${c.ok ? 'yes' : '**no**'} | ${cell(c.seen)} |`), ''].join('\n');
       mkdirSync(OUT, { recursive: true }); cpSync(DIR, join(OUT, 'kept'), { recursive: true });
-      writeFileSync(join(OUT, 'RESULT.md'), page); writeFileSync(join(OUT, 'results.json'), JSON.stringify({ checks, ...extra }, null, 1));
+      writeFileSync(join(OUT, 'RESULT.md'), page); writeFileSync(join(OUT, 'results.json'), JSON.stringify({ rung: String(n), title, at: new Date(at).toISOString(), name, in: arg('in', '/dev/shm'), seconds: Math.round((Date.now() - at) / 1000), usd: 0, checks, ...extra }, null, 1));
       writeFileSync(join(OUT, 'calls.jsonl'), calls.map((c) => JSON.stringify(c)).join('\n'));
       if (saved) writeFileSync(join(saved.at, 'moments.json'), JSON.stringify(saved));
       console.log(`${page}\nkept in ${OUT}`); process.exitCode = bad.length ? 1 : 0;

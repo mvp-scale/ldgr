@@ -25,3 +25,5 @@
 .dv-say{margin:0;font-size:13.5px;line-height:1.5}
 .dv-steps{margin:0;padding-left:22px}.dv-steps li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dv-steps li:last-child{border-bottom:0}
 .dv .halves{align-items:start}
+/* The Simulations page. */
+.dv-sims{display:grid;gap:12px}.dv-sims .dv-day{white-space:nowrap}
