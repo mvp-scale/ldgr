@@ -59,5 +59,11 @@ if (process.argv.includes('--dry')) { const odd = selfTest(all); console.log(odd
     '| Rung | Right | Of |', '|---|---|---|', ...[1, 3, 4, 5].map((n) => `| ${n} | ${right.filter((d) => d.rung === n).length} | ${asked.filter((d) => d.rung === n).length} |`), '',
     '| Wrong | Due | Typed | What the tool said |', '|---|---|---|---|', ...wrong.map((d) => `| ${d.n} ${d.who} | ${cell(d.due, 70)} | ${cell(d.typed, 200)} | ${cell(d.why, 140)} |`), ''].join('\n');
   mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, 'RESULT.md'), page); writeFileSync(join(OUT, 'moves.json'), JSON.stringify({ usd, done }, null, 1));
-  console.log(`${page}\nkept in ${OUT}`); process.exitCode = share >= 0.9 ? 0 : 1;
+  // In a terminal: one fact to a line, and `ldgr` for the long path an agent types.
+  const short = (s) => s.replace(/node \S*ldgr\.mjs( ldgr)?/g, 'ldgr'), names = { 1: 'one small bug', 3: 'joining old code', 4: 'old, damaged project', 5: 'awkward moments' };
+  console.log(`\n${share >= 0.9 ? 'PASSED' : 'NOT PASSED'}: ${right.length} of ${asked.length} right first time (${Math.round(share * 100)}%), $${usd.toFixed(3)}\n`);
+  for (const n of [1, 3, 4, 5]) console.log(`  ${names[n].padEnd(22)}${String(right.filter((d) => d.rung === n).length).padStart(3)} of ${asked.filter((d) => d.rung === n).length}`);
+  console.log(`\nMissed: ${wrong.length || 'none'}`);
+  for (const d of wrong) console.log(`\n  ${d.who}, question ${d.n}\n    was due   ${short(d.due)}\n    typed     ${short(d.typed) || '(nothing)'}\n    result    ${d.why}`);
+  console.log(`\nEvery miss, kept: ${join(OUT, 'RESULT.md')}`); process.exitCode = share >= 0.9 ? 0 : 1;
 }
