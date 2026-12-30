@@ -39,16 +39,16 @@ test('1: a task\'s money cannot be planned or spent against another wave', (t) =
   assert.match(p.no('plan', '--est', '6', '--task', 'T1', '--wave', 'W2'), /wave-mismatch/);
   assert.match(p.no('cost', '--usd', '1', '--task', 'T1', '--wave', 'W2'), /wave-mismatch/);
   p.ok('plan', '--est', '1', '--wave', 'W2');
-  assert.match(p.no('cost', '--usd', '1', '--plan', 'P1', '--task', 'T1'), /wave-mismatch/, 'a plan for another wave');
+  assert.match(p.no('cost', '--usd', '1', '--plan', 'E1', '--task', 'T1'), /wave-mismatch/, 'a plan for another wave');
 });
 
 test('1: a cost that names only the plan still counts against its task and wave, and overspending warns and is shown', (t) => {
   const p = budgets(t, ['--budget', '5']);
   p.ok('plan', '--est', '5', '--task', 'T1');
-  p.ok('cost', '--usd', '5', '--plan', 'P1');
+  p.ok('cost', '--usd', '5', '--plan', 'E1');
   assert.deepEqual([see(p).tasks[0].usd, see(p).waves[0].usd], [5, 5]);
   assert.match(p.no('plan', '--est', '1', '--task', 'T1'), /plan-over-(task|wave)/);
-  const out = p.ok('cost', '--usd', '5', '--plan', 'P1');
+  const out = p.ok('cost', '--usd', '5', '--plan', 'E1');
   assert.match(out, /warned: cost-over-task/);
   assert.match(out, /warned: cost-over-wave/);
   const v = see(p);
@@ -60,7 +60,7 @@ test('1: a cost that names only the plan still counts against its task and wave,
 test('1: a plan with only a wave hands that wave to the cost that settles it', (t) => {
   const p = budgets(t);
   p.ok('plan', '--est', '2', '--wave', 'W1');
-  p.ok('cost', '--usd', '2', '--plan', 'P1');
+  p.ok('cost', '--usd', '2', '--plan', 'E1');
   assert.equal(see(p).waves[0].usd, 2);
   assert.equal(p.lines().at(-1).wave, 'W1');
 });

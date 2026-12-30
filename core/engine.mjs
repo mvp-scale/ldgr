@@ -37,7 +37,7 @@ const TOOL_WRITTEN = new Set(['claim', 'criteria']);
 export const TALLY = { total: (t) => t.status !== 'dropped', passed: (t) => t.status === 'passed' };
 export const tallied = (tasks) => ({ passed: tasks.filter((t) => TALLY.passed(t)).length, total: tasks.filter((t) => TALLY.total(t)).length });
 /** What each thing that wants attention is, said where it is made: stuck on a question, needs the owner's yes, waits for a verdict, is wrong
- *  and to be put right, has stalled or run past its end, or is nothing urgent. Its tone says only how loud it is. */
+ *  and to be put right, has had no update or run past its end, or is nothing urgent. Its tone says only how loud it is. */
 export const ATTENTION_TYPES = ['Blocked', 'Approve', 'Grade', 'Fix', 'Late', 'Note'];
 /** Which attention items need someone, an agent or the owner: everything but a note. */
 export const needsSomeone = (a) => a.type !== 'Note';
@@ -50,7 +50,7 @@ export const NEEDS_YOU = { id: 'needs_you', says: 'What only the owner can settl
 export const LANES = [{ id: 'needs', title: 'Stuck', holds: ['blocked', 'failed'], says: 'Tasks that are blocked, or failed and not yet explained.' },
   { id: 'open', title: 'Open', holds: ['ready', 'waiting', 'retry'], says: 'Tasks nobody is working on: ready, waiting, or to be tried again.' },
   { id: 'in_progress', title: 'In progress', holds: ['in_progress'], says: 'Tasks an agent is working on.' },
-  { id: 'awaiting', title: 'Awaiting verdict', holds: ['completed'], says: 'Tasks done and waiting for a different agent to grade them.' },
+  { id: 'awaiting', title: 'To grade', holds: ['completed'], says: 'Tasks done and waiting for a different agent to grade them.' },
   { id: 'passed', title: 'Passed', holds: ['passed'], says: 'Tasks a different agent passed.' }];
 export const ID = { wave: /^W\d+$/, task: /^[TB]\d+$/, opportunity: /^I\d+$/, decision: /^D\d+$/, ceremony: /^C\d+$/ };
 const SHAPE = { wave: 'W<number>', task: 'T<number> (work) or B<number> (bug)', opportunity: 'I<number>', decision: 'D<number>', ceremony: 'C<number>' };
@@ -98,10 +98,10 @@ export const hasEvidence = (e, strict = true) => Array.isArray(e) && e.length > 
 export const bare = () => Object.create(null);
 const refs = (e) => new Set((e ?? []).map((x) => `${x.type}:${x.ref}`));
 
-/** A bug's priority, computed, never typed: P1 only when severity is high and the blast is container or wider. */
+/** A bug's priority, computed, never typed: P0 when severity is high and the whole system is hit, P1 when it is high and a container is. */
 export function priorityOf(severity, blast) {
   const wide = ['container', 'system'].includes(blast);
-  if (severity === 'high' && wide) return 'P1';
+  if (severity === 'high' && wide) return blast === 'system' ? 'P0' : 'P1';
   if (severity === 'high' || (severity === 'medium' && wide)) return 'P2';
   return 'P3';
 }
@@ -893,13 +893,15 @@ export const heldBy = (st, t) => (shown(st, t) === 'ready' ? st.on.map((m) => m.
 /** The state of a task as every screen says it: work its wave holds back is waiting, whatever its own needs say. */
 export const stateNow = (st, t) => (heldBy(st, t) ? 'waiting' : shown(st, t));
 
-/** The order work is taken in: the latest focus first, then what a module ranks (a journey), then the order filed. */
+/** Work with no priority of its own stands beside P2. */
+const PRIORITIES = ['P0', 'P1', 'P2', 'P3'], urgency = (t) => PRIORITIES.indexOf(t.priority ?? 'P2');
+/** The order work is taken in: the latest focus first, then its priority, then what a module ranks (a journey), then the order filed. */
 export function orderKey(st, t) {
   const f = [t.id, t.wave, t.capability, t.domain].map((x) => (x ? st.focus.indexOf(x) : -1)).filter((i) => i >= 0);
   const ranks = st.on.map((m) => m.rank?.(st, t)).filter((r) => Number.isFinite(r));
-  return [f.length ? Math.min(...f) : st.focus.length, ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
+  return [f.length ? Math.min(...f) : st.focus.length, urgency(t), ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
 }
-const byOrder = (st) => (a, b) => { const x = orderKey(st, a), y = orderKey(st, b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const byOrder = (st) => (a, b) => { const x = orderKey(st, a), y = orderKey(st, b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3]; };
 
 export const ready = (st) =>
   Object.values(st.tasks)
@@ -918,15 +920,19 @@ export function readyToEnforce(st) {
   return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
 }
 
+/** A state as commands print it: the console's word, where the stored one is not it. */
+const PRINTED = { in_progress: 'in progress', completed: 'to grade', retry: 'failed, try again' };
+export const stateSaid = (state) => PRINTED[state] ?? state;
+
 /** A task's state in words a person reads at a glance. */
 export function say(st, t, staleIds = []) {
   const s = shown(st, t);
-  if (staleIds.includes(t.id)) return { tone: 'warn', label: 'Stalled', detail: `no update since ${String(t.lastTs).slice(0, 10)}` };
+  if (staleIds.includes(t.id)) return { tone: 'warn', label: 'No update', detail: `since ${String(t.lastTs).slice(0, 10)}` };
   if (s === 'in_progress') return { tone: 'live', label: 'In progress', detail: t.steps.length ? `${t.step} of ${t.steps.length} steps done` : 'no steps set' };
   if (s === 'blocked') return answered(st, t) ? { tone: 'ready', label: 'Answered, ready to carry on', detail: '' } : { tone: 'stop', label: 'Blocked', detail: t.blockedBy ?? '' };
-  if (s === 'completed') return { tone: 'warn', label: 'Awaiting verdict', detail: 'done, not yet judged' };
+  if (s === 'completed') return { tone: 'warn', label: 'To grade', detail: 'done, not graded yet' };
   if (s === 'passed') return { tone: 'good', label: 'Passed', detail: '' };
-  if (s === 'retry') return { tone: 'stop', label: 'Failed, retrying', detail: '' };
+  if (s === 'retry') return { tone: 'stop', label: 'Failed, try again', detail: '' };
   if (s === 'failed') return setAside(t) ? { tone: 'quiet', label: 'Failed, set aside', detail: t.failed?.because ?? '' } : { tone: 'stop', label: 'Failed', detail: '' };
   if (s === 'waiting') return { tone: 'quiet', label: 'Waiting', detail: `on ${unmet(st, t).join(', ')}` };
   if (s === 'dropped') return { tone: 'quiet', label: 'Dropped', detail: '' };
@@ -954,7 +960,7 @@ export function attention(st, { now = new Date().toISOString() } = {}) {
     ...tasks.filter((t) => t.status === 'blocked' && !answered(st, t)).map((t) => task(t, 'Blocked', 'stop', `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)).map((a) => (AGENTS_CLEAR.includes(st.tasks[a.id].blockType) ? { ...a, owner: false } : a)),
     ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'Fix', 'warn', `${t.id} failed and has no post-mortem`)),
     ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`, 'grade')),
-    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`, 'stalled')),
+    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} has had no update since ${String(t.lastTs).slice(0, 10)}`, 'stalled')),
     ...readyToEnforce(st).map((r) => item('Approve', 'warn', `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, '#/rules', r.rule)),
     ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', type: 'Untyped', ...a })),
@@ -1001,7 +1007,7 @@ export function brief(st, id, asked) {
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(...touchRows(t));
   const told = answered(st, t);
-  out.push(`state    ${told ? ANSWERED : stateNow(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
+  out.push(`state    ${told ? ANSWERED : stateSaid(stateNow(st, t))} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
   if (t.status === 'blocked') out.push(...(told ? [] : [`blocker  ${t.blockType}`]), ...wrapped(told ? 'asked' : 'waits on', t.blockedBy));
   if (t.failed) {
     out.push(...wrapped('failed', t.failed.text));
@@ -1018,7 +1024,7 @@ export function brief(st, id, asked) {
   t.needs.forEach((n, i) => {
     const d = st.tasks[n];
     const proof = d.status === 'open' ? null : d.evidence[0];
-    out.push(`${i === 0 ? 'needs  ' : '       '}  ${n} ${stateNow(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ''}  ${fit(d.title, 30)}`);
+    out.push(`${i === 0 ? 'needs  ' : '       '}  ${n} ${stateSaid(stateNow(st, d))}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ''}  ${fit(d.title, 30)}`);
   });
   for (const note of t.notes.slice(-3)) out.push(...wrapped('note', note));
   return out.join('\n');

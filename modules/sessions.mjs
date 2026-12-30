@@ -1,6 +1,6 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, stateNow, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -195,7 +195,7 @@ const commands = (rank, list) => part(rank, list.length ? 'Next' : null, command
 /** A heading only where there is something under it. */
 const under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
 
-const stateOf = (st, t) => (answered(st, t) ? ANSWERED : stateNow(st, t).replace('_', ' '));
+const stateOf = (st, t) => (answered(st, t) ? ANSWERED : stateSaid(stateNow(st, t)));
 const openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
 
 // ---------- the lead's screen ----------

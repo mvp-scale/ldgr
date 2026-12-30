@@ -189,10 +189,12 @@ function checkpoint(stage, who, dueRe, dueId, label) {
 function truth(label, server) {
   const v = view(), g = L(null, LEVELS ? ['go', 'all'] : ['go']).out, open = Object.fromEntries(stated(section(g, 'Open tasks')).map((m) => [m[1], m[2]]));
   const same = (a, b) => a.replace(/[_ ]/g, '') === b.replace(/[_ ]/g, '') || (b.startsWith('answered') && a === 'blocked');
+  // A command prints the word the console shows, which for some states is not the one that is stored.
+  const agrees = (t, b) => same(t.status, b) || String(t.label).toLowerCase() === b;
   const odd = [];
-  for (const t of v.tasks) { const b = /^state\s+(\S+)/m.exec(L(null, ['brief', t.id]).out)?.[1] ?? '?';
-    if (!same(t.status, b)) odd.push(`${t.id}: console ${t.status}, brief ${b}`);
-    if (open[t.id] && !same(t.status, open[t.id])) odd.push(`${t.id}: console ${t.status}, go ${open[t.id]}`); }
+  for (const t of v.tasks) { const b = /^state\s+(.+?)(?: · |$)/m.exec(L(null, ['brief', t.id]).out)?.[1] ?? '?';
+    if (!agrees(t, b)) odd.push(`${t.id}: console ${t.status}, brief ${b}`);
+    if (open[t.id] && !agrees(t, open[t.id])) odd.push(`${t.id}: console ${t.status}, go ${open[t.id]}`); }
   truths.push({ label, stage: STAGE, tasks: v.tasks.length, odd }); return { v, odd };
 }
 

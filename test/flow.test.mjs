@@ -105,7 +105,7 @@ test('a failure already explained and set aside is not asked for its reason agai
 test('a failure explained and set aside asks for nobody', (t) => {
   const p = project(t), now = () => { const v = view(openProject(p.dir)), { status, lane, tone, label, detail } = v.tasks[0]; return [status, lane, tone, label, detail, v.attention.find((a) => a.id === 'T1' && !a.note)?.type]; };
   p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
-  assert.deepEqual(now(), ['completed', 'awaiting', 'warn', 'Awaiting verdict', 'done, not yet judged', 'Grade']);
+  assert.deepEqual(now(), ['completed', 'awaiting', 'warn', 'To grade', 'done, not graded yet', 'Grade']);
   p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   assert.deepEqual(now(), ['failed', 'needs', 'stop', 'Failed', '', 'Fix']);
   p.ok('postmortem', 'T1', '--cause', 'task-definition', '--resolution', 'pooled', '--who', 'ana', '--evidence', 'test:b', 'The price list is not agreed');
@@ -115,5 +115,5 @@ test('a failure explained and set aside asks for nobody', (t) => {
   // A failure that will be tried again asks for nobody either.
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');
-  assert.deepEqual(now().slice(0, 4), ['retry', 'open', 'stop', 'Failed, retrying']);
+  assert.deepEqual(now().slice(0, 4), ['retry', 'open', 'stop', 'Failed, try again']);
 });

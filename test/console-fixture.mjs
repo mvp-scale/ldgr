@@ -9,7 +9,7 @@ const CONSOLE = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'console'
 export const ALL = ['sessions', 'recheck', 'spend', 'runs', 'knowledge', 'sources', 'journey', 'standards'];
 export const VARIANTS = ['all', 'none', 'agents', 'jobs', 'empty', 'broken', 'hostile'];
 export const LANES = [{ id: 'needs', title: 'Stuck', says: 'Tasks that are blocked, or failed and not yet explained.' }, { id: 'open', title: 'Open', says: 'Tasks nobody is working on.' },
-  { id: 'in_progress', title: 'In progress', says: 'Tasks an agent is working on.' }, { id: 'awaiting', title: 'Awaiting verdict', says: 'Tasks waiting for a grade.' }, { id: 'passed', title: 'Passed', says: 'Tasks a different agent passed.' }];
+  { id: 'in_progress', title: 'In progress', says: 'Tasks an agent is working on.' }, { id: 'awaiting', title: 'To grade', says: 'Tasks waiting for a grade.' }, { id: 'passed', title: 'Passed', says: 'Tasks a different agent passed.' }];
 const RULES = ['One line per fact, appended, never edited.', 'No evidence, no decision.', 'Completed is not closed; only a ceremony closes a wave.', 'A miss is a post-mortem, not an automatic new task.', 'Never read the whole file; the reader answers one question.'];
 const SAYS = { total: 'Every task filed, except dropped ones.', passed: 'Tasks a different agent passed.', live: 'Tasks an agent is working on.', awaiting: 'Tasks waiting for a grade.', stuck: 'Tasks that are blocked, or failed and not yet explained.', ready: 'Tasks that can be started now.', needs_you: 'Everything that needs someone.' };
 const MONEY = { total: 'Costs recorded so far.', reserved: 'What open plans hold back.', guard: 'The most the owner allows to be spent.', left: 'The limit less what is spent and held back.', day: 'Costs recorded today.', used: 'What a wave has spent, as a share of its budget.' };
@@ -47,14 +47,14 @@ function full(now) {
     // T5 and T6 passed on PayPal, which was then replaced: a passed task keeps what it was built on. T5's claim no longer holds.
     task('T5', 'Ask the rider before any extra work', 'passed', 'passed', 'good', 'Passed', { age: 52, capability: 'repair', domain: 'D03', stage: 'visit', goal: 'repair.agreed', usd: 0.9, rerun: 'node scripts/extra-work.mjs', claim: '{"asked":true}', changed: true, parts: [PAYPAL], moves: ['G2'], practices: ['S1', 'S5'] }),
     task('T6', 'Send the price range with the confirmation', 'passed', 'passed', 'good', 'Passed', { age: 30, usd: 0.21, parts: [PAYPAL], moves: ['G2'], practices: ['S1', 'S5'] }),
-    task('T7', 'Photograph the bike at drop-off and at handover', 'completed', 'awaiting', 'warn', 'Awaiting verdict', { age: 5, capability: 'handover', domain: 'D03', stage: 'visit', goal: 'handover.record', detail: 'done, not yet judged', usd: 0.34, who: 'mira', parts: [UI], moves: ['G2'] }),
+    task('T7', 'Photograph the bike at drop-off and at handover', 'completed', 'awaiting', 'warn', 'To grade', { age: 5, capability: 'handover', domain: 'D03', stage: 'visit', goal: 'handover.record', detail: 'done, not yet judged', usd: 0.34, who: 'mira', parts: [UI], moves: ['G2'] }),
     task('T8', 'Refund a cancelled booking within a day', 'in_progress', 'in_progress', 'live', 'In progress', { age: 1, capability: 'payment', done: 1, detail: '1 of 2 steps done', notes: ['The bank sandbox answers slowly; retry once before failing.'], usd: 0.06, parts: [PAYPAL], moves: ['G2'], practices: ['S1', 'S8'] }),
     // failed, explained and set aside: it sits in Open, not under Needs you
     task('T9', 'Show the price range before booking', 'failed', 'open', 'quiet', 'Failed, set aside', { age: 24 * 5, wave: null, detail: 'The price list is not agreed (task-definition)', who: 'sam', parts: [UI] }),
-    task('T10', 'Double charge when the rider taps pay twice', 'in_progress', 'in_progress', 'warn', 'Stalled', { age: 70, capability: 'payment', detail: 'no update since ' + date(3), priority: 'P1', severity: 'high', blast: 'component', who: 'mira', ...onDb, moves: ['G2'] }),
+    task('T10', 'Double charge when the rider taps pay twice', 'in_progress', 'in_progress', 'warn', 'No update', { age: 70, capability: 'payment', detail: 'no update since ' + date(3), priority: 'P1', severity: 'high', blast: 'component', who: 'mira', ...onDb, moves: ['G2'] }),
     task('T11', 'Let a shop block out its lunch hour', 'ready', 'open', 'ready', 'Ready', { age: 26, steps: ['shop picks the hours', 'blocked hours hide from riders'], parts: [UI], moves: ['G2'] }),
     // W3 has not started: its recon waits for a verdict, so its other task is held back
-    task('T12', 'Recon: sms', 'completed', 'awaiting', 'warn', 'Awaiting verdict', { age: 6, wave: 'W3', capability: 'handover', domain: 'D03', stage: 'visit', detail: 'done, not yet judged', who: 'mira', steps: ['ask and look', 'propose'], parts: [SMS], moves: ['G1'] }),
+    task('T12', 'Recon: sms', 'completed', 'awaiting', 'warn', 'To grade', { age: 6, wave: 'W3', capability: 'handover', domain: 'D03', stage: 'visit', detail: 'done, not yet judged', who: 'mira', steps: ['ask and look', 'propose'], parts: [SMS], moves: ['G1'] }),
     task('T13', 'Text the rider when the bike is ready', 'ready', 'open', 'quiet', 'Waiting', { age: 25, wave: 'W3', capability: 'handover', domain: 'D03', stage: 'visit', detail: 'W3 waits for T12, its recon', parts: [SMS], moves: ['G1'] }),
     task('T14', 'Remind the rider before the chain wears out', 'blocked', 'needs', 'stop', 'Blocked', { age: 3, wave: null, capability: 'reminders', domain: 'D04', stage: 'return', goal: 'reminders.useful', detail: 'Which mileage do we remind at? Needs the owner.', blocker: 'decision', who: 'sam' }),
     task('T15', 'Show riders which shops fix e-bikes', 'waiting', 'open', 'quiet', 'Waiting', { age: 24, capability: 'listing', domain: 'D01', stage: 'discover', wave: null, detail: 'on T11', needs: [{ id: 'T11', title: 'Let a shop block out its lunch hour', label: 'Ready' }], ...onDb }),
@@ -145,7 +145,7 @@ function full(now) {
       { type: 'Fix', tone: 'warn', why: 'T8 was started on PayPal, and payments is now Stripe', href: '#/task/T8', id: 'T8' },
       { type: 'Grade', tone: 'warn', why: 'T12 is done, waiting for another agent\'s verdict', href: '#/task/T12', id: 'T12' },
       { type: 'Grade', tone: 'warn', why: 'Done, waiting for an independent verdict', href: '#/task/T7', id: 'T7' },
-      { type: 'Late', tone: 'warn', why: 'Stalled: no update for three days', href: '#/task/T10', id: 'T10' },
+      { type: 'Late', tone: 'warn', why: 'No update for three days', href: '#/task/T10', id: 'T10' },
       { type: 'Note', tone: 'info', why: 'Goal G2 has never been measured: bills with work not agreed', href: '#/goals', id: 'G2' },
       { type: 'Approve', tone: 'warn', why: 'no-steps has warned on 3 tasks: ready to enforce if the owner approves', href: '#/rules', id: 'no-steps' },
     ].map((a) => (a.type === 'Note' ? { ...a, note: true } : ['Approve', 'Blocked'].includes(a.type) ? { ...a, you: true } : a)),

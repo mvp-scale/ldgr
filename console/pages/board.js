@@ -7,14 +7,14 @@ export function pips(steps) {
 
 function taskCard(S, t) {
   const meta = [t.id, t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : '')].filter(Boolean).map(str);
-  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'Stalled') && t.label && t.label !== 'Ready'
+  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready'
     ? `<div class="small cline t-${tone(t.tone)} txt">${E(short([stateWords(t), t.detail].filter(Boolean).join(' · '), 90))}</div>` : '';
   const runs = runsOn(S, t.id).map((r) => `<div class="small cline txt t-${r.late ? 'stop' : 'live'}">${r.late ? '✕ late' : '●'} ${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>`).join('');
   const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
   // the tool of each of its parts that has one, the first two by name; an area with no tool, or none chosen, is left for the drawer
   const named = arr(t.parts).filter((p) => p?.pick).map((p) => `${str(p.pick)}${p.current === false ? ', since replaced' : ''}`);
   const tools = [...named.slice(0, 2), ...(named.length > 2 ? [`+${named.length - 2} more`] : [])];
-  const foot = arr(t.steps).length || usd || t.priority ? `<div class="cfoot">${pips(t.steps)}<span class="small num">${t.priority ? `<span class="badge t-${tone(t.priority === 'P1' || t.priority === 'high' ? 'stop' : 'warn')}" title="bug priority">${E(t.priority)}</span> ` : ''}${E(usd)}</span></div>` : '';
+  const foot = arr(t.steps).length || usd || t.priority ? `<div class="cfoot">${pips(t.steps)}<span class="small num">${t.priority ? `<span class="badge t-${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">${E(t.priority)}</span> ` : ''}${E(usd)}</span></div>` : '';
   const card = `<a class="tcard" href="${E(taskHref(t.id))}"><div class="small">${E(meta.join(' · '))}</div><b>${E(t.title)}</b>${tools.length ? `<div class="small cline">${E(tools.join(' · '))}</div>` : ''}${status}${runs}${foot}</a>`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);

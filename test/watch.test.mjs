@@ -216,7 +216,7 @@ test('an agent that holds more trouble than fits is told how much more', (t) => 
 test('a task carries one sign of lost time, not three', (t) => {
   const p = held(t);
   assert.equal(signs(p, 300).length, 1);
-  assert.match(whys(p, 3 * 24 * 60)[0], /^In isolation: T1 is stalled, /);
+  assert.match(whys(p, 3 * 24 * 60)[0], /^In isolation: T1, /);
   assert.equal(view(openProject(p.dir), { now: later(3 * 24 * 60) }).attention.filter((a) => a.id === 'T1').length, 1);
 });
 

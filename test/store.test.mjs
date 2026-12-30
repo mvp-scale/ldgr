@@ -258,7 +258,7 @@ test('wave, postmortem, opportunity and ceremony can be written, with ids assign
   assert.match(p.ok('task', '--severity', 'high', '--blast', 'system', '--evidence', 'test:x', 'It crashes', '--accept', 'no crash'), /^B1 task recorded/);
   p.ok('focus', '--order', 'B1', '--evidence', 'test:x', 'crashes first');
   assert.match(p.ok('ready'), /^B1 /);
-  assert.match(p.ok('brief', 'B1'), /P1 \(high, system\)/);
+  assert.match(p.ok('brief', 'B1'), /P0 \(high, system\)/);
   assert.match(p.ok('check'), /contract intact/);
   assert.match(p.no('start', 'T9'), /unknown-task/);
   assert.match(p.no('done', 'B1', '--evidence', 'test:x'), /bad-transition/);

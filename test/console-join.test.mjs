@@ -266,7 +266,7 @@ test('on a narrow screen each run is a few wrapped lines, every cell still carry
 
 test('each Board lane says what its count counts', (t) => {
   const S = view(openProject(mixed(t).dir)), board = renderPage(S, 'board', still());
-  assert.deepEqual(S.lanes.map((l) => l.title), ['Stuck', 'Open', 'In progress', 'Awaiting verdict', 'Passed']);
+  assert.deepEqual(S.lanes.map((l) => l.title), ['Stuck', 'Open', 'In progress', 'To grade', 'Passed']);
   for (const lane of S.lanes) told(board.split(`aria-label="${lane.title}"`)[1].split('</section>')[0], lane.says, lane.title);
   assert.equal(S.lanes[0].says, S.counts.says.stuck, 'one sentence for one thing');
 });

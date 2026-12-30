@@ -154,7 +154,7 @@ var LANES = [
   { id: "needs", title: "Stuck", holds: ["blocked", "failed"], says: "Tasks that are blocked, or failed and not yet explained." },
   { id: "open", title: "Open", holds: ["ready", "waiting", "retry"], says: "Tasks nobody is working on: ready, waiting, or to be tried again." },
   { id: "in_progress", title: "In progress", holds: ["in_progress"], says: "Tasks an agent is working on." },
-  { id: "awaiting", title: "Awaiting verdict", holds: ["completed"], says: "Tasks done and waiting for a different agent to grade them." },
+  { id: "awaiting", title: "To grade", holds: ["completed"], says: "Tasks done and waiting for a different agent to grade them." },
   { id: "passed", title: "Passed", holds: ["passed"], says: "Tasks a different agent passed." }
 ];
 var ID = { wave: /^W\d+$/, task: /^[TB]\d+$/, opportunity: /^I\d+$/, decision: /^D\d+$/, ceremony: /^C\d+$/ };
@@ -250,7 +250,7 @@ var bare = () => /* @__PURE__ */ Object.create(null);
 var refs = (e) => new Set((e ?? []).map((x) => `${x.type}:${x.ref}`));
 function priorityOf(severity, blast) {
   const wide = ["container", "system"].includes(blast);
-  if (severity === "high" && wide) return "P1";
+  if (severity === "high" && wide) return blast === "system" ? "P0" : "P1";
   if (severity === "high" || severity === "medium" && wide) return "P2";
   return "P3";
 }
@@ -1004,14 +1004,16 @@ var laneOf = (st, t) => {
 };
 var heldBy = (st, t) => shown(st, t) === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) ?? null : null;
 var stateNow = (st, t) => heldBy(st, t) ? "waiting" : shown(st, t);
+var PRIORITIES = ["P0", "P1", "P2", "P3"];
+var urgency = (t) => PRIORITIES.indexOf(t.priority ?? "P2");
 function orderKey(st, t) {
   const f = [t.id, t.wave, t.capability, t.domain].map((x) => x ? st.focus.indexOf(x) : -1).filter((i) => i >= 0);
   const ranks = st.on.map((m) => m.rank?.(st, t)).filter((r) => Number.isFinite(r));
-  return [f.length ? Math.min(...f) : st.focus.length, ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
+  return [f.length ? Math.min(...f) : st.focus.length, urgency(t), ranks.length ? ranks[0] : Number.MAX_SAFE_INTEGER, t.seq];
 }
 var byOrder = (st) => (a, b) => {
   const x = orderKey(st, a), y = orderKey(st, b);
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3];
 };
 var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !unmet(st, t).length && !st.on.some((m) => m.holds?.(st, t)) && !heldBy(st, t)).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
 var stale = (st, now2, hours = 48) => Object.values(st.tasks).filter((t) => t.status === "in_progress" && (Date.parse(now2) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
@@ -1021,14 +1023,16 @@ function readyToEnforce(st) {
   for (const w of st.warnings) if (modeOf(st, w.rule) === "warn" && settable(st, w.rule) && !st.advice.has(w.rule) && !ruleIsOff(st, w.rule)) (by[w.rule] ??= /* @__PURE__ */ new Set()).add(w.task ?? w.about ?? w.id);
   return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
 }
+var PRINTED = { in_progress: "in progress", completed: "to grade", retry: "failed, try again" };
+var stateSaid = (state) => PRINTED[state] ?? state;
 function say(st, t, staleIds = []) {
   const s = shown(st, t);
-  if (staleIds.includes(t.id)) return { tone: "warn", label: "Stalled", detail: `no update since ${String(t.lastTs).slice(0, 10)}` };
+  if (staleIds.includes(t.id)) return { tone: "warn", label: "No update", detail: `since ${String(t.lastTs).slice(0, 10)}` };
   if (s === "in_progress") return { tone: "live", label: "In progress", detail: t.steps.length ? `${t.step} of ${t.steps.length} steps done` : "no steps set" };
   if (s === "blocked") return answered(st, t) ? { tone: "ready", label: "Answered, ready to carry on", detail: "" } : { tone: "stop", label: "Blocked", detail: t.blockedBy ?? "" };
-  if (s === "completed") return { tone: "warn", label: "Awaiting verdict", detail: "done, not yet judged" };
+  if (s === "completed") return { tone: "warn", label: "To grade", detail: "done, not graded yet" };
   if (s === "passed") return { tone: "good", label: "Passed", detail: "" };
-  if (s === "retry") return { tone: "stop", label: "Failed, retrying", detail: "" };
+  if (s === "retry") return { tone: "stop", label: "Failed, try again", detail: "" };
   if (s === "failed") return setAside(t) ? { tone: "quiet", label: "Failed, set aside", detail: t.failed?.because ?? "" } : { tone: "stop", label: "Failed", detail: "" };
   if (s === "waiting") return { tone: "quiet", label: "Waiting", detail: `on ${unmet(st, t).join(", ")}` };
   if (s === "dropped") return { tone: "quiet", label: "Dropped", detail: "" };
@@ -1048,7 +1052,7 @@ function attention(st, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     ...tasks.filter((t) => t.status === "blocked" && !answered(st, t)).map((t) => task(t, "Blocked", "stop", `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)).map((a) => AGENTS_CLEAR.includes(st.tasks[a.id].blockType) ? { ...a, owner: false } : a),
     ...tasks.filter((t) => t.status === "failed" && t.unexplained > 0).map((t) => task(t, "Fix", "warn", `${t.id} failed and has no post-mortem`)),
     ...tasks.filter((t) => t.status === "completed").map((t) => task(t, "Grade", "warn", `${t.id} is done, waiting for another agent's verdict`, "grade")),
-    ...tasks.filter((t) => late2.includes(t.id)).map((t) => task(t, "Late", "warn", `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`, "stalled")),
+    ...tasks.filter((t) => late2.includes(t.id)).map((t) => task(t, "Late", "warn", `${t.id} has had no update since ${String(t.lastTs).slice(0, 10)}`, "stalled")),
     ...readyToEnforce(st).map((r) => item2("Approve", "warn", `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, "#/rules", r.rule)),
     ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => item2("Note", "info", `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now: now2 }) ?? []).map((a) => ({ id: "", type: "Untyped", ...a }))
@@ -1093,7 +1097,7 @@ function brief(st, id, asked) {
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(...touchRows(t));
   const told2 = answered(st, t);
-  out.push(`state    ${told2 ? ANSWERED : stateNow(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
+  out.push(`state    ${told2 ? ANSWERED : stateSaid(stateNow(st, t))} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
   if (t.status === "blocked") out.push(...told2 ? [] : [`blocker  ${t.blockType}`], ...wrapped(told2 ? "asked" : "waits on", t.blockedBy));
   if (t.failed) {
     out.push(...wrapped("failed", t.failed.text));
@@ -1109,7 +1113,7 @@ function brief(st, id, asked) {
   t.needs.forEach((n, i) => {
     const d = st.tasks[n];
     const proof = d.status === "open" ? null : d.evidence[0];
-    out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${stateNow(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
+    out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${stateSaid(stateNow(st, d))}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
   });
   for (const note2 of t.notes.slice(-3)) out.push(...wrapped("note", note2));
   return out.join("\n");
@@ -8630,14 +8634,14 @@ export function pips(steps) {
 
 function taskCard(S, t) {
   const meta = [t.id, t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : '')].filter(Boolean).map(str);
-  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'Stalled') && t.label && t.label !== 'Ready'
+  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready'
     ? \`<div class="small cline t-\${tone(t.tone)} txt">\${E(short([stateWords(t), t.detail].filter(Boolean).join(' · '), 90))}</div>\` : '';
   const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
   const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
   // the tool of each of its parts that has one, the first two by name; an area with no tool, or none chosen, is left for the drawer
   const named = arr(t.parts).filter((p) => p?.pick).map((p) => \`\${str(p.pick)}\${p.current === false ? ', since replaced' : ''}\`);
   const tools = [...named.slice(0, 2), ...(named.length > 2 ? [\`+\${named.length - 2} more\`] : [])];
-  const foot = arr(t.steps).length || usd || t.priority ? \`<div class="cfoot">\${pips(t.steps)}<span class="small num">\${t.priority ? \`<span class="badge t-\${tone(t.priority === 'P1' || t.priority === 'high' ? 'stop' : 'warn')}" title="bug priority">\${E(t.priority)}</span> \` : ''}\${E(usd)}</span></div>\` : '';
+  const foot = arr(t.steps).length || usd || t.priority ? \`<div class="cfoot">\${pips(t.steps)}<span class="small num">\${t.priority ? \`<span class="badge t-\${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">\${E(t.priority)}</span> \` : ''}\${E(usd)}</span></div>\` : '';
   const card = \`<a class="tcard" href="\${E(taskHref(t.id))}"><div class="small">\${E(meta.join(' · '))}</div><b>\${E(t.title)}</b>\${tools.length ? \`<div class="small cline">\${E(tools.join(' · '))}</div>\` : ''}\${status}\${runs}\${foot}</a>\`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);
@@ -8807,7 +8811,7 @@ export const STEPS = [
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
-    tone: 'warn', label: 'Awaiting verdict', now: 'Ana says it is done. That is a claim, not yet a fact.' },
+    tone: 'warn', label: 'To grade', now: 'Ana says it is done. That is a claim, not yet a fact.' },
   { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
@@ -8947,8 +8951,8 @@ const tile = (name, big, unit, meter, note, { says = '', tip = '', more = '' } =
 
 function progressTile(S) {
   const c = obj(S.counts), total = num(c.total), passed = num(c.passed), pct = (n) => (total ? (100 * num(n)) / total : 0);
-  const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(c.awaiting), 'var(--q3)', 'awaiting verdict'], [pct(c.live), 'var(--wip)', 'in progress'], [pct(c.stuck), 'var(--amber)', 'stuck']], '', \`\${passed} of \${total} tasks passed\`);
-  return tile('Progress', String(passed), \`/\${total} tasks passed\`, meter, total ? \`\${num(c.live)} in progress · \${num(c.awaiting)} awaiting verdict\` : \`No tasks yet: \${cmd(HINT.task)}\`,
+  const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(c.awaiting), 'var(--q3)', 'to grade'], [pct(c.live), 'var(--wip)', 'in progress'], [pct(c.stuck), 'var(--amber)', 'stuck']], '', \`\${passed} of \${total} tasks passed\`);
+  return tile('Progress', String(passed), \`/\${total} tasks passed\`, meter, total ? \`\${num(c.live)} in progress · \${num(c.awaiting)} to grade\` : \`No tasks yet: \${cmd(HINT.task)}\`,
     { says: sentences(c.says, 'passed', 'total'), more: total ? sentences(c.says, 'live', 'awaiting') : '' });
 }
 
@@ -8993,7 +8997,7 @@ const since = (t, now) => ago(t, now).replace(' ago', '').replace('just now', '<
 
 /** How an agent stands, as said on its line. */
 const AGENT = { working: ['', '● Working'], unsure: ['t-warn', '? Unsure'], asking: ['t-warn', '? Waits for an answer'], answered: ['', '✓ Answered, ready to carry on'],
-  silent: ['t-stop', '✕ Silent'], ended: ['t-stop', '✕ Ended, no report'], done: ['', '✓ Done, not graded'] };
+  silent: ['t-stop', '✕ Silent'], ended: ['t-stop', '✕ Ended, no report'], done: ['', '✓ To grade'] };
 const many = (n) => (n < 1000 ? String(n) : n < 1e6 ? \`\${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k\` : \`\${(n / 1e6).toFixed(1)}M\`);
 
 /** A table that a narrow screen stacks: each cell carries its column's name, which it shows beside it. */
@@ -10127,11 +10131,11 @@ structure:
   line: L<n>, one record; everything above is told in lines
 focus:
   focus: by default the order filed; a ceremony may append a focus line that moves work up, with the reason and evidence
-  order: the next task is computed; there is no typed task priority
+  order: the next task is computed; bugs go by priority after the focus; no priority is typed
 bugs:
   severity: [high, medium, low]
   blast: [code, component, container, system]
-  priority: computed, never typed; P1 only when severity is high and blast is container or wider; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
+  priority: computed, never typed; P0 when severity is high and blast is system; P1 when it is high and blast is container; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
   block_is_not_a_bug: a block is the reason work stopped; it becomes a bug only when evidence shows a defect
   routing: a high bug becomes a task; low and medium go to the pool
 done_and_validators:
@@ -12859,7 +12863,7 @@ function stagePart(st, rank) {
 var commandRows = (list3) => list3.map(([when, type]) => `  ${when}: ${type}`);
 var commands = (rank, list3) => part(rank, list3.length ? "Next" : null, commandRows(list3), "Next");
 var under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
-var stateOf = (st, t) => answered(st, t) ? ANSWERED : stateNow(st, t).replace("_", " ");
+var stateOf = (st, t) => answered(st, t) ? ANSWERED : stateSaid(stateNow(st, t));
 var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
 function gradeRows(st, signs2) {
   const done = tasksOf(st).filter((t) => t.status === "completed"), ids = new Set(done.map((t) => t.id));
@@ -13134,6 +13138,7 @@ var sources_default = {
 // modules/spend.mjs
 var MONEY = ["usd", "est_usd", "budget", "cost"];
 var EPS = 1e-9;
+var PLAN_ID = /^[EP]\d+$/;
 var round = (x) => Number(x.toPrecision(12));
 var usd = (x) => `$${x !== 0 && Math.abs(x) < 1e-3 ? Number(x.toPrecision(3)) : x.toFixed(x && Math.abs(x) < 1 ? 3 : 2)}`;
 var orNone = (x) => x == null ? "none" : usd(x);
@@ -13269,7 +13274,7 @@ var spend_default = {
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
   assignId(st, l) {
-    if (l.kind === "plan" && !l.plan) l.plan = nextId("P", Object.keys(S2(st).plans));
+    if (l.kind === "plan" && !l.plan) l.plan = nextId("E", Object.keys(S2(st).plans));
     if (l.kind !== "plan" && l.kind !== "cost") return;
     const o = origin(st, l);
     if (o.task && !l.task) l.task = o.task;
@@ -13289,7 +13294,7 @@ var spend_default = {
     }
     if (l.kind === "plan") {
       if (!(l.est_usd > 0)) bad2("bad-amount", "a plan reserves more than zero", "add --est <amount>");
-      if (!/^P\d+$/.test(l.plan) || S2(st).plans[l.plan]) bad2("bad-plan", `plan id "${l.plan}" is taken or not P<number>`, "leave the id out");
+      if (!PLAN_ID.test(l.plan) || S2(st).plans[l.plan]) bad2("bad-plan", `plan id "${l.plan}" is taken or not E<number>`, "leave the id out");
     }
     if (replay2) return;
     if (l.kind === "cost" || l.kind === "plan") checkOrigin(st, l, bad2);
@@ -13336,7 +13341,7 @@ var spend_default = {
   used: (st, l) => paidFor(st, l.task) ? null : `Cost of ${l.task} is unknown. If money was spent and you know how much: ldgr cost --usd <n> --task ${l.task}`,
   verbs: {
     cost: {
-      usage: `cost --usd <n> | --tokens <n> [--task T1] [--wave W1] [--vendor name] [--model name] [--price <${PRICES.join("|")}>] [--plan P1] [--run R1] ["what"]`,
+      usage: `cost --usd <n> | --tokens <n> [--task T1] [--wave W1] [--vendor name] [--model name] [--price <${PRICES.join("|")}>] [--plan E1] [--run R1] ["what"]`,
       flags: ["--usd", "--task", "--wave", "--vendor", "--tokens", "--model", "--price", "--plan", "--run"],
       line: ({ who, text: text2, flag }) => ({
         kind: "cost",
@@ -13356,7 +13361,7 @@ var spend_default = {
     plan: {
       usage: 'plan --est <usd> [--task T1] [--wave W1] [--run R1] ["what"]    reserve before spending',
       flags: ["--est", "--task", "--wave", "--run"],
-      id: /^P\d+$/,
+      id: PLAN_ID,
       line: ({ id, who, text: text2, flag }) => ({
         kind: "plan",
         who,
@@ -13644,13 +13649,12 @@ function facts2(st, t, { record: record5, programs, n, now: now2 }) {
     n,
     now: now2,
     name: cut2(t.who),
-    stalled: minutes2(t.lastTs, now2) > staleHours(st) * 60,
     quiet: heard2 ? Math.min(unsaid, heard2.quiet) : unsaid,
     // Work handed off, or left with a note by a program that then ended, has nobody to wait for.
     passed: heard2?.state === "left" || said?.kind === "handoff" && [t.id, null].includes(said.task)
   };
 }
-var subject = ({ t, stalled }) => stalled ? `${t.id} is stalled` : t.id;
+var subject = ({ t }) => t.id;
 function darkSign(c, word) {
   const gone2 = c.heard?.state === "ended";
   return sign2(

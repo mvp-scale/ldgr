@@ -12,11 +12,11 @@ structure:
   line: L<n>, one record; everything above is told in lines
 focus:
   focus: by default the order filed; a ceremony may append a focus line that moves work up, with the reason and evidence
-  order: the next task is computed; there is no typed task priority
+  order: the next task is computed; bugs go by priority after the focus; no priority is typed
 bugs:
   severity: [high, medium, low]
   blast: [code, component, container, system]
-  priority: computed, never typed; P1 only when severity is high and blast is container or wider; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
+  priority: computed, never typed; P0 when severity is high and blast is system; P1 when it is high and blast is container; P2 for other high bugs and medium bugs of container or wider; P3 otherwise
   block_is_not_a_bug: a block is the reason work stopped; it becomes a bug only when evidence shows a defect
   routing: a high bug becomes a task; low and medium go to the pool
 done_and_validators:

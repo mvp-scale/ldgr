@@ -100,7 +100,7 @@ const grade = (p, id, result) => p.ok('verdict', id, '--result', result, '--who'
 
 test('the types are the six agreed', () => assert.deepEqual(ATTENTION_TYPES, ['Blocked', 'Approve', 'Grade', 'Fix', 'Late', 'Note']));
 
-test('work: blocked, waiting on a handoff, done, failed, stalled, a finished wave and a repeated lesson', (t) => {
+test('work: blocked, waiting on a handoff, done, failed, with no update, a finished wave and a repeated lesson', (t) => {
   const p = project(t);
   p.ok('wave', '--title', 'First', '--goal', 'something');
   p.task('All passed', '--wave', 'W1'); p.owner('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:n', 'a trial');
@@ -111,7 +111,7 @@ test('work: blocked, waiting on a handoff, done, failed, stalled, a finished wav
   p.task('In hand'); p.ok('start', 'T5', '--who', 'ana');
   for (const n of [1, 2, 3]) p.ok('lesson', `lesson number ${n}`, '--pattern', 'same', '--who', 'ana');
   p.ok('handoff', '--did', 'half', '--next', 'the rest', '--blocked', 'the key is missing', '--who', 'ana');
-  typed(later(p, 72), [/^T2 is blocked/, 'Blocked'], [/^Waiting: the key/, 'Blocked'], [/T3 is done/, 'Grade'], [/T4 failed/, 'Fix'], [/T5 is stalled/, 'Late'],
+  typed(later(p, 72), [/^T2 is blocked/, 'Blocked'], [/^Waiting: the key/, 'Blocked'], [/T3 is done/, 'Grade'], [/T4 failed/, 'Fix'], [/T5 has had no update/, 'Late'],
     [/Wave W1 is complete/, 'Note'], [/lesson has repeated/, 'Note']);
 });
 

@@ -115,7 +115,7 @@ test('steps: starting with none, closing one out of order and finishing early ea
 
 test('a bug\'s priority is computed from severity and blast, and a low or medium bug is pointed to the pool', () => {
   assert.equal(priorityOf('high', 'container'), 'P1');
-  assert.equal(priorityOf('high', 'system'), 'P1');
+  assert.equal(priorityOf('high', 'system'), 'P0');
   assert.equal(priorityOf('high', 'code'), 'P2');
   assert.equal(priorityOf('medium', 'system'), 'P2');
   assert.equal(priorityOf('medium', 'code'), 'P3');

@@ -1,7 +1,7 @@
 // Early warning: the signs of an agent in trouble, each under its own name, said in `go` and on the console's first page. A sign says what
 // LDGR can see and never more. With no agent program it sees ledger lines only, so a busy agent that writes nothing looks like a gone one,
 // and whether work serves its goal only a grade can say.
-import { blockTypes, normWho, staleHours, stuck } from '../core/engine.mjs';
+import { blockTypes, normWho, stuck } from '../core/engine.mjs';
 import { shellWord, span } from '../core/flow.mjs';
 import { missingProof } from '../core/proof.mjs';
 
@@ -56,12 +56,12 @@ function sinceStarts(st) {
 function facts(st, t, { record, programs, n, now }) {
   const f = record.get(t.id), heard = programs.get(t.id), said = st.said.get(normWho(t.who));
   const unsaid = minutes(said?.ts ?? t.lastTs, now);
-  return { st, t, f, heard, n, now, name: cut(t.who), stalled: minutes(t.lastTs, now) > staleHours(st) * 60,
+  return { st, t, f, heard, n, now, name: cut(t.who),
     quiet: heard ? Math.min(unsaid, heard.quiet) : unsaid,
     // Work handed off, or left with a note by a program that then ended, has nobody to wait for.
     passed: heard?.state === 'left' || (said?.kind === 'handoff' && [t.id, null].includes(said.task)) };
 }
-const subject = ({ t, stalled }) => (stalled ? `${t.id} is stalled` : t.id);
+const subject = ({ t }) => t.id;
 
 // ---------- work in hand ----------
 

@@ -6,8 +6,8 @@ const tile = (name, big, unit, meter, note, { says = '', tip = '', more = '' } =
 
 function progressTile(S) {
   const c = obj(S.counts), total = num(c.total), passed = num(c.passed), pct = (n) => (total ? (100 * num(n)) / total : 0);
-  const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(c.awaiting), 'var(--q3)', 'awaiting verdict'], [pct(c.live), 'var(--wip)', 'in progress'], [pct(c.stuck), 'var(--amber)', 'stuck']], '', `${passed} of ${total} tasks passed`);
-  return tile('Progress', String(passed), `/${total} tasks passed`, meter, total ? `${num(c.live)} in progress · ${num(c.awaiting)} awaiting verdict` : `No tasks yet: ${cmd(HINT.task)}`,
+  const meter = bar([[pct(passed), 'var(--good)', 'passed'], [pct(c.awaiting), 'var(--q3)', 'to grade'], [pct(c.live), 'var(--wip)', 'in progress'], [pct(c.stuck), 'var(--amber)', 'stuck']], '', `${passed} of ${total} tasks passed`);
+  return tile('Progress', String(passed), `/${total} tasks passed`, meter, total ? `${num(c.live)} in progress · ${num(c.awaiting)} to grade` : `No tasks yet: ${cmd(HINT.task)}`,
     { says: sentences(c.says, 'passed', 'total'), more: total ? sentences(c.says, 'live', 'awaiting') : '' });
 }
 
@@ -52,7 +52,7 @@ const since = (t, now) => ago(t, now).replace(' ago', '').replace('just now', '<
 
 /** How an agent stands, as said on its line. */
 const AGENT = { working: ['', '● Working'], unsure: ['t-warn', '? Unsure'], asking: ['t-warn', '? Waits for an answer'], answered: ['', '✓ Answered, ready to carry on'],
-  silent: ['t-stop', '✕ Silent'], ended: ['t-stop', '✕ Ended, no report'], done: ['', '✓ Done, not graded'] };
+  silent: ['t-stop', '✕ Silent'], ended: ['t-stop', '✕ Ended, no report'], done: ['', '✓ To grade'] };
 const many = (n) => (n < 1000 ? String(n) : n < 1e6 ? `${(n / 1000).toFixed(n < 1e4 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`);
 
 /** A table that a narrow screen stacks: each cell carries its column's name, which it shows beside it. */

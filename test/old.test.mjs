@@ -21,6 +21,11 @@ const stoodAt = (iso) => {
   return { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(stop)}` };
 };
 
+/** The words the tool has shown for a state since, each beside the one saved. Only these may differ: what the ledger holds is the same. */
+const RENAMED = [['"label":"Awaiting verdict"', '"label":"To grade"'], ['"title":"Awaiting verdict"', '"title":"To grade"'], ['"detail":"done, not yet judged"', '"detail":"done, not graded yet"'], ['"label":"Failed, retrying"', '"label":"Failed, try again"'],
+  ['"label":"Stalled","detail":"no update since ', '"label":"No update","detail":"since '], [' is stalled: no update since ', ' has had no update since '], [' is stalled, ', ', ']];
+const renamed = (saved) => JSON.parse(RENAMED.reduce((text, [was, now]) => text.replaceAll(was, now), JSON.stringify(saved)));
+
 test('a ledger written before the rules changed still checks, and reads as it did', (t) => {
   const dir = join(tmp(t), 'old');
   cpSync(OLD, dir, { recursive: true });                                       // the tool is never pointed at the kept files
@@ -29,5 +34,5 @@ test('a ledger written before the rules changed still checks, and reads as it di
   assert.equal(checked.code, 0, checked.out);
   const seen = run(['view', '--project', dir], { env: stoodAt(saved.built) });
   assert.equal(seen.code, 0, seen.out);
-  assert.deepEqual(JSON.parse(seen.stdout), saved);
+  assert.deepEqual(JSON.parse(seen.stdout), renamed(saved));
 });

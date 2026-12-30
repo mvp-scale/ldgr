@@ -8,6 +8,8 @@ import { added, kindsSaid, many, together } from '../core/tokens.mjs';
 
 const MONEY = ['usd', 'est_usd', 'budget', 'cost'];
 const EPS = 1e-9;
+/** An estimate is E1. P is priority; a plan filed as P1 before that still reads and settles. */
+const PLAN_ID = /^[EP]\d+$/;
 /** Takes the noise off a sum of fractions without ever rounding a small cost away. */
 const round = (x) => Number(x.toPrecision(12));
 const usd = (x) => `$${x !== 0 && Math.abs(x) < 0.001 ? Number(x.toPrecision(3)) : x.toFixed(x && Math.abs(x) < 1 ? 3 : 2)}`;
@@ -163,7 +165,7 @@ export default {
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
   assignId(st, l) {
-    if (l.kind === 'plan' && !l.plan) l.plan = nextId('P', Object.keys(S(st).plans));
+    if (l.kind === 'plan' && !l.plan) l.plan = nextId('E', Object.keys(S(st).plans));
     if (l.kind !== 'plan' && l.kind !== 'cost') return;
     const o = origin(st, l);
     if (o.task && !l.task) l.task = o.task;
@@ -183,7 +185,7 @@ export default {
     }
     if (l.kind === 'plan') {
       if (!(l.est_usd > 0)) bad('bad-amount', 'a plan reserves more than zero', 'add --est <amount>');
-      if (!/^P\d+$/.test(l.plan) || S(st).plans[l.plan]) bad('bad-plan', `plan id "${l.plan}" is taken or not P<number>`, 'leave the id out');
+      if (!PLAN_ID.test(l.plan) || S(st).plans[l.plan]) bad('bad-plan', `plan id "${l.plan}" is taken or not E<number>`, 'leave the id out');
     }
     if (replay) return;
     if (l.kind === 'cost' || l.kind === 'plan') checkOrigin(st, l, bad);
@@ -226,7 +228,7 @@ export default {
   used: (st, l) => (paidFor(st, l.task) ? null : `Cost of ${l.task} is unknown. If money was spent and you know how much: ldgr cost --usd <n> --task ${l.task}`),
   verbs: {
     cost: {
-      usage: `cost --usd <n> | --tokens <n> [--task T1] [--wave W1] [--vendor name] [--model name] [--price <${PRICES.join('|')}>] [--plan P1] [--run R1] ["what"]`,
+      usage: `cost --usd <n> | --tokens <n> [--task T1] [--wave W1] [--vendor name] [--model name] [--price <${PRICES.join('|')}>] [--plan E1] [--run R1] ["what"]`,
       flags: ['--usd', '--task', '--wave', '--vendor', '--tokens', '--model', '--price', '--plan', '--run'],
       line: ({ who, text, flag }) => ({ kind: 'cost', who, usd: toNumber(flag.one('--usd')), task: flag.one('--task'), wave: flag.one('--wave'), vendor: flag.one('--vendor'),
         tokens: toNumber(flag.one('--tokens')), model: flag.one('--model'), price: flag.one('--price'), plan: flag.one('--plan'), run: flag.one('--run'), text: text || (flag.one('--usd') === undefined ? 'tokens used' : `cost ${flag.one('--usd')}`) }),
@@ -234,7 +236,7 @@ export default {
     plan: {
       usage: 'plan --est <usd> [--task T1] [--wave W1] [--run R1] ["what"]    reserve before spending',
       flags: ['--est', '--task', '--wave', '--run'],
-      id: /^P\d+$/,
+      id: PLAN_ID,
       line: ({ id, who, text, flag }) => ({ kind: 'plan', who, plan: id, est_usd: toNumber(flag.one('--est')), task: flag.one('--task'), wave: flag.one('--wave'), run: flag.one('--run'),
         text: text || `plan ${flag.one('--est') ?? ''}` }),
     },
