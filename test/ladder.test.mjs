@@ -40,3 +40,47 @@ test('rung 2: a printed line typed with its blanks left in is refused, and nothi
   // Words of one's own that only look a little like one are taken.
   p.ok('task', 'Show <b> as text', '--accept', 'a title of at most 5 words');
 });
+
+test('rung 2: a decision or a goal replaced while work is in hand is marked as new in that work\'s brief, until it is started again', (t) => {
+  const p = project(t);
+  p.ok('goal', 'Every cent adds up', '--measure', 'bills off', '--target', '0 of 100');
+  p.ok('decision', 'Links carry the whole split', '--area', 'ui', '--evidence', 'file:n');
+  p.ok('task', 'Share link', '--accept', 'x', '--area', 'ui', '--moves', 'G1');
+  p.ok('start', 'T1', '--who', 'ana');
+  assert.doesNotMatch(p.ok('brief', 'T1'), /New since/);
+  p.ok('decision', 'Links carry a short code', '--area', 'ui', '--supersedes', 'D1', '--evidence', 'file:n');
+  p.ok('goal', 'No cent is ever lost', '--measure', 'bills off', '--target', '0 of 100', '--supersedes', 'G1');
+  const flat = p.ok('brief', 'T1').replace(/\s+/g, ' ');
+  assert.match(flat, /D2 Links carry a short code New since the start, in place of D1/);
+  assert.match(flat, /G2 No cent is ever lost New since the start, in place of G1/);
+  p.ok('handoff', 'T1', '--did', 'half', '--next', 'the rest', '--who', 'ana'); p.ok('start', 'T1', '--who', 'bo');
+  assert.doesNotMatch(p.ok('brief', 'T1'), /New since/, 'whoever starts now read it before starting');
+});
+
+test('rung 2: a decision reopened keeps its area, so the briefs that showed it still do', (t) => {
+  const p = project(t);
+  p.ok('decision', 'Links carry a short code', '--area', 'ui', '--evidence', 'file:n');
+  p.ok('task', 'Share link', '--accept', 'x', '--area', 'ui');
+  const at = p.lines().find((l) => l.kind === 'decision').id;
+  assert.doesNotMatch(p.ok('decision', 'D1', 'Links carry the split again', '--for', at, '--evidence', 'file:notes.txt'), /No brief will show/);
+  assert.match(p.ok('brief', 'T1'), /D1 Links carry the split again/);
+  assert.match(p.ok('brief', 'D1'), /before: Links carry a short code/);
+});
+
+test('rung 2: brief takes the id of anything on record, and says when it was replaced', (t) => {
+  const p = project(t);
+  p.ok('goal', 'Every cent adds up', '--measure', 'bills off', '--target', '0 of 100');
+  p.ok('decision', 'Links carry the whole split', '--area', 'ui', '--evidence', 'file:n', '--who', 'pam');
+  p.ok('decision', 'Links carry a short code', '--area', 'ui', '--supersedes', 'D1', '--evidence', 'file:n');
+  p.ok('lesson', 'Try an odd bill', '--pattern', 'rounding'); p.ok('practice', 'Count whole cents', '--check', 'add up', '--area', 'ui');
+  p.ok('wave', 'W1', '--title', 'Split', '--goal', 'A bill is split');
+  const before = p.read();
+  const d1 = p.ok('brief', 'D1');
+  assert.match(d1, /^D1 +Links carry the whole split$/m); assert.match(d1, /by pam/); assert.match(d1, /file:n/); assert.match(d1, /replaced by D2/);
+  assert.match(p.ok('brief', 'G1'), /^G1 +Every cent adds up$[^]*bills off: not measured yet, target 0 of 100/m);
+  assert.match(p.ok('brief', 'K1'), /^K1 +Try an odd bill$[^]*rounding/m);
+  assert.match(p.ok('brief', p.lines().findLast((l) => l.kind === 'practice').practice), /Count whole cents\n[^]*check: add up/);
+  assert.match(p.ok('brief', 'W1'), /^W1 +Split$[^]*A bill is split/m);
+  assert.match(p.no('brief', 'D9'), /nothing here is called "D9"|no task "D9"/);
+  assert.equal(p.read(), before);
+});

@@ -8,7 +8,7 @@ import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyT
 import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, load, openProject, pinHead, readConfig, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
 import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
 import { secretAsker } from '../core/terminal.mjs';
-import { view } from '../core/view.mjs';
+import { lookup, view } from '../core/view.mjs';
 import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
@@ -127,7 +127,7 @@ const READERS = [
   'init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up', 'module [on|off <id>]', 'claude on    add the Claude Code skill and guard',
   'upgrade [--project <dir>]    put this version of the tool in the project',
   'ready    next tasks, in order',
-  'brief <id>    everything to start one task', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
+  'brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
   'serve [--port 18766]    the console on 127.0.0.1', 'view    the console\'s data as JSON', 'rules    the released rules as text',
   'draft    open an unreleased contract version to change', 'versions | verify | release [v1.1] --by <who>    the contract',
   'add ...    the same as task',
@@ -231,7 +231,8 @@ function sayBrief(project, config, flag, id) {
   const extensions = MODULES.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, 'brief')).filter(Boolean);
   onlyFlags(flag, extensions.flatMap((e) => e.flags), 'brief');
   if (!id) usage('which task?', 'ldgr brief <id>');
-  const { st } = replayed(project);
+  const { st } = replayed(project), other = st.tasks[id] ? null : lookup(st, id);
+  if (other) { console.log(other); return 0; }
   console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag })))));
   const next = nextFor(st, id, flag.one('--who') ?? process.env.LDGR_WHO);
   if (next) console.log(`\nnext: ${next}`);

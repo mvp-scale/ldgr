@@ -77,6 +77,7 @@ const hooks = [
   { hook: 'attention', in: 'core/engine.mjs', holds: 'm.attention?.(st', say: 'what needs someone' },
   { hook: 'failed', in: 'core/engine.mjs', holds: 'm.failed?.(st, t)', say: 'brief lines under a failed task' },
   { hook: 'brief', in: 'core/engine.mjs', holds: 'm.brief?.(st, t, asked)', say: 'lines in a task brief' },
+  { hook: 'named', in: 'core/view.mjs', holds: 'm.named?.(st, id)', say: 'what brief says of one of its own entries, by id' },
   { hook: 'view', in: 'core/view.mjs', holds: 'm.view(st,', say: 'its part of the view' },
   { hook: 'task', in: 'core/view.mjs', holds: 'm[hook]?.(st, item)', say: 'fields added to each task in the view' },
   { hook: 'wave', in: 'core/view.mjs', holds: 'm[hook]?.(st, item)', say: 'fields added to each wave in the view' },

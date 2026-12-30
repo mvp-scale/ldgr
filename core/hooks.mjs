@@ -40,6 +40,7 @@ export const HOOKS = [
   'screen', // a go screen as text, for one who plays it and prints nothing
   'listed', // what stands after a task in ready
   'brief', // its lines in a task's brief
+  'named', // what brief says of one of its own entries, by id
   'failed', // brief lines under a failed task
   'toAnswer', // called by sessions: what stands beside a question that waits
   'stage', // called by sessions: where the project stands

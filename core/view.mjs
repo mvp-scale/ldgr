@@ -1,6 +1,6 @@
 // The view JSON the console reads, built fresh from the ledger, the contract and the settings. It only reads:
 // no command recorded in the ledger is ever run from here.
-import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, stale, stateNow, staleHours, tallied, waveStatus } from './engine.mjs';
+import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, stale, stateNow, staleHours, tallied, waveStatus, wrapped } from './engine.mjs';
 import { fingerprintOf } from './owner.mjs';
 import { load, verify } from './store.mjs';
 
@@ -9,6 +9,14 @@ const DAY = 864e5;
 /** A line in its own words. For what an area is built on, and the owner's yes to it, the sentence is only the reason, so what was
  *  picked or approved is said first. */
 const textOf = (l) => `${l.pick ? `${l.areas?.[0]}: ${l.pick === 'none' ? 'no tool needed' : l.pick}. ` : l.approves?.length ? `yes to ${l.approves.join(', ')}. ` : ''}${l.text ?? l.title ?? ''}`;
+/** Anything on record but a task, by its id, in a few lines: its words, what a module says of it, and what replaced it. Null when unknown. */
+export function lookup(st, id) {
+  const said = st.decisionLog.filter((x) => x.id === id), d = said.at(-1), w = Object.hasOwn(st.waves, id ?? '') ? st.waves[id] : null;
+  const found = d ? { ...d, text: textOf(d), rows: [`${String(d.ts).slice(0, 10)} by ${d.who}${d.areas.length ? ` · area ${d.areas.join(', ')}` : ''}`, `proof ${d.evidence.map((e) => `${e.type}:${e.ref}`).join(', ')}`, ...said.slice(-2, -1).map((x) => `before: ${textOf(x)}`)] }
+    : w ? { text: w.title, rows: [w.goal, `ldgr go ${id} shows its work`] } : st.on.map((m) => m.named?.(st, id)).find(Boolean);
+  if (!found) return null;
+  return [...wrapped(id, found.text), ...found.rows.filter(Boolean).flatMap((r) => wrapped('', r)), ...(found.replaced_by ? wrapped('', `replaced by ${found.replaced_by}`) : [])].join('\n');
+}
 const merged = (st, hook, base, item) => st.on.reduce((out, m) => Object.assign(out, m[hook]?.(st, item) ?? {}), base);
 
 /** A reader of each line in its own words, which marks the answers nobody signed (see answerMark). */

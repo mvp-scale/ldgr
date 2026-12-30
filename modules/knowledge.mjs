@@ -116,6 +116,11 @@ export default {
       },
     },
   },
+  /** A lesson or an assumption by its id. */
+  named(st, id) {
+    const m = st.mod.knowledge, r = [...m.lessons, ...m.assumptions].find((x) => x.id === id);
+    return r ? { ...r, rows: [[r.pattern, record(m, id)].filter(Boolean).join(' · ')].filter(Boolean) } : null;
+  },
   /** A few lessons, the ones that helped first, then the newest few assumptions. */
   brief(st, t) {
     return Object.entries({ lesson: 'lessons', assumed: 'assumptions' }).flatMap(([label, rows]) => briefed(st, t, rows).flatMap((r) => {

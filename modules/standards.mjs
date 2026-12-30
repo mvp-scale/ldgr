@@ -110,6 +110,16 @@ const answer = (st, a) => answers(st).findLast((d) => sameArea(d.areas[0], a)) ?
 const pickOf = (st, id) => (id ? st.decisionLog.findLast((d) => d.id === id && d.pick) ?? null : null);
 const isTool = (d) => d.pick !== 'none';
 const toolOf = (d) => (isTool(d) ? d.pick : 'no tool');
+/** The goals and decisions a task's brief shows now. What is among them and was not when the work was last started is marked as new. */
+const standing = (st, id) => [...active(S(st).goals).filter((g) => movesOf(st, id).includes(g.id)), ...settled(st, id)];
+/** What work was started with: the practices of its first start, and the answers, goals and decisions of its latest. */
+function beginWith(st, id) {
+  const m = S(st);
+  m.used[id] ??= applying(st, id).map((p) => p.id);
+  m.built[id] = areasOf(st, id).map((a) => answer(st, a)?.id ?? null);
+  m.knew[id] = standing(st, id).map((r) => r.id);
+}
+const sinceStart = (st, t, r) => { const knew = S(st).knew[t.id]; return !knew || t.status === 'passed' || knew.includes(r.id) ? [] : wrapped('', `New since the start${r.replaces.length ? `, in place of ${r.replaces.join(', ')}` : ''}`); };
 const toolFor = (d) => `${d.pick} for ${d.areas[0]}`;
 const offered = (st, task) => st.decisionLog.filter((d) => d.pick && d.proposed && !d.superseded && (!task || d.proposed === task));
 const listed = (xs) => (xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
@@ -300,7 +310,7 @@ export default {
   dayOne: ['bad-standard', 'wave-not-ready', 'locked'],
   rules: ['many-practices', 'no-aim'],
   // `built` is, for each task, the answers in force for its areas when it was last started, in the order of those areas.
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, built: {}, proposers: {}, locked: null }),
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, built: {}, knew: {}, proposers: {}, locked: null }),
   /** The rules are locked and unlocked by the owner, and a yes to what an area is built on is the owner's, named by tool: a yes binds
    *  whichever pick stands. So is another tool in place of an approved one. */
   approvalForms: {
@@ -454,8 +464,7 @@ export default {
     else if (l.kind === 'wave') m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], begun: null };
     else if (l.kind === 'task') m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], recon: Boolean(l.recon), judged: false };
     else if (l.kind === 'start') {
-      m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
-      m.built[l.task] = areasOf(st, l.task).map((a) => answer(st, a)?.id ?? null);
+      beginWith(st, l.task);
       if (!m.tasks[l.task]?.recon) begin(st, l.task);
     }
     // A pass puts what the task proposed in force, and retires what it replaces. A fail or a drop strikes it: a new try proposes again.
@@ -495,7 +504,8 @@ export default {
     decision: {
       flags: ['--area', '--lock', '--pick', '--over', '--from', '--approves'], usage: '[--area money|all] [--lock on|off] [--pick <tool>|none --over "other: why not" --from T1] [--approves database,api]',
       // What was turned down is read whole: its reason may hold a comma. No tool needed is `none`, however it is typed.
-      line: ({ flag }) => ({ areas: some(areas(flag.list('--area'))), lock: flag.one('--lock'), pick: flag.one('--pick')?.trim().replace(/^none$/i, 'none'), over: some(flag('--over')), from: flag.one('--from'), approves: flag('--approves').length ? areas(flag.list('--approves')) : undefined }),
+      // Reopened with no area named, a decision keeps the ones it had, so the briefs that showed it still do.
+      line: ({ flag, st, id }) => ({ areas: some(areas(flag.list('--area'))) ?? (flag.one('--for') ? some(st.decisionLog.findLast((d) => d.id === id && !d.pick)?.areas ?? []) : undefined), lock: flag.one('--lock'), pick: flag.one('--pick')?.trim().replace(/^none$/i, 'none'), over: some(flag('--over')), from: flag.one('--from'), approves: flag('--approves').length ? areas(flag.list('--approves')) : undefined }),
     },
   },
   verbs: {
@@ -531,6 +541,11 @@ export default {
       },
     },
   },
+  /** A goal or a practice by its id. */
+  named(st, id) {
+    const g = S(st).goals.find((x) => x.id === id), p = S(st).practices.find((x) => x.id === id);
+    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : null;
+  },
   brief(st, t) {
     const m = S(st), out = [], moves = movesOf(st, t.id), own = areasOf(st, t.id);
     if (m.tasks[t.id]?.recon) {
@@ -553,7 +568,7 @@ export default {
       say('unknown', 'Write what nobody has decided as a note. Never fill a gap with a rule of your own.');
     }
     for (const text of [...[...proposals(m.goals, t.id), ...proposals(m.practices, t.id)].map(proposal), ...offered(st, t.id).map(chosen)]) out.push(...wrapped('proposes', text, LIMITS.field));
-    for (const g of active(m.goals).filter((x) => moves.includes(x.id))) out.push(...wrapped('aim', `${g.id} ${g.text}`), ...wrapped('', figure(g)));
+    for (const g of active(m.goals).filter((x) => moves.includes(x.id))) out.push(...wrapped('aim', `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped('', figure(g)));
     if (m.approach) {
       out.push(...wrapped('approach', `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped('tests', m.approach.tests));
       for (const u of m.approach.unknown) out.push(...wrapped('unknown', u), ...wrapped('', 'Not decided: do not guess; say what you assumed.'));
@@ -566,7 +581,7 @@ export default {
       out.push(...wrapped('built on', `${a}: ${isTool(d) ? d.pick : 'no tool needed'} (${d.id})${isTool(d) && !d.approved ? ', not approved yet' : ''}`), ...wrapped('', `why: ${d.text}`), ...d.over.flatMap((o) => wrapped('', `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== 'passed') out.push(...wrapped('', `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : 'it needs no tool now'}`));
     });
-    for (const d of settled(st, t.id)) out.push(...wrapped('decided', `${d.id} ${d.text}`));
+    for (const d of settled(st, t.id)) out.push(...wrapped('decided', `${d.id} ${d.text}`), ...sinceStart(st, t, d));
     for (const p of applying(st, t.id)) out.push(...wrapped('hold to', `${p.id} ${p.text}`), ...wrapped('', `check: ${p.check}`));
     return out;
   },

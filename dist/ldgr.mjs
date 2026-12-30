@@ -10928,6 +10928,17 @@ var answer = (st, a) => answers(st).findLast((d) => sameArea(d.areas[0], a)) ?? 
 var pickOf = (st, id) => id ? st.decisionLog.findLast((d) => d.id === id && d.pick) ?? null : null;
 var isTool = (d) => d.pick !== "none";
 var toolOf = (d) => isTool(d) ? d.pick : "no tool";
+var standing3 = (st, id) => [...active(S(st).goals).filter((g) => movesOf(st, id).includes(g.id)), ...settled3(st, id)];
+function beginWith(st, id) {
+  const m = S(st);
+  m.used[id] ??= applying(st, id).map((p) => p.id);
+  m.built[id] = areasOf(st, id).map((a) => answer(st, a)?.id ?? null);
+  m.knew[id] = standing3(st, id).map((r) => r.id);
+}
+var sinceStart = (st, t, r) => {
+  const knew = S(st).knew[t.id];
+  return !knew || t.status === "passed" || knew.includes(r.id) ? [] : wrapped("", `New since the start${r.replaces.length ? `, in place of ${r.replaces.join(", ")}` : ""}`);
+};
 var toolFor = (d) => `${d.pick} for ${d.areas[0]}`;
 var offered = (st, task) => st.decisionLog.filter((d) => d.pick && d.proposed && !d.superseded && (!task || d.proposed === task));
 var listed3 = (xs) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
@@ -11116,7 +11127,7 @@ var standards_default = {
   dayOne: ["bad-standard", "wave-not-ready", "locked"],
   rules: ["many-practices", "no-aim"],
   // `built` is, for each task, the answers in force for its areas when it was last started, in the order of those areas.
-  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, built: {}, proposers: {}, locked: null }),
+  init: () => ({ goals: [], practices: [], approach: null, tasks: {}, waves: {}, used: {}, built: {}, knew: {}, proposers: {}, locked: null }),
   /** The rules are locked and unlocked by the owner, and a yes to what an area is built on is the owner's, named by tool: a yes binds
    *  whichever pick stands. So is another tool in place of an approved one. */
   approvalForms: {
@@ -11286,8 +11297,7 @@ var standards_default = {
     else if (l.kind === "wave") m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], begun: null };
     else if (l.kind === "task") m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], recon: Boolean(l.recon), judged: false };
     else if (l.kind === "start") {
-      m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
-      m.built[l.task] = areasOf(st, l.task).map((a) => answer(st, a)?.id ?? null);
+      beginWith(st, l.task);
       if (!m.tasks[l.task]?.recon) begin(st, l.task);
     }
     if (l.kind === "verdict" || l.kind === "drop") {
@@ -11331,7 +11341,8 @@ var standards_default = {
       flags: ["--area", "--lock", "--pick", "--over", "--from", "--approves"],
       usage: '[--area money|all] [--lock on|off] [--pick <tool>|none --over "other: why not" --from T1] [--approves database,api]',
       // What was turned down is read whole: its reason may hold a comma. No tool needed is `none`, however it is typed.
-      line: ({ flag }) => ({ areas: some(areas(flag.list("--area"))), lock: flag.one("--lock"), pick: flag.one("--pick")?.trim().replace(/^none$/i, "none"), over: some(flag("--over")), from: flag.one("--from"), approves: flag("--approves").length ? areas(flag.list("--approves")) : void 0 })
+      // Reopened with no area named, a decision keeps the ones it had, so the briefs that showed it still do.
+      line: ({ flag, st, id }) => ({ areas: some(areas(flag.list("--area"))) ?? (flag.one("--for") ? some(st.decisionLog.findLast((d) => d.id === id && !d.pick)?.areas ?? []) : void 0), lock: flag.one("--lock"), pick: flag.one("--pick")?.trim().replace(/^none$/i, "none"), over: some(flag("--over")), from: flag.one("--from"), approves: flag("--approves").length ? areas(flag.list("--approves")) : void 0 })
     }
   },
   verbs: {
@@ -11392,6 +11403,11 @@ var standards_default = {
       }
     }
   },
+  /** A goal or a practice by its id. */
+  named(st, id) {
+    const g = S(st).goals.find((x) => x.id === id), p = S(st).practices.find((x) => x.id === id);
+    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : null;
+  },
   brief(st, t) {
     const m = S(st), out = [], moves2 = movesOf(st, t.id), own2 = areasOf(st, t.id);
     if (m.tasks[t.id]?.recon) {
@@ -11413,7 +11429,7 @@ var standards_default = {
       say2("unknown", "Write what nobody has decided as a note. Never fill a gap with a rule of your own.");
     }
     for (const text2 of [...[...proposals(m.goals, t.id), ...proposals(m.practices, t.id)].map(proposal), ...offered(st, t.id).map(chosen)]) out.push(...wrapped("proposes", text2, LIMITS.field));
-    for (const g of active(m.goals).filter((x) => moves2.includes(x.id))) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...wrapped("", figure(g)));
+    for (const g of active(m.goals).filter((x) => moves2.includes(x.id))) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped("", figure(g)));
     if (m.approach) {
       out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
       for (const u of m.approach.unknown) out.push(...wrapped("unknown", u), ...wrapped("", "Not decided: do not guess; say what you assumed."));
@@ -11425,7 +11441,7 @@ var standards_default = {
       out.push(...wrapped("built on", `${a}: ${isTool(d) ? d.pick : "no tool needed"} (${d.id})${isTool(d) && !d.approved ? ", not approved yet" : ""}`), ...wrapped("", `why: ${d.text}`), ...d.over.flatMap((o) => wrapped("", `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
     });
-    for (const d of settled3(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
+    for (const d of settled3(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`), ...sinceStart(st, t, d));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
     return out;
   },
@@ -11575,7 +11591,7 @@ var entry = (kind) => ({
     supersedes: flag("--supersedes").length ? flag("--supersedes") : void 0
   })
 });
-var standing3 = (m, id) => {
+var standing4 = (m, id) => {
   const s = m.scores[id];
   return s ? (s.passed + 1) / (s.shown + 2) : 0.5;
 };
@@ -11584,7 +11600,7 @@ var record2 = (m, id) => {
   return s ? `${s.passed} of ${s.shown} passed first time` : "";
 };
 function helpedFirst(m, newest, seats) {
-  const ranked = [...newest].sort((a, b) => standing3(m, b.id) - standing3(m, a.id));
+  const ranked = [...newest].sort((a, b) => standing4(m, b.id) - standing4(m, a.id));
   const untried = ranked.indexOf(newest.find((r) => !m.scores[r.id]));
   if (untried >= seats) ranked.splice(seats - 1, 0, ...ranked.splice(untried, 1));
   return ranked;
@@ -11658,6 +11674,11 @@ var knowledge_default = {
         return 0;
       }
     }
+  },
+  /** A lesson or an assumption by its id. */
+  named(st, id) {
+    const m = st.mod.knowledge, r = [...m.lessons, ...m.assumptions].find((x) => x.id === id);
+    return r ? { ...r, rows: [[r.pattern, record2(m, id)].filter(Boolean).join(" · ")].filter(Boolean) } : null;
   },
   /** A few lessons, the ones that helped first, then the newest few assumptions. */
   brief(st, t) {
@@ -14790,6 +14811,12 @@ function secretAsker() {
 var FEED_MAX = 200;
 var DAY = 864e5;
 var textOf = (l) => `${l.pick ? `${l.areas?.[0]}: ${l.pick === "none" ? "no tool needed" : l.pick}. ` : l.approves?.length ? `yes to ${l.approves.join(", ")}. ` : ""}${l.text ?? l.title ?? ""}`;
+function lookup(st, id) {
+  const said2 = st.decisionLog.filter((x) => x.id === id), d = said2.at(-1), w = Object.hasOwn(st.waves, id ?? "") ? st.waves[id] : null;
+  const found2 = d ? { ...d, text: textOf(d), rows: [`${String(d.ts).slice(0, 10)} by ${d.who}${d.areas.length ? ` · area ${d.areas.join(", ")}` : ""}`, `proof ${d.evidence.map((e) => `${e.type}:${e.ref}`).join(", ")}`, ...said2.slice(-2, -1).map((x) => `before: ${textOf(x)}`)] } : w ? { text: w.title, rows: [w.goal, `ldgr go ${id} shows its work`] } : st.on.map((m) => m.named?.(st, id)).find(Boolean);
+  if (!found2) return null;
+  return [...wrapped(id, found2.text), ...found2.rows.filter(Boolean).flatMap((r) => wrapped("", r)), ...found2.replaced_by ? wrapped("", `replaced by ${found2.replaced_by}`) : []].join("\n");
+}
 var merged = (st, hook, base, item2) => st.on.reduce((out, m) => Object.assign(out, m[hook]?.(st, item2) ?? {}), base);
 function reader(st) {
   const asked = /* @__PURE__ */ new Map(), marks = /* @__PURE__ */ new Map();
@@ -15832,7 +15859,7 @@ var READERS = [
   "claude on    add the Claude Code skill and guard",
   "upgrade [--project <dir>]    put this version of the tool in the project",
   "ready    next tasks, in order",
-  "brief <id>    everything to start one task",
+  "brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave",
   "check    the ledger replays and the released contract is intact",
   "pin-head [--adopt]    repair the head pin",
   "serve [--port 18766]    the console on 127.0.0.1",
@@ -15930,7 +15957,11 @@ function sayBrief(project, config, flag, id) {
   const extensions = modules_default.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, "brief")).filter(Boolean);
   onlyFlags(flag, extensions.flatMap((e) => e.flags), "brief");
   if (!id) usage("which task?", "ldgr brief <id>");
-  const { st } = replayed(project);
+  const { st } = replayed(project), other = st.tasks[id] ? null : lookup(st, id);
+  if (other) {
+    console.log(other);
+    return 0;
+  }
   console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag })))));
   const next = nextFor(st, id, flag.one("--who") ?? process.env.LDGR_WHO);
   if (next) console.log(`
