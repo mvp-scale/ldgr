@@ -74,6 +74,7 @@ The first baseline (`runs/2026-12-29-095530-baseline`) and the other runs made b
 | `run.mjs`, `lib.mjs`, `work.mjs`, `clock.mjs` | the run, its helpers, the project's code, the clock for the month's pause |
 | `compare.mjs`, `faults.mjs` | compare two runs; repeat each fault |
 | `gaps.mjs` | the gaps known before round one |
+| `team/run.mjs`, `team/again.mjs` | one wave done by one agent alone and by a captain with forks, with real models (costs money; ask first); `again` works a kept run out again, free |
 | `REPORT.md`, `IMPROVE.md`, `CHECK.md` | what was found; the plan, waiting for the owner's yes; the lead's corrections to both |
 | `BRIEF.md`, `sim.mjs`, `full.txt`, `cli.txt` | the first idea and the first try, in the engine only |
 

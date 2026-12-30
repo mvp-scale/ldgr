@@ -1,4 +1,4 @@
-// The console's first page shows each sign whole: its name, what was seen and the command, under Next with the rest of the agents' work.
+// The console's first page shows each sign whole: its name, what was seen and the command, under Agents with the rest of the agents' work.
 // The names and paths here are long on purpose, as a page that cuts a sentence cuts its command first.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ const plain = (html) => unescaped(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g,
 /** The rows of one card of the Overview, as words. */
 function rows(p, card) {
   const html = renderPage(view(openProject(p.dir)), 'overview', { now: Date.now(), folds: {} });
-  const body = html.split('<div class="card"').find((c) => c.includes(`<h3>${card}`)).split('<tbody>')[1].split('</tbody>')[0];
+  const body = html.split(/<(?:div|section) class="card(?: fold)?"/).find((c) => c.includes(`<h3>${card}`) || c.includes(`<span>${card}</span>`)).split('<tbody>')[1].split('</tbody>')[0];
   return body.split('<tr').slice(1).map((r) => plain(`<tr${r}`));
 }
 
@@ -84,7 +84,7 @@ const SHOWN = [
 ];
 
 test('the first page shows each sign whole, with its name, what was seen and the command', (t) => {
-  const said = rows(troubled(t), 'Next');
+  const said = rows(troubled(t), 'Agents');
   for (const [row, name] of SHOWN) assert.ok(said.some((r) => row.test(r)), `${name}: no row reads ${row}\n${said.join('\n')}`);
 });
 
@@ -93,6 +93,6 @@ test('a long reason that ends in no command is still cut', (t) => {
   p.task(); p.ok('start', 'T1', '--who', 'ana');
   const question = 'Which of the two payment providers do we keep for refunds, and who tells the shops about it before Friday?';
   p.ok('block', 'T1', question, '--type', 'dependency', '--who', 'ana');
-  const [row] = rows(p, 'Next');
+  const [row] = rows(p, 'Agents');
   assert.ok(row.includes('…') && !row.includes(question), row);
 });

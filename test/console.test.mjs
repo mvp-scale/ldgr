@@ -101,11 +101,12 @@ test('a module that is off leaves no trace on the core pages', () => {
   }
 });
 
-test('the overview stays whole with no modules: two tiles, what needs you and what is next', () => {
+test('the overview stays whole with no modules: two tiles, what needs you and what agents settle', () => {
   const html = renderPage(buildView('none', NOW), 'overview', ui(buildView('none', NOW)));
   assert.match(html, /class="grid tiles n2"/);
-  for (const name of ['Needs you', 'Next', 'Progress', 'Velocity']) assert.ok(html.includes(`<h3>${name}`), name);
-  assert.equal([...html.matchAll(/class="card"/g)].length, 4);
+  for (const name of ['Needs you', 'Progress', 'Velocity']) assert.ok(html.includes(`<h3>${name}`), name);
+  assert.ok(html.includes('<span>Agents</span>'));
+  assert.equal([...html.matchAll(/class="card"/g)].length, 3);
   assert.match(renderPage(buildView('all', NOW), 'overview', ui(buildView('all', NOW))), /class="grid tiles n4"[\s\S]*Target[\s\S]*Trust[\s\S]*Velocity[\s\S]*Budget/);
 });
 
@@ -396,14 +397,16 @@ test('no source disappears: a cited one folds into its part, the rest are listed
   assert.doesNotMatch(page(all(), 'decisions'), /shop-interview/, 'and only there when standards is off');
 });
 
-test('what needs the owner is counted and listed, the rest is under Next, and a note is in neither', () => {
-  const S = all(), part = (s, name) => page(s, 'overview').split('<div class="card">').find((c) => c.startsWith(`<h3>${name}`)) ?? '', rows = (html) => html.split('<tr><td><span class="sev').length - 1;
-  assert.deepEqual([rows(part(S, 'Needs you')), rows(part(S, 'Next'))], [3, 4 + S.next.length], 'every one is listed, none behind a count');
+test('what needs the owner is counted and listed, the rest is folded under Agents, and a note is in neither', () => {
+  const S = all(), part = (s, name) => page(s, 'overview').split(/<(?:div|section) class="card(?: fold)?"[^>]*>/).find((c) => c.startsWith(`<h3>${name}`) || c.includes(`<span>${name}</span>`)) ?? '', rows = (html) => html.split('<tr><td><span class="sev').length - 1;
+  assert.deepEqual([rows(part(S, 'Needs you')), rows(part(S, 'Agents'))], [3, 4], 'every one is listed');
+  assert.match(part(S, 'Agents'), /data-open="false"[\s\S]*4 to settle/, 'the owner reads their own first; the rest is one press away');
   assert.ok(part(S, 'Needs you').includes('href="#/built"') && plain(part(S, 'Needs you')).includes('The stack waits for the owner\'s yes: Stripe for payments'));
-  assert.doesNotMatch(text(part(S, 'Needs you') + part(S, 'Next')), /never been measured/);
+  assert.doesNotMatch(text(part(S, 'Needs you') + part(S, 'Agents')), /never been measured/);
   const notes = { ...S, attention: S.attention.filter((a) => a.type === 'Note'), counts: { ...S.counts, needs_you: 0 } };
   assert.match(text(part(notes, 'Needs you')), /^ ?Needs you ✓ Nothing needs you/);
-  assert.match(text(part(notes, 'Next')), /Ready T11 /);
+  assert.equal(part(notes, 'Agents'), '', 'nothing to settle takes no room');
+  assert.match(part(notes, 'Needs you'), new RegExp(`href="#/board">${S.next.length} tasks? (is|are) ready to start`));
 });
 
 test('one budget figure: left after reserves, the same on Overview and Spend', () => {
@@ -685,12 +688,12 @@ test('work its wave holds back is not shown as nothing to do', () => {
   const S = all();
   S.next = []; S.tasks = S.tasks.filter((t) => ['T12', 'T13'].includes(t.id)).map((t) => (t.id === 'T12' ? { ...t, status: 'passed', lane: 'passed', tone: 'good', label: 'Passed', detail: '' } : { ...t, detail: 'W3 waits for research on sms' }));
   S.waves = S.waves.filter((w) => w.id === 'W3'); S.attention = [{ tone: 'info', why: 'W3 waits for research on sms', href: '#/timeline/W3', id: 'W3' }]; S.counts.needs_you = 0;
-  const next = cardOf(page(S, 'overview'), 'Next');
+  const next = cardOf(page(S, 'overview'), 'Needs you');
   assert.match(plain(next), /Nothing can start yet: W3 waits\. no practices for sms; nothing chosen for sms/);
   assert.ok(next.includes('href="#/timeline/W3"')); assert.doesNotMatch(next, /ldgr task/);
   // Nothing held: as before.
   S.waves[0].gate = 'ready'; S.waves[0].waits = [];
-  assert.match(plain(cardOf(page(S, 'overview'), 'Next')), /Nothing is ready\. File work with ldgr task/);
+  assert.match(plain(cardOf(page(S, 'overview'), 'Needs you')), /Nothing is ready\. File work with ldgr task/);
 });
 
 test('what moves a goal: no dropped work, and how much of it has passed', () => {

@@ -438,7 +438,7 @@ const recipes = [
       hooked('attention', 'Set the value on the items each of these modules returns.'),
       s('core/view.mjs', 'The view adds items of its own (broken chain, altered contract). Give them the value.', 'const wants = ['),
       s('core/view.mjs', 'The view copies items field by field: name the value, or the console never gets it.', 'attention: wants.map('),
-      s('console/pages/overview.js', 'Draw it under Needs you or Next.', 'function wants(S, a)'),
+      s('console/pages/overview.js', 'Draw it under Needs you or Agents.', 'function wants(S, a)'),
       s('console/lib.js', 'Only if it changes what is counted: the header and the card both count here.', 'export const needing'),
       s('modules/sessions.mjs', 'If agents should see it, list it in go, under what needs the owner or what is stuck.', 'const stops = all.filter('),
       s('test/console-fixture.mjs', 'Give the sample items a value.', '    attention: ['),

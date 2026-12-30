@@ -112,7 +112,7 @@ test('Overview opens with the project, and its promise is the pitch in one sente
   const S = { ...all(), north_star: { statement: 'Riders lose no time. Shops fill their week.' }, focus: { text: 'scheduling first' } }, html = page(S, 'overview');
   assert.deepEqual(top(html), [S.name, 'Riders lose no time.']);
   assert.equal(barOf(html), '');
-  assert.match(text(html), /Next Focus: scheduling first/, 'the focus is with what is next');
+  assert.match(text(html), /Focus: scheduling first/, 'the focus is with what is ready');
   assert.deepEqual(top(page({ ...S, north_star: {} }, 'overview')), [S.name, PAGES.overview.promise], 'with no pitch yet, the page promises for itself');
 });
 
@@ -128,18 +128,18 @@ test('text is not wrapped early: no line of words is held narrower than its box'
   for (const file of ['../console/app.css', '../dev/dev.css']) assert.doesNotMatch(await readFile(new URL(file, import.meta.url), 'utf8'), /max-width:[\d.]+ch|text-wrap/, file);
 });
 
-// ---------- what needs the owner, and what the agents take next ----------
+// ---------- what needs the owner, and what the agents settle ----------
 
-const headOf = (html, name) => text(html.split('<div class="card"').find((c) => c.includes(`<h3>${name}`)) ?? '');
-test('Overview starts with what needs the owner, then what agents take next', () => {
-  const S = all(), html = page(S, 'overview'), you = headOf(html, 'Needs you'), next = headOf(html, 'Next');
-  assert.deepEqual([...html.matchAll(/<h3>(?:<button[^>]*>.*?<span>)?([A-Z][a-z]+(?: [a-z]+)?)/g)].slice(0, 3).map((m) => m[1]), ['Needs you', 'Next', 'Running now']);
+const headOf = (html, name) => text(html.split(/<(?:div|section) class="card(?: fold)?"/).find((c) => c.includes(`<h3>${name}`) || c.includes(`<span>${name}</span>`)) ?? '');
+test('Overview starts with what needs the owner, then what agents settle', () => {
+  const S = all(), html = page(S, 'overview'), you = headOf(html, 'Needs you'), next = headOf(html, 'Agents');
+  assert.deepEqual([...html.matchAll(/<h3>(?:<button[^>]*>.*?<span>)?([A-Z][a-z]+(?: [a-z]+)?)/g)].slice(0, 3).map((m) => m[1]), ['Needs you', 'Agents', 'Running now']);
   const mine = S.attention.filter((a) => a.you), theirs = S.attention.filter((a) => !a.you && !a.note);
   assert.ok(mine.length && theirs.length && mine.length === S.counts.needs_you);
   assert.match(you, new RegExp(`Needs you ${mine.length} `));
   for (const a of mine) assert.ok(you.includes(a.type) && !next.includes(a.why), a.why);
   for (const type of new Set(theirs.map((a) => a.type))) assert.ok(next.includes(type), type);
-  assert.match(next, /Focus:/);
+  assert.match(you, /Focus:/);
   assert.match(headOf(page({ ...S, attention: theirs, counts: { ...S.counts, needs_you: 0 } }, 'overview'), 'Needs you'), /Nothing needs you/);
 });
 

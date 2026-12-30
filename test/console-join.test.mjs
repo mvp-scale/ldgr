@@ -96,7 +96,7 @@ test('dropped and awaiting tasks give the same figures on every page, each with 
   // "Needs you" is one thing: what only the owner can settle. The lane that holds blocked and unexplained work is Stuck.
   const n = S.counts.needs_you;
   assert.deepEqual([n, needing(S).length], [1, 1], 'one blocked for the owner, one waiting for an agent to grade');
-  assert.match(page('overview'), /Needs you 1 .*Blocked .*Next .*Grade /);
+  assert.match(page('overview'), /Needs you 1 .*Blocked .*Agents 1 to settle .*Grade /);
   assert.match(page('board'), /Stuck 1 /);
   assert.doesNotMatch(page('overview'), /need a decision/);
   assert.doesNotMatch(page('board') + page('timeline'), /Needs you/);
@@ -146,7 +146,7 @@ test('running work is watched in one place, with the command that collects it, a
   assert.doesNotMatch(overview, /data-at="runs"/);
 });
 
-test('the Target and Trust tiles show only when the project holds data for them', (t) => {
+test('the Target, Trust and Velocity tiles show only when the project holds data for them', (t) => {
   const p = project(t, { recheck: 'yes', journey: 'yes' });
   fillDraft(p.dir);
   p.owner('release', '--by', 'owner');
@@ -156,16 +156,18 @@ test('the Target and Trust tiles show only when the project holds data for them'
     return [...html.split('<div class="stack">')[1].split('<div class="grid lead2">')[0].matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]).filter((x) => ['Progress', 'Target', 'Trust', 'Velocity'].includes(x));
   };
   p.task('Plain work');
-  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'no task names a capability, and there is no claim');
+  assert.deepEqual(tiles(), ['Progress'], 'no task names a capability, there is no claim, and nothing has passed');
   p.task('Booking work', '--capability', 'first-capability');
-  assert.deepEqual(tiles(), ['Target', 'Velocity']);
+  assert.deepEqual(tiles(), ['Target']);
   p.ok('drop', 'T2', 'not wanted', '--who', 'ana');
-  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'dropped work names nothing');
+  assert.deepEqual(tiles(), ['Progress'], 'dropped work names nothing');
   p.task('Claimed work', '--rerun', 'node check.mjs');
   p.ok('start', 'T3', '--who', 'ana');
-  assert.deepEqual(tiles(), ['Progress', 'Velocity'], 'a command to replay is not yet a claim');
+  assert.deepEqual(tiles(), ['Progress'], 'a command to replay is not yet a claim');
   p.ok('done', 'T3', '--who', 'ana', '--evidence', 'test:x');
-  assert.deepEqual(tiles(), ['Progress', 'Trust', 'Velocity']);
+  assert.deepEqual(tiles(), ['Progress', 'Trust']);
+  p.ok('verdict', 'T3', '--result', 'pass', '--who', 'ben', '--evidence', 'test:x');
+  assert.deepEqual(tiles(), ['Progress', 'Trust', 'Velocity'], 'something has passed, so there is a pace');
 });
 
 test('tasks outside any wave are counted the same way: a dropped one is not in the total', (t) => {
@@ -210,12 +212,12 @@ test('a rule changed in its one place moves every page with it: what needs someo
   assert.deepEqual(pages(), { go: 2, card: '2', listed: 2, progress: '2 /5', loop: '2 of 5', wave: '2/5', line: '2 of 5', goal: '2 of 5', journey: '2/3' });
 });
 
-test('a failed run is under Next, with its collect command, for as long as its warning lasts', (t) => {
+test('a failed run is under Agents, with its collect command, for as long as its warning lasts', (t) => {
   const p = project(t, { runs: 'agents,jobs' });
   p.ok('run', '--what', 'broken job', '--collect', 'fetch-results batch-9');
   p.ok('run', 'R1', '--state', 'failed');
   const at = (hours) => view(openProject(p.dir), { now: new Date(Date.now() + hours * 3600e3).toISOString() });
-  const card = (S) => /<h3>Next<\/h3>[\s\S]*?<h3>/.exec(renderPage(S, 'overview', still()))[0];
+  const card = (S) => /<span>Agents<\/span>[\s\S]*?<h3>/.exec(renderPage(S, 'overview', still()))?.[0] ?? '';
   assert.equal(at(1).attention.filter((a) => /R1 failed/.test(a.why)).length, 1);
   assert.match(text(card(at(1))), /Fix Run R1 failed: broken job .*fetch-results batch-9/);
   assert.equal(at(25).attention.filter((a) => /R1 failed/.test(a.why)).length, 0);

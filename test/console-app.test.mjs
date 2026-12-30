@@ -54,7 +54,7 @@ test('the served page starts the app, which reads the view, listens for changes 
 
   const view = () => doc.querySelector('#view').innerHTML;
   const until = async (ok, what) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25)); assert.ok(ok(), what); };
-  await until(() => view().includes('Draw this on the screen'), `the work is drawn; asked for ${asked}, got ${view().slice(0, 200)}`);
+  await until(() => view().includes('1 task is ready to start'), `the work is drawn; asked for ${asked}, got ${view().slice(0, 200)}`);
   assert.equal(asked[0], '/api/state');
   await until(() => streams.length === 1, 'it listens for changes');
   assert.equal(streams[0].url, '/api/events');
@@ -64,7 +64,7 @@ test('the served page starts the app, which reads the view, listens for changes 
 
   p.task('And then this one');
   streams[0].on.change();
-  await until(() => view().includes('And then this one'), 'a change is drawn');
+  await until(() => view().includes('2 tasks are ready to start'), 'a change is drawn');
 });
 
 test('an address that opens a part scrolls to it once the data is there', { timeout: 30000 }, async (t) => {

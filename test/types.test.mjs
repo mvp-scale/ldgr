@@ -175,7 +175,7 @@ test('one more type needs no change in the core: a module sets it, says who it i
   assert.match(plain(page({ tasks: [], waves: [], attention: items.map((a) => ({ ...a, you: true })), counts: { needs_you: 1 } }, 'overview')), /! Sign Something to sign/);
 });
 
-// ---------- one table for what needs attention and what is next ----------
+// ---------- what needs the owner, and what the agents settle ----------
 
 test('the Overview puts the owner first, then the agents, and leaves the notes to the pages they are about', (t) => {
   const p = project(t);
@@ -183,10 +183,10 @@ test('the Overview puts the owner first, then the agents, and leaves the notes t
   p.task('Stuck work'); p.ok('start', 'T1', '--who', 'ana'); block(p, 'T1', '--type', 'access');
   p.task('Done work'); p.ok('start', 'T2', '--who', 'ana'); done(p, 'T2');
   p.task('Waiting to be taken');
-  const html = page(see(p), 'overview'), rows = (name) => html.split('<div class="card"').find((c) => c.includes(`<h3>${name}`)).split('<tbody>')[1].split('</tbody>')[0].split('<tr').slice(1).map((r) => plain(`<tr${r}`));
+  const html = page(see(p), 'overview'), rows = (name) => html.split(/<(?:div|section) class="card(?: fold)?"/).find((c) => c.includes(`<h3>${name}`) || c.includes(`<span>${name}</span>`)).split('<tbody>')[1].split('</tbody>')[0].split('<tr').slice(1).map((r) => plain(`<tr${r}`));
   assert.match(rows('Needs you')[0], /Blocked T1 Stuck work .*\(access\)/); assert.equal(rows('Needs you').length, 1);
-  assert.match(rows('Next')[0], /Grade T2 Done work/);
-  assert.match(rows('Next')[1], /Ready T3 Waiting to be taken/); assert.equal(rows('Next').length, 2);
+  assert.match(rows('Agents')[0], /Grade T2 Done work/); assert.equal(rows('Agents').length, 1);
+  assert.match(plain(html), /1 task is ready to start/);
   assert.doesNotMatch(plain(html), /never been measured/);
   assert.match(plain(page(see(p), 'goals')), /not measured yet/, 'it is on Goals');
 });

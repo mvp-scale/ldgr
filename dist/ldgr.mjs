@@ -9012,7 +9012,7 @@ function agentRows(S, ui, agents) {
 }
 
 /** The one place running work is watched: each agent's line, and each run with the command that collects it. With none of these it is not
- *  there. A run that failed is no longer running: it is under Next. An address that opens the card unfolds it. */
+ *  there. A run that failed is no longer running: it is under Agents. An address that opens the card unfolds it. */
 function running(S, ui) {
   const live = on(S, 'runs') ? arr(mod(S, 'runs').running) : [], agents = on(S, 'reports') ? arr(mod(S, 'reports').agents) : [], opened = ui.open === 'runs';
   if (!live.length && !agents.length) return '';
@@ -9047,20 +9047,22 @@ function wants(S, a) {
     : \`\${href ? \`<a href="\${E(href)}">\${E(said(str(a.why)))}</a>\` : E(said(str(a.why)))}\${run?.collect ? \`<div class="small"><code>\${E(run.collect)}</code></div>\` : ''}\`);
 }
 
+/** What can be started now, in a line: the owner's focus, and how much waits on the Board. */
+function readyLine(S) {
+  const n = arr(S.next).length, held = heldWave(S), focus = S.focus?.text ? \`<div class="small foot-note"><b>Focus:</b> \${E(S.focus.text)}</div>\` : '';
+  return focus + (n ? \`<div class="small foot-note"><a href="#/board">\${n} \${n === 1 ? 'task is' : 'tasks are'} ready to start →</a></div>\` : held ? heldBack(held) : empty('Nothing is ready. File work with', HINT.task));
+}
+
 /** What only the owner can settle. It is why the page is opened, so it comes first. */
 function needsYou(S) {
   const mine = needsOwner(S), { n, says } = needs(S);
-  return card(\`Needs you\${n ? \` <span class="aside num"\${tells(says)}>\${n}</span>\` : ''}\`, (mine.length ? kinds(mine.map((a) => wants(S, a))) : '<div class="empty">✓ Nothing needs you</div>') + aside(says));
+  return card(\`Needs you\${n ? \` <span class="aside num"\${tells(says)}>\${n}</span>\` : ''}\`, (mine.length ? kinds(mine.map((a) => wants(S, a))) : '<div class="empty">✓ Nothing needs you</div>') + readyLine(S) + aside(says));
 }
 
-/** How many ready tasks are named before the rest are left to the Board. */
-const READY_SHOWN = 5;
-/** What the agents take next: what is wrong or waits for a grade, then the work that is ready, in the order the owner's focus gives it. */
-function upNext(S) {
-  const tasks = byId(S), ready = arr(S.next).map((id) => tasks.get(str(id))).filter(Boolean), held = heldWave(S), more = ready.length - READY_SHOWN;
-  const rows = [...needing(S).map((a) => wants(S, a)), ...ready.slice(0, READY_SHOWN).map((t) => line('', '→', 'Ready', \`<a href="\${E(taskHref(t.id))}"><b>\${E(t.id)}</b> \${E(short(t.title, 60))}</a>\${t.wave ? \` <span class="small">\${E(short(t.wave, 16))}</span>\` : ''}\`))];
-  return card('Next', (S.focus?.text ? \`<div class="small"><b>Focus:</b> \${E(S.focus.text)}</div>\` : '') + (rows.length ? kinds(rows) : '')
-    + (more > 0 ? \`<div class="small foot-note"><a href="#/board">\${more} more on the Board →</a></div>\` : ready.length ? '' : held ? heldBack(held) : empty('Nothing is ready. File work with', HINT.task)));
+/** What the agents settle among themselves, folded: the owner sees that it is there and how much, and opens it to look. */
+function agentsSettle(S, ui) {
+  const theirs = needing(S);
+  return theirs.length ? fold(ui, 'ov.agents', 'Agents', \`\${theirs.length} to settle\`, kinds(theirs.map((a) => wants(S, a))), false) : '';
 }
 
 /** What the project is measured on, and where each count stands. */
@@ -9080,13 +9082,13 @@ const claimed = (S) => tasksOf(S).filter((t) => t.claim && t.status !== 'dropped
 export const TILES = [
   { draw: targetTile, when: (S) => on(S, 'journey') && capsOf(S).some((c) => num(c.total) > 0), otherwise: progressTile },   // tasks name a capability
   { draw: trustTile, when: (S) => on(S, 'recheck') && claimed(S).length > 0 },
-  { draw: velocityTile },
+  { draw: velocityTile, when: (S) => num(obj(S.velocity).last7) + num(obj(S.velocity).prev7) > 0 },   // something has passed lately
   { draw: budgetTile, when: (S) => on(S, 'spend') },
 ];
 
 export default function overview(S, ui) {
   const tiles = TILES.map((t) => (!t.when || t.when(S) ? t.draw : t.otherwise)).filter(Boolean).map((draw) => draw(S, ui));
-  return \`<div class="stack">\${needsYou(S)}\${upNext(S)}\${running(S, ui)}<div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
+  return \`<div class="stack">\${needsYou(S)}\${agentsSettle(S, ui)}\${running(S, ui)}<div class="grid tiles n\${tiles.length}">\${tiles.join('')}</div>
 \${on(S, 'standards') ? goals(S) : ''}\${S.owner || !S.name ? '' : \`<div class="small">\${E(NOT_PROTECTED)}</div>\`}</div>\`;
 }
 `,
