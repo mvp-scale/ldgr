@@ -3,8 +3,9 @@
 // What an agent's own program can add between steps comes through an adapter. An answer is what its writer typed, never an approval;
 // only the owner's signature puts another answer in the place of one already given.
 import { createHash } from 'node:crypto';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import claude from '../adapters/claude-code.mjs';
-import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
 import { goOf, shellWord } from '../core/flow.mjs';
 
 const FILE = 'now.json';
@@ -69,7 +70,7 @@ function mark(e, state, said, at) {
 function entry(who, task, st, at) {
   const t = st.tasks[task], rules = rulesOf(st), n = numbers(rules);
   const e = { id: `${task}:${who}`, contextId: who, status: { message: { parts: [{ text: '' }] } }, metadata: { ldgr: { who, task, step: t?.step ?? 0, steps: t?.steps.length ?? 0, started: at, stepAt: at,
-    every: n.every_calls, checkin: n.checkin_minutes, types: blockTypes(st.contract) } } };
+    every: n.every_calls, checkin: n.checkin_minutes, types: blockTypes(st.contract), card: t?.touches.length ? t.touches : undefined } } };
   mark(e, 'working', `started ${task}`, at);
   return e;
 }
@@ -96,7 +97,7 @@ function note(agents, st, l, at) {
     const was = agents[key] && facts(agents[key]).task === l.task ? facts(agents[key]) : null;
     agents[key] = entry(key, l.task, st, at);
     // Going on in the same session, what it used before still counts.
-    if (was?.session) facts(agents[key]).before = { session: was.session, base: was.base, toolCalls: was.toolCalls, turns: was.turns, tokens: was.tokens, model: was.model };
+    if (was?.session) facts(agents[key]).before = { session: was.session, base: was.base, toolCalls: was.toolCalls, callsAt: was.toolCalls, outside: was.outside, turns: was.turns, tokens: was.tokens, model: was.model };
     return;
   }
   if (l.kind === 'reply') { if (mine(agents, l.task, who)) mark(mine(agents, l.task, who), 'input', `answered by ${l.who}`, at); return; }
@@ -110,6 +111,12 @@ function note(agents, st, l, at) {
     mark(e, l.sure === 'low' ? 'input' : 'working', `step ${l.step} of ${m.steps}${l.sure ? `, sure ${l.sure}` : ''}`, at);
   } else if (l.kind === 'block') mark(e, 'input', l.text, at);
   else { m.done = true; mark(e, 'working', 'done, waits for a grade', at); }
+}
+
+/** A note, a handoff or a question says where its writer stands, so its program's tool calls are counted again from there. */
+function countFromHere(agents, l) {
+  if (![...LEAVING, 'block'].includes(l.kind)) return;
+  for (const m of Object.values(agents).map(facts)) if (same(m.who, l.who) && (!l.task || m.task === l.task)) m.callsAt = m.toolCalls ?? 0;
 }
 
 /** Finished work and anything a day old leaves the file at the next write. */
@@ -128,6 +135,35 @@ const stepWith = (m) => `ldgr step ${m.task} ${m.step + 1} --sure ${SURE_ASKED} 
 const checkIn = (m, late, types) => `no step of ${m.task} has finished for ${late} minutes.${m.step < m.steps ? ` When step ${m.step + 1} is finished, say how sure you are: ${stepWith(m)}.` : ''} If the plan is not working, ask one question and wait: ${ask(m.task, types, m.who)}`;
 
 // ---------- what a program's hooks say ----------
+
+/** A name or a path as it lies from the project folder, however it was written. */
+const fromRoot = (root, path) => relative(root, resolve(root, path)).split(sep).join('/');
+/** Whether the card's list takes the file in. The whole folder, named as the project's own, takes in everything. */
+const onCard = (root, card, file) => card.some((name) => { const named = fromRoot(root, name); return !named || covers(named, file); });
+const nameOf = (path) => path.split('/').at(-1);
+/** The test of a file on the card, told by its name, wherever it lies: the flow asks for it as proof, so writing it is the work. */
+function cardsTest(root, card, file) {
+  const tested = nameOf(file).replace(/^test[_-]|[._-](test|spec|check)(?=\.[^.]+$)/, '');
+  return tested !== nameOf(file) && card.some((name) => nameOf(fromRoot(root, name)) === tested);
+}
+/** A file outside the project, the ledger's own, or a copy in a worktree is not the card's business. */
+const ELSEWHERE = /^(\.\.(\/|$)|\.ledger\/|\.claude\/worktrees\/)/;
+
+/** Files changed that the card does not name, the newest first, a few, each cut short. Nothing is said of a card that names files by a
+ *  pattern, since what it takes in cannot be told. */
+function sawChange(m, path, root) {
+  if (!path || !m.card || m.card.some((name) => /[*?]|\{.*\}/.test(name))) return;
+  const file = fromRoot(root, path);
+  if (ELSEWHERE.test(file) || isAbsolute(file) || onCard(root, m.card, file) || cardsTest(root, m.card, file)) return;
+  m.outside = [...new Set([file.slice(0, 60), ...(m.outside ?? [])])].slice(0, 3);
+}
+
+/** What the program knows that LDGR does not: its own facts, kept short, and a file it changed. Never a command, its output or what was
+ *  written. */
+function keepSeen(m, ev, root) {
+  if (ev.facts) m.facts = Object.fromEntries(Object.entries({ ...m.facts, ...ev.facts }).slice(0, 8).map(([k, v]) => [k.slice(0, 30), String(v).slice(0, 60)]));
+  sawChange(m, ev.changed, root);
+}
 
 /** The tasks a command started, as its output says. A start typed again by whoever holds the work writes nothing and says so, and a
  *  cleared agent's new session is bound by that too. */
@@ -191,8 +227,7 @@ export function hear(tools, adapter, input, env) {
         const less = (x, from) => Math.max(0, x - from);
         Object.assign(m, { turns: less(used.turns, m.base.turns), tokens: less(used.tokens, m.base.tokens), model: used.model ?? m.model, price: used.price ?? undefined });
       }
-      // What the program knows that LDGR does not is kept and shown, short.
-      if (ev.facts) m.facts = Object.fromEntries(Object.entries({ ...m.facts, ...ev.facts }).slice(0, 8).map(([k, v]) => [k.slice(0, 30), String(v).slice(0, 60)]));
+      keepSeen(m, ev, tools.root);
       const working = e.status.state === STATE.working && !m.done;
       // A failure is remembered as two fingerprints, never as its words.
       if (ev.kind === 'after') m.fails = m.fails?.filter((f) => f.of !== print(ev.command));
@@ -258,8 +293,12 @@ function tell(tasks, l, n) {
   if (l.kind === 'done') task.done = l;
 }
 
-/** The ledger read once, however many tasks ask: each task's lines by writer, and each writer's last handoff that names no task. */
+/** The ledger read once, however many ask: each task's lines by writer, and each writer's last handoff that names no task. Kept beside the
+ *  state it was read from until a line is added. */
+const records = new WeakMap();
 function onRecord(st) {
+  const kept = records.get(st.lines);
+  if (kept?.of === st.lines.size) return kept;
   const tasks = new Map(), handoffs = new Map();
   let n = 0;
   for (const l of st.lines.values()) {
@@ -269,7 +308,9 @@ function onRecord(st) {
     if (l.task) tell(tasks, l, n);
     else if (l.kind === 'handoff') handoffs.set(normWho(l.who), { l, n });
   }
-  return { tasks, handoffs };
+  const record = { of: st.lines.size, tasks, handoffs };
+  records.set(st.lines, record);
+  return record;
 }
 
 /** One task in hand: its holder's last line, and what the file adds where the holder's program is heard. */
@@ -289,11 +330,17 @@ function hands(st, record, now) {
   return new Map(Object.values(st.tasks).filter((t) => t.status === 'in_progress').map((t) => [t.id, hand(record, t, heard.get(t.id), now)]));
 }
 
+/** What only a heard program adds: its tool calls since the last note or question, and the files it changed that the card does not name. */
+function seenBy(m) {
+  if (!m.program) return {};
+  return { calls: (m.toolCalls ?? 0) - (m.callsAt ?? 0), ...(m.card ? { outside: m.outside ?? [] } : {}) };
+}
+
 /** The `running` hook: each task in hand, and how its agent is. */
 function running(st, { now }) {
   const limit = numbers(rulesOf(st)).silent_minutes;
   return [...hands(st, onRecord(st), now).values()].map(({ t, m, note, quiet }) => ({ task: t.id, title: t.title, who: t.who, state: inHand(m, quiet, limit),
-    step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note }));
+    step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note, ...seenBy(m) }));
 }
 
 /** What a line was, in a word or two, to say what has happened since anything was last written down. */
@@ -458,7 +505,7 @@ export default {
     tools.keep(FILE, (text) => {
       const agents = parse(text), at = new Date().toISOString();
       prune(agents, at);
-      for (const l of told) note(agents, st, l, at);
+      for (const l of told) { note(agents, st, l, at); countFromHere(agents, l); }
       return write(agents);
     }, { waitMs: 10000 });
   },
@@ -499,8 +546,8 @@ export default {
     // An answer nobody is waiting at: the asker took other work, so it is kept in sight until somebody goes on.
     const waiting = Object.values(st.tasks).filter((t) => t.status === 'blocked' && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id))
       .map((t) => ({ type: 'Note', tone: 'info', why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
-    return [...waiting, ...agents.flatMap((a) => (a.state === 'silent' ? [{ type: 'Late', tone: 'warn', why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ', in a command' : ''}`, href: `#/task/${a.task}`, id: a.task }]
-      : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task }] : []))];
+    return [...waiting, ...agents.flatMap((a) => (a.state === 'silent' ? [{ type: 'Late', tone: 'warn', why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ', in a command' : ''}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }]
+      : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }] : []))];
   },
   view: (st, { now }) => ({ agents: agentsNow(st, now) }),
   alive: holderRuns,

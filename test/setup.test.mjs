@@ -12,7 +12,7 @@ import { project, run, tmp, PASS, atTerminal } from './helpers.mjs';
 
 const config = (dir) => readFileSync(join(dir, '.ledger', 'config.yaml'), 'utf8');
 const modulesOf = (dir) => view(openProject(dir)).modules_on;
-const ALL = ['journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards'];
+const ALL = ['journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'watch'];
 
 test('there are at most seven questions, each one plain line', () => {
   assert.ok(QUESTIONS.length <= 7);
@@ -22,7 +22,7 @@ test('there are at most seven questions, each one plain line', () => {
 const SETS = [
   ['people only', ['--runs', 'people', '--recheck', 'no'], []],
   ['people with the default recheck', ['--runs', 'people'], ['recheck']],
-  ['agents', ['--runs', 'agents', '--recheck', 'no'], ['knowledge', 'reports', 'sessions', 'standards']],
+  ['agents', ['--runs', 'agents', '--recheck', 'no'], ['knowledge', 'reports', 'sessions', 'standards', 'watch']],
   ['jobs and paid models', ['--runs', 'jobs,paid-models', '--recheck', 'no'], ['runs', 'spend']],
   ['everything', ['--runs', 'people,agents,jobs,paid-models', '--budget', '25', '--recheck', 'yes', '--research', 'yes', '--journey', 'yes'], ALL],
 ];
@@ -52,7 +52,7 @@ test('the terminal questions: defaults on enter, the budget and Claude questions
   const plain = await collect({}, { root: '/x/my-proj', hasClaude: false }, typed([]));
   assert.deepEqual(plain, { name: 'my-proj', runs: ['agents'], recheck: 'yes', research: 'no', journey: 'no' });
   assert.equal(asked.length, 5);
-  assert.deepEqual(modulesFor(plain).map((m) => m.id), ['knowledge', 'recheck', 'reports', 'sessions', 'standards']);
+  assert.deepEqual(modulesFor(plain).map((m) => m.id), ['knowledge', 'recheck', 'reports', 'sessions', 'standards', 'watch']);
 
   asked.length = 0;
   const full = await collect({}, { root: '/x/y', hasClaude: true }, typed(['Named', 'robots', 'paid models', 'lots', '40', 'n', 'y', 'y', 'yes']));

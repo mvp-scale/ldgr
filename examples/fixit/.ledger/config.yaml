@@ -10,4 +10,5 @@ modules:
   - sources
   - spend
   - standards
+  - watch
 budget: 60

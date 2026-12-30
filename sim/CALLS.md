@@ -14,7 +14,7 @@ LEARN  the lead plans
   ldgr standards --start base --who lead          -> S1 to S5
   ldgr wave W1 --title Split --goal "A bill is split" --who lead                                        -> W1
   ldgr task "Split a bill" --accept "0 of 200 bills differ by a cent" --step … --wave W1 --moves G1 --who lead   -> T1
-+ task … --skill build --touches split.mjs --rerun "<check>"      the card: its pattern, its files, its check
+  task … --skill build --touches split.mjs --rerun "<check>"      the card: its pattern, its files, its check
 + owner: ldgr decision "yes to the plan" --approves G1,W1 …       nothing starts before this; later tasks under G1 need no yes
   task, goal, lesson, step sent twice             -> already recorded as T1
 
@@ -56,7 +56,7 @@ GRADE  a different agent; the owner, when there is no other
   ldgr verdict T1 --result fail --failed 1 --who ben --evidence test:check.mjs "what went wrong"
   ldgr postmortem T1 --cause skill --resolution retry --who ben --evidence test:check.mjs "why it failed"
   start after a fail                              -> refused until the postmortem; then anyone may take it
-+ a pass, or a fail with its cause                -> scores the model, the pattern and the lessons used
++ a pass, or a fail with its cause                -> scores the model and the pattern
 
 REPEAT
   ldgr lesson "Give odd cents to the first people" --pattern rounding --scope money --who ben   -> K1
@@ -66,8 +66,8 @@ REPEAT
                     owner: ldgr decision "all goals met" --lock on --evidence test:count.mjs
 
 LEARN  again
-  ldgr brief T2 --who cy                          -> holds K1, while it is among the three newest
-+ the lessons that helped come first, not the newest
+  ldgr brief T2 --who cy                          -> holds K1, while it is among the three shown
+  the lessons that helped come first, not the newest: a task's first grade scores what its brief held
 ```
 
 An ordinary agent needs eight: go, brief, start, step, done, block, verdict, lesson. Nothing proposed adds a command.

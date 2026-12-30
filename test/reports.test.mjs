@@ -163,7 +163,7 @@ test('an agent killed half way is shown as ended without a report', async (t) =>
   await gone;
   assert.equal(lineOf(p, 'ana').state, 'ended');
   const a = viewAt(p).attention.find((x) => x.id === 'T1');
-  assert.deepEqual([a.type, a.why], ['Fix', 'T1 ended without a report from ana']);
+  assert.deepEqual([a.type, a.why], ['Fix', 'Going dark: T1 ended without a report from ana. Read: ldgr brief T1']);
 });
 
 // ---------- Claude Code ----------

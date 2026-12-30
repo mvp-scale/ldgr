@@ -8,5 +8,6 @@ import sessions from './sessions.mjs';
 import sources from './sources.mjs';
 import spend from './spend.mjs';
 import standards from './standards.mjs';
+import watch from './watch.mjs';
 
-export default [journey, knowledge, recheck, reports, runs, sessions, sources, spend, standards];
+export default [journey, knowledge, recheck, reports, runs, sessions, sources, spend, standards, watch];

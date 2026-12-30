@@ -21,6 +21,8 @@ You, or a lead agent.
 | practice | Adds a rule to hold to, and how to check it | `ldgr practice "Round money once, at the end" --check "look for a second rounding" --area money` |
 | budget | Sets the spending limit. The owner's call | `ldgr budget 50 "Enough for the first wave"` |
 
+A task may name the files it touches: add `--touches split.mjs,share.mjs` (a folder covers what is under it). The brief shows them, and taking a task whose files another agent has in hand warns, but never refuses: the list may be out of date.
+
 **Nothing to aim for yet?** Begin with a short recon. It proposes a goal, and for each area what it is built on and its practices; a different agent grades them before they count.
 
 | Step | Example |
@@ -129,5 +131,6 @@ Two older names also work: `add` is the same as `task`, and `readme` is the same
 | runs | `run`, `runs` |
 | sources | `source`, `has-source` |
 | recheck | `verify-all` |
+| watch | none: it adds signs of trouble to `go` and the console |
 
 Everything else is always there.

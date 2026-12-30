@@ -75,11 +75,11 @@ const OWN_ID = /^[A-Za-z]{1,2}\d+$/;
 const LINES = {
   wave: { usage: 'wave [W1] --title "..." --goal "..." [--skill name]', flags: ['--title', '--goal', '--skill'], id: OWN_ID,
     line: ({ id, who, text, flag }) => { const title = flag.one('--title') ?? text; return { kind: 'wave', who, wave: id, title, goal: flag.one('--goal'), text: title, skills: some(flag('--skill')) }; } },
-  task: { usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name]',
-    flags: ['--title', '--why', '--accept', '--acceptance', '--step', '--wave', '--needs', '--validator', '--severity', '--blast', '--from', '--skill'], id: OWN_ID,
+  task: { usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name] [--touches a.mjs,b.mjs]',
+    flags: ['--title', '--why', '--accept', '--acceptance', '--step', '--wave', '--needs', '--validator', '--severity', '--blast', '--from', '--skill', '--touches'], id: OWN_ID,
     line: ({ id, who, text, ev, flag }) => { const title = flag.one('--title') ?? text; return { kind: 'task', who, task: id, title, text: title, why: flag.one('--why'),
       acceptance: [...flag('--accept'), ...flag('--acceptance')], steps: some(flag('--step')), wave: flag.one('--wave'), needs: some(flag.list('--needs')), validator: flag.one('--validator'),
-      severity: flag.one('--severity'), blast: flag.one('--blast'), from: flag.one('--from'), skills: some(flag('--skill')), evidence: some(ev) }; } },
+      severity: flag.one('--severity'), blast: flag.one('--blast'), from: flag.one('--from'), skills: some(flag('--skill')), touches: some(flag.list('--touches')), evidence: some(ev) }; } },
   start: { usage: 'start <id>', line: ({ id, who, text }) => ({ kind: 'start', who, task: needId(id, 'start'), text: text || `${id} started` }) },
   step: { usage: 'step <id> <number>', line: ({ id, who, text }) => {
     needId(id, 'step');

@@ -22,7 +22,7 @@ if (existsSync(project.ledger) && !process.argv.includes('--fresh')) {
 }
 for (const f of [project.ledger, project.head, project.next]) rmSync(f, { force: true });
 writeFileSync(project.config, `# The example project's settings: every module on.\n${YAML.stringify({
-  name: 'Fixit', modules: ['journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards'], budget: 60,
+  name: 'Fixit', modules: ['journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'watch'], budget: 60,
 })}`);
 writeFileSync(join(project.dir, '.gitignore'), 'ledger.jsonl.lock*\nledger.jsonl.next\n*.tmp-*\nnow.json\nnow.lock*\n');
 createEmptyLedger(project);

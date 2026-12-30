@@ -92,6 +92,9 @@ function reason(a) {
   return rest.replace(/^./, (x) => x.toUpperCase());
 }
 
+/** A long reason is cut, but never one that ends in what to type: half a command cannot be typed. */
+const said = (text) => (/: ldgr [^:]+$/.test(text) ? text : short(text, 110));
+
 const SEV = { stop: ['red', '✕'], warn: ['amber', '!'], info: ['blue', 'i'] };
 const line = (cls, glyph, type, what) => `<tr><td><span class="sev ${cls}" aria-hidden="true">${glyph}</span> ${E(type)}</td><td>${what}</td></tr>`;
 const kinds = (rows) => `<table class="kinds"><thead class="sr"><tr><th scope="col">Type</th><th scope="col">What</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
@@ -99,8 +102,8 @@ const kinds = (rows) => `<table class="kinds"><thead class="sr"><tr><th scope="c
 function wants(S, a) {
   const [cls, glyph] = SEV[a.tone] ?? SEV.info, task = byId(S).get(str(a.id)), run = on(S, 'runs') ? arr(mod(S, 'runs').failed).find((r) => str(r?.id) && r.id === a.id) : null;
   const href = run ? '' : str(a.href).startsWith('#/') ? str(a.href) : task ? taskHref(a.id) : '';
-  return line(cls, glyph, str(a.type), task?.title ? `<a href="${E(href)}"><b>${E(a.id)}</b> ${E(short(task.title, 60))}</a><div class="small">${E(short(reason(a), 110))}</div>${a.type === 'Blocked' ? answerWith(S, task) : ''}`
-    : `${href ? `<a href="${E(href)}">${E(short(a.why, 110))}</a>` : E(short(a.why, 110))}${run?.collect ? `<div class="small"><code>${E(run.collect)}</code></div>` : ''}`);
+  return line(cls, glyph, str(a.type), task?.title ? `<a href="${E(href)}"><b>${E(a.id)}</b> ${E(short(task.title, 60))}</a><div class="small">${E(said(reason(a)))}</div>${a.type === 'Blocked' ? answerWith(S, task) : ''}`
+    : `${href ? `<a href="${E(href)}">${E(said(str(a.why)))}</a>` : E(said(str(a.why)))}${run?.collect ? `<div class="small"><code>${E(run.collect)}</code></div>` : ''}`);
 }
 
 /** What only the owner can settle. It is why the page is opened, so it comes first. */

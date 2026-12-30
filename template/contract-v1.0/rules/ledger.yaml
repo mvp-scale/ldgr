@@ -42,6 +42,14 @@ limits:
 hold:
   rule: work in hand is its holder's; it frees when its agent is known to have ended or its holder hands it off; else when it has been silent too long, sooner after a note; never while its agent is known to run; the owner's exception always frees it
   free_minutes: 30
+watch:
+  rule: the early signs of an agent in trouble, told in go and on the console's first page; a sign says what the ledger and a program's hooks show and never more, and refuses nothing
+  going_dark: 30          # minutes with no line, and no tool call, from the holder
+  in_isolation: 30        # minutes in hand with nothing written since it was taken
+  drifting: 30            # minutes with no step closed
+  deciding_alone: 80      # tool calls since the holder's last note or question
+  claiming_done: 60       # minutes done and not graded
+  repeating: 2            # tasks of one wave failed from one cause
 stale:
   rule: a task in progress with no new line past the window is flagged; a ceremony decides whether it still matters
   window_hours: 48

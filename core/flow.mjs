@@ -135,6 +135,13 @@ export function moves(st, first, who) {
   const free = one.some((t) => ['ready', 'retry'].includes(shown(st, t)) || (who && holds(t, who) && answered(st, t))), mine = one.filter((t) => !(who && free && shown(st, t) === 'in_progress' && !holds(t, who)));
   return [...filled(mine.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
+/** Minutes in their largest whole unit, so that old work reads as old. */
+export function span(minutes) {
+  const [size, unit] = minutes >= 1440 ? [1440, 'day'] : minutes >= 120 ? [60, 'hour'] : [1, 'min'];
+  const n = Math.floor(minutes / size);
+  return `${n} ${unit}${n > 1 && unit !== 'min' ? 's' : ''}`;
+}
+
 export const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`);
 
 /** The command that says where things stand: `go`, or `ready` in a project without sessions. */

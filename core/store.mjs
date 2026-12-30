@@ -9,6 +9,7 @@ import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
+import { missingProof } from './proof.mjs';
 import MODULES from '../modules/index.mjs';
 
 
@@ -385,6 +386,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
   const state = failure ? empty(opts) : st;
   state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
+  state.root = project.root;                                        // where a cited proof is looked for
   const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : '', error: failure?.error ?? null, fix: failure?.fix ?? null };
   return { st: state, chain, config, contract: terms, buf: snap.buf };
 }
@@ -426,6 +428,7 @@ export function ignoreKept(project) {
 
 /** What a module is handed to work with a project's files. */
 export const tools = (project) => ({
+  root: project.root,
   load: () => load(project),
   rules: () => { try { return contract(project)?.rules.ledger; } catch { return undefined; } },
   kept: (name) => readKept(project, name),
@@ -500,24 +503,10 @@ function unsignedContract(project, st) {
   return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
 }
 
-/** The proofs that name a file. A command, a commit, an address or anything else is taken as said. */
-const FILE_PROOF = new Set(['test', 'file', 'path']);
-
-/** What a cited path may name: as written first, so a file whose name holds # or : is found, then without the `#part` and the `:line` that
- *  people put after it. The last is the plain path. */
-function citedPaths(ref) {
-  const cuts = ref.split('#').map((_, i, parts) => parts.slice(0, parts.length - i).join('#'));
-  return cuts.flatMap((path) => [path, path.replace(/(:\d+(-\d+)?)+$/, '')]).filter(Boolean);
-}
-
-/** A test or a file cited as proof is there when its line is written, looked up from the project folder. Only the writer looks: a file that
- *  goes later changes no history. */
+/** A test or a file cited as proof is there when its line is written. Only the writer refuses: a file that goes later changes no history. */
 function checkProof(project, l) {
-  for (const { type, ref } of l.imported ? [] : l.evidence ?? []) {
-    if (!FILE_PROOF.has(type)) continue;
-    const paths = citedPaths(String(ref)).map((path) => resolve(project.root, path));
-    if (!paths.some((path) => existsSync(path))) throw new Violation('proof-missing', `${type}:${ref} is not there: looked for ${paths.at(-1)}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
-  }
+  const lost = l.imported ? undefined : missingProof(project.root, l.evidence);
+  if (lost) throw new Violation('proof-missing', `${lost.type}:${lost.ref} is not there: looked for ${lost.looked}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
 }
 
 /** Puts one line to the engine's rules, then to what only the disk can tell. In that order a line wrong in a more telling way is refused for

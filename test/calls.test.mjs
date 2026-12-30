@@ -35,7 +35,6 @@ function at(t, dir) {
       assert.match(r.out, saying);
     },
     last: () => JSON.parse(readFileSync(join(dir, '.ledger', 'ledger.jsonl'), 'utf8').trim().split('\n').at(-1)),
-    lessons: () => JSON.parse(ok(['view'])).modules.knowledge.lessons,
     file: (name) => writeFileSync(join(dir, name), '// proof for the menu test\n'),
     copy() {
       const to = join(tmp(t), 'proj');
@@ -78,8 +77,10 @@ const STEPS = {
   'ldgr task "Split a bill" --accept "0 of 200 bills differ by a cent" --step … --wave W1 --moves G1 --who lead -> T1': (s, line) => {
     assert.match(s.p.ok(typed(line, ['…', '"make it pass"'])), /^T1 /m);
   },
-  '+ task … --skill build --touches split.mjs --rerun "<check>" the card: its pattern, its files, its check': (s) => {
-    s.p.no(words('task "Split again" --accept "it splits" --skill build --touches split.mjs --rerun "node check.mjs"'), /does not take --touches/, { code: 2 });
+  'task … --skill build --touches split.mjs --rerun "<check>" the card: its pattern, its files, its check': (s) => {
+    const p = s.p.copy();
+    const [, id] = p.ok(words('task "Split again" --accept "it splits" --skill build --touches split.mjs --rerun "node check.mjs"')).match(/^(T\d+) /m);
+    assert.match(p.ok(words(`brief ${id}`)), /skills +build[\s\S]*touches +split\.mjs[\s\S]*rerun +node check\.mjs/);
   },
   '+ owner: ldgr decision "yes to the plan" --approves G1,W1 … nothing starts before this; later tasks under G1 need no yes': (s, line) => {
     s.p.no(typed(line, ['…', '--evidence file:notes.md']), /nothing is chosen for g1/, { env: atTerminal() });
@@ -235,15 +236,13 @@ const STEPS = {
     s.unexplained.no(words('start T1 --who cy'), /unexplained/);
     assert.match(s.failed.ok(words('start T1 --who cy')), /^T1 start recorded/m);
   },
-  '+ a pass, or a fail with its cause -> scores the model, the pattern and the lessons used': (s) => {
+  '+ a pass, or a fail with its cause -> scores the model and the pattern': (s) => {
     const grades = [['verdict T1 --result pass'], ['verdict T1 --result fail --failed 1', 'postmortem T1 --cause skill --resolution retry']];
     for (const lines of grades) {
       const p = s.handedIn.copy();
       p.ok(words(`lesson "${anyLesson}" --pattern rounding --scope project --who cy`));
-      assert.match(p.ok(words('brief T1')), /lesson +K1 /, 'the lesson is one the task was shown');
-      const before = p.lessons();
       for (const l of lines) p.ok(words(`${l} --who ben --evidence test:check.mjs "why, in short"`));
-      assert.deepEqual(p.lessons(), before, `a grade scores no lesson: ${lines[0]}`);
+      assert.doesNotMatch(p.ok(['ready']), /passed \d+ of \d+|\d+ of \d+ passed/, `no model or pattern has a score: ${lines[0]}`);
     }
   },
   'ldgr lesson "Give odd cents to the first people" --pattern rounding --scope money --who ben -> K1': (s, line) => {
@@ -268,19 +267,18 @@ const STEPS = {
     p.ok(s.measure);
     assert.match(p.owner(typed(line)), /decision recorded/);
   },
-  'ldgr brief T2 --who cy -> holds K1, while it is among the three newest': (s, line) => {
+  'ldgr brief T2 --who cy -> holds K1, while it is among the three shown': (s, line) => {
     assert.match(s.p.ok(typed(line)), /lesson +K1 Give odd cents/);
   },
-  '+ the lessons that helped come first, not the newest': (s) => {
+  'the lessons that helped come first, not the newest: a task\'s first grade scores what its brief held': (s) => {
     const p = s.p.copy();
-    // K1 helps: T2 is shown it, and passes first time. Then one newer lesson is enough to push it out.
+    // T2 is taken with K1 to K3 in its brief and passes first time, so they come before the newer K4.
     work(p, 'T2', 'cy');
     pass(p, 'T2', 'ben');
     p.ok(words('lesson "Say which way halves go" --pattern rounding --scope money --who ben'));
     p.ok(words('task "Split a tip" --accept "no cent is lost" --area money --who lead'));
-    const said = p.ok(words('brief T4'));
-    assert.match(said, /lesson +K4 /);
-    assert.doesNotMatch(said, /lesson +K1 /);
+    const said = p.ok(words('brief T4')).replace(/\s+/g, ' ');
+    assert.match(said, /lesson K3 .*\(1 of 1 passed first time\) lesson K2 .* lesson K4 /);
   },
 };
 

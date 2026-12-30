@@ -84,11 +84,11 @@ What a block can be stuck on is `decision`, `access`, `dependency`, `defect` or 
 
 ## Agents report, ask and wait
 
-With the `reports` module on (it is, when agents run here), `.ledger/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or a file path.
+With the `reports` module on (it is, when agents run here), `.ledger/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or what was written to a file. The only file names in it are those a task's `--touches` lists and, where a program is heard, the last few files it changed outside that list.
 
 An agent's state is written when it starts, at each step (`ldgr step T7 1 --who <you> --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
 
-In Claude Code, `ldgr claude on` adds hooks that also count tool calls and tokens, notice the same failure twice or a long time without a step, and see a session end. Any other program that can type a command can do all of the rest; with no hooks, only silence shows that it has gone, and its tokens are unknown. Cost is never taken from a program's own estimate. A new program is one file in `adapters/`.
+In Claude Code, `ldgr claude on` adds hooks that also count tool calls and tokens, name a file changed outside the task's `--touches`, notice the same failure twice or a long time without a step, and see a session end. Any other program that can type a command can do all of the rest; with no hooks, only silence shows that it has gone, and its tokens are unknown. Cost is never taken from a program's own estimate. A new program is one file in `adapters/`.
 
 A project may hold its own numbers in the contract's `rules/ledger.yaml`:
 
@@ -99,6 +99,33 @@ reports:
   checkin_minutes: 30     # no step for this long: told to check in
   wait_seconds: 540       # how long block --wait waits
 ```
+
+## Early warning
+
+With the `watch` module on (it is, when agents run here), trouble with an agent is told early: a lead reads it in `go` under `Signs`, a worker reads the signs on its own work, and the console's first page lists each under `Next`. Each leads with its name and ends with what to type. A sign refuses nothing.
+
+| Sign | What LDGR saw | What it cannot see |
+|---|---|---|
+| Going dark | no line from the holder; with an agent program, no tool call either, or the program ended with no note | with no program, a busy agent looks the same as a gone one |
+| In isolation | work in hand and nothing written since it was taken | what happens between two lines |
+| Deciding alone | a step closed `--sure low` with no question after; a decision written mid-task; with a program, many tool calls and no note | a choice nobody wrote down |
+| Drifting | no step closed for a while; a step closed out of order; with a program, a file changed that the task's `--touches` does not name | whether the work serves its goal: only the grade says |
+| Claiming done | done and not graded; steps still open; a `test:` or `file:` proof that is gone; a `verify-all` that no longer gives the claim | a proof that exists and proves nothing |
+| Repeating | failed twice the same way; two tasks of a wave failed from one cause; a fail whose words name the tag of a lesson the brief held | a mistake that passes its grade |
+
+With no hooks only ledger lines are known, and a sign then says `line` where it would say `word`. A changed file is seen only where Claude Code's own edit tools changed it (`Edit`, `Write`, `NotebookEdit`), not where a command did; if the program's format changes, that sign says nothing. A `handoff` as the holder's last line passes the work on, so nobody is said to have gone quiet. A task carries one sign of lost time at most. Each sign has one number in the contract's `rules/ledger.yaml`; a contract without them uses these:
+
+```yaml
+watch:
+  going_dark: 30          # minutes with no line, and no tool call
+  in_isolation: 30        # minutes in hand with nothing written
+  drifting: 30            # minutes with no step closed
+  deciding_alone: 80      # tool calls since the last note or question
+  claiming_done: 60       # minutes done and not graded
+  repeating: 2            # tasks of one wave failed from one cause
+```
+
+An older project does not get the module by itself: `ldgr upgrade` says that it is off, and `ldgr module on watch` turns it on.
 
 ## One holder
 
@@ -117,6 +144,7 @@ hold:
 | runs | `run`: what is running where, when it is due, how to collect it |
 | reports | where each agent stands; `answer`, `step --sure`, `block --wait` |
 | knowledge | `lesson` and `assumption`, superseded rather than edited; repeats are counted; `lessons [word]` finds them |
+| watch | the signs of an agent in trouble, in `go` and on the console's first page |
 | standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
 | journey | stages, domains, capabilities and people from the contract; tasks name where they work |

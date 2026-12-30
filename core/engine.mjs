@@ -61,9 +61,12 @@ export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', '
   'chain-broken', 'no-evidence', 'self-verdict', 'bad-result', 'no-criteria', 'verdict-inconsistent', 'no-validation', 'settled',
   'no-new-evidence', 'bad-mode', 'bad-block-type', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule', 'bad-used']);
 
+/** The core rules that only ever warn, each with why no decision can make it refuse. */
+const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date" };
+
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
 export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
-  'no-severity', 'no-blast', 'bug-no-evidence', 'bug-not-pooled', 'bad-source', 'step-order', 'no-steps', 'steps-unfinished',
+  'shared-files', 'no-severity', 'no-blast', 'bug-no-evidence', 'bug-not-pooled', 'bad-source', 'step-order', 'no-steps', 'steps-unfinished',
   'verdict-missing-criteria', 'too-many-notes', 'nothing-to-explain', 'bad-cause', 'bad-resolution', 'resolution-mismatch', 'no-source',
   'pattern-mismatch', 'pattern-count', 'bad-retire', 'no-block-type']);
 export const READY_AFTER = 3;
@@ -116,7 +119,7 @@ export function empty({ modules = [], enabled = [], modes = {}, config = {}, con
   const st = {
     n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
     postmortemIds: [], warnings: [], exceptions: [], failures: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
-    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set(modules.flatMap((m) => m.advice ?? [])), mod: {}, config, contract,
+    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null, approvals: [],
     // The last line each writer wrote: what says whether work it holds has been passed on, or left quiet.
@@ -402,7 +405,35 @@ function checkTask(line) {
 function checkStep({ l, t, soft, moveFrom }) {
   moveFrom('in_progress');
   if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft('step-order', `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
-  else if (l.step !== t.step + 1) soft('step-order', `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
+  // A new try after a fail goes through the steps again.
+  else if (l.step !== t.step + 1 && !(t.attempts > 1 && l.step <= t.step)) soft('step-order', `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
+}
+
+// ---------- the files a card names ----------
+
+const plainPath = (path) => path.replace(/^(\.\/)+/, '');
+/** A card's files as they are compared and shown. A line on record holding anything else there names none. */
+const filesOf = (named) => (Array.isArray(named) ? named.filter((x) => typeof x === 'string').map(plainPath).filter(Boolean) : []);
+/** Whether a name on a card takes in a file: the file itself, or anything under a folder so named. */
+export function covers(named, file) {
+  const name = plainPath(named).replace(/\/+$/, ''), path = plainPath(file);
+  return path === name || path.startsWith(`${name}/`);
+}
+const fewOf = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
+
+/** Says so, and no more, when work is taken whose files another has in hand: a list may be out of date, so this never refuses. One
+ *  warning, however many tasks share them. */
+function warnShared({ st, l, t, soft }) {
+  const overlaps = Object.values(st.tasks).flatMap((other) => {
+    const who = other.id === t.id ? null : holderOf(other);
+    if (!who || normWho(who) === normWho(l.who)) return [];
+    const files = t.touches.filter((mine) => other.touches.some((theirs) => covers(mine, theirs) || covers(theirs, mine)));
+    return files.length ? [{ id: other.id, who, files }] : [];
+  });
+  if (!overlaps.length) return;
+  const [{ id, who, files }, ...more] = overlaps;
+  soft('shared-files', `${t.id} shares ${fewOf(files)} with ${id}, which ${who} has in hand${more.length ? `, and with ${more.length} more` : ''}`,
+    `see where it stands before you change them: ldgr brief ${id}`);
 }
 
 /** A new try needs why the last one failed, and what the task needs. */
@@ -412,11 +443,13 @@ function checkNewTry(st, t) {
   if (need) bad('needs-unmet', `${t.id} needs ${need}, which has not passed`, `it starts once ${need} has passed: ldgr brief ${need}`);
 }
 
-function checkStart({ st, l, t, replay, soft, moveFrom }) {
+function checkStart(line) {
+  const { st, l, t, replay, soft, moveFrom } = line;
   moveFrom('open', 'failed', 'blocked');
   // Work somebody holds is under way already: going on with it, or taking it over, is no new try.
   if (!replay && !l.imported && !holderOf(t)) checkNewTry(st, t);
   if (!t.steps.length && !l.imported) soft('no-steps', `${l.task} starts with no steps`, 'give it 2 to 4 steps, each an outcome, so one agent works them in order');
+  if (!replay) warnShared(line);
 }
 
 function checkBlock({ st, l, t, replay, soft, moveFrom }) {
@@ -612,7 +645,7 @@ const settable = (st, rule) => WARN_RULES.has(rule) || st.all.some((m) => (m.rul
 /** A decision that sets a rule names a real one, and enforcing it cites its warnings from enough different tasks. */
 function checkRule(st, l) {
   if (st.dayOne.has(l.rule)) bad('unknown-rule', `"${l.rule}" is always enforced; no decision changes it`, 'leave the rule out of the decision');
-  if (st.advice.has(l.rule) && l.mode === 'enforce') bad('unknown-rule', `"${l.rule}" only warns: money already spent is recorded, whatever it costs`, 'leave the rule out of the decision');
+  if (st.advice.has(l.rule) && l.mode === 'enforce') bad('unknown-rule', `"${l.rule}" only warns: ${CORE_ADVICE[l.rule] ?? 'money already spent is recorded, whatever it costs'}`, 'leave the rule out of the decision');
   if (!settable(st, l.rule)) bad('unknown-rule', `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
   if (l.mode !== 'enforce') return;
   const from = new Set();
@@ -661,7 +694,7 @@ function commit(st, l) {
         status: 'open', needs: l.needs ?? [], wave: l.wave ?? null, budget: l.budget ?? null, attempts: 0, fails: 0, unexplained: 0,
         pendingRetry: false, who: null, workers: new Set(), writers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0, failed: null,
         validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts, tried: new Set(), freed: false, used: { tokens: null, model: null, price: null },
-        stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null };
+        stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null, touches: filesOf(l.touches) };
       if (l.from && st.opps[l.from]) st.opps[l.from].status = 'promoted';
       break;
     case 'step':
@@ -910,19 +943,25 @@ export const ANSWERED = 'answered, ready to carry on';
 export function attention(st, { now = new Date().toISOString() } = {}) {
   const tasks = Object.values(st.tasks);
   const item = (type, tone, why, href, id) => ({ type, tone, why, href, id });
-  const task = (t, type, tone, why) => item(type, tone, why, `#/task/${t.id}`, t.id);
+  const task = (t, type, tone, why, stands) => ({ ...item(type, tone, why, `#/task/${t.id}`, t.id), ...(stands ? { stands } : {}) });
   const late = stale(st, now, staleHours(st));
   const out = [
     ...tasks.filter((t) => t.status === 'blocked' && !answered(st, t)).map((t) => task(t, 'Blocked', 'stop', `${t.id} is blocked (${t.blockType}): ${t.blockedBy}`)).map((a) => (AGENTS_CLEAR.includes(st.tasks[a.id].blockType) ? { ...a, owner: false } : a)),
     ...tasks.filter((t) => t.status === 'failed' && t.unexplained > 0).map((t) => task(t, 'Fix', 'warn', `${t.id} failed and has no post-mortem`)),
-    ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`)),
-    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`)),
+    ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`, 'grade')),
+    ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} is stalled: no update since ${String(t.lastTs).slice(0, 10)}`, 'stalled')),
     ...readyToEnforce(st).map((r) => item('Approve', 'warn', `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, '#/rules', r.rule)),
     ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', type: 'Untyped', ...a })),
   ];
   const rank = { stop: 0, warn: 1, info: 2 };
-  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+  return unsaidTwice(out).sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+
+/** One trouble is told once: an item that names what it stands `over` takes the place of the plainer item that `stands` for the same. */
+function unsaidTwice(items) {
+  const taken = new Set(items.flatMap((a) => (a.over ?? []).map((what) => `${what} ${a.id}`)));
+  return items.filter((a) => !taken.has(`${a.stands} ${a.id}`));
 }
 
 const fit = (s, w) => (s.length <= w ? s : `${s.slice(0, w - 1)}…`);
@@ -941,6 +980,8 @@ export function wrapped(label, text, most = LIMITS.text) {
   return out.map((s, i) => `${(i ? '' : label).padEnd(9)}${s}`);
 }
 
+const touchRows = (t) => (t.touches.length ? wrapped('touches', t.touches.join(', '), LIMITS.field) : []);
+
 /** Everything an agent needs to start one task, nothing else. */
 export function brief(st, id) {
   const t = st.tasks[id];
@@ -953,6 +994,7 @@ export function brief(st, id) {
   if (wv) out.push(`goal     ${wv.goal}`);
   if (skills.length) out.push(`skills   ${skills.join(', ')}`);
   if (t.validator) out.push(`validate ${t.validator}`);
+  out.push(...touchRows(t));
   const told = answered(st, t);
   out.push(`state    ${told ? ANSWERED : stateNow(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
   if (t.status === 'blocked') out.push(...(told ? [] : [`blocker  ${t.blockType}`]), ...wrapped(told ? 'asked' : 'waits on', t.blockedBy));

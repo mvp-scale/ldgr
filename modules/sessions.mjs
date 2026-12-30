@@ -1,7 +1,7 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project.
 import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, stateNow, stuck, unmet, waveStatus } from '../core/engine.mjs';
-import { filled, handMoves, moves, movesFor, otherMoves, shellWord } from '../core/flow.mjs';
+import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
 const LIMITS = { lead: 400, worker: 250, planner: 1200 };
@@ -102,12 +102,13 @@ function attentionRow(st, a) {
   const t = st.tasks[a.id], how = a.type === 'Fix' && t?.status === 'failed' && t.unexplained > 0 ? `: ${movesFor(st, t).at(-1)[1]}` : '';
   return `  ${cut(a.why)}${how}`;
 }
-/** What needs someone, split into what waits for the owner and what is stuck. A module that tells of agents at work has its quiet ones
- *  shown with them, so it is not asked for them again here. */
+/** What needs someone, split into the signs of trouble, what waits for the owner and what is stuck. `signed` holds what a sign is on, which
+ *  is not listed again. A module that tells of agents at work has its quiet ones shown with them, so it is not asked for them again here. */
 function troubles(st, { loose }, now) {
   const on = st.on.map((m) => (m.running ? { ...m, attention: undefined } : m));
   const owner = [], stopped = [];
-  const stops = attention({ ...st, on }, { now }).filter(needsSomeone);
+  const all = attention({ ...st, on }, { now }).filter(needsSomeone), signs = all.filter((a) => a.sign), signed = new Set(signs.map((a) => a.id));
+  const stops = all.filter((a) => !a.sign);
   for (const a of stops) {
     const t = st.tasks[a.id];
     // To grade says one, and Running the other.
@@ -115,8 +116,9 @@ function troubles(st, { loose }, now) {
     const theirs = a.type === 'Approve' || a.owner === true || (a.type === 'Blocked' && a.owner !== false);
     (theirs ? owner : stopped).push(a.type === 'Blocked' && t?.status === 'blocked' ? questionRow(st, t, loose) : attentionRow(st, a));
   }
-  const twice = tasksOf(st).filter((t) => stuck(st, t.id)).map((t) => movesFor(st, t)[0].join(': '));
-  return { owner, stopped: [...stopped, ...twice.map((row) => `  ${row}`)] };
+  const twice = tasksOf(st).filter((t) => stuck(st, t.id) && !signed.has(t.id)).map((t) => movesFor(st, t)[0].join(': '));
+  // A sign's sentence is never cut: it ends with the command.
+  return { signs, signed, owner, stopped: [...stopped, ...twice.map((row) => `  ${row}`)] };
 }
 
 const ENDED = ['ended', 'left'];
@@ -136,9 +138,9 @@ function runningParts(running) {
     ended: rows(running.filter((a) => ENDED.includes(a.state))) };
 }
 /** Work in hand that has been quiet past the limit with nothing written, and whose agent can still be asked. */
-function looseRows({ loose, running }) {
+function looseRows({ loose, running }, signed) {
   const gone = running.filter((a) => ENDED.includes(a.state)).map((a) => a.task);
-  return (loose ?? []).filter((x) => x.kind === 'unsaid' && x.late && !gone.includes(x.task))
+  return (loose ?? []).filter((x) => x.kind === 'unsaid' && x.late && !gone.includes(x.task) && !signed.has(x.task))
     .map((x) => `  ${x.task} ${x.who}: ${x.quiet} min since its last line, no note: ldgr note ${x.task} "what is done, what is next" --who ${shellWord(x.who)}`);
 }
 
@@ -198,21 +200,32 @@ const openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
 
 // ---------- the lead's screen ----------
 
+/** The work to grade, and the signs that are left over. A sign on finished work stands under that work's row, which has the command, and
+ *  such work is listed first, so it is not the row that is cut. A sign's sentence is never cut: it ends with its command. */
+function gradeRows(st, signs) {
+  const done = tasksOf(st).filter((t) => t.status === 'completed'), ids = new Set(done.map((t) => t.id));
+  const under = new Map(signs.filter((a) => a.over?.includes('grade') && ids.has(a.id)).map((a) => [a.id, a]));
+  const row = (t) => [`  ${t.id} ${cut(t.title, 40)} (${t.who} did it): ldgr brief ${t.id}`, ...(under.has(t.id) ? [`    ${under.get(t.id).said}`] : [])].join('\n');
+  return { grade: [...done].sort((a, b) => under.has(b.id) - under.has(a.id)).map(row), rest: signs.filter((a) => under.get(a.id) !== a).map((a) => `  ${a.why}`) };
+}
+
 function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
 }
 
 function leadParts(st, ctx, f) {
   const { standards = [], runs = [], spend = [], ...others } = saidBy(st, ctx);
-  const { owner, stopped } = troubles(st, f, ctx.now), { live, ended } = runningParts(f.running);
+  const { signs, signed, owner, stopped } = troubles(st, f, ctx.now);
+  const { grade, rest } = gradeRows(st, signs);
+  const { live, ended } = runningParts(f.running.filter((a) => !(ENDED.includes(a.state) && signed.has(a.task))));
   const asked = tasksOf(st).filter((t) => t.status === 'blocked' && answered(st, t));
   return [
     ...part(0, null, goalRows(standards), 'Goals'), ...part(0, null, waveRow(st), 'Wave'), ...stagePart(st, 10), ...under(1, 'Next step', idleStep(st)),
-    ...under(1, 'Needs the owner', owner), ...live, ...sections(6.5, runs), ...under(2, 'Stuck', [...ended, ...stopped]),
+    ...under(1, 'Needs the owner', owner), ...under(2, 'Signs', rest), ...live, ...sections(6.5, runs), ...under(2, 'Stuck', [...ended, ...stopped]),
     ...under(5, 'Answered', asked.map((t) => answeredRow(st, t, `${t.who} goes`))),
-    ...under(4, 'To grade', tasksOf(st).filter((t) => t.status === 'completed').map((t) => `  ${t.id} ${cut(t.title, 40)} (${t.who} did it): ldgr brief ${t.id}`)),
+    ...under(4, 'To grade', grade),
     ...under(7, 'Hand out next', toHandOut(st).map((t) => `  ${t.id} ${cut(t.title, 40)}: ldgr brief ${t.id}`)),
-    ...under(3, 'Loose', looseRows(f)), ...under(9, 'Where we stopped', handoffRows(st, 60)),
+    ...under(3, 'Loose', looseRows(f, signed)), ...under(9, 'Where we stopped', handoffRows(st, 60)),
     ...sections(11, spend), ...sections(12, Object.values(others).flat()), ...commands(8, otherMoves(st, ctx.who)),
   ];
 }
@@ -228,9 +241,17 @@ function inHandRow(t, at) {
   return `  ${['in hand', ...step, ...(at?.sure ? [`sure ${at.sure}`] : []), ...(at ? [`last word ${at.quiet} min ago`] : [])].join(' · ')}`;
 }
 
+/** The signs that say work has stood still. A check-in says the same at more length, so it goes under the sign's name, once. */
+const STILL = /^ {2}(Going dark|In isolation|Drifting: no step)/;
+function underSign(checkIn, signs) {
+  const still = checkIn.length ? signs.find((line) => STILL.test(line)) : undefined;
+  return still ? { checkIn: [still.trim().split(':')[0], ...checkIn.slice(1)], signs: signs.filter((line) => line !== still) } : { checkIn, signs };
+}
+
 /** An agent with work in hand: that work, and what it may type about it. */
 function handParts(st, ctx, f, held, asked) {
-  const [t, ...more] = held, { standards = [], reports = [], runs = [] } = saidBy(st, ctx);
+  const [t, ...more] = held, { standards = [], reports = [], runs = [], watch = [] } = saidBy(st, ctx);
+  const { checkIn, signs } = underSign(reports, watch);
   const also = more.length ? [`  also in hand: ${more.slice(0, 5).map((x) => x.id).join(', ')}${more.length > 5 ? ` and ${more.length - 5} more` : ''}`] : [];
   const h = st.mod.sessions.handoff;
   const { work, asking, stopping } = handMoves(st, t, ctx.who, reports.length > 0);
@@ -238,19 +259,13 @@ function handParts(st, ctx, f, held, asked) {
   // A cleared agent reads what must be true before anything else, so that row is never the one cut.
   const [read, ...rest] = work;
   return [
-    ...part(1, taskLine(t, standards[0]), [inHandRow(t, f.running.find((a) => a.task === t.id)), ...also], t.id), ...sections(2, reports),
+    ...part(1, taskLine(t, standards[0]), [inHandRow(t, f.running.find((a) => a.task === t.id)), ...also], t.id), ...sections(2, checkIn), ...under(2.5, 'Signs', signs),
     ...under(4, 'Yours, asked', asked.map((x) => ownAsked(st, x))), ...sections(5, runs), ...under(6, 'Where we stopped', fresh(st, h) ? handoffRows(st, 60) : []),
     // Each on its own, so that a full screen cuts a long list of what the work lacks and never the way to ask or to stop.
     ...commands(1.5, [read]), ...part(3.2, null, commandRows(rest), 'Next'), ...part(3, null, commandRows(asking), 'Next'), ...part(1.6, null, commandRows(stopping), 'Next'), ...part(6, null, commandRows(others), 'Next'),
   ];
 }
 
-/** A silence in its largest whole unit, so that old work reads as old. */
-function span(minutes) {
-  const [size, unit] = minutes >= 1440 ? [1440, 'day'] : minutes >= 120 ? [60, 'hour'] : [1, 'min'];
-  const n = Math.floor(minutes / size);
-  return `${n} ${unit}${n > 1 && unit !== 'min' ? 's' : ''}`;
-}
 /** An open task, and beside work whose holder has gone silent, who that is and for how long. */
 function idleRow(st, t, running) {
   const quiet = running.find((a) => a.task === t.id && a.state === 'silent');
