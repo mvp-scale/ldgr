@@ -8315,23 +8315,26 @@ const LETTERS = [['Learn', 139], ['Do', 418], ['Grade', 696], ['Repeat', 975]];
 const waitingAt = (S, id) => tasksOf(S).filter((t) => arr(STOPS[id].at).includes(t.status));
 const LABEL = { up: (s) => [s.x + 9, s.y - 11, 'start'], right: (s, r) => [s.x + r + 7, s.y + 4.5, 'start'], left: (s, r) => [s.x - r - 7, s.y + 4.5, 'end'], below: (s, r) => [s.x, s.y + r + 15, 'middle'] };
 
-function stop(S, id, chosen) {
+const WENT = { now: ' Typed here.', ok: ' Used.', later: ' Used later.', no: ' Never used in this run.' };
+/** \`went\` marks each call as a run used it, for the Simulations page; How it works draws the map without. */
+function stop(S, id, chosen, went) {
   const s = STOPS[id], n = waitingAt(S, id).length, r = n ? 10 : s.main ? 7 : 5, wide = r + (n > 9 ? 4 : 0), [x, y, anchor] = LABEL[s.side ?? 'up'](s, r);
-  const says = \`\${nameOf(id)}: \${s.say}\${n ? \` \${plural(n, 'task')} here now, \${s.wait}.\` : ''}\`;
-  return \`<g class="cst\${s.main ? ' main' : ''}\${id === 'go' ? ' hub' : ''}\${n ? ' busy' : ''}\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" role="button" tabindex="0" aria-pressed="\${id === chosen}" aria-label="\${E(says)}"><title>\${E(says)}</title>
+  const says = \`\${nameOf(id)}: \${s.say}\${n ? \` \${plural(n, 'task')} here now, \${s.wait}.\` : ''}\${WENT[went?.[id]] ?? ''}\`;
+  return \`<g class="cst\${went ? \` w-\${went[id]}\` : ''}\${s.main ? ' main' : ''}\${id === 'go' ? ' hub' : ''}\${n ? ' busy' : ''}\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" role="button" tabindex="0" aria-pressed="\${id === chosen}" aria-label="\${E(says)}"><title>\${E(says)}</title>
 <rect class="hit" x="\${s.x - 22}" y="\${s.y - 24}" width="44" height="44"/><rect class="stop" x="\${s.x - wide}" y="\${s.y - r}" width="\${wide * 2}" height="\${r * 2}" rx="\${r}"/>\${n ? \`<text class="cn" x="\${s.x}" y="\${s.y + 4.5}">\${n}</text>\` : ''}<text class="cl" x="\${x}" y="\${y}" text-anchor="\${anchor}">\${E(nameOf(id))}</text></g>\`;
 }
 
-function drawing(S, chosen) {
-  const tracks = [...LINES].reverse().map((l) => \`<path class="track c-\${l.id}" d="\${l.path}"/>\`).join('');
+function drawing(S, chosen, went) {
+  const own = (l) => l.calls.filter((id) => !STOPS[id].main), unused = (l) => (went && own(l).length && own(l).every((id) => went[id] === 'no') ? ' unused' : '');
+  const tracks = [...LINES].reverse().map((l) => \`<path class="track c-\${l.id}\${unused(l)}" d="\${l.path}"/>\`).join('');
   const names = LINES.map((l) => \`<text class="cname c-\${l.id}" x="\${l.at[0]}" y="\${l.at[1]}">\${l.name}</text><text class="cwhen" x="\${l.at[0] + l.wide + 8}" y="\${l.at[1]}">\${l.when}</text>\`).join('');
   const letters = LETTERS.map(([name, x]) => \`<circle class="clt" cx="\${x}" cy="262" r="17"/><text class="cn" x="\${x}" y="267">\${name[0]}</text><text class="cln" x="\${x}" y="299">\${name}</text>\`).join('');
-  return \`<div class="cmap"><svg viewBox="0 18 1114 446" role="group" aria-label="The loop Learn, Do, Grade, Repeat with its calls, and the lines that join it">\${tracks}<path class="track c-loop" d="M608 443l-8 7 8 7"/>\${names}\${letters}\${Object.keys(STOPS).map((id) => stop(S, id, chosen)).join('')}</svg></div>\`;
+  return \`<div class="cmap\${went ? ' went' : ''}"><svg viewBox="0 18 1114 446" role="group" aria-label="The loop Learn, Do, Grade, Repeat with its calls, and the lines that join it">\${tracks}<path class="track c-loop" d="M608 443l-8 7 8 7"/>\${names}\${letters}\${Object.keys(STOPS).map((id) => stop(S, id, chosen, went)).join('')}</svg></div>\`;
 }
 
 /** The same for a narrow screen: each line with its calls in order. */
-function listed(S, chosen) {
-  const chip = (id) => { const n = waitingAt(S, id).length; return \`<button type="button" class="cchip\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" aria-pressed="\${id === chosen}">\${E(nameOf(id))}\${n ? \` <b>\${n}</b>\` : ''}</button>\`; };
+function listed(S, chosen, went) {
+  const chip = (id) => { const n = waitingAt(S, id).length; return \`<button type="button" class="cchip\${went ? \` w-\${went[id]}\` : ''}\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" aria-pressed="\${id === chosen}">\${E(nameOf(id))}\${n ? \` <b>\${n}</b>\` : ''}</button>\`; };
   return LINES.map((l) => \`<div class="crow c-\${l.id}"><div><b>\${l.name}</b> <span class="small">\${l.when}</span></div><div class="cstops">\${l.calls.map(chip).join('')}</div></div>\`).join('');
 }
 
@@ -8342,9 +8345,9 @@ function about(S, id) {
 <div><div class="hcmd on">\${E(s.type)}</div><div class="small">Typed by \${E(s.who)}.\${next}</div>\${here.length ? \`<div class="chere">\${plural(here.length, 'task')} here now, \${s.wait}: \${tasks}\${here.length > 4 ? \` and \${here.length - 4} more\` : ''}</div>\` : ''}</div></div>\`;
 }
 
-export function callMap(S, { call, narrow } = {}) {
+export function callMap(S, { call, narrow, went } = {}) {
   const chosen = Object.hasOwn(STOPS, call ?? '') ? call : 'go';
-  return \`\${narrow ? listed(S, chosen) : drawing(S, chosen)}\${about(S, chosen)}\`;
+  return \`\${narrow ? listed(S, chosen, went) : drawing(S, chosen, went)}\${about(S, chosen)}\`;
 }
 `,
   "index.html": `<!doctype html>
@@ -8840,8 +8843,8 @@ export const STEPS = [
 ];
 
 /** The ledger loop: the goal goes in at the bottom, the task climbs the same four steps, proven work comes out at the top. The step in
- *  view is lit; the goal and the count are this project's own. */
-function loop(S, at) {
+ *  view is lit; the goal and the count are this project's own. With no step in view, none is lit. */
+export function loop(S, at) {
   const x = 190, w = 118, h = 58, band = 27, top = 78, mid = 176, low = 336;
   const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), c = obj(S.counts), total = num(c.total), passed = num(c.passed), says = sentences(c.says, 'passed', 'total');
   const words = str(goal?.text).split(/\\s+/), fits = words.findIndex((_, i) => words.slice(0, i + 1).join(' ').length > 28), one = fits < 0 ? words.join(' ') : words.slice(0, Math.max(1, fits)).join(' '), two = fits < 0 ? '' : short(words.slice(Math.max(1, fits)).join(' '), 30);
@@ -8849,7 +8852,7 @@ function loop(S, at) {
   const slab = (y, tall, cls) => \`<g class="\${cls}"><path class="face" d="M\${x - w} \${y}L\${x} \${y - h}L\${x + w} \${y}V\${y + tall}L\${x} \${y + tall + h}L\${x - w} \${y + tall}Z"/><path class="lid" d="M\${x - w} \${y}L\${x} \${y - h}L\${x + w} \${y}L\${x} \${y + h}Z"/>\${Array.from({ length: Math.round(tall / 5.4) }, (_, i) => \`<path class="leaf" d="\${v(y + (i + 1) * 5.4)}"/>\`).join('')}</g>\`;
   const label = (y, big, small, cls = '', tip = '') => \`<path class="wire \${cls}" d="M\${x + w + 10} \${y - 5}h20"/><text x="\${x + w + 38}" y="\${y}" class="lb \${cls}">\${E(big)}</text>\${small ? \`<text x="\${x + w + 38}" y="\${y + 17}" class="ls">\${E(small)}\${tip ? \`<title>\${E(tip)}</title>\` : ''}</text>\` : ''}\`;
   const steps = STEPS.map((s, i) => { const y = mid + band * (3 - i); return \`<g class="\${i === at ? 'lit' : ''}"><path class="band" d="M\${x - w} \${y}L\${x} \${y + h}L\${x + w} \${y}v\${band}L\${x} \${y + h + band}L\${x - w} \${y + band}Z"/>\${label(y + 19, s.id, '', i === at ? 'now' : '')}</g>\`; }).join('');
-  return \`<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="\${E(\`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing \${STEPS[at].id}.\`)}">
+  return \`<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="\${E(\`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing \${STEPS[at]?.id ?? 'the goal and what is proven'}.\`)}">
 \${slab(low, 26, 'plain')}\${slab(mid, band * 4, 'core')}\${steps}\${slab(top, 26, passed ? 'plain done' : 'plain')}
 <path class="back" d="M\${x - 74} \${mid - 24}H48q-18 0-18 18V\${mid + band * 4 + 2}q0 18 18 18H\${x - w + 22}"/><path class="back" d="M\${x - w + 13} \${mid + band * 4 + 11}l10 9-10 9"/>
 \${label(top + 18, 'Proven work', total ? \`\${passed} of \${plural(total, 'task')} passed\` : 'nothing yet', '', total ? says : '')}\${label(low + 18, 'Goal', goal ? one : 'you set it')}\${two ? \`<text x="\${x + w + 38}" y="\${low + 51}" class="ls">\${E(two)}</text>\` : ''}</svg>\${total ? aside(says) : ''}\`;

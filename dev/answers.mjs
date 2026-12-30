@@ -10,7 +10,7 @@ import { latest } from '../sim/results.mjs';
 
 const KIT = resolve(import.meta.dirname, '..');
 const OWN = folder(import.meta.dirname);
-const BROWSER = ['register.js', 'page.js', 'sims.js', 'route.js', 'dev.css'];
+const BROWSER = ['register.js', 'page.js', 'sims.js', 'replay.js', 'dev.css'];
 
 /** The answer to one address, or null to leave it to the server. `console` is the server's own file list. */
 export default function answers(path, consoleFiles) {

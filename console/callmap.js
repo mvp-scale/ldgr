@@ -47,23 +47,26 @@ const LETTERS = [['Learn', 139], ['Do', 418], ['Grade', 696], ['Repeat', 975]];
 const waitingAt = (S, id) => tasksOf(S).filter((t) => arr(STOPS[id].at).includes(t.status));
 const LABEL = { up: (s) => [s.x + 9, s.y - 11, 'start'], right: (s, r) => [s.x + r + 7, s.y + 4.5, 'start'], left: (s, r) => [s.x - r - 7, s.y + 4.5, 'end'], below: (s, r) => [s.x, s.y + r + 15, 'middle'] };
 
-function stop(S, id, chosen) {
+const WENT = { now: ' Typed here.', ok: ' Used.', later: ' Used later.', no: ' Never used in this run.' };
+/** `went` marks each call as a run used it, for the Simulations page; How it works draws the map without. */
+function stop(S, id, chosen, went) {
   const s = STOPS[id], n = waitingAt(S, id).length, r = n ? 10 : s.main ? 7 : 5, wide = r + (n > 9 ? 4 : 0), [x, y, anchor] = LABEL[s.side ?? 'up'](s, r);
-  const says = `${nameOf(id)}: ${s.say}${n ? ` ${plural(n, 'task')} here now, ${s.wait}.` : ''}`;
-  return `<g class="cst${s.main ? ' main' : ''}${id === 'go' ? ' hub' : ''}${n ? ' busy' : ''}${id === chosen ? ' on' : ''}" data-act="call" data-id="${id}" role="button" tabindex="0" aria-pressed="${id === chosen}" aria-label="${E(says)}"><title>${E(says)}</title>
+  const says = `${nameOf(id)}: ${s.say}${n ? ` ${plural(n, 'task')} here now, ${s.wait}.` : ''}${WENT[went?.[id]] ?? ''}`;
+  return `<g class="cst${went ? ` w-${went[id]}` : ''}${s.main ? ' main' : ''}${id === 'go' ? ' hub' : ''}${n ? ' busy' : ''}${id === chosen ? ' on' : ''}" data-act="call" data-id="${id}" role="button" tabindex="0" aria-pressed="${id === chosen}" aria-label="${E(says)}"><title>${E(says)}</title>
 <rect class="hit" x="${s.x - 22}" y="${s.y - 24}" width="44" height="44"/><rect class="stop" x="${s.x - wide}" y="${s.y - r}" width="${wide * 2}" height="${r * 2}" rx="${r}"/>${n ? `<text class="cn" x="${s.x}" y="${s.y + 4.5}">${n}</text>` : ''}<text class="cl" x="${x}" y="${y}" text-anchor="${anchor}">${E(nameOf(id))}</text></g>`;
 }
 
-function drawing(S, chosen) {
-  const tracks = [...LINES].reverse().map((l) => `<path class="track c-${l.id}" d="${l.path}"/>`).join('');
+function drawing(S, chosen, went) {
+  const own = (l) => l.calls.filter((id) => !STOPS[id].main), unused = (l) => (went && own(l).length && own(l).every((id) => went[id] === 'no') ? ' unused' : '');
+  const tracks = [...LINES].reverse().map((l) => `<path class="track c-${l.id}${unused(l)}" d="${l.path}"/>`).join('');
   const names = LINES.map((l) => `<text class="cname c-${l.id}" x="${l.at[0]}" y="${l.at[1]}">${l.name}</text><text class="cwhen" x="${l.at[0] + l.wide + 8}" y="${l.at[1]}">${l.when}</text>`).join('');
   const letters = LETTERS.map(([name, x]) => `<circle class="clt" cx="${x}" cy="262" r="17"/><text class="cn" x="${x}" y="267">${name[0]}</text><text class="cln" x="${x}" y="299">${name}</text>`).join('');
-  return `<div class="cmap"><svg viewBox="0 18 1114 446" role="group" aria-label="The loop Learn, Do, Grade, Repeat with its calls, and the lines that join it">${tracks}<path class="track c-loop" d="M608 443l-8 7 8 7"/>${names}${letters}${Object.keys(STOPS).map((id) => stop(S, id, chosen)).join('')}</svg></div>`;
+  return `<div class="cmap${went ? ' went' : ''}"><svg viewBox="0 18 1114 446" role="group" aria-label="The loop Learn, Do, Grade, Repeat with its calls, and the lines that join it">${tracks}<path class="track c-loop" d="M608 443l-8 7 8 7"/>${names}${letters}${Object.keys(STOPS).map((id) => stop(S, id, chosen, went)).join('')}</svg></div>`;
 }
 
 /** The same for a narrow screen: each line with its calls in order. */
-function listed(S, chosen) {
-  const chip = (id) => { const n = waitingAt(S, id).length; return `<button type="button" class="cchip${id === chosen ? ' on' : ''}" data-act="call" data-id="${id}" aria-pressed="${id === chosen}">${E(nameOf(id))}${n ? ` <b>${n}</b>` : ''}</button>`; };
+function listed(S, chosen, went) {
+  const chip = (id) => { const n = waitingAt(S, id).length; return `<button type="button" class="cchip${went ? ` w-${went[id]}` : ''}${id === chosen ? ' on' : ''}" data-act="call" data-id="${id}" aria-pressed="${id === chosen}">${E(nameOf(id))}${n ? ` <b>${n}</b>` : ''}</button>`; };
   return LINES.map((l) => `<div class="crow c-${l.id}"><div><b>${l.name}</b> <span class="small">${l.when}</span></div><div class="cstops">${l.calls.map(chip).join('')}</div></div>`).join('');
 }
 
@@ -74,7 +77,7 @@ function about(S, id) {
 <div><div class="hcmd on">${E(s.type)}</div><div class="small">Typed by ${E(s.who)}.${next}</div>${here.length ? `<div class="chere">${plural(here.length, 'task')} here now, ${s.wait}: ${tasks}${here.length > 4 ? ` and ${here.length - 4} more` : ''}</div>` : ''}</div></div>`;
 }
 
-export function callMap(S, { call, narrow } = {}) {
+export function callMap(S, { call, narrow, went } = {}) {
   const chosen = Object.hasOwn(STOPS, call ?? '') ? call : 'go';
-  return `${narrow ? listed(S, chosen) : drawing(S, chosen)}${about(S, chosen)}`;
+  return `${narrow ? listed(S, chosen, went) : drawing(S, chosen, went)}${about(S, chosen)}`;
 }

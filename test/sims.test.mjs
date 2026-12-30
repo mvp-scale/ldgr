@@ -8,7 +8,9 @@ import { test } from 'node:test';
 import { KIT, tmp } from './helpers.mjs';
 import { SIMS, latest } from '../sim/results.mjs';
 import sims from '../dev/sims.js';
+import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
+import { typedIn } from '../sim/typed.mjs';
 
 /** One rehearsal: what it printed, and what it kept. */
 function rehearse(t, how, ...more) {
@@ -90,28 +92,38 @@ test('what a run stopped by hand had spent still counts against the limit of the
   assert.match(r.stdout + r.stderr, /spent at most \$0\.79/); assert.match(r.stdout + r.stderr, /the limit of \$0\.80 is reached/);
 });
 
-// ---------- the map of what a real run went through ----------
+// ---------- a real run, played ----------
 
-test('the map shows each stop a run reached, what it missed, and what it never came to', (t) => {
-  const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept), at = (id) => r.stops[id]?.state ?? 'none';
-  for (const id of ['1.ready', '1.done', '1.grade', '1.failed', '1.why', '1.retry', '1.passed', 'lesson', 'cut', 'go', '2.done', '2.passed']) assert.equal(at(id), 'ok', id);
-  for (const id of ['ask', 'answered', 'twice', 'owner', 'takeover', 'dropped', 'wave']) assert.equal(at(id), 'none', id);
-  assert.deepEqual(r.stops['1.grade'].who, ['grader-1', 'grader-2']); assert.deepEqual(r.stops['1.failed'].who, ['grader-1']); assert.deepEqual(r.stops.go.who, ['worker-2']);
-  assert.equal(r.story[0].who, 'setup'); assert.match(r.story[1].did, /failed T1/); assert.equal(r.story[1].right, true);
-  // Without its ledger there is no map, and the page does without.
-  assert.equal(routeOf(tmp(t), kept), null);
-  const html = sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]);
-  assert.match(html, /<svg[^>]*dv-route/); assert.match(html, /Failed twice the same way: not tested yet/); assert.match(html, /grader-1, grader-2/); assert.doesNotMatch(html, /undefined|NaN|\[object/);
+const at = (r, phase, turn) => r.scenes.findIndex((s) => s.phase === phase && s.turn === turn);
+test('a run is told scene by scene from what was typed and written, and the map lights only what it used', (t) => {
+  const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept);
+  assert.deepEqual(r.scenes.slice(0, 4).map((s) => `${s.phase} ${s.who}`), ['Goal setup', 'Do setup', 'Learn grader-1', 'Grade grader-1']);
+  const fail = at(r, 'Grade', 'fail'), cut = at(r, 'Do', 'cut'); assert.ok(fail > 0 && cut > fail); assert.match(r.scenes[cut + 1].title, /Memory gone/); assert.equal(r.scenes[cut + 1].who, 'worker-2');
+  assert.deepEqual([r.scenes.at(-1).title, r.scenes.at(-1).passed, r.scenes.at(-1).state[1]], ['Every task passed.', 2, 'Finished']);
+  assert.ok(r.scenes.some((s) => s.pass === 2 && s.phase === 'Do'), 'the second try says so');
+  const end = went(r, r.scenes.length - 1); for (const id of ['go', 'brief', 'start', 'done', 'verdict', 'postmortem', 'lesson']) assert.equal(end[id], 'ok', id); for (const id of ['block', 'answer', 'handoff', 'wave', 'lock']) assert.equal(end[id], 'no', id);
+  assert.equal(went(r, 0).verdict, 'later'); assert.equal(routeOf(tmp(t), kept), null, 'without its ledger there is nothing to play');
+  for (const [i] of r.scenes.entries()) for (const narrow of [false, true]) { const html = replay(r, { at: i }, { narrow }); assert.doesNotMatch(html, /undefined|NaN|\[object/, `scene ${i + 1}`); }
+  assert.match(replay(r, { at: fail }), /rtrack c-failed/); assert.match(replay(r, { at: cut }), /rtrack c-stop/); assert.doesNotMatch(replay(r, { at: 0 }), /c-failed" d="M\d+ 30H/);
+  const lines = replay(r, { at: 0 }); assert.match(lines, /track c-ask unused/); assert.match(lines, /track c-failed"/, 'a line the run used stays bright');
+  assert.match(sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]), /id="replay"/);
 });
 
-test('the map reads an older run by what each agent did, marks a miss, and takes a correction written beside it', (t) => {
-  const at = tmp(t), dir = join(at, 'real-2026-12-30-old'); mkdirSync(join(dir, 'run-1/.ledger'), { recursive: true });
+test('the commands of a transcript are read once each, the refused ones marked', () => {
+  const use = (id, command) => ({ message: { content: [{ type: 'tool_use', id, input: { command } }] } }), said = (id, content, is_error) => ({ message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
+  const lines = [use('a', 'node .ledger/ldgr.mjs go --who ben'), said('a', 'ben', false), use('a', 'node .ledger/ldgr.mjs go --who ben'), use('b', 'node .ledger/ldgr.mjs note "x"'), said('b', 'refused: which task?', true), use('b', 'node .ledger/ldgr.mjs note "x"'), use('c', 'cd /tmp/x && node .ledger/ldgr.mjs note T1 "x"'), use('d', 'node test/x.mjs'), { message: { content: 'words' } }];
+  assert.deepEqual(typedIn(lines).map((c) => [c.verb, c.task, c.refused]), [['go', null, false], ['note', null, true], ['note', 'T1', false]]); assert.equal(typedIn(lines)[0].command, 'ldgr go --who ben');
+});
+
+test('an older run is read by what each agent did, and takes a correction written beside it', (t) => {
+  const box = tmp(t), dir = join(box, 'real-2026-12-30-old'); mkdirSync(join(dir, 'run-1/.ledger'), { recursive: true });
   const line = (kind, who, task, more = {}) => ({ kind, who, task, text: 'x', ...more });
   writeFileSync(join(dir, 'run-1/.ledger/ledger.jsonl'), [line('task', 'pam', 'T1'), line('task', 'pam', 'T2'), line('start', 'ana', 'T1'), line('done', 'ana', 'T1'), line('verdict', 'gil', 'T1', { result: 'pass' }), line('start', 'hal', 'T2')].map((l) => JSON.stringify(l)).join('\n'));
   const checks = [{ id: 'agree', what: 'grades agree', ok: false, seen: 'gil' }, { id: 'lesson', what: 'a lesson', ok: false, seen: 'none' }];
   writeFileSync(join(dir, 'results.json'), JSON.stringify({ rung: 'real', dry: null, name: 'old', at: '2026-12-30T01:00:00Z', usdAtMost: 0.1, held: 0, counted: 1, broken: 0, checks: checks.map(({ id, ...c }) => c), runs: [{ n: 1, stopped: null, checks, grades: [{ who: 'gil', task: 'T1', said: 'pass', truth: 'fail' }], sessions: [{ who: 'gil', did: 'verdict T1 pass' }, { who: 'hal', did: 'start T2' }] }] }));
-  let [r] = latest(at); assert.equal(r.misses.length, 2); assert.equal(r.route.stops['1.grade'].state, 'miss');
-  assert.deepEqual(r.route.stops['1.grade'].who, ['grader-1']); assert.deepEqual(r.route.stops['1.done'].who, ['setup']); assert.deepEqual([r.route.stops['2.done'].state, r.route.stops['2.done'].who], ['miss', ['worker-1']]); assert.equal(r.route.stops.lesson.state, 'miss');
+  let [r] = latest(box); assert.equal(r.misses.length, 2); assert.ok(r.route.renamed); const grade = () => r.route.scenes.find((s) => s.phase === 'Grade');
+  assert.deepEqual([grade().title, grade().who], ['A wrong grade.', 'grader-1']); assert.equal(r.route.scenes.at(-1).title, 'It ended before the work did.');
+  assert.ok(!r.route.scenes.some((s) => s.calls.includes('go')), 'nobody saw it typed, so it is not said');
   writeFileSync(join(dir, 'correction.json'), JSON.stringify({ say: 'the hidden check was wrong', checks: ['agree'], right: ['T1 gil'] }));
-  [r] = latest(at); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.equal(r.route.stops['1.grade'].state, 'ok'); assert.match(sims([r]), /Corrected afterwards: the hidden check was wrong/);
+  [r] = latest(box); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.match(grade().title, /T1 passes/); assert.match(sims([r]), /Corrected afterwards: the hidden check was wrong/);
 });

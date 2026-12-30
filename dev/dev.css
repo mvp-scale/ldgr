@@ -27,12 +27,16 @@
 .dv .halves{align-items:start}
 /* The Simulations page. */
 .dv-sims{display:grid;gap:12px}.dv-sims .dv-day{white-space:nowrap}
-/* The map of a real run: green where it went right, amber where it missed, hollow where it never came. */
-.dv-scroll{overflow-x:auto}.dv-route{display:block;width:100%;min-width:760px;height:auto}
-.dv-route .rl{fill:none;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;stroke:var(--idle)}.dv-route .l-main{stroke:var(--good)}.dv-route .l-fail{stroke:var(--red)}.dv-route .l-lost{stroke:#3b82c4}
-.dv-route .l-ask,.dv-route .l-twice{stroke-dasharray:1 9}
-.dv-route .rh{font-size:14px;font-weight:750;fill:var(--ink)}.dv-route .rn{font-size:13.5px;font-weight:700;fill:var(--ink);text-anchor:middle}.dv-route .rw{font-size:12px;fill:var(--ink2);text-anchor:middle}
-.dv-route .rk{font-size:12px;font-weight:800;text-anchor:middle;fill:var(--panel)}
-.rst circle{fill:var(--panel);stroke:var(--ink3);stroke-width:2}.rst.r-ok circle{fill:var(--accent);stroke:var(--accent)}.rst.r-miss circle{fill:var(--amber-ink);stroke:var(--amber-ink)}.rst.r-none .rn{font-weight:500;fill:var(--ink2)}
-.dv-keys{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-bottom:8px}.rkey{display:inline-flex;gap:6px;align-items:center}
-.rkey i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;border:2px solid var(--ink3);font:800 10px/1 system-ui;color:var(--panel)}.rkey.r-ok i{background:var(--accent);border-color:var(--accent)}.rkey.r-miss i{background:var(--amber-ink);border-color:var(--amber-ink)}
+/* The replay of a real run: the thin line and the letters of How it works, moving. */
+.rbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.rbar .small{margin-right:auto}
+.rprog{display:flex;gap:4px;margin:10px 0 14px}.rprog button{all:unset;cursor:pointer;flex:1;height:14px;background:linear-gradient(var(--line),var(--line)) center/100% 3px no-repeat}
+.rprog .past,.rprog .on{background-image:linear-gradient(var(--accent),var(--accent))}.rprog .on{background-size:100% 7px}.rprog button:focus-visible{outline:2px solid var(--focus)}
+.rloop{display:block;width:100%;height:auto;margin-bottom:6px}.rtrack{fill:none;stroke:var(--cc,var(--line));stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
+.rstop circle{fill:var(--panel);stroke:var(--idle);stroke-width:2}.rstop.past circle{stroke:var(--accent)}.rstop.on circle{fill:var(--btn);stroke:var(--accent)}
+.rstop text{text-anchor:middle;font-size:14px;font-weight:650;fill:var(--ink2)}.rstop.past text{fill:var(--accent)}.rstop.past .rname,.rstop.on .rname{fill:var(--ink)}.rstop.on .rl{fill:#fff}
+.rturn{font-size:13px;font-weight:650;fill:var(--cc);text-anchor:middle}.rsay{margin:0;color:var(--ink2);font-size:13px}
+.hcmd.no{border-left-color:var(--amber)}
+#replay .hloop{max-width:400px}#replay .hflow{min-height:150px}.went .track.unused{opacity:.25}
+.went .cst.w-ok .stop{fill:var(--accent);stroke:var(--accent)}.went .cst.w-now .stop{fill:var(--accent);stroke:var(--ink);stroke-width:3.5}.went .cst.w-later .stop{fill:var(--panel);stroke:var(--ink3)}
+.went .cst.hub.w-later .cl{fill:var(--ink)}.went .cst.w-no{opacity:.38}.went .cst.w-no:hover,.went .cst.w-no.on,.went .cst.w-no:focus-visible{opacity:1}
+.cchip.w-now,.cchip.w-ok{border-color:var(--accent)}.cchip.w-now{background:var(--btn);color:#fff}.cchip.w-no{opacity:.45}

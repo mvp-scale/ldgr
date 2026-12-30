@@ -33,8 +33,8 @@ export const STEPS = [
 ];
 
 /** The ledger loop: the goal goes in at the bottom, the task climbs the same four steps, proven work comes out at the top. The step in
- *  view is lit; the goal and the count are this project's own. */
-function loop(S, at) {
+ *  view is lit; the goal and the count are this project's own. With no step in view, none is lit. */
+export function loop(S, at) {
   const x = 190, w = 118, h = 58, band = 27, top = 78, mid = 176, low = 336;
   const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), c = obj(S.counts), total = num(c.total), passed = num(c.passed), says = sentences(c.says, 'passed', 'total');
   const words = str(goal?.text).split(/\s+/), fits = words.findIndex((_, i) => words.slice(0, i + 1).join(' ').length > 28), one = fits < 0 ? words.join(' ') : words.slice(0, Math.max(1, fits)).join(' '), two = fits < 0 ? '' : short(words.slice(Math.max(1, fits)).join(' '), 30);
@@ -42,7 +42,7 @@ function loop(S, at) {
   const slab = (y, tall, cls) => `<g class="${cls}"><path class="face" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}V${y + tall}L${x} ${y + tall + h}L${x - w} ${y + tall}Z"/><path class="lid" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}L${x} ${y + h}Z"/>${Array.from({ length: Math.round(tall / 5.4) }, (_, i) => `<path class="leaf" d="${v(y + (i + 1) * 5.4)}"/>`).join('')}</g>`;
   const label = (y, big, small, cls = '', tip = '') => `<path class="wire ${cls}" d="M${x + w + 10} ${y - 5}h20"/><text x="${x + w + 38}" y="${y}" class="lb ${cls}">${E(big)}</text>${small ? `<text x="${x + w + 38}" y="${y + 17}" class="ls">${E(small)}${tip ? `<title>${E(tip)}</title>` : ''}</text>` : ''}`;
   const steps = STEPS.map((s, i) => { const y = mid + band * (3 - i); return `<g class="${i === at ? 'lit' : ''}"><path class="band" d="M${x - w} ${y}L${x} ${y + h}L${x + w} ${y}v${band}L${x} ${y + h + band}L${x - w} ${y + band}Z"/>${label(y + 19, s.id, '', i === at ? 'now' : '')}</g>`; }).join('');
-  return `<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="${E(`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing ${STEPS[at].id}.`)}">
+  return `<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="${E(`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing ${STEPS[at]?.id ?? 'the goal and what is proven'}.`)}">
 ${slab(low, 26, 'plain')}${slab(mid, band * 4, 'core')}${steps}${slab(top, 26, passed ? 'plain done' : 'plain')}
 <path class="back" d="M${x - 74} ${mid - 24}H48q-18 0-18 18V${mid + band * 4 + 2}q0 18 18 18H${x - w + 22}"/><path class="back" d="M${x - w + 13} ${mid + band * 4 + 11}l10 9-10 9"/>
 ${label(top + 18, 'Proven work', total ? `${passed} of ${plural(total, 'task')} passed` : 'nothing yet', '', total ? says : '')}${label(low + 18, 'Goal', goal ? one : 'you set it')}${two ? `<text x="${x + w + 38}" y="${low + 51}" class="ls">${E(two)}</text>` : ''}</svg>${total ? aside(says) : ''}`;

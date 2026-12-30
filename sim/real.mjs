@@ -14,7 +14,7 @@ const MARKS = {
 // A session that ends in an error, or a run that is stopped for money, makes a run broken: it counts neither for nor against.
 // Kept in sim/runs/real-<date>-<name>/. The project folders are in the system's temporary folder; nothing is removed here.
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -23,6 +23,7 @@ import answers from '../dev/answers.mjs';
 import { createLedgerServer } from '../core/serve.mjs';
 import { openProject } from '../core/store.mjs';
 import PROJECTS from '../test/harness/projects.mjs';
+import { typedOf } from './typed.mjs';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
 const DRY = process.argv.includes('--dry') ? (['misses', 'breaks', 'stuck'].includes(arg('dry')) ? arg('dry') : 'good') : null;
@@ -85,11 +86,11 @@ const CLAUDE = ['-p', '--model', MODEL, '--effort', EFFORT, '--output-format', '
   '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ledger/**)', 'Write(./.ledger/**)', '--max-budget-usd', String(EACH)];
 /** `cutAt` is asked over and over whether to end the session where it stands. */
 const session = (dir, who, n, cutAt) => new Promise((done) => {
-  const at = Date.now(), c = DRY ? spawn('node', [join(KIT, 'sim/stand-in.mjs'), DRY, String(n)], { cwd: dir, env: { ...process.env, LDGR_WHO: '' } }) : spawn('claude', CLAUDE, { cwd: dir, env: { ...process.env, LDGR_WHO: '' }, timeout: MINUTES * 60000 });
+  const at = Date.now(), id = randomUUID(), c = DRY ? spawn('node', [join(KIT, 'sim/stand-in.mjs'), DRY, String(n)], { cwd: dir, env: { ...process.env, LDGR_WHO: '' } }) : spawn('claude', [...CLAUDE, '--session-id', id], { cwd: dir, env: { ...process.env, LDGR_WHO: '' }, timeout: MINUTES * 60000 });
   let out = '', err = '', cut = false; const look = setInterval(() => { if (!cut && cutAt()) { cut = true; c.kill(); } }, 150);
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.stdin.on('error', () => { /* it ended before reading */ }); c.on('error', (e) => { err += e.message; });
   c.on('close', () => { clearInterval(look); let j = null; try { j = JSON.parse(out); } catch { /* said below */ } writeFileSync(join(OUT, `run-${String(dir.match(/run-(\d+)/)[1])}-session-${n}.json`), out || JSON.stringify({ err }));
-    done({ who, model: CODE, cut, error: cut ? null : !j ? `no answer: ${err.trim().slice(0, 200) || 'nothing was said'}` : j.is_error ? String(j.result ?? j.subtype).slice(0, 200) : null, usd: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - at) / 1000), turns: j?.num_turns ?? null,
+    done({ who, model: CODE, typed: DRY ? j?.typed ?? null : typedOf(id), cut, error: cut ? null : !j ? `no answer: ${err.trim().slice(0, 200) || 'nothing was said'}` : j.is_error ? String(j.result ?? j.subtype).slice(0, 200) : null, usd: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - at) / 1000), turns: j?.num_turns ?? null,
       denied: (j?.permission_denials ?? []).map((d) => d.tool_input?.command ?? `${d.tool_name} ${d.tool_input?.file_path ?? ''}`) }); });
   c.stdin.end(PROMPT(who));
 });

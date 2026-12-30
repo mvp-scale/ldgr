@@ -1,6 +1,6 @@
 // The Simulations page, #/sims: what each simulation proves and how its latest run went. Only with `serve --dev`.
 import { E, arr, badge, card, costOf, day, empty, fold, plural, table } from '../console/lib.js';
-import route from './route.js';
+import replay from './replay.js';
 
 const STATE = { held: ['good', 'Held'], missed: ['warn', 'Missed'], broken: ['stop', 'Broken'], none: ['quiet', 'Not run'] };
 const score = (r) => (r.state === 'none' ? '—' : `${r.ok} of ${r.of} ${r.unit}`);
@@ -20,8 +20,8 @@ const missed = (r, ui) => fold(ui, `sims.${r.id}.${r.title}`, r.title, plural(r.
   table(['What did not hold', 'What was seen'], r.misses.map((m) => `<tr><td>${E(clip(m.what))}</td><td>${E(clip(m.seen))}</td></tr>`)), r.id === 'real');
 
 /** `list` is null until it has been fetched. */
-export default function sims(list, { failed = '', ui = {} } = {}) {
+export default function sims(list, { failed = '', ui = {}, play = {} } = {}) {
   if (!list) return failed ? empty(`The results could not be read: ${failed}`) : empty('Loading the results.');
-  const [say, more] = headline(arr(list)), misses = list.filter((r) => r.misses.length);
-  return `<div class="dv dv-sims"><div class="dv-head"><h2>${E(say)}</h2><p>${E(more)}</p></div>${arr(list).filter((r) => r.route).map(route).join('')}${card('', table(['Simulation', 'Who does the work', 'Result', 'Score', 'Cost', 'Last run'], list.map(row)))}${misses.map((r) => missed(r, ui)).join('')}</div>`;
+  const [say, more] = headline(arr(list)), misses = list.filter((r) => r.misses.length), played = list.find((r) => r.route);
+  return `<div class="dv dv-sims"><div class="dv-head"><h2>${E(say)}</h2><p>${E(more)}</p></div>${played ? `<div id="replay" class="stack">${replay(played.route, play, ui)}</div>${played.corrected ? `<p class="small">Corrected afterwards: ${E(played.corrected)}</p>` : ''}` : ''}${card('', table(['Simulation', 'Who does the work', 'Result', 'Score', 'Cost', 'Last run'], list.map(row)))}${misses.map((r) => missed(r, ui)).join('')}</div>`;
 }
