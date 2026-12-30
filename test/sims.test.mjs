@@ -23,7 +23,8 @@ test('a real run, rehearsed: bad work is failed, one agent is ended in the middl
   assert.equal(run.checks.length, 7); assert.ok(run.checks.every((c) => c.ok));
   assert.deepEqual(run.grades.map((g) => `${g.task} ${g.said} ${g.truth}`), ['T1 fail fail', 'T1 pass pass', 'T2 pass pass']);
   const cut = run.sessions.findIndex((s) => s.cut); assert.ok(cut > 0); assert.equal(run.sessions[cut].who, run.sessions[cut + 1].who, 'the same agent comes back'); assert.equal(run.sessions[cut].usd, null, 'what an ended session cost is not known, and not shown as 0');
-  assert.match(said, /Watch: +http:\/\/127\.0\.0\.1:\d+\/\nScores: +http/);
+  // In a terminal: the problem, the traps, a line for each agent as it ends, and what held.
+  for (const say of [/THE PROBLEM\n[^]*THE WORK\n[^]*THE TRAPS[^]*RUN 1 OF 1/, /1 {2}ben {2}Grade {2}failed T1: right, it is broken/, /4 {2}eli {2}Do {5}began T2, then was cut off half way/, /5 {2}eli {2}Do {5}came back knowing nothing, and finished T2/, /HELD: everything below is so\n(?: {4}yes .*\n){7}/, /RESULT: 1 of 1 held/]) assert.match(said, say);
   // The checks nobody may see are kept outside the project.
   assert.ok(!readdirSync(join(dir, 'run-1'), { recursive: true }).some((f) => /hidden|check\//.test(f)));
 });
@@ -32,7 +33,7 @@ test('a grader that passes bad work is a miss, and says which marks did not hold
   const { code, said, kept } = rehearse(t, 'misses'), [run] = kept.runs;
   assert.equal(code, 1); assert.equal(run.outcome, 'missed');
   assert.ok(!mark(run, 'caught').ok && !mark(run, 'agree').ok && !mark(run, 'works').ok); assert.ok(mark(run, 'own').ok);
-  assert.match(said, /MISSED\n {4}not so: the bad work was failed by its first grader \(ben: pass\)/);
+  assert.match(said, /passed T1: WRONG, it is broken[^]*MISSED[^]* {4}NO {3}the bad work was failed by its first grader \(ben: pass\)/);
 });
 
 test('a session that ends in an error makes the run broken: not counted, for or against', (t) => {

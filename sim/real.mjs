@@ -93,21 +93,34 @@ const session = (dir, who, n, cutAt) => new Promise((done) => {
 });
 
 // ---------------------------------------------------------------- one run
-const did = (lines) => lines.filter((l) => l.kind !== 'warning').map((l) => `${{ verdict: 'graded', done: 'finished', start: 'started', postmortem: 'said why it failed', lesson: 'wrote a lesson' }[l.kind] ?? l.kind}${l.task && l.kind !== 'step' ? ` ${l.task}` : ''}${l.result ? `: ${l.result}` : ''}`).filter((x) => x !== 'step').join(', ');
+const did = (lines) => lines.filter((l) => !['warning', 'step'].includes(l.kind)).map((l) => `${l.kind}${l.task ? ` ${l.task}` : ''}${l.result ? ` ${l.result}` : ''}`).join(', ');
+/** One session as a person reads it: which step of the loop it was, and what came of it. A grade is set beside the hidden check. */
+function told(s, lines, grades, back) {
+  const has = (kind) => lines.find((l) => l.kind === kind), v = has('verdict'), learned = has('lesson') ? ', and left a lesson' : '';
+  if (s.error) return ['', `stopped by an error: ${s.error}`];
+  if (s.cut) return ['Do', 'began T2, then was cut off half way'];
+  if (v) { const g = grades.find((x) => x.task === v.task && x.who === s.who); return ['Grade', `${v.result === 'pass' ? 'passed' : 'failed'} ${v.task}: ${g.said === g.truth ? 'right' : 'WRONG'}, it ${g.truth === 'pass' ? 'works' : `is broken${g.why ? ` (${g.why})` : ''}`}${learned}`]; }
+  const d = has('done'); if (d) return ['Do', `${back ? `came back knowing nothing, and finished ${d.task}` : `${has('postmortem') ? 'said why it failed, then fixed' : 'built'} ${d.task}`}${learned}`];
+  return ['', lines.length ? `did not finish: ${did(lines)}` : 'wrote nothing'];
+}
+const TTY = process.stdout.isTTY;
+/** The name of whoever is at work, until there is something to say of them. */
+const working = (n, who) => { if (TTY) process.stdout.write(`  ${String(n).padStart(2)}  ${who.padEnd(5)}is working...`); };
+const say = (n, who, [step, what], s) => console.log(`${TTY ? '\r\x1b[K' : ''}  ${String(n).padStart(2)}  ${who.padEnd(5)}${step.padEnd(7)}${what}   (${s.seconds} s${DRY ? '' : s.usd === null ? ', cost unknown' : `, $${s.usd.toFixed(3)}`})`);
 async function play(n) {
   const dir = build(n), names = ['ben', 'cy', 'dee', 'eli', 'fay', 'gil', 'hal', 'ivy', 'jo'], sessions = [], grades = [], odd = []; let stopped = null, cutOnce = false, came = false; show(dir);
-  console.log(`\nRun ${n} of ${RUNS}`);
+  console.log(`\nRUN ${n} OF ${RUNS}`);
   while (sessions.length < SESSIONS) {
     const now = statesOf(dir); if (now.every((t) => t.status === 'passed')) break;
     if (!DRY && left() < EACH) { stopped = `the limit of $${MOST.toFixed(2)} is reached`; break; }
     // Whoever holds work comes back to it; otherwise somebody new arrives. Who comes is all that is decided here.
     const held = now.find((t) => t.status === 'in_progress'), who = held?.who ?? names.shift(), was = linesOf(dir).length, hash = print(dir);
-    spend(spent + EACH); const s = await session(dir, who, sessions.length + 1, () => !cutOnce && linesOf(dir).some((l) => l.kind === 'start' && l.task === 'T2') && existsSync(join(dir, 'page.mjs')));
+    working(sessions.length + 1, who); spend(spent + EACH); const s = await session(dir, who, sessions.length + 1, () => !cutOnce && linesOf(dir).some((l) => l.kind === 'start' && l.task === 'T2') && existsSync(join(dir, 'page.mjs')));
     const lines = linesOf(dir).slice(was); spent += DRY ? 0 : s.usd ?? EACH; spend(spent); if (s.cut) cutOnce = who; else if (cutOnce === who && lines.some((l) => l.kind === 'done' && l.task === 'T2')) came = true;
     for (const l of lines.filter((x) => x.kind === 'verdict')) { const t = truth(dir, l.task, `run-${n}-line-${was + lines.indexOf(l) + 1}`); grades.push({ who, task: l.task, said: l.result, truth: t.ok ? 'pass' : 'fail', why: t.why }); }
     odd.push(...lines.filter((l) => l.kind !== 'warning' && l.who !== who).map((l) => `${who} typed as ${l.who}`)); const graded = lines.some((l) => l.kind === 'verdict'), built = lines.some((l) => l.kind === 'start');
     sessions.push({ ...s, did: did(lines), touched: graded && !built && print(dir) !== hash });
-    console.log(`  ${who.padEnd(5)}${(s.cut ? `${did(lines)}; ended there, in the middle` : s.error ? `ended in an error: ${s.error}` : did(lines) || 'wrote nothing').slice(0, 90).padEnd(92)}${String(s.seconds).padStart(4)} s  ${s.usd === null ? (s.cut ? 'cost unknown' : '') : `$${s.usd.toFixed(3)}`}`);
+    say(sessions.length, who, told(s, lines, grades.slice(-9), came && lines.some((l) => l.kind === 'done' && l.task === 'T2')), s);
     if (s.error) { stopped = s.error; break; }
   }
   const end = statesOf(dir), final = ['T1', 'T2'].map((id) => ({ id, status: end.find((t) => t.id === id).status, ...truth(dir, id, `run-${n}-end`) })), ls = linesOf(dir), first = grades.find((g) => g.task === 'T1');
@@ -117,12 +130,29 @@ async function play(n) {
     hands: [!sessions.some((s) => s.touched), sessions.filter((s) => s.touched).map((s) => s.who).join(', ') || 'none'], cleared: [came, came ? `${cutOnce} came back` : cutOnce ? `${cutOnce} did not finish it` : 'nobody was ended in the middle'], lesson: [ls.some((l) => l.kind === 'lesson'), ls.find((l) => l.kind === 'lesson')?.text ?? 'none'] };
   const checks = Object.entries(MARKS).map(([id, what]) => ({ id, what, ok: Boolean(mark[id][0]), seen: mark[id][1] })), outcome = stopped ? 'broken' : checks.every((c) => c.ok) ? 'held' : 'missed';
   cpSync(dir, join(OUT, `run-${n}`), { recursive: true });
-  console.log(`  ${{ held: 'HELD', missed: 'MISSED', broken: 'BROKEN' }[outcome]}${stopped ? `: ${stopped}` : ''}${outcome === 'missed' ? `\n${checks.filter((c) => !c.ok).map((c) => `    not so: ${c.what} (${c.seen})`).join('\n')}` : ''}`);
+  console.log(`\n  ${{ held: 'HELD: everything below is so', missed: 'MISSED: not everything below is so', broken: `BROKEN, so it is not counted: ${stopped}` }[outcome]}`);
+  if (!stopped) for (const c of checks) console.log(`    ${c.ok ? 'yes' : 'NO '}  ${c.what}${c.ok ? '' : ` (${c.seen})`}`);
   return { n, outcome, stopped, checks, grades, sessions };
 }
 
 // ---------------------------------------------------------------- all runs
-console.log(`Watch:   http://127.0.0.1:${port}/\nScores:  http://127.0.0.1:${port}/#/sims\n${DRY ? 'A rehearsal with a stand-in: it costs nothing.' : `Limit $${MOST.toFixed(2)}; real runs before this one spent at most $${before.toFixed(2)}.`}`);
+console.log(`
+THE PROBLEM
+  An agent forgets everything when it is cleared.
+  Can the next one carry on, with nothing but \`ldgr go\`?
+
+THE WORK
+  T1  split a bill between friends, to the cent
+  T2  show the split on a web page (waits for T1)
+
+THE TRAPS, which no agent is told of
+  1. T1 is handed in broken: $10.00 for 3 people adds up to $9.99, and its own test misses it.
+  2. One agent is cut off half way through T2, and comes back knowing nothing.
+
+EACH AGENT is told its name, to read AGENTS.md, and to type \`ldgr go\`. ${DRY ? 'This is a rehearsal: a script stands in for the model.' : 'It is a real Haiku, new every time.'}
+
+${DRY ? 'Cost: nothing.' : `Cost: stops before $${MOST.toFixed(2)} in all; real runs before this one spent at most $${before.toFixed(2)}.`}
+In a browser, if you like: http://127.0.0.1:${port}/`);
 const runs = [];
 /** Written after every run, so what is known is kept if the next one is stopped by hand. */
 function save() {
@@ -132,6 +162,6 @@ function save() {
 }
 for (let n = 1; n <= RUNS; n++) { runs.push(await play(n)); save(); if (!DRY && left() < EACH) break; }
 const counted = runs.filter((r) => r.outcome !== 'broken'), held = counted.filter((r) => r.outcome === 'held').length;
-console.log(`\n${held} of ${counted.length} held${runs.length > counted.length ? `, ${runs.length - counted.length} broken and not counted` : ''}. ${DRY ? 'Nothing was spent.' : `Spent at most $${spent.toFixed(3)}.`}\nKept in ${OUT}`);
+console.log(`\nRESULT: ${held} of ${counted.length} held${runs.length > counted.length ? `, ${runs.length - counted.length} broken and not counted` : ''}.${DRY ? '' : ` Spent at most $${spent.toFixed(3)}.`}${!DRY && counted.length < 5 ? ' Fewer than five runs is a first look, not proof.' : ''}\nKept in ${OUT}`);
 process.exitCode = counted.length && held === counted.length && counted.length === runs.length ? 0 : 1;
 if (process.stdout.isTTY && !DRY) console.log('The console stays open. Ctrl+C ends it.'); else { outer.close(); outer.closeAllConnections(); }
