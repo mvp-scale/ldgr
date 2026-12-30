@@ -1092,6 +1092,8 @@ function wrapped(label, text2, most = LIMITS.text) {
 var touchRows = (t) => t.touches.length ? wrapped("touches", t.touches.join(", "), LIMITS.field) : [];
 var lastRows = (t) => [
   ...t.notes.slice(-3).flatMap((note2) => wrapped("note", note2)),
+  ...t.status === "in_progress" ? wrapped("yours", "Whoever has it closes every step and types done, with their own test. Only then does another agent grade it.") : [],
+  ...t.status === "completed" ? wrapped("grade", `${t.who} did the work. Anyone who had no hand in it may grade it, whoever a note names.`) : [],
   ...t.status === "completed" ? wrapped("check", `Your own cases go in a new file in this project. If you cannot check it: ldgr note ${t.id} "what stops you"`) : []
 ];
 function brief(st, id, asked) {
@@ -10841,7 +10843,8 @@ function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
   if (stuck(st, id)) return nextFor(st, id);
   const again = line.resolution === "retry" && t.status === "failed" && !mustWait(st, t).length;
-  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
+  const lesson = st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "lesson")) ? '\n      Could other work fail this way? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>' : "";
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>${lesson}` : `Learn. ${goOf(st)}`;
 }
 function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
@@ -15234,7 +15237,7 @@ ${POINTER}
 
 ${LEVELS} Pick a line it prints, then do what \`next:\` says.
 
-One agent does the work, another grades its proof.
+One agent finishes every step, then another grades it.
 
 ## How to work
 ${WORKING}

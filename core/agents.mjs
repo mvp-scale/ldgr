@@ -43,7 +43,7 @@ ${POINTER}
 
 ${LEVELS} Pick a line it prints, then do what \`next:\` says.
 
-One agent does the work, another grades its proof.
+One agent finishes every step, then another grades it.
 
 ## How to work
 ${WORKING}

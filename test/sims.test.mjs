@@ -25,6 +25,7 @@ test('a real run, rehearsed: bad work is failed, one agent is ended in the middl
   const cut = run.sessions.findIndex((s) => s.cut); assert.ok(cut > 0); assert.equal(run.sessions[cut].who, run.sessions[cut + 1].who, 'the same agent comes back'); assert.equal(run.sessions[cut].usd, null, 'what an ended session cost is not known, and not shown as 0');
   // In a terminal: the problem, the traps, a line for each agent as it ends, and what held.
   for (const say of [/THE PROBLEM\n[^]*THE WORK\n[^]*THE TRAPS[^]*RUN 1 OF 1/, /1 {2}ben {2}Grade {2}failed T1: right, it is broken/, /4 {2}eli {2}Do {5}began T2, then was cut off half way/, /5 {2}eli {2}Do {5}came back knowing nothing, and finished T2/, /HELD: everything below is so\n(?: {4}yes .*\n){7}/, /RESULT: 1 of 1 held/]) assert.match(said, say);
+  assert.match(said, /THE NAMES are agents[^]*A new name is a new agent[^]*ana, who handed in the broken T1, is part of the setup[^]*AGENT STEP +WHAT IT DID/);
   // The checks nobody may see are kept outside the project.
   assert.ok(!readdirSync(join(dir, 'run-1'), { recursive: true }).some((f) => /hidden|check\//.test(f)));
 });

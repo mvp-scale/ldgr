@@ -196,3 +196,22 @@ test('real agents: when two have looked at finished work and neither graded it, 
   p.ok('verdict', 'T1', '--result', 'pass', '--who', 'dee', '--evidence', 'test:a');
   assert.doesNotMatch(p.ok('go'), /looked/);
 });
+
+test('real agents: whoever holds the work is told that closing its steps and handing it in is theirs, not the grader\'s', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana');
+  assert.match(p.ok('brief', 'T1').replace(/\s+/g, ' '), /yours Whoever has it closes every step and types done, with their own test\. Only then does another agent grade it\. next: Do\./);
+  assert.match(readFileSync(join(p.dir, 'AGENTS.md'), 'utf8').replace(/\s+/g, ' '), /One agent finishes every step, then another grades it\./);
+  p.ok('step', 'T1', '2', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); assert.doesNotMatch(p.ok('brief', 'T1'), /^yours/m, 'only work in hand says so');
+});
+
+test('real agents: a note that names a grader keeps nobody else from grading, and the brief says who did the work', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'dee'); p.ok('done', 'T1', '--who', 'dee', '--evidence', 'test:a'); p.ok('note', 'T1', 'Both tests pass. Next: ben grades.', '--who', 'dee');
+  assert.match(p.ok('brief', 'T1').replace(/\s+/g, ' '), /grade dee did the work\. Anyone who had no hand in it may grade it, whoever a note names\. check Your own cases/);
+  p.ok('verdict', 'T1', '--result', 'pass', '--who', 'eli', '--evidence', 'test:b');
+});
+
+test('real agents: whoever writes why work failed is asked then for a lesson, while it is fresh', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
+  const said = p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'cy', '--evidence', 'test:b', 'each share is rounded alone');
+  assert.match(said, /next: Do\. Try again with a better idea: ldgr start T1 --who <you>\n +Could other work fail this way\? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>/);
+});

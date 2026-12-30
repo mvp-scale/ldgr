@@ -1001,9 +1001,11 @@ export function wrapped(label, text, most = LIMITS.text) {
 
 const touchRows = (t) => (t.touches.length ? wrapped('touches', t.touches.join(', '), LIMITS.field) : []);
 
-/** The latest notes; and, to whoever grades, where their own check goes: one outside the project cannot be named as proof. Who cannot
- *  check has something to type too, so the next one knows. */
+/** The latest notes; whose part comes next, since a note may say otherwise; and, to whoever grades, where their own check goes: one
+ *  outside the project cannot be named as proof. Who cannot check has something to type too, so the next one knows. */
 const lastRows = (t) => [...t.notes.slice(-3).flatMap((note) => wrapped('note', note)),
+  ...(t.status === 'in_progress' ? wrapped('yours', 'Whoever has it closes every step and types done, with their own test. Only then does another agent grade it.') : []),
+  ...(t.status === 'completed' ? wrapped('grade', `${t.who} did the work. Anyone who had no hand in it may grade it, whoever a note names.`) : []),
   ...(t.status === 'completed' ? wrapped('check', `Your own cases go in a new file in this project. If you cannot check it: ldgr note ${t.id} "what stops you"`) : [])];
 /** Everything an agent needs to start one task, nothing else. */
 export function brief(st, id, asked) {

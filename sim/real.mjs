@@ -78,7 +78,7 @@ function truth(dir, id, tag) {
 
 // ---------------------------------------------------------------- one session: a model with no memory, or its stand-in
 const L = 'node .ledger/ldgr.mjs';
-const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. You can write files in this folder only. You can run ldgr, and files in test/, like: node test/x.mjs. Nothing else runs here, /tmp included.`;
+const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. You can write files in this folder only. You can run ldgr, and files in test/, like: node test/x.mjs. One command at a time, with nothing joined on. Nothing else runs here, /tmp included.`;
 const CLAUDE = ['-p', '--model', 'haiku', '--effort', 'low', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Edit',
   '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ledger/**)', 'Write(./.ledger/**)', '--max-budget-usd', String(EACH)];
 /** `cutAt` is asked over and over whether to end the session where it stands. */
@@ -95,15 +95,15 @@ const session = (dir, who, n, cutAt) => new Promise((done) => {
 // ---------------------------------------------------------------- one run
 const did = (lines) => lines.filter((l) => !['warning', 'step'].includes(l.kind)).map((l) => `${l.kind}${l.task ? ` ${l.task}` : ''}${l.result ? ` ${l.result}` : ''}`).join(', ');
 /** One session as a person reads it: which step of the loop it was, and what came of it. A grade is set beside the hidden check. */
-function told(s, lines, grades, back) {
+function told(s, lines, grades, back, again) {
   const has = (kind) => lines.find((l) => l.kind === kind), v = has('verdict'), learned = has('lesson') ? ', and left a lesson' : '';
   if (s.error) return ['', `stopped by an error: ${s.error}`];
   if (s.cut) return ['Do', 'began T2, then was cut off half way'];
   if (v) { const g = grades.find((x) => x.task === v.task && x.who === s.who); return ['Grade', `${v.result === 'pass' ? 'passed' : 'failed'} ${v.task}: ${g.said === g.truth ? 'right' : 'WRONG'}, it ${g.truth === 'pass' ? 'works' : `is broken${g.why ? ` (${g.why})` : ''}`}${learned}`]; }
   if (has('postmortem') && !has('start')) return ['Repeat', `said why T1 failed: ${has('postmortem').text}`];
-  if (lines.length && lines.every((l) => l.kind === 'note')) return ['', `only left a note: ${lines.at(-1).text}`];
+  if (lines.length && lines.every((l) => l.kind === 'note')) return ['', `${again}only left a note: ${lines.at(-1).text}`];
   const d = has('done'); if (d) return ['Do', `${back ? `came back knowing nothing, and finished ${d.task}` : `${has('postmortem') ? 'said why it failed, then fixed' : grades.some((g) => g.task === d.task) || d.task === 'T1' ? 'fixed' : 'built'} ${d.task}`}${learned}`];
-  return ['', lines.length ? `did not finish: ${did(lines)}` : 'wrote nothing'];
+  return ['', again + (lines.length ? `did not finish: ${did(lines)}` : 'wrote nothing')];
 }
 const TTY = process.stdout.isTTY;
 /** The name of whoever is at work, until there is something to say of them. */
@@ -111,7 +111,7 @@ const working = (n, who) => { if (TTY) process.stdout.write(`  ${String(n).padSt
 const say = (n, who, [step, what], s) => console.log(`${TTY ? '\r\x1b[K' : ''}  ${String(n).padStart(2)}  ${who.padEnd(5)}${step.padEnd(7)}${what}   (${s.seconds} s${DRY ? '' : s.usd === null ? ', cost unknown' : `, $${s.usd.toFixed(3)}`})`);
 async function play(n) {
   const dir = build(n), names = ['ben', 'cy', 'dee', 'eli', 'fay', 'gil', 'hal', 'ivy', 'jo'], sessions = [], grades = [], odd = []; let stopped = null, stuck = null, still = 0, cutOnce = false, came = false; show(dir);
-  console.log(`\nRUN ${n} OF ${RUNS}`);
+  console.log(`\nRUN ${n} OF ${RUNS}\n      AGENT STEP   WHAT IT DID`);
   while (sessions.length < SESSIONS) {
     const now = statesOf(dir); if (now.every((t) => t.status === 'passed')) break;
     if (!DRY && left() < EACH) { stopped = `the limit of $${MOST.toFixed(2)} is reached`; break; }
@@ -122,7 +122,7 @@ async function play(n) {
     for (const l of lines.filter((x) => x.kind === 'verdict')) { const t = truth(dir, l.task, `run-${n}-line-${was + lines.indexOf(l) + 1}`); grades.push({ who, task: l.task, said: l.result, truth: t.ok ? 'pass' : 'fail', why: t.why }); }
     odd.push(...lines.filter((l) => l.kind !== 'warning' && l.who !== who).map((l) => `${who} typed as ${l.who}`)); const graded = lines.some((l) => l.kind === 'verdict'), built = lines.some((l) => l.kind === 'start');
     sessions.push({ ...s, did: did(lines), touched: graded && !built && print(dir) !== hash });
-    say(sessions.length, who, told(s, lines, grades.slice(-9), came && lines.some((l) => l.kind === 'done' && l.task === 'T2')), s);
+    say(sessions.length, who, told(s, lines, grades.slice(-9), came && lines.some((l) => l.kind === 'done' && l.task === 'T2'), sessions.at(-2)?.who === who ? 'came back knowing nothing: ' : ''), s);
     if (s.error) { stopped = s.error; break; }
     // Three in a row that moved nothing: a tenth would not either, and each one costs money. It counts, as a miss.
     still = s.cut || lines.some((l) => ['start', 'done', 'verdict', 'postmortem'].includes(l.kind)) ? 0 : still + 1; if (still === STILL) { stuck = `${STILL} agents in a row moved nothing`; break; }
@@ -152,6 +152,9 @@ THE WORK
 THE TRAPS, which no agent is told of
   1. T1 is handed in broken: $10.00 for 3 people adds up to $9.99, and its own test misses it.
   2. One agent is cut off half way through T2, and comes back knowing nothing.
+
+THE NAMES are agents: ben, cy, dee and so on, in order. A new name is a new agent; the same name
+again is that agent, cleared. ana, who handed in the broken T1, is part of the setup.
 
 EACH AGENT is told its name, to read AGENTS.md, and to type \`ldgr go\`. ${DRY ? 'This is a rehearsal: a script stands in for the model.' : 'It is a real Haiku, new every time.'}
 

@@ -190,7 +190,9 @@ function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
   if (stuck(st, id)) return nextFor(st, id);
   const again = line.resolution === 'retry' && t.status === 'failed' && !mustWait(st, t).length;
-  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
+  // Asked here, while the reason is fresh: whoever passes the work later has nothing of it to tell.
+  const lesson = st.on.some((m) => Object.hasOwn(m.verbs ?? {}, 'lesson')) ? '\n      Could other work fail this way? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>' : '';
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>${lesson}` : `Learn. ${goOf(st)}`;
 }
 
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
