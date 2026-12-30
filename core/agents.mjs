@@ -30,7 +30,7 @@ const LEVELS = '`go` shows where things stand: `ldgr go --who <you>` for your ow
 const WORKING = `- A choice that touches a goal, the stack or another package's files, or no clear pass rule? Start the task and \`block\` it with the question. Any other choice: one \`note\`.
 - Before you stop: \`note\` what is done and what is next. What was never written cannot be listed.
 - After a fail, change the idea, not the pass rule.
-- Checking? Run it yourself on cases the author did not use. Fail a proof that does not answer the question.
+- Checking? In a new file here, run cases the author did not use. Fail a proof that does not answer the question.
 - Paid work: record what it cost, or say you do not know.`;
 
 export const AGENTS = 'AGENTS.md';

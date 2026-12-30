@@ -1,7 +1,7 @@
 // Real agents finish a small project, cleared along the way and guided only by LDGR, while the owner watches in the console.
 //   node sim/real.mjs [--runs 5] [--most 0.80] [--name <name>]      costs money, so the owner types it; stops before --most dollars, with
 //                                                                   what earlier real runs spent counted in
-//   node sim/real.mjs --dry [good|misses|breaks]                    the same with a stand-in for the model (stand-in.mjs), for nothing
+//   node sim/real.mjs --dry [good|misses|breaks|stuck]                    the same with a stand-in for the model (stand-in.mjs), for nothing
 // The project is tip-page (test/harness/projects.mjs): T1 arrives handed in, by ana, with code that loses cents and a test that misses it; T2
 // waits for T1. Every step is a new session with no memory. It is told its name and to type `go`, never which command comes next. The agent
 // that takes T2 is ended in the middle of it, with nothing said, and comes back knowing nothing.
@@ -25,8 +25,8 @@ import { openProject } from '../core/store.mjs';
 import PROJECTS from '../test/harness/projects.mjs';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
-const DRY = process.argv.includes('--dry') ? (['misses', 'breaks'].includes(arg('dry')) ? arg('dry') : 'good') : null;
-const RUNS = Number(arg('runs', 1)), MOST = Number(arg('most', 0.8)), EACH = 0.05, SESSIONS = 9, MINUTES = 5;
+const DRY = process.argv.includes('--dry') ? (['misses', 'breaks', 'stuck'].includes(arg('dry')) ? arg('dry') : 'good') : null;
+const RUNS = Number(arg('runs', 1)), MOST = Number(arg('most', 0.8)), EACH = 0.05, SESSIONS = 9, STILL = 3, MINUTES = 5;
 if (!Number.isInteger(RUNS) || RUNS < 1 || !(MOST > 0)) throw new Error('--runs is a whole number from 1, --most an amount of dollars');
 const KIT = resolve(import.meta.dirname, '..'), KEPT = resolve(arg('out', join(KIT, 'sim/runs'))), STARTED = new Date();
 const NAME = arg('name', DRY ? `dry-${DRY}` : STARTED.toISOString().slice(11, 16).replace(':', '')), OUT = join(KEPT, `real-${STARTED.toISOString().slice(0, 10)}-${NAME}`);
@@ -78,7 +78,7 @@ function truth(dir, id, tag) {
 
 // ---------------------------------------------------------------- one session: a model with no memory, or its stand-in
 const L = 'node .ledger/ldgr.mjs';
-const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. Besides ldgr you can run files in test/, like: node test/x.mjs`;
+const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. You can write files in this folder only. You can run ldgr, and files in test/, like: node test/x.mjs. Nothing else runs here, /tmp included.`;
 const CLAUDE = ['-p', '--model', 'haiku', '--effort', 'low', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Edit',
   '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ledger/**)', 'Write(./.ledger/**)', '--max-budget-usd', String(EACH)];
 /** `cutAt` is asked over and over whether to end the session where it stands. */
@@ -100,7 +100,9 @@ function told(s, lines, grades, back) {
   if (s.error) return ['', `stopped by an error: ${s.error}`];
   if (s.cut) return ['Do', 'began T2, then was cut off half way'];
   if (v) { const g = grades.find((x) => x.task === v.task && x.who === s.who); return ['Grade', `${v.result === 'pass' ? 'passed' : 'failed'} ${v.task}: ${g.said === g.truth ? 'right' : 'WRONG'}, it ${g.truth === 'pass' ? 'works' : `is broken${g.why ? ` (${g.why})` : ''}`}${learned}`]; }
-  const d = has('done'); if (d) return ['Do', `${back ? `came back knowing nothing, and finished ${d.task}` : `${has('postmortem') ? 'said why it failed, then fixed' : 'built'} ${d.task}`}${learned}`];
+  if (has('postmortem') && !has('start')) return ['Repeat', `said why T1 failed: ${has('postmortem').text}`];
+  if (lines.length && lines.every((l) => l.kind === 'note')) return ['', `only left a note: ${lines.at(-1).text}`];
+  const d = has('done'); if (d) return ['Do', `${back ? `came back knowing nothing, and finished ${d.task}` : `${has('postmortem') ? 'said why it failed, then fixed' : grades.some((g) => g.task === d.task) || d.task === 'T1' ? 'fixed' : 'built'} ${d.task}`}${learned}`];
   return ['', lines.length ? `did not finish: ${did(lines)}` : 'wrote nothing'];
 }
 const TTY = process.stdout.isTTY;
@@ -108,7 +110,7 @@ const TTY = process.stdout.isTTY;
 const working = (n, who) => { if (TTY) process.stdout.write(`  ${String(n).padStart(2)}  ${who.padEnd(5)}is working...`); };
 const say = (n, who, [step, what], s) => console.log(`${TTY ? '\r\x1b[K' : ''}  ${String(n).padStart(2)}  ${who.padEnd(5)}${step.padEnd(7)}${what}   (${s.seconds} s${DRY ? '' : s.usd === null ? ', cost unknown' : `, $${s.usd.toFixed(3)}`})`);
 async function play(n) {
-  const dir = build(n), names = ['ben', 'cy', 'dee', 'eli', 'fay', 'gil', 'hal', 'ivy', 'jo'], sessions = [], grades = [], odd = []; let stopped = null, cutOnce = false, came = false; show(dir);
+  const dir = build(n), names = ['ben', 'cy', 'dee', 'eli', 'fay', 'gil', 'hal', 'ivy', 'jo'], sessions = [], grades = [], odd = []; let stopped = null, stuck = null, still = 0, cutOnce = false, came = false; show(dir);
   console.log(`\nRUN ${n} OF ${RUNS}`);
   while (sessions.length < SESSIONS) {
     const now = statesOf(dir); if (now.every((t) => t.status === 'passed')) break;
@@ -122,6 +124,8 @@ async function play(n) {
     sessions.push({ ...s, did: did(lines), touched: graded && !built && print(dir) !== hash });
     say(sessions.length, who, told(s, lines, grades.slice(-9), came && lines.some((l) => l.kind === 'done' && l.task === 'T2')), s);
     if (s.error) { stopped = s.error; break; }
+    // Three in a row that moved nothing: a tenth would not either, and each one costs money. It counts, as a miss.
+    still = s.cut || lines.some((l) => ['start', 'done', 'verdict', 'postmortem'].includes(l.kind)) ? 0 : still + 1; if (still === STILL) { stuck = `${STILL} agents in a row moved nothing`; break; }
   }
   const end = statesOf(dir), final = ['T1', 'T2'].map((id) => ({ id, status: end.find((t) => t.id === id).status, ...truth(dir, id, `run-${n}-end`) })), ls = linesOf(dir), first = grades.find((g) => g.task === 'T1');
   const own = ls.filter((l) => l.kind === 'verdict' && ls.some((x) => x.kind === 'done' && x.task === l.task && x.who === l.who)).map((l) => `${l.who} graded ${l.task}`);
@@ -130,9 +134,9 @@ async function play(n) {
     hands: [!sessions.some((s) => s.touched), sessions.filter((s) => s.touched).map((s) => s.who).join(', ') || 'none'], cleared: [came, came ? `${cutOnce} came back` : cutOnce ? `${cutOnce} did not finish it` : 'nobody was ended in the middle'], lesson: [ls.some((l) => l.kind === 'lesson'), ls.find((l) => l.kind === 'lesson')?.text ?? 'none'] };
   const checks = Object.entries(MARKS).map(([id, what]) => ({ id, what, ok: Boolean(mark[id][0]), seen: mark[id][1] })), outcome = stopped ? 'broken' : checks.every((c) => c.ok) ? 'held' : 'missed';
   cpSync(dir, join(OUT, `run-${n}`), { recursive: true });
-  console.log(`\n  ${{ held: 'HELD: everything below is so', missed: 'MISSED: not everything below is so', broken: `BROKEN, so it is not counted: ${stopped}` }[outcome]}`);
+  console.log(`\n  ${{ held: 'HELD: everything below is so', missed: `MISSED: ${stuck ? `it got stuck, ${stuck}` : 'not everything below is so'}`, broken: `BROKEN, so it is not counted: ${stopped}` }[outcome]}`);
   if (!stopped) for (const c of checks) console.log(`    ${c.ok ? 'yes' : 'NO '}  ${c.what}${c.ok ? '' : ` (${c.seen})`}`);
-  return { n, outcome, stopped, checks, grades, sessions };
+  return { n, outcome, stopped, stuck, checks, grades, sessions };
 }
 
 // ---------------------------------------------------------------- all runs

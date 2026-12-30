@@ -29,6 +29,8 @@ const sign = (name, id, fact, more = {}) => ({ sign: name, id, fact, type: 'Late
 function read(f, l) {
   if (l.kind === 'warning') { f.disordered ||= l.rule === 'step-order'; return; }
   if (l.kind === 'done') f.doneAt = l.ts;
+  // Somebody else's words on finished work: they looked at it and did not grade it.
+  if (l.kind === 'note' && f.doneAt && normWho(l.who) !== f.who) f.looked.add(normWho(l.who));
   if (normWho(l.who) !== f.who) return;
   f.wrote = true;
   if (l.kind === 'step') Object.assign(f, { stepAt: l.ts, unsure: l.sure === 'low' ? l.step : null });
@@ -44,7 +46,7 @@ const underWay = (t) => ['in_progress', 'completed'].includes(t.status);
 function sinceStarts(st) {
   const by = new Map(), live = new Set(Object.values(st.tasks).filter(underWay).map((t) => t.id));
   for (const l of st.lines.values()) {
-    if (l.kind === 'start' && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false });
+    if (l.kind === 'start' && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false, looked: new Set() });
     else if (by.has(l.task)) read(by.get(l.task), l);
     // A decision names no task: it is its writer's, on whatever that writer holds.
     else if (onItsOwn(l)) for (const f of by.values()) if (f.who === normWho(l.who)) f.decided = l.decision;
@@ -121,6 +123,8 @@ function doneSign(st, t, { record, n, now }) {
   const claim = (fact, verb = 'Check') => sign('claiming_done', t.id, fact, { type: 'Grade', over: ['grade'], verb });
   const lost = st.root && missingProof(st.root, t.evidence);
   if (lost) return claim(`${t.id} is done, but ${cut(`${lost.type}:${lost.ref}`, 30)} is not there`);
+  const looked = record.get(t.id)?.looked.size ?? 0;
+  if (looked >= 2) return claim(`${t.id}, ${looked} agents looked and none graded it`, 'Read');
   if (t.step < t.steps.length) return claim(`${t.id} is done with ${t.steps.length - t.step} of ${t.steps.length} steps open`);
   const waited = minutes(record.get(t.id)?.doneAt ?? t.lastTs, now);
   return waited >= n.claiming_done ? claim(`${t.id} is done, not graded for ${span(waited)}`, 'Grade') : null;

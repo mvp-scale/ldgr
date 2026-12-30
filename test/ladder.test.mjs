@@ -177,3 +177,22 @@ test('rung 6: a brief carries the newest five decisions of its area, says how ma
   assert.match(p.ok('brief', 'T1'), /Settled again on 1\n +New since the start, in place of D1/);
   assert.match(p.no('brief', 'nowhere'), /no task "nowhere"/);
 });
+
+test('real agents: a grader is told where its own cases go, and what to type when it cannot check', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  assert.match(readFileSync(join(p.dir, 'AGENTS.md'), 'utf8'), /Checking\? In a new file here, run cases the author did not use\./);
+  const said = p.ok('brief', 'T1');
+  assert.match(said.replace(/\s+/g, ' '), /check Your own cases go in a new file in this project\. If you cannot check it: ldgr note T1 "what stops you" next: Grade\./);
+  const q = project(t); q.task(); assert.doesNotMatch(q.ok('brief', 'T1'), /Your own cases/, 'only finished work says so');
+  p.ok('note', 'T1', 'what stops you: no shell here', '--who', 'ben');
+});
+
+test('real agents: when two have looked at finished work and neither graded it, the lead is told at once', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('note', 'T1', 'half way', '--who', 'zed'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  p.ok('note', 'T1', 'handed in', '--who', 'ana'); p.ok('note', 'T1', 'I may not run it', '--who', 'ben'); p.ok('note', 'T1', 'still not', '--who', 'ben');
+  assert.doesNotMatch(p.ok('go'), /looked/, 'one agent, or words from before it was done, is no sign');
+  p.ok('note', 'T1', 'nor may I', '--who', 'cy');
+  assert.match(p.ok('go'), /Claiming done: T1, 2 agents looked and none graded it/);
+  p.ok('verdict', 'T1', '--result', 'pass', '--who', 'dee', '--evidence', 'test:a');
+  assert.doesNotMatch(p.ok('go'), /looked/);
+});

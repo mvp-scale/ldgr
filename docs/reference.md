@@ -110,7 +110,7 @@ With the `watch` module on (it is, when agents run here), trouble with an agent 
 | In isolation | work in hand and nothing written since it was taken | what happens between two lines |
 | Deciding alone | a step closed `--sure low` with no question after; a decision written mid-task; with a program, many tool calls and no note | a choice nobody wrote down |
 | Drifting | no step closed for a while; a step closed out of order; with a program, a file changed that the task's `--touches` does not name | whether the work serves its goal: only the grade says |
-| Claiming done | done and not graded; steps still open; a `test:` or `file:` proof that is gone; a `verify-all` that no longer gives the claim | a proof that exists and proves nothing |
+| Claiming done | done and not graded; two agents looked and neither graded it; steps still open; a `test:` or `file:` proof that is gone; a `verify-all` that no longer gives the claim | a proof that exists and proves nothing |
 | Repeating | failed twice the same way; two tasks of a wave failed from one cause; a fail whose words name the tag of a lesson the brief held | a mistake that passes its grade |
 
 With no hooks only ledger lines are known, and a sign then says `line` where it would say `word`. A changed file is seen only where Claude Code's own edit tools changed it (`Edit`, `Write`, `NotebookEdit`), not where a command did; if the program's format changes, that sign says nothing. A `handoff` as the holder's last line passes the work on, so nobody is said to have gone quiet. A task carries one sign of lost time at most. Each sign has one number in the contract's `rules/ledger.yaml`; a contract without them uses these:

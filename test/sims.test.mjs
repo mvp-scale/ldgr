@@ -42,6 +42,12 @@ test('a session that ends in an error makes the run broken: not counted, for or 
   assert.match(said, /0 of 0 held, 1 broken and not counted/);
 });
 
+test('agents that move nothing are stopped after three, and it counts as a miss', (t) => {
+  const { code, said, kept } = rehearse(t, 'stuck'), [run] = kept.runs;
+  assert.equal(code, 1); assert.deepEqual([run.outcome, run.sessions.length, kept.counted], ['missed', 3, 1]);
+  assert.match(said, /only left a note: ben could not run a check/); assert.match(said, /MISSED: it got stuck, 3 agents in a row moved nothing/);
+});
+
 // ---------- one shape for every result ----------
 
 function runs(t, kept) {

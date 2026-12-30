@@ -1090,6 +1090,10 @@ function wrapped(label, text2, most = LIMITS.text) {
   return out.map((s, i) => `${(i ? "" : label).padEnd(9)}${s}`);
 }
 var touchRows = (t) => t.touches.length ? wrapped("touches", t.touches.join(", "), LIMITS.field) : [];
+var lastRows = (t) => [
+  ...t.notes.slice(-3).flatMap((note2) => wrapped("note", note2)),
+  ...t.status === "completed" ? wrapped("check", `Your own cases go in a new file in this project. If you cannot check it: ldgr note ${t.id} "what stops you"`) : []
+];
 function brief(st, id, asked) {
   const t = st.tasks[id];
   if (!t) bad("unknown-task", `no task "${id}"`, "run ldgr ready to see task ids");
@@ -1121,7 +1125,7 @@ function brief(st, id, asked) {
     const proof = d.status === "open" ? null : d.evidence[0];
     out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${stateSaid(stateNow(st, d))}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
   });
-  for (const note2 of t.notes.slice(-3)) out.push(...wrapped("note", note2));
+  out.push(...lastRows(t));
   return out.join("\n");
 }
 
@@ -13982,6 +13986,7 @@ function read4(f, l) {
     return;
   }
   if (l.kind === "done") f.doneAt = l.ts;
+  if (l.kind === "note" && f.doneAt && normWho(l.who) !== f.who) f.looked.add(normWho(l.who));
   if (normWho(l.who) !== f.who) return;
   f.wrote = true;
   if (l.kind === "step") Object.assign(f, { stepAt: l.ts, unsure: l.sure === "low" ? l.step : null });
@@ -13992,7 +13997,7 @@ var underWay2 = (t) => ["in_progress", "completed"].includes(t.status);
 function sinceStarts(st) {
   const by = /* @__PURE__ */ new Map(), live = new Set(Object.values(st.tasks).filter(underWay2).map((t) => t.id));
   for (const l of st.lines.values()) {
-    if (l.kind === "start" && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false });
+    if (l.kind === "start" && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false, looked: /* @__PURE__ */ new Set() });
     else if (by.has(l.task)) read4(by.get(l.task), l);
     else if (onItsOwn(l)) {
       for (const f of by.values()) if (f.who === normWho(l.who)) f.decided = l.decision;
@@ -14066,6 +14071,8 @@ function doneSign(st, t, { record: record5, n, now: now2 }) {
   const claim = (fact, verb = "Check") => sign3("claiming_done", t.id, fact, { type: "Grade", over: ["grade"], verb });
   const lost = st.root && missingProof(st.root, t.evidence);
   if (lost) return claim(`${t.id} is done, but ${cut2(`${lost.type}:${lost.ref}`, 30)} is not there`);
+  const looked = record5.get(t.id)?.looked.size ?? 0;
+  if (looked >= 2) return claim(`${t.id}, ${looked} agents looked and none graded it`, "Read");
   if (t.step < t.steps.length) return claim(`${t.id} is done with ${t.steps.length - t.step} of ${t.steps.length} steps open`);
   const waited = minutes2(record5.get(t.id)?.doneAt ?? t.lastTs, now2);
   return waited >= n.claiming_done ? claim(`${t.id} is done, not graded for ${span(waited)}`, "Grade") : null;
@@ -15217,7 +15224,7 @@ var LEVELS = "`go` shows where things stand: `ldgr go --who <you>` for your own 
 var WORKING = `- A choice that touches a goal, the stack or another package's files, or no clear pass rule? Start the task and \`block\` it with the question. Any other choice: one \`note\`.
 - Before you stop: \`note\` what is done and what is next. What was never written cannot be listed.
 - After a fail, change the idea, not the pass rule.
-- Checking? Run it yourself on cases the author did not use. Fail a proof that does not answer the question.
+- Checking? In a new file here, run cases the author did not use. Fail a proof that does not answer the question.
 - Paid work: record what it cost, or say you do not know.`;
 var AGENTS = "AGENTS.md";
 var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;

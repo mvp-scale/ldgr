@@ -1,6 +1,7 @@
-// Stands in for the model in a rehearsal of real.mjs, so that the whole chain can be tried for nothing: node stand-in.mjs <good|misses|breaks> <session>
+// Stands in for the model in a rehearsal of real.mjs, so that the whole chain can be tried for nothing: node stand-in.mjs <good|misses|breaks|stuck> <session>
 // It reads the same prompt, types only what the screens offer, and answers in the same form as `claude -p --output-format json`.
 //   good     a careful agent      misses   a grader that passes whatever it is given      breaks   its second session ends in an error
+//   stuck    a grader that leaves a note and never grades
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -23,6 +24,7 @@ async function finish(id) {
   for (const s of open) type('step', id, String(s)); type('done', id, '--evidence', `test:test/${id}.test.mjs`);
 }
 if (held) await finish(held);
+else if (grade && mode === 'stuck') type('note', grade, `${who} could not run a check`);
 else if (grade) {
   type('brief', grade); const ok = run(`test/${grade}.${who}.mjs`, CASES[grade]) || mode === 'misses';
   type('verdict', grade, '--result', ok ? 'pass' : 'fail', '--evidence', `test:test/${grade}.${who}.mjs`); if (ok) type('lesson', 'Try a bill that does not divide evenly', '--pattern', 'rounding');
