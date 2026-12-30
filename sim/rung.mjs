@@ -21,7 +21,10 @@ export function rung(n, title) {
   const sentences = () => { const l = linesOf(DIR); if (l.length !== sent[0]) sent = [l.length, sentencesOf(l)]; return sent[1]; };
   // With --moments <folder> every so many moves are saved for a small model to answer (rung-8.mjs).
   const saved = arg('moments', '') ? moments(join(arg('moments', ''), `rung-${n}`)) : null, every = Number(arg('every', 1)); let due = 0, last = {};
-  const save = (who, a) => { const p = last[who]; if (!saved || !p || !factFor(a[0], a) || (a[0] === 'brief' && p.verb !== 'go') || due++ % every) return; moment(saved, { dir: DIR, rung: n, who, screen: p.out, want: a, fact: factFor(a[0], a), clock: T.clock }); };
+  // Only a fair question is saved: the screen it was read from offers this very command, and it is that screen's turn (a task is begun after
+  // its brief, not after it was filed).
+  const AFTER = { brief: ['go', 'task'], start: ['brief'], done: ['start', 'step'], verdict: ['brief', 'go'], task: ['go'], postmortem: ['go', 'brief'] };
+  const save = (who, a) => { const p = last[who], id = /^T\d+$/.test(a[1] ?? '') && a[0] !== 'task' ? ` ${a[1]}` : ''; if (!saved || !p || !AFTER[a[0]]?.includes(p.verb) || !new RegExp(`ldgr ${a[0]}${id}\\b`).test(p.out) || due++ % every) return; moment(saved, { dir: DIR, rung: n, who, cmd: p.cmd, screen: p.out, want: a, fact: factFor(a[0], a), clock: T.clock }); };
   const T = {
     DIR, SIDE, calls, checks,
     /** How far on the project's clock is, in ms: a pause is played by moving it. */
@@ -34,7 +37,7 @@ export function rung(n, title) {
     who(id, fresh) { return (sessions[id] = !fresh && sessions[id] ? sessions[id] : newSession(id, ++n_)); },
     /** One command by one agent, counted; a refusal ends the run, unless it is what is looked for. */
     type(who, a, { mayFail } = {}) {
-      save(who, a); const r = exec(BIN(DIR), a, { cwd: DIR, clock: T.clock }); last[who] = { verb: a[0], out: r.out };
+      save(who, a); const r = exec(BIN(DIR), a, { cwd: DIR, clock: T.clock }); last[who] = { verb: a[0], cmd: `ldgr ${quote(a)}`, out: r.out };
       keep(calls, { n: calls.length + 1, who, verb: a[0], cmd: `ldgr ${quote(a)}`, ok: r.ok, ms: Math.round(r.ms), out: r.out }, T.who(who), sentences());
       if (!r.ok && !mayFail) throw new Error(`refused: ${quote(a)}\n${r.out}`);
       return r.out;
@@ -45,7 +48,7 @@ export function rung(n, title) {
       if (!line) throw new Error(`${who} was not shown ldgr ${start} in:\n${printed}`);
       let c = line.replace(/, then .*/, '').replaceAll('<you>', who); for (const [a, b] of Object.entries(fill)) c = c.replace(a, () => b);
       if (/<[^>]+>|pass\|fail/.test(c)) throw new Error(`blanks left in: ${c}`);
-      last[who] = { verb: 'go', out: printed };
+      const from = calls.findLast((x) => x.out === printed && x.who === who); last[who] = from ? { verb: from.verb, cmd: from.cmd, out: printed } : null;
       return T.type(who, [...words(c).slice(1), ...more]);
     },
     /** The script's own look, counted for nobody. */
