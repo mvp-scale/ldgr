@@ -316,10 +316,31 @@ function decisionRows(st) {
   return held.length ? held.map((d) => `  ${d.id} ${cut(built(d) + d.text)}`) : ['  none'];
 }
 const WAVE_STATE = { open: 'open', completed: 'complete', closed: 'closed' };
-const waveRows = (st, only) => Object.keys(st.waves).filter((w) => !only || w === only)
-  .map((w) => `  ${w} ${cut(st.waves[w].title, 30)} (${WAVE_STATE[waveStatus(st, w)]}): ${countsOf(st, tasksOf(st).filter((t) => t.wave === w))}`);
+const waveLine = (st, w) => `  ${w} ${cut(st.waves[w].title, 30)} (${WAVE_STATE[waveStatus(st, w)]}): ${countsOf(st, tasksOf(st).filter((t) => t.wave === w))}`;
+/** How many closed waves are listed: a year of them would push the open one off the screen. */
+const CLOSED_LISTED = 3;
+/** The waves still open, then the latest that closed, and how many came before. */
+function waveRows(st, only) {
+  if (only) return [waveLine(st, only)];
+  const all = Object.keys(st.waves), closed = all.filter((w) => st.waves[w].closed).reverse(), before = closed.slice(CLOSED_LISTED);
+  return [...all.filter((w) => !st.waves[w].closed), ...closed.slice(0, CLOSED_LISTED)].map((w) => waveLine(st, w))
+    .concat(before.length ? [`  ${before.length} closed before these; one of them: ldgr go ${before[0]}`] : []);
+}
+
+/** A closed wave, as a summary: what it was for, how it went, what was learned, and what a module says it took. Worked out from its lines
+ *  each time, so nothing is archived; today's plan is no part of it. */
+function closedParts(st, ctx) {
+  const w = st.waves[ctx.wave], end = st.ceremonies.find((c) => c.ceremony === w.closedBy), tasks = tasksOf(st).filter((t) => t.wave === w.id);
+  const passed = tasks.filter((t) => t.status === 'passed'), dropped = tasks.filter((t) => t.status === 'dropped').length;
+  const went = `${passed.length} of ${tasks.length - dropped} passed, ${passed.filter((t) => !t.fails).length} first time${dropped ? `, ${dropped} dropped` : ''}`;
+  const rows = [...(w.goal ? [`  for: ${w.goal}`] : []), `  went: ${went}`, ...(end?.text ? [`  learned: ${end.text}`] : [])];
+  // Of what the modules say, only what is about this wave.
+  const took = saidBy(st, ctx).spend ?? [], at = took.findIndex((l) => l.includes(` ${w.id}:`));
+  return [...part(1, `${w.id} ${w.title} (closed${end ? ` ${String(end.ts).slice(0, 10)}` : ''})`, rows), ...(at < 0 ? [] : sections(2, took.slice(at)))];
+}
 
 function plannerParts(st, ctx) {
+  if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
   const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
   const open = tasksOf(st).filter((t) => isOpen(t) && (!ctx.wave || t.wave === ctx.wave));
   return [

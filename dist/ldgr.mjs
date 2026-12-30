@@ -8922,7 +8922,12 @@ export default (S, ui) => (!on(S, 'journey') || (!arr(mod(S, 'journey').stages).
 `,
   "pages/lessons.js": `// Lessons: why work failed, what keeps coming back, and what was learned. A failure is the core's own record, so it shows with the
 // knowledge module off; patterns and lessons need it on.
-import { E, arr, obj, num, short, ago, stamp, on, mod, std, inForce, locked, newest, taskLink, practiceLink, evidenceLink, controls, card, table, empty, plural, badge, cmd, REPLACE, replaceWith, rowId, at, HINT } from '../lib.js';
+import { E, arr, obj, num, short, ago, stamp, on, mod, std, inForce, locked, newest, taskLink, practiceLink, evidenceLink, controls, card, fold, table, empty, plural, badge, cmd, REPLACE, replaceWith, rowId, at, HINT } from '../lib.js';
+
+/** The newest lessons shown as they are; the older ones are folded, still in the page and still found by their address. */
+const SHOWN = 12, FAILED_SHOWN = 5;
+/** A few ids, and how many more. */
+const few = (ids) => (ids.length > 6 ? \`\${ids.slice(0, 5).join(', ')} and \${ids.length - 5} more\` : ids.join(', '));
 
 /** Every failed verdict: what was not met, the practice it broke, and the reason once someone has given it. */
 function failed(S, ui) {
@@ -8933,7 +8938,9 @@ function failed(S, ui) {
     const broke = arr(f.broke).map((id) => \`<div>\${practiceLink(S, id)} \${E(practices.find((p) => p?.id === id)?.text)}</div>\`).join('');
     return \`<tr><td>\${f.task ? \`<b>\${taskLink(S, f.task)}</b>\` : '—'}\${title_ ? \`<div class="small">\${E(short(title_, 40))}</div>\` : ''}</td><td class="wrap">\${E(f.text)}\${arr(f.unmet).map((u) => \`<div class="small">\${E(u)}</div>\`).join('')}\${proof ? \`<div class="small">\${proof}</div>\` : ''}</td><td class="wrap">\${broke || '—'}</td><td class="wrap">\${b ? \`\${E(b.text)}\${b.cause || b.resolution ? \`<div class="small">\${[b.cause, b.resolution].filter(Boolean).map((x) => \`<span class="chip">\${E(x)}</span>\`).join('')}</div>\` : ''}\` : '<span class="faint">not explained yet</span>'}</td><td class="small nw" title="\${E(stamp(f.ts))}">\${f.who ? \`\${E(f.who)} · \` : ''}\${E(ago(f.ts, ui.now))}</td></tr>\`;
   });
-  return card('Why work failed', table(['Task', 'What failed', 'Practice broken', 'Why', 'Verdict'], rows));
+  const heads = ['Task', 'What failed', 'Practice broken', 'Why', 'Verdict'], older = rows.slice(FAILED_SHOWN);
+  return card('Why work failed', table(heads, rows.slice(0, FAILED_SHOWN)))
+    + (older.length ? fold(ui, 'lessons.failed', 'Older failures', plural(older.length, 'failure'), table(heads, older), false) : '');
 }
 
 export default function lessons(S, ui) {
@@ -8947,11 +8954,13 @@ export default function lessons(S, ui) {
   const held = on(S, 'standards'), due = held ? patterns.filter((p) => num(p.count) > 1 && !list.some((l) => l.pattern === p.pattern && became.has(l.id))) : [];
   const pat = patterns.length ? card(\`Patterns · \${patterns.length}\`, table(['Pattern', 'Lessons', 'Latest', ...(held ? ['Practice'] : [])], patterns.map((p) => {
     const mine = list.filter((l) => l.pattern === p.pattern), done = mine.map(acted).filter(Boolean);
-    return \`<tr><td><span class="chip">\${E(p.pattern)}</span></td><td class="num">\${num(p.count)}\${mine.length ? ' · ' + mine.map((l) => E(l.id)).join(', ') : ''}</td><td class="wrap">\${mine[0] ? E(mine[0].text) : '—'}</td>\${held ? \`<td class="nw">\${done.join(', ') || (due.includes(p) ? badge('warn', 'not a practice yet') : '—')}</td>\` : ''}</tr>\`;
+    return \`<tr><td><span class="chip">\${E(p.pattern)}</span></td><td class="num">\${num(p.count)}\${mine.length ? ' · ' + E(few(mine.map((l) => l.id))) : ''}</td><td class="wrap">\${mine[0] ? E(mine[0].text) : '—'}</td>\${held ? \`<td class="nw">\${done.join(', ') || (due.includes(p) ? badge('warn', 'not a practice yet') : '—')}</td>\` : ''}</tr>\`;
   })) + (due.length && !locked(S) ? \`<div class="small foot-note">What keeps coming back is worth holding every task to. Give it a check: \${cmd(HINT.practice)}</div>\` : '')) : '';
-  const cards = list.map((l) => \`<div class="card lesson\${l.superseded ? ' superseded' : ''}"\${at(l.id, ui.open)}><div class="small">\${[rowId('lessons', l.id, ui), l.scope ? E(l.scope) : '', l.pattern ? \`<span class="chip">\${E(l.pattern)}</span>\` : '', \`<span title="\${E(stamp(l.ts))}">\${E(ago(l.ts, ui.now))}</span>\`, acted(l), l.superseded ? (l.replaced_by ? \`replaced by \${E(l.replaced_by)}\` : 'superseded') : ''].filter(Boolean).join(' · ')}</div><div class="body">\${E(l.text)}</div>\${l.superseded ? '' : replaceWith(ui, l.id, REPLACE.lesson(S, l))}</div>\`).join('');
+  const drawn = (l) => \`<div class="card lesson\${l.superseded ? ' superseded' : ''}"\${at(l.id, ui.open)}><div class="small">\${[rowId('lessons', l.id, ui), l.scope ? E(l.scope) : '', l.pattern ? \`<span class="chip">\${E(l.pattern)}</span>\` : '', \`<span title="\${E(stamp(l.ts))}">\${E(ago(l.ts, ui.now))}</span>\`, acted(l), l.superseded ? (l.replaced_by ? \`replaced by \${E(l.replaced_by)}\` : 'superseded') : ''].filter(Boolean).join(' · ')}</div><div class="body">\${E(l.text)}</div>\${l.superseded ? '' : replaceWith(ui, l.id, REPLACE.lesson(S, l))}</div>\`, grid = (some) => \`<div class="grid thirds">\${some.map(drawn).join('')}</div>\`;
+  const top = list.slice(0, SHOWN), older = list.slice(SHOWN);
+  const rest = older.length ? fold(ui, 'lessons.older', 'Older lessons', plural(older.length, 'lesson'), grid(older), older.some((l) => l.id === ui.open)) : '';
   return controls(list.length ? plural(list.length, 'lesson') : '')
-    + \`<div class="stack">\${fails}\${pat}\${list.length ? \`<div class="grid thirds">\${cards}</div>\` : card('', empty('No lessons yet. Record one with', HINT.lesson))}</div>\`;
+    + \`<div class="stack">\${fails}\${pat}\${list.length ? grid(top) + rest : card('', empty('No lessons yet. Record one with', HINT.lesson))}</div>\`;
 }
 `,
   "pages/overview.js": `import { E, arr, obj, num, isNum, str, short, plural, money, ago, ms, on, mod, tasksOf, byId, taskHref, taskLink, capsOf, capState, needing, needsOwner, needs, budget, tells, aside, sentences, std, inForce, goalMet, answerWith, notSigned, heldWave, waveLink, hrefTo, card, fold, table, bar, empty, cmd, NOT_PROTECTED, HINT, at } from '../lib.js';
@@ -13250,8 +13259,23 @@ function decisionRows(st) {
   return held.length ? held.map((d) => `  ${d.id} ${cut(built(d) + d.text)}`) : ["  none"];
 }
 var WAVE_STATE = { open: "open", completed: "complete", closed: "closed" };
-var waveRows = (st, only) => Object.keys(st.waves).filter((w) => !only || w === only).map((w) => `  ${w} ${cut(st.waves[w].title, 30)} (${WAVE_STATE[waveStatus(st, w)]}): ${countsOf(st, tasksOf(st).filter((t) => t.wave === w))}`);
+var waveLine = (st, w) => `  ${w} ${cut(st.waves[w].title, 30)} (${WAVE_STATE[waveStatus(st, w)]}): ${countsOf(st, tasksOf(st).filter((t) => t.wave === w))}`;
+var CLOSED_LISTED = 3;
+function waveRows(st, only) {
+  if (only) return [waveLine(st, only)];
+  const all2 = Object.keys(st.waves), closed = all2.filter((w) => st.waves[w].closed).reverse(), before = closed.slice(CLOSED_LISTED);
+  return [...all2.filter((w) => !st.waves[w].closed), ...closed.slice(0, CLOSED_LISTED)].map((w) => waveLine(st, w)).concat(before.length ? [`  ${before.length} closed before these; one of them: ldgr go ${before[0]}`] : []);
+}
+function closedParts(st, ctx) {
+  const w = st.waves[ctx.wave], end = st.ceremonies.find((c) => c.ceremony === w.closedBy), tasks = tasksOf(st).filter((t) => t.wave === w.id);
+  const passed = tasks.filter((t) => t.status === "passed"), dropped = tasks.filter((t) => t.status === "dropped").length;
+  const went = `${passed.length} of ${tasks.length - dropped} passed, ${passed.filter((t) => !t.fails).length} first time${dropped ? `, ${dropped} dropped` : ""}`;
+  const rows = [...w.goal ? [`  for: ${w.goal}`] : [], `  went: ${went}`, ...end?.text ? [`  learned: ${end.text}`] : []];
+  const took2 = saidBy(st, ctx).spend ?? [], at = took2.findIndex((l) => l.includes(` ${w.id}:`));
+  return [...part(1, `${w.id} ${w.title} (closed${end ? ` ${String(end.ts).slice(0, 10)}` : ""})`, rows), ...at < 0 ? [] : sections(2, took2.slice(at))];
+}
 function plannerParts(st, ctx) {
+  if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
   const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
   const open2 = tasksOf(st).filter((t) => isOpen2(t) && (!ctx.wave || t.wave === ctx.wave));
   return [
@@ -13518,7 +13542,7 @@ function wholeCost(st, wave) {
   const said2 = parts3.map((p) => `${p.name} ${!p.used ? "unknown" : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(", ")})` : ""}`}`).join(", ");
   return [
     `Whole cost of ${wave}: ${short ? "at least " : ""}${many(all2.tokens)} tokens (${kindsSaid(all2.counts)})`,
-    `  ${said2}${parts3.at(-1).used ? "" : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`
+    `  ${said2}${parts3.at(-1).used || st.waves[wave]?.closed ? "" : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`
   ];
 }
 var spend_default = {

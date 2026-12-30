@@ -137,7 +137,7 @@ function wholeCost(st, wave) {
   const short = parts.some((p) => !p.used || p.unknown.length);
   const said = parts.map((p) => `${p.name} ${!p.used ? 'unknown' : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(', ')})` : ''}`}`).join(', ');
   return [`Whole cost of ${wave}: ${short ? 'at least ' : ''}${many(all.tokens)} tokens (${kindsSaid(all.counts)})`,
-    `  ${said}${parts.at(-1).used ? '' : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`];
+    `  ${said}${parts.at(-1).used || st.waves[wave]?.closed ? '' : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`];
 }
 
 export default {
