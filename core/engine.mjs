@@ -449,7 +449,7 @@ function checkStart(line) {
   moveFrom('open', 'failed', 'blocked');
   // Work somebody holds is under way already: going on with it, or taking it over, is no new try.
   if (!replay && !l.imported && !holderOf(t)) checkNewTry(st, t);
-  if (!t.steps.length && !l.imported) soft('no-steps', `${l.task} starts with no steps`, 'give it 2 to 4 steps, each an outcome, so one agent works them in order');
+  if (!t.steps.length && !l.imported) soft('no-steps', `${l.task} starts with no steps`, 'when you file work, name its parts: --step "an outcome"');
   if (!replay) warnShared(line);
 }
 

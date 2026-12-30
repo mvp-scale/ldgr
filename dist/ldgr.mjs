@@ -543,7 +543,7 @@ function checkStart(line) {
   const { st, l, t, replay: replay2, soft, moveFrom } = line;
   moveFrom("open", "failed", "blocked");
   if (!replay2 && !l.imported && !holderOf(t)) checkNewTry(st, t);
-  if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, "give it 2 to 4 steps, each an outcome, so one agent works them in order");
+  if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, 'when you file work, name its parts: --step "an outcome"');
   if (!replay2) warnShared(line);
 }
 function checkBlock({ st, l, t, replay: replay2, soft, moveFrom }) {

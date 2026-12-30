@@ -88,3 +88,12 @@ test('work in hand is taken over only once it frees, and only its holder finishe
   assert.match(p.ok('brief', 'T1'), /attempt 1/);
   p.ok('check');
 });
+
+test('work started with no steps: the advice is something that can still be typed', (t) => {
+  const p = project(t);
+  p.ok('task', 'Fix cent rounding', '--accept', '1.005 rounds to 1.01');
+  const said = /warned: no-steps \((.*)\)/.exec(p.ok('start', 'T1', '--who', 'ana'))[1];
+  // Nothing adds steps to work that is filed, so the advice is for the next filing, and names the flag.
+  assert.match(said, /when you file work.*--step/); assert.doesNotMatch(said, /give it/);
+  assert.ok(said.length < 90, said);
+});
