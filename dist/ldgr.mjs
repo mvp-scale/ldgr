@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ldgr 1.2.0
+// ldgr 2.0.0
 // Ledger, in one file. Built by scripts/bundle.mjs: change the source, not this. Put a newer one in place with its "upgrade".
 var __defProp = Object.defineProperty;
 var __export = (target, all2) => {
@@ -7699,7 +7699,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // core/embedded.mjs
-var embedded_default = { version: "1.2.0", console: {
+var embedded_default = { version: "2.0.0", console: {
   "app.css": `/* Tokens, shell, cards, board and drawer. Black, lime and plain grey; on white the lime is darkened so it can be read. */
 :root{color-scheme:light;--bg:#f4f4f4;--panel:#ffffff;--panel2:#f5f5f5;--ink:#111111;--ink2:#4a4a4a;--ink3:#666666;--line:#e0e0e0;
 --side:#000000;--side2:#000000;--idle:#bdbdbd;--sidei:#e0e0e0;--accent:#3d7208;--btn:#3d7208;--focus:#4f930c;--brass:#4a7d12;--margin:#4f930c;--good:#4f930c;--amber:#d99400;--red:#d03b3b;
