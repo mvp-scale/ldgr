@@ -219,6 +219,7 @@ test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
       ok(...args) { const r = run([...args, '--project', dir]); assert.equal(r.code, 0, `setting up "${doc}": ${args.join(' ')}\n${r.out}`); },
       lines: () => readFileSync(join(dir, '.ledger', 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     };
+    if (doc === 'ldgr foundation yes') p.ok('foundation', 'pitch', 'Riders lose no time');      // the owner's yes needs something to say it to
     const command = setUp(verb, p, fill(doc, verb));
     const r = sh(command, dir, atTerminal());
     const fine = verb === 'has-source' ? [0, 1] : [0];

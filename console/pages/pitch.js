@@ -1,11 +1,29 @@
-// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess.
-import { E, obj, card, cmd, HINT } from '../lib.js';
+// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess; what
+// an agent proposed says who and where from, and how the owner makes it theirs.
+import { E, arr, obj, str, card, cmd, fold, mod, on, plural, HINT } from '../lib.js';
 
-const notYet = (question, how = '') => card('', `<div class="empty">Not defined yet. ${E(question)}${how}</div>`);
+/** One of the five as the project has it: from the foundation, and null with that module off. */
+export const partOf = (S, id) => (on(S, 'foundation') ? arr(mod(S, 'foundation').parts).find((p) => p?.id === id) ?? null : null);
+const YES = 'node .ledger/ldgr.mjs foundation yes';
 
-export function pitch(S) {
-  const n = obj(S.north_star);
-  return (n.statement || n.positioning ? card('', `${n.statement ? `<div class="statement">${E(n.statement)}</div>` : ''}${n.positioning ? `<div class="small">${E(n.positioning)}</div>` : ''}`) : notYet('Why does this project exist?', ` Open a version with ${cmd(HINT.draft)} say it in its north-star.yaml, then ${cmd(HINT.release)}`));
+const source = (r) => `<div class="small">${E(`${str(r.id)}, by ${str(r.who)}`)}${arr(r.seen).length ? `, seen in ${E(arr(r.seen).join(', '))}` : ''}</div>`;
+/** What waits for the owner's yes, with what it would take the place of already on the page above it. */
+export const proposed = (p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', `${body(p.proposal)}${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>${E(YES)}</code></div>`) : '');
+/** What the owner once signed and has since replaced. */
+export const earlier = (p, ui, body) => (arr(p?.earlier).length ? fold(ui, `was.${p.id}`, 'Earlier', plural(p.earlier.length, 'version'), arr(p.earlier).toReversed().map((r) => `${body(r)}${source(r)}`).join(''), false) : '');
+export const notYet = (question, how = '') => card('', `<div class="empty">Not defined yet. ${E(question)}${how}</div>`);
+
+const statement = (r) => `<div class="statement">${E(r.text)}</div>`;
+/** `held` is what the released contract already says, if anything; `ask` stands where nobody has said it. */
+function one(S, ui, id, held, ask) {
+  const p = partOf(S, id);
+  if (!p?.row && !p?.proposal) return held || ask;
+  return `<div class="stack">${p.row ? card('', statement(p.row)) : held}${proposed(p, statement)}${earlier(p, ui, statement)}</div>`;
 }
 
-export const domain = () => notYet('What world is this project in?');
+export function pitch(S, ui) {
+  const n = obj(S.north_star), how = on(S, 'foundation') ? ` ${cmd(HINT.foundation)}` : ` Open a version with ${cmd(HINT.draft)} say it in its north-star.yaml, then ${cmd(HINT.release)}`;
+  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', `${n.statement ? `<div class="statement">${E(n.statement)}</div>` : ''}${n.positioning ? `<div class="small">${E(n.positioning)}</div>` : ''}`) : '', notYet('Why does this project exist?', how));
+}
+
+export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? ` ${cmd(HINT.foundation)}` : ''));

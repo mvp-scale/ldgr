@@ -124,7 +124,7 @@ test('connections come from the source, and the ones imports cannot show are lis
   assert.equal(uses('console/index.html', 'console/app.js')[0].how, 'import');
   // A hook is followed to every module that offers it, worked out from the modules themselves.
   const views = file('core/view.mjs').uses.filter((u) => u.how === 'hook' && u.passes.startsWith('view:')).map((u) => u.to);
-  assert.equal(views.length, 12);
+  assert.equal(views.length, 13);
   assert.ok(file('modules/spend.mjs').usedBy.some((u) => u.from === 'core/engine.mjs' && u.passes.startsWith('holds:')));
   assert.ok(file('core/store.mjs').tests.includes('test/store.test.mjs'));
   assert.ok(file('core/engine.mjs').reach > file('core/engine.mjs').usedBy.filter((u) => u.how === 'import').length);
@@ -196,7 +196,7 @@ test('a file many use, or that several kinds of addition change, is marked share
 test('a new module hook is noticed', async () => {
   const [{ buildMap }, { default: words }, { default: modules }] = await Promise.all([load('dev/map.mjs'), load('dev/words.mjs'), load('modules/index.mjs')]);
   const changed = [{ ...modules[0], surprise: () => null }, ...modules.slice(1)];
-  assert.match(buildMap(KIT, words, changed).problems.join('\n'), /hook "surprise" of journey is not in the map/);
+  assert.match(buildMap(KIT, words, changed).problems.join('\n'), /hook "surprise" of foundation is not in the map/);
 });
 
 test('each thing you can add has its files in order and the test to write first', async () => {

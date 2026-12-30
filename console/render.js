@@ -11,7 +11,7 @@ import { goals, built } from './pages/standards.js';
 import rules from './pages/rules.js';
 import lessons from './pages/lessons.js';
 import journey from './pages/journey.js';
-import { pitch, domain } from './pages/pitch.js';
+import { pitch, domain, partOf } from './pages/pitch.js';
 import { taskDrawer, capDrawer } from './pages/drawer.js';
 
 /** Every page, in the order the panel shows them. `promise` is the one thing the page is for, said at its top. A page seen more than one way names its `views`, the first being how it starts; `opens` is
@@ -24,7 +24,7 @@ export const PAGES = {
   spend: { title: 'Spend', promise: 'Know what the work costs.', group: 'pipeline', module: 'spend', fn: spend, views: { wave: 'Wave', model: 'Model', vendor: 'Vendor' } },
   pitch: { title: 'Pitch', promise: 'Why this project exists.', group: 'foundation', fn: pitch },
   domain: { title: 'Domain', promise: 'The world it lives in.', group: 'foundation', fn: domain },
-  journey: { title: 'Journey', promise: 'What people go through, step by step.', group: 'foundation', module: 'journey', fn: journey, views: { phases: 'Phases', people: 'People' } },
+  journey: { title: 'Journey', promise: 'What people go through, step by step.', group: 'foundation', module: 'journey', or: 'foundation', fn: journey, views: { phases: 'Phases', people: 'People' } },
   goals: { title: 'Goals', promise: 'Know if we are succeeding.', group: 'foundation', module: 'standards', fn: goals },
   built: { title: 'Stack', promise: 'What it is built on, and why.', group: 'foundation', module: 'standards', fn: built },
   lessons: { title: 'Lessons', promise: 'What we learned, so it is not repeated.', group: 'governance', fn: lessons },
@@ -33,7 +33,7 @@ export const PAGES = {
   how: { title: 'How it works', promise: 'Agents are guided. Knowledge is never guessed.', group: 'guide', fn: how },
 };
 const pageId = (id) => (Object.hasOwn(PAGES, id) ? id : 'overview');
-const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards', reports: 'Reports' };
+const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', foundation: 'Foundation', standards: 'Standards', reports: 'Reports' };
 
 const ICON = (d, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CHEV = ICON('<path d="m9 6 6 6-6 6"/>', 'chev');
@@ -76,12 +76,12 @@ export function brokenPage(S) {
   return `<div class="card broken" role="alert"><h2>The ledger does not replay</h2><p>No work is shown, because what the file says can no longer be trusted.</p>${c.error ? `<pre class="code">${E(c.error)}</pre>` : ''}<p>Run ${cmd('ldgr check')} to find the line. If a write was cut off between the append and the head pin, ${cmd('ldgr pin-head')} repairs it; anything else is refused until the file is restored.</p><div class="small">${plural(num(c.lines), 'line')}${c.head ? ` · last good head ${E(c.head)}` : ''}</div></div>`;
 }
 
-/** Whether a project has a page: the module it draws from is on. */
-const there = (S, p) => !p.module || on(S, p.module);
+/** Whether a project has a page: the module it draws from is on, or the other one it can be drawn from. */
+const there = (S, p) => !p.module || on(S, p.module) || (p.or !== undefined && on(S, p.or));
 
 /** The top of every page: its name and its promise. On Overview that is the project, and the first sentence of its pitch. */
 function heading(S, id) {
-  const { title, promise } = PAGES[id], pitch = id === 'overview' ? str(S.north_star?.statement).split(/(?<=[.!?])\s/)[0] : '';
+  const { title, promise } = PAGES[id], pitch = id === 'overview' ? str(partOf(S, 'pitch')?.row?.text ?? S.north_star?.statement).split(/(?<=[.!?])\s/)[0] : '';
   return promise ? `<div class="hero"><h1>${E((id === 'overview' && str(S.name)) || title)}</h1><p>${E(pitch || promise)}</p></div>` : '';
 }
 

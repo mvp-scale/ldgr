@@ -77,14 +77,14 @@ var many = (n) => n.toLocaleString("en-US");
 var kindsSaid = (counts) => counts ? KINDS.map((k) => `${many(counts[k])} ${k}`).join(", ") : "kinds unknown";
 var PART = { done: () => "work", verdict: () => "grading", cost: (l) => l.task ? "work" : "shared" };
 function useOf(l, wave) {
-  const said = isCount(l.tokens);
-  if (!Object.hasOwn(PART, l.kind) || l.kind === "cost" && !said) return null;
-  return { part: PART[l.kind](l), kind: l.kind, task: l.task ?? null, wave: wave ?? null, tokens: said ? l.tokens : null, counts: said ? kindsOf(l.counts, l.tokens) : null };
+  const said2 = isCount(l.tokens);
+  if (!Object.hasOwn(PART, l.kind) || l.kind === "cost" && !said2) return null;
+  return { part: PART[l.kind](l), kind: l.kind, task: l.task ?? null, wave: wave ?? null, tokens: said2 ? l.tokens : null, counts: said2 ? kindsOf(l.counts, l.tokens) : null };
 }
 function added(uses, part2) {
-  const own2 = uses.filter((u) => u.part === part2), said = own2.filter((u) => u.tokens !== null);
-  const paid = new Set(said.filter((u) => u.kind === "cost").map((u) => u.task));
-  return { used: together(said), unknown: [...new Set(own2.filter((u) => u.tokens === null && !paid.has(u.task)).map((u) => u.task))] };
+  const own2 = uses.filter((u) => u.part === part2), said2 = own2.filter((u) => u.tokens !== null);
+  const paid = new Set(said2.filter((u) => u.kind === "cost").map((u) => u.task));
+  return { used: together(said2), unknown: [...new Set(own2.filter((u) => u.tokens === null && !paid.has(u.task)).map((u) => u.task))] };
 }
 
 // core/engine.mjs
@@ -366,8 +366,8 @@ var whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or 
 var WRITERS = /* @__PURE__ */ new Set(["id", "ts", "prev", "sig"]);
 function alike(line, on) {
   const given = ID_FIELD[line.kind] ?? line.kind;
-  const said = (l, k) => JSON.stringify(k === "who" ? normWho(l[k]) : l[k]);
-  return [.../* @__PURE__ */ new Set([...Object.keys(line), ...Object.keys(on)])].filter((k) => !WRITERS.has(k) && !(k === given && line[k] === void 0)).every((k) => said(line, k) === said(on, k));
+  const said2 = (l, k) => JSON.stringify(k === "who" ? normWho(l[k]) : l[k]);
+  return [.../* @__PURE__ */ new Set([...Object.keys(line), ...Object.keys(on)])].filter((k) => !WRITERS.has(k) && !(k === given && line[k] === void 0)).every((k) => said2(line, k) === said2(on, k));
 }
 var onRecordAs = (st, line, stands = () => true) => [...st.lines.values()].findLast((x) => x.kind === line.kind && alike(line, x) && stands(x));
 function standing(st, on) {
@@ -405,10 +405,10 @@ function coreNeeds(st, l) {
   return out;
 }
 function needsOwner(st, l) {
-  const said = [...coreNeeds(st, l), ...st.all.map((m) => m.needsOwner?.(st, l))].filter(Boolean);
-  if (!said.length) return null;
-  if (l.supersedes?.length) said.push(`replacing ${l.supersedes.join(", ")}`);
-  return `${said.join("; ")}: "${l.text}"`;
+  const said2 = [...coreNeeds(st, l), ...st.all.map((m) => m.needsOwner?.(st, l))].filter(Boolean);
+  if (!said2.length) return null;
+  if (l.supersedes?.length) said2.push(`replacing ${l.supersedes.join(", ")}`);
+  return `${said2.join("; ")}: "${l.text}"`;
 }
 function checkKey(st, l) {
   const had = st.owner;
@@ -944,18 +944,18 @@ function withIds(st, line) {
   owner(st, l.kind)?.assignId?.(st, l);
   return l;
 }
-function approved(st, l, said) {
+function approved(st, l, said2) {
   const row = l.kind === "decision" ? st.decisionLog.at(-1) : l.kind === "exception" ? st.exceptions.at(-1) : l.kind === "release" ? st.releases[l.version] : null;
-  st.approvals.push({ id: l.id, who: l.who, said, row });
+  st.approvals.push({ id: l.id, who: l.who, said: said2, row });
   if (st.owner && row) row.signed = l.sig !== void 0;
 }
 function take(st, l, raw) {
-  const said = l.kind === "key" ? null : needsOwner(st, l);
+  const said2 = l.kind === "key" ? null : needsOwner(st, l);
   st.n += 1;
   st.lines.set(l.id, l);
   st.last = hashOf(raw);
   commit(st, l);
-  if (said && !(l.kind === "release" && st.n === 1)) approved(st, l, said);
+  if (said2 && !(l.kind === "release" && st.n === 1)) approved(st, l, said2);
 }
 function apply(st, line) {
   const l = withIds(st, line);
@@ -1438,26 +1438,26 @@ var Directives = class _Directives {
    * @returns Resolved tag, which may also be the non-specific tag `'!'` or a
    *   `'!local'` tag, or `null` if unresolvable.
    */
-  tagName(source, onError) {
-    if (source === "!")
+  tagName(source2, onError) {
+    if (source2 === "!")
       return "!";
-    if (source[0] !== "!") {
-      onError(`Not a valid tag: ${source}`);
+    if (source2[0] !== "!") {
+      onError(`Not a valid tag: ${source2}`);
       return null;
     }
-    if (source[1] === "<") {
-      const verbatim = source.slice(2, -1);
+    if (source2[1] === "<") {
+      const verbatim = source2.slice(2, -1);
       if (verbatim === "!" || verbatim === "!!") {
-        onError(`Verbatim tags aren't resolved, so ${source} is invalid.`);
+        onError(`Verbatim tags aren't resolved, so ${source2} is invalid.`);
         return null;
       }
-      if (source[source.length - 1] !== ">")
+      if (source2[source2.length - 1] !== ">")
         onError("Verbatim tags must end with a >");
       return verbatim;
     }
-    const [, handle, suffix] = source.match(/^(.*!)([^!]*)$/s);
+    const [, handle, suffix] = source2.match(/^(.*!)([^!]*)$/s);
     if (!suffix)
-      onError(`The ${source} tag has no suffix`);
+      onError(`The ${source2} tag has no suffix`);
     const prefix = this.tags[handle];
     if (prefix) {
       try {
@@ -1468,8 +1468,8 @@ var Directives = class _Directives {
       }
     }
     if (handle === "!")
-      return source;
-    onError(`Could not resolve tag: ${source}`);
+      return source2;
+    onError(`Could not resolve tag: ${source2}`);
     return null;
   }
   /**
@@ -1539,8 +1539,8 @@ function createNodeAnchors(doc, prefix) {
   const sourceObjects = /* @__PURE__ */ new Map();
   let prevAnchors = null;
   return {
-    onAnchor: (source) => {
-      aliasObjects.push(source);
+    onAnchor: (source2) => {
+      aliasObjects.push(source2);
       prevAnchors ?? (prevAnchors = anchorNames(doc));
       const anchor = findNewAnchor(prefix, prevAnchors);
       prevAnchors.add(anchor);
@@ -1552,13 +1552,13 @@ function createNodeAnchors(doc, prefix) {
      * the nodes have been created.
      */
     setAnchors: () => {
-      for (const source of aliasObjects) {
-        const ref = sourceObjects.get(source);
+      for (const source2 of aliasObjects) {
+        const ref = sourceObjects.get(source2);
         if (typeof ref === "object" && ref.anchor && (isScalar(ref.node) || isCollection(ref.node))) {
           ref.node.anchor = ref.anchor;
         } else {
           const error = new Error("Failed to resolve repeated object (this should not happen)");
-          error.source = source;
+          error.source = source2;
           throw error;
         }
       }
@@ -1668,9 +1668,9 @@ var NodeBase = class {
 
 // node_modules/yaml/browser/dist/nodes/Alias.js
 var Alias = class extends NodeBase {
-  constructor(source) {
+  constructor(source2) {
     super(ALIAS);
-    this.source = source;
+    this.source = source2;
     Object.defineProperty(this, "tag", {
       set() {
         throw new Error("Alias nodes cannot have tags");
@@ -1731,12 +1731,12 @@ var Alias = class extends NodeBase {
   toJSON(_arg, ctx) {
     if (!ctx)
       return { source: this.source };
-    const source = this.resolve(ctx.doc, ctx);
-    if (!source) {
+    const source2 = this.resolve(ctx.doc, ctx);
+    if (!source2) {
       const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
       throw new ReferenceError(msg);
     }
-    return ctx.anchors.get(source).res;
+    return ctx.anchors.get(source2).res;
   }
   toString(ctx, _onComment, _onChompKeep) {
     const src = `*${this.source}`;
@@ -1754,8 +1754,8 @@ var Alias = class extends NodeBase {
 };
 function getAliasCount(doc, node, anchors) {
   if (isAlias(node)) {
-    const source = node.resolve(doc);
-    const anchor = anchors && source && anchors.get(source);
+    const source2 = node.resolve(doc);
+    const anchor = anchors && source2 && anchors.get(source2);
     return anchor ? anchor.count * anchor.aliasCount : 0;
   } else if (isCollection(node)) {
     let count2 = 0;
@@ -2659,21 +2659,21 @@ var merge = {
 };
 var isMergeKey = (ctx, key) => (merge.identify(key) || isScalar(key) && (!key.type || key.type === Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
 function addMergeToJSMap(ctx, map2, value) {
-  const source = resolveAliasValue(ctx, value);
-  if (isSeq(source))
-    for (const it of source.items)
+  const source2 = resolveAliasValue(ctx, value);
+  if (isSeq(source2))
+    for (const it of source2.items)
       mergeValue(ctx, map2, it);
-  else if (Array.isArray(source))
-    for (const it of source)
+  else if (Array.isArray(source2))
+    for (const it of source2)
       mergeValue(ctx, map2, it);
   else
-    mergeValue(ctx, map2, source);
+    mergeValue(ctx, map2, source2);
 }
 function mergeValue(ctx, map2, value) {
-  const source = resolveAliasValue(ctx, value);
-  if (!isMap(source))
+  const source2 = resolveAliasValue(ctx, value);
+  if (!isMap(source2))
     throw new Error("Merge sources must be maps or map aliases");
-  const srcMap = source.toJSON(null, ctx, Map);
+  const srcMap = source2.toJSON(null, ctx, Map);
   for (const [key, value2] of srcMap) {
     if (map2 instanceof Map) {
       if (!map2.has(key))
@@ -3202,7 +3202,7 @@ var nullTag = {
   tag: "tag:yaml.org,2002:null",
   test: /^(?:~|[Nn]ull|NULL)?$/,
   resolve: () => new Scalar(null),
-  stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullStr
+  stringify: ({ source: source2 }, ctx) => typeof source2 === "string" && nullTag.test.test(source2) ? source2 : ctx.options.nullStr
 };
 
 // node_modules/yaml/browser/dist/schema/core/bool.js
@@ -3212,11 +3212,11 @@ var boolTag = {
   tag: "tag:yaml.org,2002:bool",
   test: /^(?:[Tt]rue|TRUE|[Ff]alse|FALSE)$/,
   resolve: (str) => new Scalar(str[0] === "t" || str[0] === "T"),
-  stringify({ source, value }, ctx) {
-    if (source && boolTag.test.test(source)) {
-      const sv = source[0] === "t" || source[0] === "T";
+  stringify({ source: source2, value }, ctx) {
+    if (source2 && boolTag.test.test(source2)) {
+      const sv = source2[0] === "t" || source2[0] === "T";
       if (value === sv)
-        return source;
+        return source2;
     }
     return value ? ctx.options.trueStr : ctx.options.falseStr;
   }
@@ -3574,10 +3574,10 @@ var omap = {
 };
 
 // node_modules/yaml/browser/dist/schema/yaml-1.1/bool.js
-function boolStringify({ value, source }, ctx) {
+function boolStringify({ value, source: source2 }, ctx) {
   const boolObj = value ? trueTag : falseTag;
-  if (source && boolObj.test.test(source))
-    return source;
+  if (source2 && boolObj.test.test(source2))
+    return source2;
   return value ? ctx.options.trueStr : ctx.options.falseStr;
 }
 var trueTag = {
@@ -4728,7 +4728,7 @@ function resolveEnd(end, offset, reqSpace, onError) {
     let hasSpace = false;
     let sep3 = "";
     for (const token of end) {
-      const { source, type } = token;
+      const { source: source2, type } = token;
       switch (type) {
         case "space":
           hasSpace = true;
@@ -4736,7 +4736,7 @@ function resolveEnd(end, offset, reqSpace, onError) {
         case "comment": {
           if (reqSpace && !hasSpace)
             onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
-          const cb = source.substring(1) || " ";
+          const cb = source2.substring(1) || " ";
           if (!comment)
             comment = cb;
           else
@@ -4746,13 +4746,13 @@ function resolveEnd(end, offset, reqSpace, onError) {
         }
         case "newline":
           if (comment)
-            sep3 += source;
+            sep3 += source2;
           hasSpace = true;
           break;
         default:
           onError(token, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
       }
-      offset += source.length;
+      offset += source2.length;
     }
   }
   return { comment, offset };
@@ -5100,13 +5100,13 @@ function parseBlockScalarHeader({ offset, props }, strict, onError) {
     onError(props[0], "IMPOSSIBLE", "Block scalar header not found");
     return null;
   }
-  const { source } = props[0];
-  const mode = source[0];
+  const { source: source2 } = props[0];
+  const mode = source2[0];
   let indent = 0;
   let chomp = "";
   let error = -1;
-  for (let i = 1; i < source.length; ++i) {
-    const ch = source[i];
+  for (let i = 1; i < source2.length; ++i) {
+    const ch = source2[i];
     if (!chomp && (ch === "-" || ch === "+"))
       chomp = ch;
     else {
@@ -5118,10 +5118,10 @@ function parseBlockScalarHeader({ offset, props }, strict, onError) {
     }
   }
   if (error !== -1)
-    onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source}`);
+    onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source2}`);
   let hasSpace = false;
   let comment = "";
-  let length = source.length;
+  let length = source2.length;
   for (let i = 1; i < props.length; ++i) {
     const token = props[i];
     switch (token.type) {
@@ -5155,8 +5155,8 @@ function parseBlockScalarHeader({ offset, props }, strict, onError) {
   }
   return { mode, indent, chomp, comment, length };
 }
-function splitLines(source) {
-  const split2 = source.split(/\n( *)/);
+function splitLines(source2) {
+  const split2 = source2.split(/\n( *)/);
   const first2 = split2[0];
   const m = first2.match(/^( *)/);
   const line0 = m?.[1] ? [m[1], first2.slice(m[1].length)] : ["", first2];
@@ -5168,22 +5168,22 @@ function splitLines(source) {
 
 // node_modules/yaml/browser/dist/compose/resolve-flow-scalar.js
 function resolveFlowScalar(scalar, strict, onError) {
-  const { offset, type, source, end } = scalar;
+  const { offset, type, source: source2, end } = scalar;
   let _type;
   let value;
   const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
   switch (type) {
     case "scalar":
       _type = Scalar.PLAIN;
-      value = plainValue(source, _onError);
+      value = plainValue(source2, _onError);
       break;
     case "single-quoted-scalar":
       _type = Scalar.QUOTE_SINGLE;
-      value = singleQuotedValue(source, _onError);
+      value = singleQuotedValue(source2, _onError);
       break;
     case "double-quoted-scalar":
       _type = Scalar.QUOTE_DOUBLE;
-      value = doubleQuotedValue(source, _onError);
+      value = doubleQuotedValue(source2, _onError);
       break;
     /* istanbul ignore next should not happen */
     default:
@@ -5192,10 +5192,10 @@ function resolveFlowScalar(scalar, strict, onError) {
         value: "",
         type: null,
         comment: "",
-        range: [offset, offset + source.length, offset + source.length]
+        range: [offset, offset + source2.length, offset + source2.length]
       };
   }
-  const valueEnd = offset + source.length;
+  const valueEnd = offset + source2.length;
   const re = resolveEnd(end, valueEnd, strict, onError);
   return {
     value,
@@ -5204,9 +5204,9 @@ function resolveFlowScalar(scalar, strict, onError) {
     range: [offset, valueEnd, re.offset]
   };
 }
-function plainValue(source, onError) {
+function plainValue(source2, onError) {
   let badChar = "";
-  switch (source[0]) {
+  switch (source2[0]) {
     /* istanbul ignore next should not happen */
     case "	":
       badChar = "a tab character";
@@ -5219,29 +5219,29 @@ function plainValue(source, onError) {
       break;
     case "|":
     case ">": {
-      badChar = `block scalar indicator ${source[0]}`;
+      badChar = `block scalar indicator ${source2[0]}`;
       break;
     }
     case "@":
     case "`": {
-      badChar = `reserved character ${source[0]}`;
+      badChar = `reserved character ${source2[0]}`;
       break;
     }
   }
   if (badChar)
     onError(0, "BAD_SCALAR_START", `Plain value cannot start with ${badChar}`);
-  return unfoldLines(source);
+  return unfoldLines(source2);
 }
-function singleQuotedValue(source, onError) {
-  if (source[source.length - 1] !== "'" || source.length === 1)
-    onError(source.length, "MISSING_CHAR", "Missing closing 'quote");
-  return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
+function singleQuotedValue(source2, onError) {
+  if (source2[source2.length - 1] !== "'" || source2.length === 1)
+    onError(source2.length, "MISSING_CHAR", "Missing closing 'quote");
+  return unfoldLines(source2.slice(1, -1)).replace(/''/g, "'");
 }
-function unfoldLines(source) {
+function unfoldLines(source2) {
   const line = /(.*?)\r?\n/sy;
-  let match = line.exec(source);
+  let match = line.exec(source2);
   if (!match)
-    return source;
+    return source2;
   let trimEnd, trimBoth;
   try {
     trimEnd = new RegExp("(?<![ 	])[ 	]+$");
@@ -5253,7 +5253,7 @@ function unfoldLines(source) {
   let res = match[1].replace(trimEnd, "");
   let sep3 = " ";
   let pos = line.lastIndex;
-  while (match = line.exec(source)) {
+  while (match = line.exec(source2)) {
     const lm = match[1].replace(trimBoth, "");
     if (lm === "") {
       if (sep3 === "\n")
@@ -5268,66 +5268,66 @@ function unfoldLines(source) {
   }
   const last = /[ \t]*(.*)/sy;
   last.lastIndex = pos;
-  match = last.exec(source);
+  match = last.exec(source2);
   return res + sep3 + (match?.[1] ?? "");
 }
-function doubleQuotedValue(source, onError) {
+function doubleQuotedValue(source2, onError) {
   let res = "";
-  for (let i = 1; i < source.length - 1; ++i) {
-    const ch = source[i];
-    if (ch === "\r" && source[i + 1] === "\n")
+  for (let i = 1; i < source2.length - 1; ++i) {
+    const ch = source2[i];
+    if (ch === "\r" && source2[i + 1] === "\n")
       continue;
     if (ch === "\n") {
-      const { fold, offset } = foldNewline(source, i);
+      const { fold, offset } = foldNewline(source2, i);
       res += fold;
       i = offset;
     } else if (ch === "\\") {
-      let next = source[++i];
+      let next = source2[++i];
       const cc = escapeCodes[next];
       if (cc)
         res += cc;
       else if (next === "\n") {
-        next = source[i + 1];
+        next = source2[i + 1];
         while (next === " " || next === "	")
-          next = source[++i + 1];
-      } else if (next === "\r" && source[i + 1] === "\n") {
-        next = source[++i + 1];
+          next = source2[++i + 1];
+      } else if (next === "\r" && source2[i + 1] === "\n") {
+        next = source2[++i + 1];
         while (next === " " || next === "	")
-          next = source[++i + 1];
+          next = source2[++i + 1];
       } else if (next === "x" || next === "u" || next === "U") {
         const length = next === "x" ? 2 : next === "u" ? 4 : 8;
-        res += parseCharCode(source, i + 1, length, onError);
+        res += parseCharCode(source2, i + 1, length, onError);
         i += length;
       } else {
-        const raw = source.substr(i - 1, 2);
+        const raw = source2.substr(i - 1, 2);
         onError(i - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
         res += raw;
       }
     } else if (ch === " " || ch === "	") {
       const wsStart = i;
-      let next = source[i + 1];
+      let next = source2[i + 1];
       while (next === " " || next === "	")
-        next = source[++i + 1];
-      if (next !== "\n" && !(next === "\r" && source[i + 2] === "\n"))
-        res += i > wsStart ? source.slice(wsStart, i + 1) : ch;
+        next = source2[++i + 1];
+      if (next !== "\n" && !(next === "\r" && source2[i + 2] === "\n"))
+        res += i > wsStart ? source2.slice(wsStart, i + 1) : ch;
     } else {
       res += ch;
     }
   }
-  if (source[source.length - 1] !== '"' || source.length === 1)
-    onError(source.length, "MISSING_CHAR", 'Missing closing "quote');
+  if (source2[source2.length - 1] !== '"' || source2.length === 1)
+    onError(source2.length, "MISSING_CHAR", 'Missing closing "quote');
   return res;
 }
-function foldNewline(source, offset) {
+function foldNewline(source2, offset) {
   let fold = "";
-  let ch = source[offset + 1];
+  let ch = source2[offset + 1];
   while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
-    if (ch === "\r" && source[offset + 2] !== "\n")
+    if (ch === "\r" && source2[offset + 2] !== "\n")
       break;
     if (ch === "\n")
       fold += "\n";
     offset += 1;
-    ch = source[offset + 1];
+    ch = source2[offset + 1];
   }
   if (!fold)
     fold = " ";
@@ -5366,14 +5366,14 @@ var escapeCodes = {
   "\\": "\\",
   "	": "	"
 };
-function parseCharCode(source, offset, length, onError) {
-  const cc = source.substr(offset, length);
+function parseCharCode(source2, offset, length, onError) {
+  const cc = source2.substr(offset, length);
   const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
   const code = ok ? parseInt(cc, 16) : NaN;
   try {
     return String.fromCodePoint(code);
   } catch {
-    const raw = source.substr(offset - 2, length + 2);
+    const raw = source2.substr(offset - 2, length + 2);
     onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
     return raw;
   }
@@ -5553,13 +5553,13 @@ function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anch
   }
   return node;
 }
-function composeAlias({ options }, { offset, source, end }, onError) {
-  const alias = new Alias(source.substring(1));
+function composeAlias({ options }, { offset, source: source2, end }, onError) {
+  const alias = new Alias(source2.substring(1));
   if (alias.source === "")
     onError(offset, "BAD_ALIAS", "Alias cannot be an empty string");
   if (alias.source.endsWith(":"))
-    onError(offset + source.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
-  const valueEnd = offset + source.length;
+    onError(offset + source2.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
+  const valueEnd = offset + source2.length;
   const re = resolveEnd(end, valueEnd, options.strict, onError);
   alias.range = [offset, valueEnd, re.offset];
   if (re.comment)
@@ -5606,18 +5606,18 @@ function getErrorPos(src) {
     return [src, src + 1];
   if (Array.isArray(src))
     return src.length === 2 ? src : [src[0], src[1]];
-  const { offset, source } = src;
-  return [offset, offset + (typeof source === "string" ? source.length : 1)];
+  const { offset, source: source2 } = src;
+  return [offset, offset + (typeof source2 === "string" ? source2.length : 1)];
 }
 function parsePrelude(prelude) {
   let comment = "";
   let atComment = false;
   let afterEmptyLine = false;
   for (let i = 0; i < prelude.length; ++i) {
-    const source = prelude[i];
-    switch (source[0]) {
+    const source2 = prelude[i];
+    switch (source2[0]) {
       case "#":
-        comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source.substring(1) || " ");
+        comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source2.substring(1) || " ");
         atComment = true;
         afterEmptyLine = false;
         break;
@@ -5641,8 +5641,8 @@ var Composer = class {
     this.prelude = [];
     this.errors = [];
     this.warnings = [];
-    this.onError = (source, code, message, warning) => {
-      const pos = getErrorPos(source);
+    this.onError = (source2, code, message, warning) => {
+      const pos = getErrorPos(source2);
       if (warning)
         this.warnings.push(new YAMLWarning(pos, code, message));
       else
@@ -5834,7 +5834,7 @@ function resolveAsScalar(token, strict = true, onError) {
 }
 function createScalarToken(value, context) {
   const { implicitKey = false, indent, inFlow = false, offset = -1, type = "PLAIN" } = context;
-  const source = stringifyString({ type, value }, {
+  const source2 = stringifyString({ type, value }, {
     implicitKey,
     indent: indent > 0 ? " ".repeat(indent) : "",
     inFlow,
@@ -5843,12 +5843,12 @@ function createScalarToken(value, context) {
   const end = context.end ?? [
     { type: "newline", offset: -1, indent, source: "\n" }
   ];
-  switch (source[0]) {
+  switch (source2[0]) {
     case "|":
     case ">": {
-      const he = source.indexOf("\n");
-      const head = source.substring(0, he);
-      const body = source.substring(he + 1) + "\n";
+      const he = source2.indexOf("\n");
+      const head = source2.substring(0, he);
+      const body = source2.substring(he + 1) + "\n";
       const props = [
         { type: "block-scalar-header", offset, indent, source: head }
       ];
@@ -5857,11 +5857,11 @@ function createScalarToken(value, context) {
       return { type: "block-scalar", offset, indent, props, source: body };
     }
     case '"':
-      return { type: "double-quoted-scalar", offset, indent, source, end };
+      return { type: "double-quoted-scalar", offset, indent, source: source2, end };
     case "'":
-      return { type: "single-quoted-scalar", offset, indent, source, end };
+      return { type: "single-quoted-scalar", offset, indent, source: source2, end };
     default:
-      return { type: "scalar", offset, indent, source, end };
+      return { type: "scalar", offset, indent, source: source2, end };
   }
 }
 function setScalarValue(token, value, context = {}) {
@@ -5887,31 +5887,31 @@ function setScalarValue(token, value, context = {}) {
       default:
         type = "PLAIN";
     }
-  const source = stringifyString({ type, value }, {
+  const source2 = stringifyString({ type, value }, {
     implicitKey: implicitKey || indent === null,
     indent: indent !== null && indent > 0 ? " ".repeat(indent) : "",
     inFlow,
     options: { blockQuote: true, lineWidth: -1 }
   });
-  switch (source[0]) {
+  switch (source2[0]) {
     case "|":
     case ">":
-      setBlockScalarValue(token, source);
+      setBlockScalarValue(token, source2);
       break;
     case '"':
-      setFlowScalarValue(token, source, "double-quoted-scalar");
+      setFlowScalarValue(token, source2, "double-quoted-scalar");
       break;
     case "'":
-      setFlowScalarValue(token, source, "single-quoted-scalar");
+      setFlowScalarValue(token, source2, "single-quoted-scalar");
       break;
     default:
-      setFlowScalarValue(token, source, "scalar");
+      setFlowScalarValue(token, source2, "scalar");
   }
 }
-function setBlockScalarValue(token, source) {
-  const he = source.indexOf("\n");
-  const head = source.substring(0, he);
-  const body = source.substring(he + 1) + "\n";
+function setBlockScalarValue(token, source2) {
+  const he = source2.indexOf("\n");
+  const head = source2.substring(0, he);
+  const body = source2.substring(he + 1) + "\n";
   if (token.type === "block-scalar") {
     const header = token.props[0];
     if (header.type !== "block-scalar-header")
@@ -5946,31 +5946,31 @@ function addEndtoBlockProps(props, end) {
       }
   return false;
 }
-function setFlowScalarValue(token, source, type) {
+function setFlowScalarValue(token, source2, type) {
   switch (token.type) {
     case "scalar":
     case "double-quoted-scalar":
     case "single-quoted-scalar":
       token.type = type;
-      token.source = source;
+      token.source = source2;
       break;
     case "block-scalar": {
       const end = token.props.slice(1);
-      let oa = source.length;
+      let oa = source2.length;
       if (token.props[0].type === "block-scalar-header")
         oa -= token.props[0].source.length;
       for (const tok of end)
         tok.offset += oa;
       delete token.props;
-      Object.assign(token, { type, source, end });
+      Object.assign(token, { type, source: source2, end });
       break;
     }
     case "block-map":
     case "block-seq": {
-      const offset = token.offset + source.length;
+      const offset = token.offset + source2.length;
       const nl = { type: "newline", offset, indent: token.indent, source: "\n" };
       delete token.items;
-      Object.assign(token, { type, source, end: [nl] });
+      Object.assign(token, { type, source: source2, end: [nl] });
       break;
     }
     default: {
@@ -5979,7 +5979,7 @@ function setFlowScalarValue(token, source, type) {
       for (const key of Object.keys(token))
         if (key !== "type" && key !== "offset")
           delete token[key];
-      Object.assign(token, { type, indent, source, end });
+      Object.assign(token, { type, indent, source: source2, end });
     }
   }
 }
@@ -6116,8 +6116,8 @@ function prettyToken(token) {
       return JSON.stringify(token);
   }
 }
-function tokenType(source) {
-  switch (source) {
+function tokenType(source2) {
+  switch (source2) {
     case BOM:
       return "byte-order-mark";
     case DOCUMENT:
@@ -6151,7 +6151,7 @@ function tokenType(source) {
     case ",":
       return "comma";
   }
-  switch (source[0]) {
+  switch (source2[0]) {
     case " ":
     case "	":
       return "space";
@@ -6214,11 +6214,11 @@ var Lexer = class {
    *
    * @returns A generator of lexical tokens
    */
-  *lex(source, incomplete = false) {
-    if (source) {
-      if (typeof source !== "string")
+  *lex(source2, incomplete = false) {
+    if (source2) {
+      if (typeof source2 !== "string")
         throw TypeError("source is not a string");
-      this.buffer = this.buffer ? this.buffer + source : source;
+      this.buffer = this.buffer ? this.buffer + source2 : source2;
       this.lineEndPos = null;
     }
     this.atEnd = !incomplete;
@@ -6848,12 +6848,12 @@ function getFirstKeyStartProps(prev) {
   }
   return prev.splice(i, prev.length);
 }
-function arrayPushArray(target, source) {
-  if (source.length < 1e5)
-    Array.prototype.push.apply(target, source);
+function arrayPushArray(target, source2) {
+  if (source2.length < 1e5)
+    Array.prototype.push.apply(target, source2);
   else
-    for (let i = 0; i < source.length; ++i)
-      target.push(source[i]);
+    for (let i = 0; i < source2.length; ++i)
+      target.push(source2[i]);
 }
 function fixFlowSeqItems(fc) {
   if (fc.start.type === "flow-seq-start") {
@@ -6899,10 +6899,10 @@ var Parser = class {
    *
    * @returns A generator of tokens representing each directive, document, and other structure.
    */
-  *parse(source, incomplete = false) {
+  *parse(source2, incomplete = false) {
     if (this.onNewLine && this.offset === 0)
       this.onNewLine(0);
-    for (const lexeme of this.lexer.lex(source, incomplete))
+    for (const lexeme of this.lexer.lex(source2, incomplete))
       yield* this.next(lexeme);
     if (!incomplete)
       yield* this.end();
@@ -6910,19 +6910,19 @@ var Parser = class {
   /**
    * Advance the parser by the `source` of one lexical token.
    */
-  *next(source) {
-    this.source = source;
+  *next(source2) {
+    this.source = source2;
     if (this.atScalar) {
       this.atScalar = false;
       yield* this.step();
-      this.offset += source.length;
+      this.offset += source2.length;
       return;
     }
-    const type = tokenType(source);
+    const type = tokenType(source2);
     if (!type) {
-      const message = `Not a YAML token: ${source}`;
-      yield* this.pop({ type: "error", offset: this.offset, message, source });
-      this.offset += source.length;
+      const message = `Not a YAML token: ${source2}`;
+      yield* this.pop({ type: "error", offset: this.offset, message, source: source2 });
+      this.offset += source2.length;
     } else if (type === "scalar") {
       this.atNewLine = false;
       this.atScalar = true;
@@ -6935,17 +6935,17 @@ var Parser = class {
           this.atNewLine = true;
           this.indent = 0;
           if (this.onNewLine)
-            this.onNewLine(this.offset + source.length);
+            this.onNewLine(this.offset + source2.length);
           break;
         case "space":
-          if (this.atNewLine && source[0] === " ")
-            this.indent += source.length;
+          if (this.atNewLine && source2[0] === " ")
+            this.indent += source2.length;
           break;
         case "explicit-key-ind":
         case "map-value-ind":
         case "seq-item-ind":
           if (this.atNewLine)
-            this.indent += source.length;
+            this.indent += source2.length;
           break;
         case "doc-mode":
         case "flow-error-end":
@@ -6953,7 +6953,7 @@ var Parser = class {
         default:
           this.atNewLine = false;
       }
-      this.offset += source.length;
+      this.offset += source2.length;
     }
   }
   /** Call at end of input to push out any remaining constructions */
@@ -7652,26 +7652,26 @@ function parseOptions(options) {
   const lineCounter = options.lineCounter || prettyErrors && new LineCounter() || null;
   return { lineCounter, prettyErrors };
 }
-function parseAllDocuments(source, options = {}) {
+function parseAllDocuments(source2, options = {}) {
   const { lineCounter, prettyErrors } = parseOptions(options);
   const parser = new Parser(lineCounter?.addNewLine);
   const composer = new Composer(options);
-  const docs = Array.from(composer.compose(parser.parse(source)));
+  const docs = Array.from(composer.compose(parser.parse(source2)));
   if (prettyErrors && lineCounter)
     for (const doc of docs) {
-      doc.errors.forEach(prettifyError(source, lineCounter));
-      doc.warnings.forEach(prettifyError(source, lineCounter));
+      doc.errors.forEach(prettifyError(source2, lineCounter));
+      doc.warnings.forEach(prettifyError(source2, lineCounter));
     }
   if (docs.length > 0)
     return docs;
   return Object.assign([], { empty: true }, composer.streamInfo());
 }
-function parseDocument(source, options = {}) {
+function parseDocument(source2, options = {}) {
   const { lineCounter, prettyErrors } = parseOptions(options);
   const parser = new Parser(lineCounter?.addNewLine);
   const composer = new Composer(options);
   let doc = null;
-  for (const _doc of composer.compose(parser.parse(source), true, source.length)) {
+  for (const _doc of composer.compose(parser.parse(source2), true, source2.length)) {
     if (!doc)
       doc = _doc;
     else if (doc.options.logLevel !== "silent") {
@@ -7680,8 +7680,8 @@ function parseDocument(source, options = {}) {
     }
   }
   if (prettyErrors && lineCounter) {
-    doc.errors.forEach(prettifyError(source, lineCounter));
-    doc.warnings.forEach(prettifyError(source, lineCounter));
+    doc.errors.forEach(prettifyError(source2, lineCounter));
+    doc.warnings.forEach(prettifyError(source2, lineCounter));
   }
   return doc;
 }
@@ -8446,6 +8446,7 @@ export const HINT = {
   approach: 'ldgr approach "how we will do it" --tests "test first" --confidence new --principle "what settles an argument"',
   practice: 'ldgr practice "a rule to hold to" --check "how to test it" --area all',
   standards: 'ldgr standards --start base',
+  foundation: 'ldgr foundation',
   decision: 'ldgr decision "what was decided" --evidence file:notes.txt',
   verify: 'ldgr verify-all',
   draft: 'ldgr draft',
@@ -8871,6 +8872,7 @@ export default function how(S, ui = {}) {
 `,
   "pages/journey.js": `// The journey, seen by phase or by the people who go through it.
 import { E, arr, obj, num, str, words, on, mod, controls, card, table, bar, dot, capHref, capState, plural, HINT, cmd, tells, aside, sentences, switcher } from '../lib.js';
+import { earlier, notYet, partOf, proposed } from './pitch.js';
 
 function phases(S, ui) {
   const stages = arr(mod(S, 'journey').stages), head = controls(stages.length ? plural(stages.length, 'phase') : '', '', switcher('journey', ui));
@@ -8907,7 +8909,16 @@ function people(S, ui) {
       : card('', \`<div class="empty">The contract has no experience overlay yet. Open a version with \${cmd(HINT.draft)} add experience.yaml to it, then \${cmd(HINT.release)}</div>\`));
 }
 
-export default (S, ui) => (ui.view === 'people' ? people : phases)(S, ui);
+/** The journey as the foundation holds it: its phases in order, each with its areas, and who goes through it. */
+const drawn = (r) => \`\${r.people ? \`<div class="small">Who goes through it: <b>\${E(r.people)}</b></div>\` : ''}<div class="stages">\${arr(r.phases).map((p, i) => \`<section class="card stage"><h3>Phase \${i + 1}</h3><h4>\${E(p.name)}</h4>\${arr(p.areas).map((a) => \`<div class="cap"><span class="cn">\${E(a)}</span></div>\`).join('')}</section>\`).join('')}</div>\`;
+function ours(S, ui) {
+  const p = partOf(S, 'journey');
+  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', \` \${cmd(HINT.foundation)}\`);
+  return \`<div class="stack">\${p.row ? drawn(p.row) : ''}\${proposed(p, drawn)}\${earlier(p, ui, drawn)}</div>\`;
+}
+
+/** Work tied to a journey in the contract is drawn from there; else the journey is the foundation's. */
+export default (S, ui) => (!on(S, 'journey') || (!arr(mod(S, 'journey').stages).length && on(S, 'foundation')) ? ours : ui.view === 'people' ? people : phases)(S, ui);
 `,
   "pages/lessons.js": `// Lessons: why work failed, what keeps coming back, and what was learned. A failure is the core's own record, so it shows with the
 // knowledge module off; patterns and lessons need it on.
@@ -9096,17 +9107,35 @@ export default function overview(S, ui) {
 \${on(S, 'standards') ? goals(S) : ''}\${S.owner || !S.name ? '' : \`<div class="small">\${E(NOT_PROTECTED)}</div>\`}</div>\`;
 }
 `,
-  "pages/pitch.js": `// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess.
-import { E, obj, card, cmd, HINT } from '../lib.js';
+  "pages/pitch.js": `// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess; what
+// an agent proposed says who and where from, and how the owner makes it theirs.
+import { E, arr, obj, str, card, cmd, fold, mod, on, plural, HINT } from '../lib.js';
 
-const notYet = (question, how = '') => card('', \`<div class="empty">Not defined yet. \${E(question)}\${how}</div>\`);
+/** One of the five as the project has it: from the foundation, and null with that module off. */
+export const partOf = (S, id) => (on(S, 'foundation') ? arr(mod(S, 'foundation').parts).find((p) => p?.id === id) ?? null : null);
+const YES = 'node .ledger/ldgr.mjs foundation yes';
 
-export function pitch(S) {
-  const n = obj(S.north_star);
-  return (n.statement || n.positioning ? card('', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`) : notYet('Why does this project exist?', \` Open a version with \${cmd(HINT.draft)} say it in its north-star.yaml, then \${cmd(HINT.release)}\`));
+const source = (r) => \`<div class="small">\${E(\`\${str(r.id)}, by \${str(r.who)}\`)}\${arr(r.seen).length ? \`, seen in \${E(arr(r.seen).join(', '))}\` : ''}</div>\`;
+/** What waits for the owner's yes, with what it would take the place of already on the page above it. */
+export const proposed = (p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', \`\${body(p.proposal)}\${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>\${E(YES)}</code></div>\`) : '');
+/** What the owner once signed and has since replaced. */
+export const earlier = (p, ui, body) => (arr(p?.earlier).length ? fold(ui, \`was.\${p.id}\`, 'Earlier', plural(p.earlier.length, 'version'), arr(p.earlier).toReversed().map((r) => \`\${body(r)}\${source(r)}\`).join(''), false) : '');
+export const notYet = (question, how = '') => card('', \`<div class="empty">Not defined yet. \${E(question)}\${how}</div>\`);
+
+const statement = (r) => \`<div class="statement">\${E(r.text)}</div>\`;
+/** \`held\` is what the released contract already says, if anything; \`ask\` stands where nobody has said it. */
+function one(S, ui, id, held, ask) {
+  const p = partOf(S, id);
+  if (!p?.row && !p?.proposal) return held || ask;
+  return \`<div class="stack">\${p.row ? card('', statement(p.row)) : held}\${proposed(p, statement)}\${earlier(p, ui, statement)}</div>\`;
 }
 
-export const domain = () => notYet('What world is this project in?');
+export function pitch(S, ui) {
+  const n = obj(S.north_star), how = on(S, 'foundation') ? \` \${cmd(HINT.foundation)}\` : \` Open a version with \${cmd(HINT.draft)} say it in its north-star.yaml, then \${cmd(HINT.release)}\`;
+  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`) : '', notYet('Why does this project exist?', how));
+}
+
+export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? \` \${cmd(HINT.foundation)}\` : ''));
 `,
   "pages/rules.js": `import { E, arr, obj, num, plural, day, ago, stamp, std, locked, controls, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed, on } from '../lib.js';
 import { approach } from './standards.js';
@@ -9554,7 +9583,7 @@ import { goals, built } from './pages/standards.js';
 import rules from './pages/rules.js';
 import lessons from './pages/lessons.js';
 import journey from './pages/journey.js';
-import { pitch, domain } from './pages/pitch.js';
+import { pitch, domain, partOf } from './pages/pitch.js';
 import { taskDrawer, capDrawer } from './pages/drawer.js';
 
 /** Every page, in the order the panel shows them. \`promise\` is the one thing the page is for, said at its top. A page seen more than one way names its \`views\`, the first being how it starts; \`opens\` is
@@ -9567,7 +9596,7 @@ export const PAGES = {
   spend: { title: 'Spend', promise: 'Know what the work costs.', group: 'pipeline', module: 'spend', fn: spend, views: { wave: 'Wave', model: 'Model', vendor: 'Vendor' } },
   pitch: { title: 'Pitch', promise: 'Why this project exists.', group: 'foundation', fn: pitch },
   domain: { title: 'Domain', promise: 'The world it lives in.', group: 'foundation', fn: domain },
-  journey: { title: 'Journey', promise: 'What people go through, step by step.', group: 'foundation', module: 'journey', fn: journey, views: { phases: 'Phases', people: 'People' } },
+  journey: { title: 'Journey', promise: 'What people go through, step by step.', group: 'foundation', module: 'journey', or: 'foundation', fn: journey, views: { phases: 'Phases', people: 'People' } },
   goals: { title: 'Goals', promise: 'Know if we are succeeding.', group: 'foundation', module: 'standards', fn: goals },
   built: { title: 'Stack', promise: 'What it is built on, and why.', group: 'foundation', module: 'standards', fn: built },
   lessons: { title: 'Lessons', promise: 'What we learned, so it is not repeated.', group: 'governance', fn: lessons },
@@ -9576,7 +9605,7 @@ export const PAGES = {
   how: { title: 'How it works', promise: 'Agents are guided. Knowledge is never guessed.', group: 'guide', fn: how },
 };
 const pageId = (id) => (Object.hasOwn(PAGES, id) ? id : 'overview');
-const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', standards: 'Standards', reports: 'Reports' };
+const MODULE_TITLES = { sessions: 'Sessions', recheck: 'Recheck', spend: 'Spend', runs: 'Runs', knowledge: 'Knowledge', sources: 'Sources', journey: 'Journey', foundation: 'Foundation', standards: 'Standards', reports: 'Reports' };
 
 const ICON = (d, cls) => \`<svg class="\${cls}" viewBox="0 0 24 24" aria-hidden="true">\${d}</svg>\`;
 const CHEV = ICON('<path d="m9 6 6 6-6 6"/>', 'chev');
@@ -9619,12 +9648,12 @@ export function brokenPage(S) {
   return \`<div class="card broken" role="alert"><h2>The ledger does not replay</h2><p>No work is shown, because what the file says can no longer be trusted.</p>\${c.error ? \`<pre class="code">\${E(c.error)}</pre>\` : ''}<p>Run \${cmd('ldgr check')} to find the line. If a write was cut off between the append and the head pin, \${cmd('ldgr pin-head')} repairs it; anything else is refused until the file is restored.</p><div class="small">\${plural(num(c.lines), 'line')}\${c.head ? \` · last good head \${E(c.head)}\` : ''}</div></div>\`;
 }
 
-/** Whether a project has a page: the module it draws from is on. */
-const there = (S, p) => !p.module || on(S, p.module);
+/** Whether a project has a page: the module it draws from is on, or the other one it can be drawn from. */
+const there = (S, p) => !p.module || on(S, p.module) || (p.or !== undefined && on(S, p.or));
 
 /** The top of every page: its name and its promise. On Overview that is the project, and the first sentence of its pitch. */
 function heading(S, id) {
-  const { title, promise } = PAGES[id], pitch = id === 'overview' ? str(S.north_star?.statement).split(/(?<=[.!?])\\s/)[0] : '';
+  const { title, promise } = PAGES[id], pitch = id === 'overview' ? str(partOf(S, 'pitch')?.row?.text ?? S.north_star?.statement).split(/(?<=[.!?])\\s/)[0] : '';
   return promise ? \`<div class="hero"><h1>\${E((id === 'overview' && str(S.name)) || title)}</h1><p>\${E(pitch || promise)}</p></div>\` : '';
 }
 
@@ -10222,6 +10251,180 @@ function missingProof(root, evidence2) {
   return void 0;
 }
 
+// modules/foundation.mjs
+var PHASE_COUNT = [5, 7];
+var AREA_COUNT = [2, 4];
+var PHASE_LENGTH = 24;
+var listed2 = (all2) => all2.length < 2 ? all2.join("") : `${all2.slice(0, -1).join(", ")} and ${all2.at(-1)}`;
+var FIVE = [
+  { id: "pitch", title: "Pitch", ask: "Why does this project exist?", type: 'ldgr foundation pitch "who it serves, and what they get back" --who <you>' },
+  { id: "domain", title: "Domain", ask: "What world is this project in?", type: 'ldgr foundation domain "such as: health, everyday money, games" --who <you>' },
+  { id: "journey", title: "Journey", ask: "What does the customer go through, from first step to last?", type: `ldgr foundation journey --phase "Find: search, compare" (${PHASE_COUNT.join(" to ")} of these) --for "who goes through it" --who <you>` },
+  { id: "goals", title: "Goals", ask: "How will you know it works?", type: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"', from: goals },
+  { id: "stack", title: "Stack", ask: "What is it built on?", type: 'ldgr decision "why" --pick <tool> --area database --evidence file:<notes>', from: stack }
+];
+var OWN = FIVE.filter((x) => !x.from).map((x) => x.id);
+function goals(st) {
+  const held = st.mod.standards.goals.filter((g) => !g.superseded && !g.proposed);
+  return held.length ? { state: "yours", text: `${held.length} set` } : { state: "open" };
+}
+function stack(st) {
+  const picks = st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed), waits2 = picks.filter((d) => d.pick !== "none" && !d.approved);
+  const said2 = (list3) => listed2(list3.map((d) => d.pick === "none" ? `no tool for ${d.areas[0]}` : `${d.pick} for ${d.areas[0]}`));
+  return !picks.length ? { state: "open" } : waits2.length ? { state: "proposed", text: said2(waits2) } : { state: "yours", text: said2(picks) };
+}
+function released(st, id) {
+  const c = st.contract, text2 = !c ? "" : id === "pitch" ? String(c.northStar?.statement ?? "") : id === "journey" ? (c.journey?.stages ?? []).map((s) => s.name).join(", ") : "";
+  return text2 ? `${text2} (contract ${c.version})` : "";
+}
+var phase = (typed4) => {
+  const [name, areas2 = ""] = String(typed4).split(/:(.*)/s);
+  return { name: name.trim(), areas: areas2.split(",").map((a) => a.trim()).filter(Boolean) };
+};
+function wrongJourney(typed4) {
+  const phases = (Array.isArray(typed4) ? typed4 : []).map(phase), seen = /* @__PURE__ */ new Map();
+  if (phases.length < PHASE_COUNT[0] || phases.length > PHASE_COUNT[1]) return [`a journey has ${PHASE_COUNT.join(" to ")} phases, not ${phases.length}`, 'give each with --phase "Find: search, compare", first to last'];
+  for (const { name, areas: areas2 } of phases) {
+    if (!name || name.length > PHASE_LENGTH) return [`"${name}" is not a phase's name`, "one or two simple words"];
+    if (areas2.length < AREA_COUNT[0] || areas2.length > AREA_COUNT[1]) return [`${name} has ${areas2.length} area${areas2.length === 1 ? "" : "s"}`, `give it ${AREA_COUNT.join(" to ")} areas: --phase "${name}: one, two"`];
+    for (const a of areas2.map((x) => x.toLowerCase())) {
+      if (seen.has(a)) return [`${a} is in ${seen.get(a)} and in ${name}`, "an area is in one phase only"];
+      seen.set(a, name);
+    }
+  }
+  return null;
+}
+var rowsOf = (st, id) => st.mod.foundation.rows.filter((r) => r.part === id);
+var titled = (id) => FIVE.find((x) => x.id === id).title;
+var waiting = (st) => OWN.flatMap((id) => rowsOf(st, id).filter((r) => !r.signed && !r.replaced).slice(-1));
+function standing2(st, five) {
+  const base = { id: five.id, title: five.title, ask: five.ask, type: five.type };
+  if (five.from) return { ...base, text: "", ...five.from(st), row: null, proposal: null, earlier: [] };
+  const rows = rowsOf(st, five.id), row = rows.findLast((r) => r.signed && !r.replaced) ?? null, proposal2 = rows.findLast((r) => !r.signed && !r.replaced) ?? null;
+  const held = row ? "" : released(st, five.id);
+  return { ...base, state: row || held ? "yours" : proposal2 ? "proposed" : "open", text: held || ((row ?? proposal2)?.text ?? ""), row, proposal: proposal2, earlier: rows.filter((r) => r.signed && r.replaced) };
+}
+var standings = (st) => FIVE.filter((x) => !x.from || st.on.some((m) => m.id === "standards")).map((x) => standing2(st, x));
+var settled2 = (all2) => `${all2.filter((x) => x.state === "yours").length} of ${all2.length} settled`;
+var rowOf = (l) => ({
+  id: l.row,
+  part: l.part,
+  text: l.text,
+  phases: (l.phases ?? []).map(phase),
+  people: l.people ?? "",
+  who: l.who,
+  ts: l.ts,
+  seen: (l.evidence ?? []).map((e) => e.type === "file" ? e.ref : `${e.type}:${e.ref}`),
+  signed: null,
+  replaced: null
+});
+var source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(", ")}` : ""].filter(Boolean).join(", ")})`;
+function said(x) {
+  const lead = `  ${x.title.padEnd(9)}`;
+  if (x.state === "open") return [`${lead}not defined yet`];
+  if (!x.row && !x.proposal) return [`${lead}${x.state === "proposed" ? "proposed: " : OWN.includes(x.id) ? "yours: " : ""}${x.text}`];
+  if (!x.row && x.state === "proposed") return [`${lead}proposed: ${x.text} ${source(x.proposal)}`];
+  return [`${lead}yours: ${x.text}`, ...x.proposal ? [`${" ".repeat(11)}proposed instead: ${x.proposal.text} ${source(x.proposal)}`] : []];
+}
+function screen(st) {
+  const all2 = standings(st), next = all2.find((x) => x.state === "open"), waits2 = waiting(st);
+  return [
+    `Foundation: ${settled2(all2)}`,
+    ...all2.flatMap(said),
+    ...all2.every((x) => x.state === "open") ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", "  then propose what you saw, each with where: --evidence file:README.md"] : [],
+    ...next ? ["", `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : [],
+    ...waits2.length ? ["", `The owner says yes to ${listed2(waits2.map((r) => titled(r.part)))}, in their own terminal: ${RUN} foundation yes`] : []
+  ].join("\n");
+}
+var refuse = (why2, fix) => {
+  console.log(`refused: ${why2}
+  fix: ${fix}`);
+  return 1;
+};
+function typed({ args, flag, who, evidence: evidence2 }, st) {
+  const [part2, ...words3] = args;
+  if (part2 === "yes") return { kind: "foundation", who, yes: waiting(st).map((r) => r.id), text: `yes to ${listed2(waiting(st).map((r) => titled(r.part)))}` };
+  const phases = flag("--phase"), who_for = flag.one("--for");
+  const text2 = part2 === "journey" ? `${who_for ? `${who_for}: ` : ""}${phases.map((p) => phase(p).name).join(", ")}` : words3.join(" ").trim();
+  return { kind: "foundation", who, part: part2, text: text2, ...part2 === "journey" ? { phases, people: who_for } : {}, evidence: evidence2.length ? evidence2 : void 0 };
+}
+var foundation_default = {
+  id: "foundation",
+  on: { runs: ["agents"] },
+  kinds: ["foundation"],
+  dayOne: ["bad-foundation"],
+  init: () => ({ rows: [] }),
+  /** What the owner signs, in their own words' text: a yes binds to the very lines that were shown. */
+  approvalForms: { yes: (v, l) => l.kind === "foundation" && Array.isArray(v) && v.length > 0 && v.every((x) => /^F\d+$/.test(x)) },
+  needsOwner(st, l) {
+    if (l.kind !== "foundation" || l.yes === void 0) return null;
+    return `make this the project's foundation: ${[l.yes].flat().map((id) => {
+      const r = st.mod.foundation.rows.find((x) => x.id === id);
+      return r ? `${titled(r.part)}, "${r.text}"` : id;
+    }).join("; ")}`;
+  },
+  assignId(st, l) {
+    if (l.kind === "foundation" && l.yes === void 0 && !l.row) l.row = nextId("F", st.mod.foundation.rows.map((r) => r.id));
+  },
+  check(st, l, { bad: bad2, replay: replay2 }) {
+    if (l.kind !== "foundation") return;
+    if (l.yes !== void 0) {
+      const odd = [l.yes].flat().find((id) => !waiting(st).some((r) => r.id === id));
+      if (odd || ![l.yes].flat().length) bad2("bad-foundation", odd ? `${odd} does not wait for a yes` : "nothing is proposed", "see what waits: ldgr foundation");
+      return;
+    }
+    if (!OWN.includes(l.part)) bad2("bad-foundation", `"${l.part}" is not one of: ${OWN.join(", ")}`, `ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick`);
+    if (!replay2 && l.part === "journey" && released(st, "journey")) bad2("bad-foundation", `the journey is in contract ${st.contract.version}`, "change it there: ldgr draft, then the owner releases it");
+    const wrong = l.part === "journey" ? wrongJourney(l.phases) : null;
+    if (wrong) bad2("bad-foundation", ...wrong);
+    if (!/^F\d+$/.test(l.row) || st.mod.foundation.rows.some((r) => r.id === l.row)) bad2("bad-foundation", `id "${l.row}" is taken or not F<number>`, "leave the id out");
+  },
+  commit(st, l) {
+    if (l.kind !== "foundation") return;
+    const { rows } = st.mod.foundation;
+    if (l.yes === void 0) {
+      for (const r of rows) if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;
+      rows.push(rowOf(l));
+      return;
+    }
+    for (const id of [l.yes].flat()) {
+      const now2 = rows.find((r) => r.id === id);
+      if (!now2) continue;
+      for (const r of rows) if (r.part === now2.part && r.signed && !r.replaced) r.replaced = id;
+      now2.signed = { who: l.who, ts: l.ts, line: l.id };
+    }
+  },
+  verbs: {
+    foundation: {
+      usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation yes    the owner',
+      flags: ["--phase", "--for", "--evidence"],
+      run(ctx) {
+        if (!ctx.args.length) {
+          console.log(screen(ctx.st));
+          return 0;
+        }
+        if (ctx.args[0] === "yes" && !waiting(ctx.st).length) return refuse("nothing is proposed, so there is nothing to say yes to", "see how it stands: ldgr foundation");
+        const r = ctx.append(ctx.project, (st) => typed(ctx, st), { who: ctx.who });
+        if (!r.ok) return refuse(r.why, r.fix);
+        console.log(`${r.lines[0].row ?? "foundation"} recorded (${r.ids.join(", ")})
+next: ldgr foundation`);
+        return 0;
+      }
+    }
+  },
+  /** Said to whoever leads, and only while no work is open: with work to hand out, that comes first. */
+  go(st, { level }) {
+    const idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
+    const all2 = level === "lead" && idle ? standings(st) : [];
+    return all2.some((x) => x.state !== "yours") ? [`Foundation: ${settled2(all2)}, next: ldgr foundation`] : [];
+  },
+  attention(st) {
+    const waits2 = waiting(st);
+    return waits2.length ? [{ type: "Approve", tone: "warn", why: `The foundation waits for the owner's yes: ${waits2.map((r) => titled(r.part)).join(", ")}`, href: `#/${waits2[0].part}` }] : [];
+  },
+  view: (st) => ({ parts: standings(st) })
+};
+
 // modules/journey.mjs
 var COVERAGE = ["full", "partial", "unknown"];
 function spaceOf(c) {
@@ -10369,7 +10572,7 @@ var FLOW = [
     head: "First, set the goal",
     say: "you, or a lead agent",
     verbs: ["task"],
-    more: ["add", "wave", "focus", "goal", "approach", "practice", "budget"]
+    more: ["add", "foundation", "wave", "focus", "goal", "approach", "practice", "budget"]
   },
   {
     id: "Learn",
@@ -10539,8 +10742,8 @@ function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go2 = goOf(st);
   for (const m of st.on) {
-    const said = m.next?.(st, line);
-    if (said) return said;
+    const said2 = m.next?.(st, line);
+    if (said2) return said2;
   }
   const id = line.task, t = id ? st.tasks[id] : null;
   const also = alsoOnStep(st);
@@ -10614,7 +10817,7 @@ var open = (st) => Object.values(st.tasks).filter((t) => !["passed", "dropped"].
 var lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === "passed").map((t) => t.verdict.ts).sort().at(-1) ?? "";
 var due = (st) => open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st));
 function stage(st) {
-  const { goals, locked } = S(st), held = active(goals);
+  const { goals: goals2, locked } = S(st), held = active(goals2);
   if (locked) return { name: "locked", why: `by ${locked.who}, ${locked.ts.slice(0, 10)}` };
   const blank = held.find((g) => g.now === null);
   if (!held.length || blank) return { name: "learning", why: blank ? `${blank.id} has not been measured` : "no goal yet" };
@@ -10639,7 +10842,7 @@ var drawn = (st, id, field) => {
 var areasOf = (st, id) => drawn(st, id, "areas");
 var sameArea = (a, b) => area(a) === area(b);
 var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).some((a) => sameArea(a, p.area)));
-var settled2 = (st, id) => st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === "all" || areasOf(st, id).some((b) => sameArea(a, b))));
+var settled3 = (st, id) => st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === "all" || areasOf(st, id).some((b) => sameArea(a, b))));
 var isTask = (id) => /^[TB]\d+$/.test(id ?? "");
 var answer = (st, a) => answers(st).findLast((d) => sameArea(d.areas[0], a)) ?? null;
 var pickOf = (st, id) => id ? st.decisionLog.findLast((d) => d.id === id && d.pick) ?? null : null;
@@ -10647,17 +10850,17 @@ var isTool = (d) => d.pick !== "none";
 var toolOf = (d) => isTool(d) ? d.pick : "no tool";
 var toolFor = (d) => `${d.pick} for ${d.areas[0]}`;
 var offered = (st, task) => st.decisionLog.filter((d) => d.pick && d.proposed && !d.superseded && (!task || d.proposed === task));
-var listed2 = (xs) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
-var few2 = (xs) => xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : listed2(xs);
+var listed3 = (xs) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+var few2 = (xs) => xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : listed3(xs);
 var members = (st, w) => Object.values(st.tasks).filter((t) => t.wave === w && t.status !== "dropped" && !S(st).tasks[t.id]?.recon);
 var touched = (st, w) => [.../* @__PURE__ */ new Set([...S(st).waves[w]?.areas ?? [], ...members(st, w).flatMap((t) => S(st).tasks[t.id]?.areas ?? [])])].filter((a) => a !== "all");
 function aimed(st, named2) {
-  const { goals } = S(st), now2 = (id) => {
-    const g = goals.find((x) => x.id === id);
+  const { goals: goals2 } = S(st), now2 = (id) => {
+    const g = goals2.find((x) => x.id === id);
     return !g ? null : g.superseded ? now2(g.replaced_by) : g.proposed ? null : g.id;
   };
   const ids = [...new Set(named2.map(now2).filter(Boolean))];
-  return ids.length ? ids : active(goals).map((g) => g.id);
+  return ids.length ? ids : active(goals2).map((g) => g.id);
 }
 function movesOf(st, id) {
   const own2 = drawn(st, id, "moves"), all2 = aimed(st, own2), t = st.tasks[id];
@@ -10670,8 +10873,8 @@ var aims = (st, w) => {
   if (!own2.length && team.length && team.every((t) => t.status === "passed")) return [...new Set(team.flatMap((t) => movesOf(st, t.id)))];
   return aimed(st, own2.length ? own2 : members(st, w).flatMap((t) => S(st).tasks[t.id]?.moves ?? []));
 };
-function missing(st, areas2, goals) {
-  const { practices } = S(st), aimless = !goals.length;
+function missing(st, areas2, goals2) {
+  const { practices } = S(st), aimless = !goals2.length;
   const loose2 = areas2.length ? areas2.filter((a) => !active(practices).some((p) => sameArea(p.area, a))) : active(practices).length ? [] : ["this work"];
   const open2 = areas2.filter((a) => !answer(st, a)), unsaid = areas2.map((a) => answer(st, a)).filter((d) => d && isTool(d) && !d.approved);
   const out = [
@@ -10739,7 +10942,7 @@ function waveWaits(st, w) {
 function begin(st, id) {
   const w = st.tasks[id]?.wave, wave = S(st).waves[w];
   if (!wave) return;
-  const goals = aimed(st, []), complete = touched(st, w).filter((a) => !missing(st, [a], goals).out.length);
+  const goals2 = aimed(st, []), complete = touched(st, w).filter((a) => !missing(st, [a], goals2).out.length);
   wave.begun = [.../* @__PURE__ */ new Set([...wave.begun ?? [], ...areasOf(st, id), ...complete])];
 }
 var unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !["passed", "dropped"].includes(t.status));
@@ -10793,8 +10996,8 @@ function parts(st) {
   });
 }
 function list(st) {
-  const { goals, approach: a } = S(st), out = [];
-  out.push("Goals", ...active(goals).length ? active(goals).map((g) => `  ${g.id}  ${g.text}
+  const { goals: goals2, approach: a } = S(st), out = [];
+  out.push("Goals", ...active(goals2).length ? active(goals2).map((g) => `  ${g.id}  ${g.text}
       ${figure(g)}`) : ['  none yet: ldgr goal "..." --measure "what is counted" --target "0 of 200"']);
   out.push("", "Approach", a ? `  ${a.text} (${CONFIDENCE[a.confidence]})
   tests: ${a.tests}${a.unknown.map((u) => `
@@ -10806,23 +11009,23 @@ function list(st) {
   out.push("", "Built on", ...built.length ? built.map((x) => `  ${x.area.padEnd(wide)}  ${stands(x)}`) : ['  nothing recorded yet: ldgr decision "why this one" --pick "<tool>" --area <area> --evidence url:<page>']);
   out.push("", "Practices", ...active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
       check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
-  const graded = [...[...proposals(goals), ...proposals(S(st).practices)].map((r) => [proposal(r), r.proposed]), ...offered(st).map((d) => [chosen(d), d.proposed])];
+  const graded = [...[...proposals(goals2), ...proposals(S(st).practices)].map((r) => [proposal(r), r.proposed]), ...offered(st).map((d) => [chosen(d), d.proposed])];
   if (graded.length) out.push("", "Proposed, waiting for a grade", ...graded.map(([text2, task]) => `  ${text2} (${task})`));
   return out.join("\n");
 }
 var GO = {
   lead: (st) => active(S(st).goals).map((g) => `Goal   ${g.id} ${g.text}: ${g.now ?? "not measured"}, target ${g.target}`),
   worker(st, { who }) {
-    const goals = active(S(st).goals);
-    if (!Object.keys(st.tasks).length) return goals.length ? ["Goals", ...goals.map((g) => `  ${g.id} ${g.text}: ${g.now ?? "not measured"}, target ${g.target}`)] : [];
+    const goals2 = active(S(st).goals);
+    if (!Object.keys(st.tasks).length) return goals2.length ? ["Goals", ...goals2.map((g) => `  ${g.id} ${g.text}: ${g.now ?? "not measured"}, target ${g.target}`)] : [];
     const t = Object.values(st.tasks).find((x) => x.status === "in_progress" && normWho(x.who) === normWho(who));
     const moved2 = t ? movesOf(st, t.id).slice(0, 2).map((id) => `${id} ${S(st).goals.find((g) => g.id === id).text}`) : [];
     return moved2.length ? [`moves ${moved2.join(", ")}`] : [];
   },
   planner(st) {
-    const goals = active(S(st).goals).map((g) => `  ${g.id} ${g.text}. ${figure(g)}`), built = parts(st).map(builtRow), held = active(S(st).practices);
+    const goals2 = active(S(st).goals).map((g) => `  ${g.id} ${g.text}. ${figure(g)}`), built = parts(st).map(builtRow), held = active(S(st).practices);
     const areas2 = [...new Set(held.map((p) => p.area))].map((a) => `  ${a}: ${held.filter((p) => p.area === a).map((p) => p.id).join(" ")}`);
-    return [...goals.length ? ["Goals", ...goals] : [], ...built.length ? ["Built on", ...built] : [], ...areas2.length ? ["Practices", ...areas2] : []];
+    return [...goals2.length ? ["Goals", ...goals2] : [], ...built.length ? ["Built on", ...built] : [], ...areas2.length ? ["Practices", ...areas2] : []];
   }
 };
 var builtRow = (x) => `  ${x.area}: ${x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})`}`;
@@ -10845,11 +11048,11 @@ var standards_default = {
     if (l.kind !== "decision") return null;
     const out = [];
     if (l.lock !== void 0) out.push(l.lock === "on" ? "lock the rules" : "unlock the rules");
-    if (l.approves !== void 0) out.push(`say yes to ${listed2([].concat(l.approves).map((a) => {
+    if (l.approves !== void 0) out.push(`say yes to ${listed3([].concat(l.approves).map((a) => {
       const d = answer(st, a);
       return d ? toolFor(d) : a;
     }))}`);
-    if (l.pick !== void 0 && answers(st).some((d) => d.approved && (l.supersedes ?? []).includes(d.id))) out.push(`use ${l.pick === "none" ? "no tool" : l.pick} for ${listed2(l.areas ?? [])}`);
+    if (l.pick !== void 0 && answers(st).some((d) => d.approved && (l.supersedes ?? []).includes(d.id))) out.push(`use ${l.pick === "none" ? "no tool" : l.pick} for ${listed3(l.areas ?? [])}`);
     return out.join(" and ") || null;
   },
   /** Why the module cannot be switched off now, and what to do first. Off, it would hold neither the lock nor what waits for a grade. */
@@ -10861,7 +11064,7 @@ var standards_default = {
     if (held) return [held[1].says, held[1].command ?? "ldgr go"];
     const yes2 = answers(st).map((d) => st.decisionLog.find((x) => x.id === d.approved?.id)).find((x) => x?.signed);
     return yes2 ? [
-      `the owner's signed yes to ${listed2(answers(st).filter((d) => d.approved?.id === yes2.id).map(toolFor))} is on record (${yes2.id})`,
+      `the owner's signed yes to ${listed3(answers(st).filter((d) => d.approved?.id === yes2.id).map(toolFor))} is on record (${yes2.id})`,
       `the owner takes it back first, in their own terminal: ${RUN} decision "why" --supersedes ${yes2.id} --evidence file:<notes> --who owner`
     ] : null;
   },
@@ -10870,7 +11073,7 @@ var standards_default = {
     if (l.kind === "practice" && !l.practice) l.practice = nextId("S", S(st).practices.map((p) => p.id));
   },
   check(st, l, { bad: bad2, soft, replay: replay2 }) {
-    const { goals, practices } = S(st);
+    const { goals: goals2, practices } = S(st);
     const wrong = (why2, fix) => bad2("bad-standard", why2, fix);
     const need = (field, why2, fix) => {
       if (typeof l[field] !== "string" || !l[field].trim()) wrong(why2, fix);
@@ -10913,7 +11116,7 @@ var standards_default = {
     }
     if (l.kind === "aim") {
       if (!/^G\d+$/.test(l.aim)) wrong(`goal id "${l.aim}"`, "leave the id out, or use G<number>");
-      const known2 = goals.find((g) => g.id === l.aim);
+      const known2 = goals2.find((g) => g.id === l.aim);
       if (known2) {
         need("now", `${l.aim} exists; what is its latest figure?`, `ldgr goal ${l.aim} --now "0 of 200" --evidence type:ref (to change the goal itself, file a new one with --supersedes ${l.aim})`);
         if (l.measure || l.target) wrong(`the measure of ${l.aim} does not move`, `file a new goal with --supersedes ${l.aim}`);
@@ -10922,7 +11125,7 @@ var standards_default = {
         need("target", "a goal says what is good enough", 'add --target "0 of 200"');
       }
       if (l.now !== void 0 && !proven(l.evidence)) wrong("a figure needs evidence", "add --evidence type:ref");
-      for (const id of l.supersedes ?? []) if (!goals.some((g) => g.id === id)) wrong(`no goal "${id}" to supersede`, "name an existing goal");
+      for (const id of l.supersedes ?? []) if (!goals2.some((g) => g.id === id)) wrong(`no goal "${id}" to supersede`, "name an existing goal");
     }
     if (l.kind === "practice") {
       if (!/^S\d+$/.test(l.practice) || practices.some((p) => p.id === l.practice)) wrong(`practice id "${l.practice}" is taken or not S<number>`, "leave the id out");
@@ -10943,15 +11146,15 @@ var standards_default = {
     }
     if (l.kind === "verdict" && !replay2 && putForward(st, l.task, l.who)) bad2("self-verdict", `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, "have a different agent give the verdict");
     if (l.kind === "wave" && !replay2) {
-      for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
+      for (const id of l.moves ?? []) if (!active(goals2).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
     }
     if (l.kind === "start" && !replay2 && !l.imported) {
       const held = taskWaits(st, l.task);
       if (held) bad2("wave-not-ready", `${held.who} is paused: ${held.gap.out.join(", and ")}`, held.fix.replace("<task>", l.task));
     }
     if (l.kind === "task" && !replay2) {
-      for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
-      if (active(goals).length > 1 && !l.moves?.length && !l.recon && !S(st).waves[l.wave]?.moves.length) soft("no-aim", "a task names the goal it moves", `add ${active(goals).map((g) => `--moves ${g.id}`).join(" or ")}, or ask why the task is here`);
+      for (const id of l.moves ?? []) if (!active(goals2).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
+      if (active(goals2).length > 1 && !l.moves?.length && !l.recon && !S(st).waves[l.wave]?.moves.length) soft("no-aim", "a task names the goal it moves", `add ${active(goals2).map((g) => `--moves ${g.id}`).join(" or ")}, or ask why the task is here`);
     }
   },
   /** A goal filed again while it still stands is the same goal. A reading of one (`--now`, with no measure) is a new measurement. */
@@ -11142,7 +11345,7 @@ var standards_default = {
       out.push(...wrapped("built on", `${a}: ${isTool(d) ? d.pick : "no tool needed"} (${d.id})${isTool(d) && !d.approved ? ", not approved yet" : ""}`), ...wrapped("", `why: ${d.text}`), ...d.over.flatMap((o) => wrapped("", `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
     });
-    for (const d of settled2(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
+    for (const d of settled3(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
     return out;
   },
@@ -11173,7 +11376,7 @@ var standards_default = {
     if (isTask(l.from) && (["aim", "practice"].includes(l.kind) || l.pick)) return `Do. It holds once a different agent passes ${l.from}. What is still missing: ${go2} --who <you>`;
     if (l.kind === "decision" && l.approves) {
       const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
-      return `Do. ${bound.length ? `The owner's yes is on record for ${listed2(bound)}` : "Nothing there waited for a yes"}. Carry on: ${go2}`;
+      return `Do. ${bound.length ? `The owner's yes is on record for ${listed3(bound)}` : "Nothing there waited for a yes"}. Carry on: ${go2}`;
     }
     if (l.kind === "decision" && l.pick) {
       const [a] = l.areas, on = moved(st).filter((x) => x.area === a), olds = [...new Set(on.map((x) => toolOf(x.was)))];
@@ -11189,10 +11392,10 @@ var standards_default = {
       const w = st.tasks[l.task].wave, own2 = areasOf(st, l.task), held2 = w ? waveWaits(st, w) : null, gap = held2?.gap ?? (w && !m.waves[w]?.begun ? { out: [] } : missing(st, own2, aimed(st, [])));
       if (!gap.out.length) return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
       if (held2 && held2.state !== 4) {
-        if (held2.state === 5) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed2(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
+        if (held2.state === 5) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed3(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
         return `Learn. ${l.task} passed. ${held2.says}${held2.state === 2 ? `, in their own terminal. Carry on: ${go2}` : `: ${held2.command ?? go2}`}`;
       }
-      if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed2(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
+      if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed3(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
       return `Learn. ${l.task} passed, but ${held2 ? `${held2.who} is still paused` : "still missing"}: ${gap.out.join(", and ")}. Another recon: ${held2?.command ?? recon(gap.bare.length ? gap.bare : own2, w)}${packs(gap)}`;
     }
     if (l.kind !== "wave" && (l.kind !== "task" || t.recon || !l.wave)) return null;
@@ -11207,10 +11410,10 @@ var standards_default = {
     const held = waits(st), shut = held.find(([, h]) => h.state === 2), away = held.find(([, h]) => h.state === 5), tools2 = S(st).locked ? [] : unapproved(st);
     const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
     const swap = free.length ? free : tooled, one2 = swap.length === 1 ? swap[0] : null;
-    const stack = [
+    const stack2 = [
       ...held.filter(([w, h]) => h.state === 4 && unfinished(st, w)).map(([, h]) => [h.says, h.command]),
       ...shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : [],
-      ...tools2.length ? [[`The owner says yes to ${listed2(tools2.map(toolFor))}`, BY_OWNER]] : [],
+      ...tools2.length ? [[`The owner says yes to ${listed3(tools2.map(toolFor))}`, BY_OWNER]] : [],
       ...away ? [["The owner has not said yes yet", `nothing to type: tell the owner ${away[0]} waits for it`]] : [],
       ...swap.length ? [[
         `The owner wants another tool for ${one2 ? one2.areas[0] : `one of ${swap.map((d) => `${d.areas[0]} (${d.id})`).join(", ")}`}`,
@@ -11219,10 +11422,10 @@ var standards_default = {
     ];
     const passed = Object.values(st.tasks).some((t) => t.status === "passed"), idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
     const [bare2] = passed && idle && !S(st).locked ? unanswered(st) : [];
-    if (bare2) stack.push([`The owner says what ${bare2} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare2} --evidence file:<notes> --who <you>`]);
-    if (stage(st).name === "ready to lock") return [...stack, ["The owner says to lock it", BY_OWNER]];
-    if (passed && idle && !active(S(st).goals).length) return [...stack, ["The owner can say what number shows it worked", `${GOAL} --who <you>`]];
-    return [...stack, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
+    if (bare2) stack2.push([`The owner says what ${bare2} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare2} --evidence file:<notes> --who <you>`]);
+    if (stage(st).name === "ready to lock") return [...stack2, ["The owner says to lock it", BY_OWNER]];
+    if (passed && idle && !active(S(st).goals).length) return [...stack2, ["The owner can say what number shows it worked", `${GOAL} --who <you>`]];
+    return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => {
     const g = due(st)[0];
@@ -11292,7 +11495,7 @@ var entry = (kind) => ({
     supersedes: flag("--supersedes").length ? flag("--supersedes") : void 0
   })
 });
-var standing2 = (m, id) => {
+var standing3 = (m, id) => {
   const s = m.scores[id];
   return s ? (s.passed + 1) / (s.shown + 2) : 0.5;
 };
@@ -11301,7 +11504,7 @@ var record2 = (m, id) => {
   return s ? `${s.passed} of ${s.shown} passed first time` : "";
 };
 function helpedFirst(m, newest, seats) {
-  const ranked = [...newest].sort((a, b) => standing2(m, b.id) - standing2(m, a.id));
+  const ranked = [...newest].sort((a, b) => standing3(m, b.id) - standing3(m, a.id));
   const untried = ranked.indexOf(newest.find((r) => !m.scores[r.id]));
   if (untried >= seats) ranked.splice(seats - 1, 0, ...ranked.splice(untried, 1));
   return ranked;
@@ -11441,8 +11644,8 @@ var SHAPES = {
   }, ["use_when", "tasks"])
 };
 var STEP_WORDS = ["read wave", "read task", "tell task", "do task"];
-var listed3 = (all2) => Object.keys(all2).sort().join(", ") || "none";
-var missing2 = (all2, name, kind, at) => name === void 0 || Object.hasOwn(all2, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: `${kind}s here: ${listed3(all2)}` }];
+var listed4 = (all2) => Object.keys(all2).sort().join(", ") || "none";
+var missing2 = (all2, name, kind, at) => name === void 0 || Object.hasOwn(all2, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: `${kind}s here: ${listed4(all2)}` }];
 function followable({ roles: here2, flow }) {
   const steps = flow.map((s) => Object.entries(s)[0]), read5 = /* @__PURE__ */ new Set();
   for (const [i, [who, what]] of steps.entries()) {
@@ -11578,7 +11781,7 @@ function tookRow(st) {
 }
 var nameless = (st, kind, name) => {
   const all2 = here(st)?.[`${kind}s`] ?? {};
-  return Object.keys(all2).length ? [`no ${kind} "${name}" in contract ${st.contract.version}; ${kind}s here: ${listed3(all2)}`, `name one of them, or leave --${kind} out`] : [`no ${kind} "${name}": no ${kind} is released here`, `leave --${kind} out, or add it: ldgr draft, then the owner types ldgr release`];
+  return Object.keys(all2).length ? [`no ${kind} "${name}" in contract ${st.contract.version}; ${kind}s here: ${listed4(all2)}`, `name one of them, or leave --${kind} out`] : [`no ${kind} "${name}": no ${kind} is released here`, `leave --${kind} out, or add it: ldgr draft, then the owner types ldgr release`];
 };
 var known = (st, kind, name) => Object.hasOwn(here(st)?.[`${kind}s`] ?? {}, name);
 function staffed(p, { model, effort, count: number }) {
@@ -11622,7 +11825,7 @@ function check2(st, l, { bad: bad2, soft, replay: replay2 }) {
   const skills = here(st)?.skills ?? {};
   if (!["task", "wave"].includes(l.kind) || !Object.keys(skills).length) return;
   const odd = [l.skills ?? []].flat().filter((s) => !Object.hasOwn(skills, s));
-  if (odd.length) soft("unknown-skill", `no skill ${odd.join(", ")}; skills here: ${listed3(skills)}`, "use one of those; the word stays on the card");
+  if (odd.length) soft("unknown-skill", `no skill ${odd.join(", ")}; skills here: ${listed4(skills)}`, "use one of those; the word stays on the card");
 }
 var teamAsked = (flag) => flag.one("--team");
 var patterns_default = {
@@ -11679,11 +11882,11 @@ var OUTPUT_MAX = 1024 * 1024;
 var TIMEOUT_MAX_S = 2147483;
 var INSIDE = "LDGR_IN_RERUN";
 var SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
-var refuse = (message, fix) => {
+var refuse2 = (message, fix) => {
   throw new Violation("rerun", message, fix);
 };
 var outside = (verb) => {
-  if (process.env[INSIDE]) refuse(`${verb} was called from inside a rerun command`, "a rerun command only looks and prints; report work done from the session");
+  if (process.env[INSIDE]) refuse2(`${verb} was called from inside a rerun command`, "a rerun command only looks and prints; report work done from the session");
 };
 function words2(command) {
   const out = [];
@@ -11703,7 +11906,7 @@ function words2(command) {
       cur = null;
     } else cur = (cur ?? "") + c;
   }
-  if (quote) refuse(`the command has an unclosed quote: ${command}`, "close the quote");
+  if (quote) refuse2(`the command has an unclosed quote: ${command}`, "close the quote");
   if (cur !== null) out.push(cur);
   return out;
 }
@@ -11714,7 +11917,7 @@ function parts2(command) {
     const a = args.shift();
     env[a.slice(0, a.indexOf("="))] = a.slice(a.indexOf("=") + 1);
   }
-  if (!args[0] || args.some((a) => a.includes("\0"))) refuse("the rerun command names no program", "give a command that prints one JSON line");
+  if (!args[0] || args.some((a) => a.includes("\0"))) refuse2("the rerun command names no program", "give a command that prints one JSON line");
   return { args, env };
 }
 var canonical = (v) => Array.isArray(v) ? v.map(canonical) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
@@ -11730,7 +11933,7 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
       fail(new Violation("rerun", `'${command}' could not run: ${e.message}`, fix));
       return;
     }
-    let out = "", err = "", size3 = 0, over = false, settled4 = false;
+    let out = "", err = "", size3 = 0, over = false, settled5 = false;
     const kill = () => {
       if (!child.pid) return;
       try {
@@ -11746,8 +11949,8 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
     for (const name of Object.keys(SIGNALS)) process.on(name, signalled);
     process.on("exit", kill);
     const finish2 = (error, value) => {
-      if (settled4) return;
-      settled4 = true;
+      if (settled5) return;
+      settled5 = true;
       clearTimeout(timer);
       kill();
       for (const name of Object.keys(SIGNALS)) process.removeListener(name, signalled);
@@ -11989,7 +12192,7 @@ var unsigned = (st, t, answer2) => answer2.signed ? "" : answerMark(st, t.blockT
 var minutes = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 6e4);
 var since = (at, now2) => Math.max(0, minutes(at, now2));
 var print = (s) => createHash3("sha256").update(String(s)).digest("hex").slice(0, 16);
-function typed(command) {
+function typed2(command) {
   return String(command).split(/[;&|\n()]+/).flatMap((part2) => {
     const words3 = part2.trim().split(/\s+/).map((w) => w.replace(/["']/g, ""));
     const at = words3.findIndex((w) => /(^|\/)ldgr(\.mjs)?$/.test(w));
@@ -12020,8 +12223,8 @@ function write(agents, text2, sessions = sessionsIn(text2)) {
 }
 var facts = (e) => e.metadata.ldgr;
 var mine = (agents, task, who) => Object.values(agents).find((e) => facts(e).task === task && same2(facts(e).who, who));
-function mark(e, state, said, at) {
-  const text2 = said ?? e.status.message.parts[0].text;
+function mark(e, state, said2, at) {
+  const text2 = said2 ?? e.status.message.parts[0].text;
   e.status = { state: STATE[state] ?? state, message: { messageId: `${e.id}:${Date.parse(at)}`, taskId: e.id, role: "ROLE_AGENT", parts: [{ text: text2 }] }, timestamp: at };
 }
 function entry2(who, task, st, at) {
@@ -12135,21 +12338,21 @@ function taken(sessions, agents, l) {
     if (sessions[m?.session] && m.base && isFigure(m)) record4(sessions, agents, { session: m.session, key: m.helper ?? "", used: usedOf(m), now: plus(m.base, usedOf(m)) });
     return;
   }
-  const name = l.kind === "cost" ? "cost" : `verdict ${l.task}`, s = ["cost", "verdict"].includes(l.kind) && countFor(sessions, name), said = s && s.said[name];
-  if (!said) return;
+  const name = l.kind === "cost" ? "cost" : `verdict ${l.task}`, s = ["cost", "verdict"].includes(l.kind) && countFor(sessions, name), said2 = s && s.said[name];
+  if (!said2) return;
   delete s.said[name];
-  if (l.kind === "cost" && l.tokens !== said.tokens) return;
-  if (!said.now) {
-    s.taken = plus(s.taken, usedOf(said));
+  if (l.kind === "cost" && l.tokens !== said2.tokens) return;
+  if (!said2.now) {
+    s.taken = plus(s.taken, usedOf(said2));
     return;
   }
-  record4(sessions, agents, { session: Object.keys(sessions).find((k) => sessions[k] === s), key: said.key, used: usedOf(said), now: said.now });
-  s.from[said.key] = said.now;
+  record4(sessions, agents, { session: Object.keys(sessions).find((k) => sessions[k] === s), key: said2.key, used: usedOf(said2), now: said2.now });
+  s.from[said2.key] = said2.now;
 }
-function asFields(st, said, flag) {
-  if (!said) return {};
-  const typed3 = flag.one("--tokens") !== void 0;
-  const fields = { tokens: said.tokens || void 0, counts: said.tokens && !typed3 ? kindsOf(said.counts, said.tokens) : void 0, model: said.model?.slice(0, LIMITS.model), price: prices(st.contract).includes(said.price) ? said.price : void 0 };
+function asFields(st, said2, flag) {
+  if (!said2) return {};
+  const typed4 = flag.one("--tokens") !== void 0;
+  const fields = { tokens: said2.tokens || void 0, counts: said2.tokens && !typed4 ? kindsOf(said2.counts, said2.tokens) : void 0, model: said2.model?.slice(0, LIMITS.model), price: prices(st.contract).includes(said2.price) ? said2.price : void 0 };
   return Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && flag.one(`--${k}`) === void 0));
 }
 var fromRoot = (root, path) => relative(root, resolve3(root, path)).split(sep).join("/");
@@ -12194,7 +12397,7 @@ function hear(tools2, adapter, input, env) {
   const at = (/* @__PURE__ */ new Date()).toISOString(), helper = ev.helper ?? null;
   const wait = ev.kind === "before" && WAITS.test(ev.command) ? Math.min(adapter.callMs ?? Infinity, (numbers(tools2.rules()).wait_seconds + 60) * 1e3) : null;
   const seen = parse2(tools2.kept(FILE));
-  const commands3 = typed(ev.command), starts = ev.kind === "after" ? started(commands3, ev.output) : [];
+  const commands3 = typed2(ev.command), starts = ev.kind === "after" ? started(commands3, ev.output) : [];
   const bound = (e) => facts(e).session === ev.session && (ev.kind === "ended" || (facts(e).helper ?? null) === helper);
   const wants = countAsked(ev, commands3), counting = starts.length > 0 || anyAsked(wants);
   const helpers = helpersOf(ev.session, sessionsIn(tools2.kept(FILE))[ev.session], seen, wants.read && helper);
@@ -12503,8 +12706,8 @@ var reports_default = {
     } },
     // A wave's cost with no money: what its lead's session used that no task and no grade has. Beside money typed, nothing is filled in.
     cost: { prepare({ st, flag }) {
-      const typed3 = flag.one("--usd") !== void 0 || flag.one("--tokens") !== void 0 || flag.one("--wave") === void 0;
-      return typed3 ? {} : asFields(st, countFor(sessionsIn(st.files?.[FILE]), "cost")?.said.cost, flag);
+      const typed4 = flag.one("--usd") !== void 0 || flag.one("--tokens") !== void 0 || flag.one("--wave") === void 0;
+      return typed4 ? {} : asFields(st, countFor(sessionsIn(st.files?.[FILE]), "cost")?.said.cost, flag);
     } },
     block: {
       flags: ["--wait"],
@@ -12589,8 +12792,8 @@ var reports_default = {
   },
   attention(st, { now: now2 }) {
     const agents = agentsNow(st, now2);
-    const waiting = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
-    return [...waiting, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : [])];
+    const waiting2 = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
+    return [...waiting2, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : [])];
   },
   view: (st, { now: now2 }) => ({ agents: agentsNow(st, now2) }),
   alive: holderRuns,
@@ -12951,16 +13154,16 @@ function wholeParts(st) {
 function idleParts(st, ctx, f, asked) {
   const { standards = [], reports = [], runs = [], ...others } = saidBy(st, ctx);
   const h = st.mod.sessions.handoff, mine2 = new Set(asked.map((t) => t.id));
-  const waiting = tasksOf(st).filter((t) => t.status === "blocked" && !answered(st, t) && !mine2.has(t.id));
+  const waiting2 = tasksOf(st).filter((t) => t.status === "blocked" && !answered(st, t) && !mine2.has(t.id));
   const forOwner2 = (t) => !AGENTS_CLEAR.includes(t.blockType);
   return [
     ...wholeParts(st),
     ...sections(1, standards),
     ...under(1, "Yours, asked", asked.map((x) => ownAsked(st, x))),
     ...sections(2, reports),
-    ...under(5, "Needs the owner", waiting.filter(forOwner2).map((t) => questionRow(st, t, f.loose))),
-    ...under(4, "Stuck", waiting.filter((t) => !forOwner2(t)).map((t) => questionRow(st, t, f.loose))),
-    ...under(6, "Open tasks", tasksOf(st).filter((t) => isOpen(t) && !waiting.includes(t)).map((t) => idleRow(st, t, f.running))),
+    ...under(5, "Needs the owner", waiting2.filter(forOwner2).map((t) => questionRow(st, t, f.loose))),
+    ...under(4, "Stuck", waiting2.filter((t) => !forOwner2(t)).map((t) => questionRow(st, t, f.loose))),
+    ...under(6, "Open tasks", tasksOf(st).filter((t) => isOpen(t) && !waiting2.includes(t)).map((t) => idleRow(st, t, f.running))),
     ...sections(7, runs),
     ...under(8, "Where we stopped", fresh(st, h) ? handoffRows(st, 60) : []),
     ...sections(9, Object.values(others).flat()),
@@ -13005,7 +13208,7 @@ function levelOf(st, args, who) {
   if (word === "all") return { level: "planner" };
   return Object.hasOwn(st.waves, word) ? { level: "planner", wave: word } : null;
 }
-function screen(st, ctx) {
+function screen2(st, ctx) {
   const { now: now2, who, level, wave, config } = ctx;
   const loose2 = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now: now2 }) ?? []) : null;
   const read5 = { loose: loose2, running: st.on.flatMap((m) => m.running?.(st, { now: now2 }) ?? []) };
@@ -13020,14 +13223,14 @@ function go({ st, config, who, args = [] }) {
     return 2;
   }
   const ctx = { ...at, who: name, config, now: (/* @__PURE__ */ new Date()).toISOString() };
-  console.log(screen(st, ctx));
+  console.log(screen2(st, ctx));
   return 0;
 }
 var sessions_default = {
   id: "sessions",
   on: { runs: ["agents"] },
   kinds: ["handoff"],
-  screen,
+  screen: screen2,
   // the text of a go screen, for one who plays it (the dry run)
   dayOne: ["bad-handoff"],
   init: () => ({ handoff: null }),
@@ -13177,7 +13380,7 @@ var FIGURES = [
   { id: "uncosted", says: "Finished tasks with no recorded cost.", of: (st) => uncosted(st) }
 ];
 var SHARE = { id: "used", says: "What a wave has spent, as a share of its budget." };
-var settled3 = (st, l) => {
+var settled4 = (st, l) => {
   if (l.kind === "cost" && l.usd === void 0) return [];
   const open2 = () => Object.values(S2(st).plans).filter((p) => p.open);
   if (l.kind === "cost") return open2().filter((p) => p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task));
@@ -13225,7 +13428,7 @@ function checkPlan(st, l, bad2) {
 }
 function warnCost(st, l, soft) {
   const o = origin(st, l);
-  const gone2 = new Set(settled3(st, l).map((p) => p.id));
+  const gone2 = new Set(settled4(st, l).map((p) => p.id));
   const after2 = (keep2) => round(spent(st, keep2) + reserved(st, (p) => !gone2.has(p.id) && keep2(p)) + l.usd);
   const over = (rule, what, keep2, limit, fix) => {
     if (limit != null && after2(keep2) > limit + EPS) soft(rule, `${what}: ${usd(after2(keep2))} spent and reserved is over ${usd(limit)}`, fix);
@@ -13243,10 +13446,10 @@ function wholeCost(st, wave) {
   const all2 = together(parts3.flatMap((p) => p.used ?? []));
   if (!all2) return [`Whole cost of ${wave}: unknown`];
   const short = parts3.some((p) => !p.used || p.unknown.length);
-  const said = parts3.map((p) => `${p.name} ${!p.used ? "unknown" : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(", ")})` : ""}`}`).join(", ");
+  const said2 = parts3.map((p) => `${p.name} ${!p.used ? "unknown" : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(", ")})` : ""}`}`).join(", ");
   return [
     `Whole cost of ${wave}: ${short ? "at least " : ""}${many(all2.tokens)} tokens (${kindsSaid(all2.counts)})`,
-    `  ${said}${parts3.at(-1).used ? "" : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`
+    `  ${said2}${parts3.at(-1).used ? "" : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`
   ];
 }
 var spend_default = {
@@ -13317,7 +13520,7 @@ var spend_default = {
     }
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
-    const releases = settled3(st, l);
+    const releases = settled4(st, l);
     const tokens = ["cost", "done", "verdict"].includes(l.kind) && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
     if (isAmount(paid) || tokens !== null) {
       m.rows.push({ usd: isAmount(paid) ? paid : null, tokens, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task, model: l.model ?? null, price: l.price ?? null });
@@ -13381,15 +13584,15 @@ var spend_default = {
         const amount = value === "none" ? null : toNumber(value);
         if (amount !== null && !isAmount(amount)) throw new Violation("bad-amount", `"${value ?? ""}" is not an amount of zero or more`, "ldgr budget 50, or ldgr budget none");
         return reconfigure2(({ commit: commit3 }) => {
-          const said = amount === null ? "removed" : `set to ${usd(amount)}`;
+          const said2 = amount === null ? "removed" : `set to ${usd(amount)}`;
           const r = commit3({ budget: amount ?? void 0 }, {
             kind: "decision",
             who,
             guard: amount,
-            text: `spending guard ${said}${why2.length ? `: ${why2.join(" ")}` : ""}`,
+            text: `spending guard ${said2}${why2.length ? `: ${why2.join(" ")}` : ""}`,
             evidence: [{ type: "config", ref: `budget=${amount ?? "none"}` }, ...evidence2]
           });
-          console.log(`${r.lines[0].decision}: spending guard ${said}`);
+          console.log(`${r.lines[0].decision}: spending guard ${said2}`);
           return 0;
         });
       }
@@ -13475,8 +13678,8 @@ function write2(d, who, command, line) {
 }
 function look(d, who, level, command, wave) {
   const ctx = { level, wave, who: level === "worker" ? who : void 0, config: d.config, now: now(d) };
-  const screen2 = d.st.on.map((m) => m.screen?.(d.st, ctx)).find(Boolean);
-  if (screen2) call(d, who, command, screen2);
+  const screen3 = d.st.on.map((m) => m.screen?.(d.st, ctx)).find(Boolean);
+  if (screen3) call(d, who, command, screen3);
 }
 function read3(d, who, id) {
   const next = nextFor(d.st, id, who);
@@ -13639,8 +13842,8 @@ function sinceStarts(st) {
   return by;
 }
 function facts2(st, t, { record: record5, programs, n, now: now2 }) {
-  const f = record5.get(t.id), heard2 = programs.get(t.id), said = st.said.get(normWho(t.who));
-  const unsaid = minutes2(said?.ts ?? t.lastTs, now2);
+  const f = record5.get(t.id), heard2 = programs.get(t.id), said2 = st.said.get(normWho(t.who));
+  const unsaid = minutes2(said2?.ts ?? t.lastTs, now2);
   return {
     st,
     t,
@@ -13651,7 +13854,7 @@ function facts2(st, t, { record: record5, programs, n, now: now2 }) {
     name: cut2(t.who),
     quiet: heard2 ? Math.min(unsaid, heard2.quiet) : unsaid,
     // Work handed off, or left with a note by a program that then ended, has nobody to wait for.
-    passed: heard2?.state === "left" || said?.kind === "handoff" && [t.id, null].includes(said.task)
+    passed: heard2?.state === "left" || said2?.kind === "handoff" && [t.id, null].includes(said2.task)
   };
 }
 var subject = ({ t }) => t.id;
@@ -13716,8 +13919,8 @@ var namesWord = (text2, word) => text2.toLowerCase().includes(word.toLowerCase()
 function taggedLesson(st, id) {
   const held = st.mod.knowledge?.held?.[id] ?? [];
   const last = st.failures.findLast((x) => x.task === id);
-  const said = [last?.text, last?.because?.text].filter((x) => x && !x.startsWith("see ")).join(" ");
-  return st.mod.knowledge?.lessons.find((l) => held.includes(l.id) && l.pattern && namesWord(said, l.pattern));
+  const said2 = [last?.text, last?.because?.text].filter((x) => x && !x.startsWith("see ")).join(" ");
+  return st.mod.knowledge?.lessons.find((l) => held.includes(l.id) && l.pattern && namesWord(said2, l.pattern));
 }
 function failSign(st, t) {
   if (!t.failed || ["completed", "passed", "dropped"].includes(t.status)) return null;
@@ -13745,8 +13948,8 @@ function signs(st, now2) {
   return [...onTasks, ...waveSigns(st, shared.n)];
 }
 var item = (s) => {
-  const said = `${NAMES[s.sign]}: ${s.fact}`;
-  return { type: s.type, tone: s.tone ?? "warn", why: `${said}. ${s.verb}: ${s.command}`, said, href: s.href, id: s.id, sign: s.sign, ...s.over ? { over: s.over } : {} };
+  const said2 = `${NAMES[s.sign]}: ${s.fact}`;
+  return { type: s.type, tone: s.tone ?? "warn", why: `${said2}. ${s.verb}: ${s.command}`, said: said2, href: s.href, id: s.id, sign: s.sign, ...s.over ? { over: s.over } : {} };
 };
 function ownCommand(st, s, who) {
   if (s.sign === "repeating") return s.command;
@@ -13773,7 +13976,7 @@ var watch_default = {
 };
 
 // modules/index.mjs
-var modules_default = [journey_default, knowledge_default, patterns_default, recheck_default, reports_default, runs_default, sessions_default, sources_default, spend_default, standards_default, tryout_default, watch_default];
+var modules_default = [foundation_default, journey_default, knowledge_default, patterns_default, recheck_default, reports_default, runs_default, sessions_default, sources_default, spend_default, standards_default, tryout_default, watch_default];
 
 // core/store.mjs
 var Refused = class extends Error {
@@ -13783,9 +13986,9 @@ var Refused = class extends Error {
   }
 };
 var NeedsOwner = class extends Refused {
-  constructor(said, key) {
-    super(`this needs the owner: ${said}`, "the owner runs it in their own terminal");
-    this.said = said;
+  constructor(said2, key) {
+    super(`this needs the owner: ${said2}`, "the owner runs it in their own terminal");
+    this.said = said2;
     this.key = key;
   }
 };
@@ -13971,26 +14174,26 @@ var draftProblems = (on, dir) => modules_default.filter((m) => on.includes(m.id)
 var counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? "s" : ""} in its files
   ${wrong.join("\n").replaceAll("\n", "\n  ")}`;
 function checkDraft(v, files, on) {
-  const refuse2 = (why2, fix = `fix .ledger/contract/${v.name}/ and release again`) => {
+  const refuse3 = (why2, fix = `fix .ledger/contract/${v.name}/ and release again`) => {
     throw new Refused(`not releasing ${v.name}: ${why2}`, fix);
   };
   const wrong = draftProblems(on, v.dir);
-  if (wrong.length) refuse2(counted(wrong));
+  if (wrong.length) refuse3(counted(wrong));
   const read5 = new Map(files.filter((f) => f.endsWith(".yaml")).map((f) => [f, parseYaml(join4(v.dir, f))]));
   const journey = read5.get("journey.yaml");
   if (read5.has("journey.yaml")) {
-    if (!isObject(journey)) refuse2("journey.yaml holds no journey");
+    if (!isObject(journey)) refuse3("journey.yaml holds no journey");
     for (const list3 of ["stages", "domains"]) {
-      if (!Array.isArray(journey[list3]) || journey[list3].some((x) => !isObject(x) || !x.id)) refuse2(`journey.yaml: ${list3} is a list, each entry with an id`);
+      if (!Array.isArray(journey[list3]) || journey[list3].some((x) => !isObject(x) || !x.id)) refuse3(`journey.yaml: ${list3} is a list, each entry with an id`);
     }
-    if (journey.domains.some((d) => d.capabilities !== void 0 && (!Array.isArray(d.capabilities) || d.capabilities.some((c) => typeof c !== "string")))) refuse2("journey.yaml: a domain lists capability ids");
+    if (journey.domains.some((d) => d.capabilities !== void 0 && (!Array.isArray(d.capabilities) || d.capabilities.some((c) => typeof c !== "string")))) refuse3("journey.yaml: a domain lists capability ids");
   }
-  for (const [file, data] of read5) if (file.startsWith("capabilities/") && !isObject(data)) refuse2(`${file} holds no capability`);
+  for (const [file, data] of read5) if (file.startsWith("capabilities/") && !isObject(data)) refuse3(`${file} holds no capability`);
   const same4 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   for (const [file, data] of read5) {
     const template = file.startsWith("capabilities/") ? "capabilities/first-capability.yaml" : file;
     if (!["journey.yaml", "north-star.yaml", "experience.yaml", "capabilities/first-capability.yaml"].includes(template)) continue;
-    if (same4(data, browser_default.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse2(`${file} is still the untouched placeholder`, "fill it in with your own words, or delete it if the project has none");
+    if (same4(data, browser_default.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse3(`${file} is still the untouched placeholder`, "fill it in with your own words, or delete it if the project has none");
   }
 }
 function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10) }) {
@@ -14291,14 +14494,14 @@ function checkProof(project, l) {
   const lost = l.imported ? void 0 : missingProof(project.root, l.evidence);
   if (lost) throw new Violation("proof-missing", `${lost.type}:${lost.ref} is not there: looked for ${lost.looked}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
 }
-function judged(project, st, raw, said) {
+function judged(project, st, raw, said2) {
   const l = JSON.parse(raw);
   let r = null, unsigned2 = null;
   try {
     r = apply(st, l);
   } catch (e) {
     if (!(e instanceof Violation && ["needs-owner", "no-key"].includes(e.rule))) throw e;
-    unsigned2 = new NeedsOwner(said, st.owner?.key ?? null);
+    unsigned2 = new NeedsOwner(said2, st.owner?.key ?? null);
   }
   checkProof(project, l);
   if (unsigned2) throw unsigned2;
@@ -14308,8 +14511,8 @@ function alreadyThere(st, l, ts) {
   const had = repeatOf(st, l);
   return had && { id: had.id, line: had.line ?? { ...l, ts } };
 }
-function completed(st, typed3) {
-  const line = { ...typed3, ts: typed3.ts ?? (/* @__PURE__ */ new Date()).toISOString() };
+function completed(st, typed4) {
+  const line = { ...typed4, ts: typed4.ts ?? (/* @__PURE__ */ new Date()).toISOString() };
   for (const m of st.on) m.fill?.(st, line);
   return line;
 }
@@ -14319,21 +14522,21 @@ function appendHeld(project, lines, { who, once }) {
   const raws = [], done = [], warnings = [];
   const add = (line) => {
     const l = JSON.parse(serialise(st, line));
-    const said = l.kind === "key" ? null : needsOwner(st, l);
-    if (owner2 && (l.kind === "key" || said && st.owner)) {
-      if (said && owner2.said !== null && owner2.said !== said) throw new Refused("what you signed changed while you typed, so nothing was written", "run the command again and read it once more");
+    const said2 = l.kind === "key" ? null : needsOwner(st, l);
+    if (owner2 && (l.kind === "key" || said2 && st.owner)) {
+      if (said2 && owner2.said !== null && owner2.said !== said2) throw new Refused("what you signed changed while you typed, so nothing was written", "run the command again and read it once more");
       l.sig = { key: l.kind === "key" ? st.owner?.key.key ?? l.key : st.owner.key.key, value: owner2.sign(signedBytes(st.owner?.project ?? l.project, l)) };
     }
     const raw = JSON.stringify(l);
-    const r = judged(project, st, raw, said);
+    const r = judged(project, st, raw, said2);
     raws.push(raw);
     return r;
   };
   const repeated = [];
   try {
     const made = typeof lines === "function" ? lines(st) : lines;
-    for (const typed3 of [made].flat()) {
-      const l = completed(st, typed3), { ts } = l;
+    for (const typed4 of [made].flat()) {
+      const l = completed(st, typed4), { ts } = l;
       const had = once && alreadyThere(st, l, ts);
       if (had) {
         repeated.push(had);
@@ -14448,7 +14651,7 @@ function secretAsker() {
   let early = "";
   return (question) => new Promise((done, stop) => {
     const keys = process.stdin;
-    let typed3 = [], over = false;
+    let typed4 = [], over = false;
     const end = (error) => {
       over = true;
       keys.off("data", take2);
@@ -14456,7 +14659,7 @@ function secretAsker() {
       keys.pause();
       process.stderr.write("\n");
       if (error) stop(error);
-      else done(typed3.join(""));
+      else done(typed4.join(""));
     };
     const take2 = (chunk) => {
       if (String(chunk).startsWith("\x1B")) return;
@@ -14467,8 +14670,8 @@ function secretAsker() {
           early = chars.slice(i + 1).join("").replace(/^\n/, "");
           end();
         } else if (c === "" || c === "") end(new Refused("stopped: nothing was signed"));
-        else if (c === "" || c === "\b") typed3.pop();
-        else if (c >= " ") typed3.push(c);
+        else if (c === "" || c === "\b") typed4.pop();
+        else if (c >= " ") typed4.push(c);
       }
     };
     keys.setEncoding("utf8");
@@ -14942,7 +15145,7 @@ var wanted = (ids) => [
   { event: "PreToolUse", matcher: GUARD_MATCHER, command: GUARD_COMMAND }
 ];
 function mustBeWritable(root, rel) {
-  const refuse2 = (why2) => {
+  const refuse3 = (why2) => {
     throw new Refused(`${rel} ${why2}; nothing was written`, `make ${shellQuote(join6(root, rel))} writable, then run the command again`);
   };
   const file = linkTarget(join6(root, rel));
@@ -14950,24 +15153,24 @@ function mustBeWritable(root, rel) {
   try {
     found2 = statSync4(file);
   } catch (e) {
-    if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse2(`cannot be reached (${e.code})`);
+    if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse3(`cannot be reached (${e.code})`);
   }
   let dir = dirname4(file);
   while (!existsSync6(dir) && dir !== dirname4(dir)) dir = dirname4(dir);
   try {
-    if (found2?.isDirectory() && rel !== ".ledger") refuse2("is a folder, not a file");
+    if (found2?.isDirectory() && rel !== ".ledger") refuse3("is a folder, not a file");
     if (found2 && !found2.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
-    if (!statSync4(dir).isDirectory()) refuse2("cannot be made: a file is in the way of its folder");
+    if (!statSync4(dir).isDirectory()) refuse3("cannot be made: a file is in the way of its folder");
     accessSync(dir, constants.W_OK | constants.X_OK);
   } catch (e) {
     if (e instanceof Refused) throw e;
-    refuse2(`cannot be written (${e.code})`);
+    refuse3(`cannot be written (${e.code})`);
   }
 }
 function planClaude(root, ids, recorded = {}) {
   for (const rel of [GUARD, SKILL, SETTINGS]) mustBeWritable(root, rel);
   const old = readText(join6(root, SETTINGS));
-  const refuse2 = (why2) => {
+  const refuse3 = (why2) => {
     throw new Refused(`${SETTINGS} ${why2}; nothing was written`, "repair the file, or answer no to the Claude Code question");
   };
   let settings = {};
@@ -14975,14 +15178,14 @@ function planClaude(root, ids, recorded = {}) {
     try {
       settings = JSON.parse(old);
     } catch (e) {
-      refuse2(`is not valid JSON (${e.message.split("\n")[0]})`);
+      refuse3(`is not valid JSON (${e.message.split("\n")[0]})`);
     }
   }
-  if (!isObject(settings) || settings.hooks !== void 0 && !isObject(settings.hooks)) refuse2("does not hold settings as an object");
+  if (!isObject(settings) || settings.hooks !== void 0 && !isObject(settings.hooks)) refuse3("does not hold settings as an object");
   const missing3 = [];
   for (const h of wanted(ids)) {
     const list3 = settings.hooks?.[h.event];
-    if (list3 !== void 0 && !Array.isArray(list3)) refuse2(`has a ${h.event} that is not a list`);
+    if (list3 !== void 0 && !Array.isArray(list3)) refuse3(`has a ${h.event} that is not a list`);
     if (!(list3 ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => x?.command === h.command))) missing3.push(h);
   }
   let merged2 = null;
@@ -14992,7 +15195,7 @@ function planClaude(root, ids, recorded = {}) {
     for (const h of missing3) ((expected.hooks ??= {})[h.event] ??= []).push(entry3(h));
     merged2 = old?.trim() ? missing3.reduce((text2, h) => withHook(text2, h.event, entry3(h)), old) : `${JSON.stringify(expected, null, 2)}
 `;
-    if (JSON.stringify(JSON.parse(merged2)) !== JSON.stringify(expected)) refuse2("cannot be changed in one place without altering something else; add the hooks by hand");
+    if (JSON.stringify(JSON.parse(merged2)) !== JSON.stringify(expected)) refuse3("cannot be changed in one place without altering something else; add the hooks by hand");
   }
   const added2 = missing3.length === 1 && missing3[0].command === GUARD_COMMAND ? "one guard hook" : `${missing3.length} hooks`;
   const files = [["guard", GUARD, TEMPLATE.read("claude/guard.mjs")], ["skill", SKILL, skillText(ids)]].map(([key, path, text2]) => {
@@ -15087,9 +15290,9 @@ async function collect(given, ctx, ask3) {
     }
     const dflt = q.fallback(ctx);
     for (let tries = 1; ; tries++) {
-      const typed3 = ask3 ? (await ask3(`${q.ask} [${dflt}] `)).trim() : "";
+      const typed4 = ask3 ? (await ask3(`${q.ask} [${dflt}] `)).trim() : "";
       try {
-        answers2[q.id] = q.read(typed3 || dflt);
+        answers2[q.id] = q.read(typed4 || dflt);
         break;
       } catch (e) {
         if (!ask3 || tries >= 3) throw e;
@@ -15186,8 +15389,8 @@ ${browser_default.stringify(config)}`);
       const opening = moduleById(id).opening?.(config) ?? {};
       const set2 = Object.entries(opening).filter(([, v]) => v !== null);
       if (!set2.length) continue;
-      const said = set2.map(([k, v]) => `${k} ${v}`).join(", ");
-      const r = append(at, { kind: "decision", who: by, text: `set at init: ${said}`, ...opening, evidence: [{ type: "config", ref: said }] }, { who: by });
+      const said2 = set2.map(([k, v]) => `${k} ${v}`).join(", ");
+      const r = append(at, { kind: "decision", who: by, text: `set at init: ${said2}`, ...opening, evidence: [{ type: "config", ref: said2 }] }, { who: by });
       if (!r.ok) throw new Refused(r.why, r.fix);
     }
     const drafts = seeds.map((s) => draftFor(at, s, {})).filter(Boolean);
@@ -15596,7 +15799,7 @@ function replayed(project) {
   return l;
 }
 var aboutOf = (l) => l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-function typed2(def, extensions, args, extra) {
+function typed3(def, extensions, args, extra) {
   const line = def.line(args);
   for (const e of extensions) Object.assign(line, e.line?.(args));
   return extensions.map((e) => e.lines?.(args, line)).find(Boolean) ?? { ...line, ...extra };
@@ -15651,7 +15854,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
   let before = null;
   const r = append(project, (st) => {
     before = st;
-    return typed2(def, extensions, { id, who, text: text2, ev, flag, st, config }, extra);
+    return typed3(def, extensions, { id, who, text: text2, ev, flag, st, config }, extra);
   }, { who, once: true });
   if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
   const { l, told: told2, head } = outcome(r, def);
@@ -15741,10 +15944,10 @@ async function runInit(flag) {
 }
 async function main(argv2) {
   const { flag, words: all2, cut: found2 } = parse3(argv2);
-  const typed3 = all2.length;
+  const typed4 = all2.length;
   if (all2[0] === "ldgr") all2.shift();
   const [first2, ...words3] = all2;
-  const cut3 = found2 && { ...found2, at: found2.at - (typed3 - words3.length) };
+  const cut3 = found2 && { ...found2, at: found2.at - (typed4 - words3.length) };
   const cmd = own(ALIASES, first2) ?? first2;
   const at = flag.one("--project");
   if (!cmd || cmd === "help" || flag.one("--help")) {

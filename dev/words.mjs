@@ -227,7 +227,7 @@ const files = {
     tests: ['test/owner.test.mjs'],
   }),
   'modules/index.mjs': f('modules', 'The list of modules, in the order they are asked.', {
-    rules: [r('Every module is listed, in name order', 'export default [journey')],
+    rules: [r('Every module is listed, in name order', 'export default [foundation')],
     extend: 'One import and one name in the list, in name order.',
     breaks: 'A module that is not listed is not there at all.',
     tests: ['test/kit.test.mjs'],
@@ -267,6 +267,12 @@ const files = {
     extend: 'A new sign is a name in NAMES, its number in NUMBERS and the rules file, and one function that returns it.',
     breaks: 'What go and the console say needs someone. Honest work should raise no sign.',
     tests: ['test/watch.test.mjs'],
+  }),
+  'modules/foundation.mjs': f('modules', 'The five things a project stands on: pitch, domain, journey, goals and stack, and the next small question.', {
+    rules: [r('Only the owner makes a proposal theirs', 'now.signed = { who: l.who, ts: l.ts, line: l.id };'), r('What the owner signed stands while something else is proposed', 'if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;')],
+    extend: 'One more thing a project stands on is one entry in FIVE: its question and what is typed with the answer, and from where it lives elsewhere.',
+    breaks: 'What `ldgr foundation` prints, the lead\'s line about it in `go`, and the Pitch, Domain and Journey pages.',
+    tests: ['test/foundation.test.mjs'],
   }),
   'modules/patterns.mjs': f('modules', 'Patterns: skills, teams, workers, tools and workflows, from files in the released contract.', {
     rules: [r('A bad file is passed over by every reader', 'good[f.kind][f.name] = f.data'), r('A card with no steps takes its skill\'s', 'l.steps = [...used[0].steps]'),
@@ -377,10 +383,10 @@ const recipes = [
     test: { file: 'test/modules.test.mjs', say: 'Switch it on in a new project, write its line, refuse a bad one, switch it off and check the ledger still replays.' },
     steps: [
       made('modules/<id>.mjs', 'One object: id, kinds, init, check, commit, then only the hooks it needs. Say in on which setup answers switch it on.'),
-      s('modules/index.mjs', 'Import it and list it, in name order.', 'export default [journey'),
+      s('modules/index.mjs', 'Import it and list it, in name order.', 'export default [foundation'),
       s('core/flow.mjs', 'Give each of its commands a place in FLOW.', 'export const FLOW'),
       s('docs/commands.md', 'Add a row for each command, the module row, and raise the count.', 'There are '),
-      s('examples/fixit/make-ledger.mjs', 'Switch it on in the example and write a line of it, then run this script with --fresh. A test wants every module on there.', "modules: ['journey'"),
+      s('examples/fixit/make-ledger.mjs', 'Switch it on in the example and write a line of it, then run this script with --fresh. A test wants every module on there.', "modules: ['foundation'"),
       s('console/render.js', 'Give it a name in MODULE_TITLES.', 'const MODULE_TITLES'),
       s('test/setup.test.mjs', 'If setup answers switch it on, add it to the lists of which answers give which modules.', 'const ALL = ['),
       s('test/console-fixture.mjs', 'List it in ALL, with sample data if it has a view.', 'export const ALL'),

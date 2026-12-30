@@ -1,5 +1,6 @@
 // The journey, seen by phase or by the people who go through it.
 import { E, arr, obj, num, str, words, on, mod, controls, card, table, bar, dot, capHref, capState, plural, HINT, cmd, tells, aside, sentences, switcher } from '../lib.js';
+import { earlier, notYet, partOf, proposed } from './pitch.js';
 
 function phases(S, ui) {
   const stages = arr(mod(S, 'journey').stages), head = controls(stages.length ? plural(stages.length, 'phase') : '', '', switcher('journey', ui));
@@ -36,4 +37,13 @@ function people(S, ui) {
       : card('', `<div class="empty">The contract has no experience overlay yet. Open a version with ${cmd(HINT.draft)} add experience.yaml to it, then ${cmd(HINT.release)}</div>`));
 }
 
-export default (S, ui) => (ui.view === 'people' ? people : phases)(S, ui);
+/** The journey as the foundation holds it: its phases in order, each with its areas, and who goes through it. */
+const drawn = (r) => `${r.people ? `<div class="small">Who goes through it: <b>${E(r.people)}</b></div>` : ''}<div class="stages">${arr(r.phases).map((p, i) => `<section class="card stage"><h3>Phase ${i + 1}</h3><h4>${E(p.name)}</h4>${arr(p.areas).map((a) => `<div class="cap"><span class="cn">${E(a)}</span></div>`).join('')}</section>`).join('')}</div>`;
+function ours(S, ui) {
+  const p = partOf(S, 'journey');
+  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', ` ${cmd(HINT.foundation)}`);
+  return `<div class="stack">${p.row ? drawn(p.row) : ''}${proposed(p, drawn)}${earlier(p, ui, drawn)}</div>`;
+}
+
+/** Work tied to a journey in the contract is drawn from there; else the journey is the foundation's. */
+export default (S, ui) => (!on(S, 'journey') || (!arr(mod(S, 'journey').stages).length && on(S, 'foundation')) ? ours : ui.view === 'people' ? people : phases)(S, ui);

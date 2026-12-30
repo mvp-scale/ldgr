@@ -22,7 +22,7 @@ if (existsSync(project.ledger) && !process.argv.includes('--fresh')) {
 }
 for (const f of [project.ledger, project.head, project.next]) rmSync(f, { force: true });
 writeFileSync(project.config, `# The example project's settings: every module on.\n${YAML.stringify({
-  name: 'Fixit', modules: ['journey', 'knowledge', 'patterns', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'tryout', 'watch'], budget: 60,
+  name: 'Fixit', modules: ['foundation', 'journey', 'knowledge', 'patterns', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'tryout', 'watch'], budget: 60,
 })}`);
 writeFileSync(join(project.dir, '.gitignore'), 'ledger.jsonl.lock*\nledger.jsonl.next\n*.tmp-*\nnow.json\nnow.lock*\n');
 createEmptyLedger(project);
@@ -70,6 +70,11 @@ const owner = METHODS[0].create('fixit demo passphrase only');
 signWith({ said: null, sign: owner.sign });
 line(340, 'key', 'owner', { key: 'K1', project: 'fixit-made-up', method: METHODS[0].id, ...owner.fields, text: 'owner key set' });
 line(340, 'decision', 'owner', { decision: 'D1', guard: 60, text: 'spending guard set to $60.00', evidence: ev('config', 'budget=60') });
+
+// What it stands on: proposed by an agent on the first day, and signed by the owner. Its journey is in its contract.
+line(339, 'foundation', 'planner', { row: 'F1', part: 'pitch', text: 'Riders get their bike fixed without losing a day; shops fill their week without chasing anyone.', evidence: ev('file', 'notes/owner-week-1.txt') });
+line(338.9, 'foundation', 'planner', { row: 'F2', part: 'domain', text: 'Local repair services: small sums of money, and people\'s own things' });
+line(338, 'foundation', 'owner', { yes: ['F1', 'F2'], text: 'yes to Pitch and Domain' });
 
 // What the whole project is measured on, how it will be done, and what it holds to from the first day.
 line(336, 'aim', 'owner', { aim: 'G1', text: 'A rider gets the bike booked without a phone call', measure: 'bookings that needed a call', target: '5 of 100 or fewer' });

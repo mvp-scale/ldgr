@@ -72,6 +72,7 @@ export const HINT = {
   approach: 'ldgr approach "how we will do it" --tests "test first" --confidence new --principle "what settles an argument"',
   practice: 'ldgr practice "a rule to hold to" --check "how to test it" --area all',
   standards: 'ldgr standards --start base',
+  foundation: 'ldgr foundation',
   decision: 'ldgr decision "what was decided" --evidence file:notes.txt',
   verify: 'ldgr verify-all',
   draft: 'ldgr draft',

@@ -185,7 +185,7 @@ test('the core names no module', () => {
   // Two files hold a word that is also a module's name and means something else. Reading or importing a module is still refused there.
   const sameWord = {
     'setup.mjs': ['journey', 'recheck', 'runs'],   // setup questions of those names, which a module's `on` answers
-    'flow.mjs': ['runs', 'standards'],             // commands of those names
+    'flow.mjs': ['foundation', 'runs', 'standards'],             // commands of those names
   };
   for (const file of readdirSync(join(KIT, 'core'))) {
     const code = readFileSync(join(KIT, 'core', file), 'utf8');

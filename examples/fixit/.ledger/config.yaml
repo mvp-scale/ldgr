@@ -1,6 +1,7 @@
 # The example project's settings: every module on.
 name: Fixit
 modules:
+  - foundation
   - journey
   - knowledge
   - patterns

@@ -1,6 +1,6 @@
 # Every LDGR command
 
-There are 48. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
+There are 49. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
 
 - `T7` is a task. Use your own task's number.
 - Add `--who <your name>` to anything you record, so the ledger knows who did what.
@@ -14,6 +14,7 @@ You, or a lead agent.
 | Command | What it does | Example |
 |---|---|---|
 | **task** | Says what you want and how it will be judged | `ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "fix the slow part"` |
+| foundation | Shows the five things the project stands on (pitch, domain, journey, goals, stack) and the next small question. An agent proposes, with where it saw it; the owner signs with `ldgr foundation yes` | `ldgr foundation pitch "Riders lose no time"` |
 | wave | Groups tasks under one goal | `ldgr wave --title "Faster search" --goal "Every search feels instant"` |
 | focus | Puts something first, and says why | `ldgr focus --order T7 --evidence file:notes.txt "Customers asked for it first"` |
 | goal | Sets a target you can count | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` |
@@ -126,6 +127,7 @@ Two older names also work: `add` is the same as `task`, and `readme` is the same
 | sessions | `go`, `handoff` |
 | reports | `answer`, `step --sure`, `block --wait` |
 | knowledge | `lesson`, `lessons`, `assumption` |
+| foundation | `foundation` |
 | standards | `goal`, `approach`, `practice`, `standards` |
 | spend | `plan`, `cost`, `budget` |
 | runs | `run`, `runs` |

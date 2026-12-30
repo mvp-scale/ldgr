@@ -4,7 +4,7 @@ import { ANSWERED, BLOCK_TYPES, answered, blockTypes, heldBy, holdOf, normWho, s
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
-    more: ['add', 'wave', 'focus', 'goal', 'approach', 'practice', 'budget'] },
+    more: ['add', 'foundation', 'wave', 'focus', 'goal', 'approach', 'practice', 'budget'] },
   { id: 'Learn', head: 'L  Learn', say: 'what is wanted, and what others found out', verbs: ['go', 'brief'],
     more: ['ready', 'lessons', 'standards', 'rules', 'runs', 'has-source'] },
   { id: 'Do', head: 'D  Do', say: 'one agent does the work and shows proof', verbs: ['start', 'done', 'block'],
