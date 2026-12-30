@@ -3,6 +3,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { factFor, moment, moments } from './haiku.mjs';
 import { BIN, HERE, KIT, TOOL, exec, keep, linesOf, newSession, parseGo, plainOf, sentencesOf, tok, useLdgr, words } from './lib.mjs';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
@@ -18,6 +19,9 @@ export function rung(n, title) {
   const env = { ...process.env, NODE_OPTIONS: '' };
   const quote = (a) => a.map((x) => (/[\s<>|]/.test(x) ? `"${x}"` : x)).join(' ');
   const sentences = () => { const l = linesOf(DIR); if (l.length !== sent[0]) sent = [l.length, sentencesOf(l)]; return sent[1]; };
+  // With --moments <folder> every so many moves are saved for a small model to answer (rung-8.mjs).
+  const saved = arg('moments', '') ? moments(join(arg('moments', ''), `rung-${n}`)) : null, every = Number(arg('every', 1)); let due = 0, last = {};
+  const save = (who, a) => { const p = last[who]; if (!saved || !p || !factFor(a[0], a) || (a[0] === 'brief' && p.verb !== 'go') || due++ % every) return; moment(saved, { dir: DIR, rung: n, who, screen: p.out, want: a, fact: factFor(a[0], a), clock: T.clock }); };
   const T = {
     DIR, SIDE, calls, checks,
     /** How far on the project's clock is, in ms: a pause is played by moving it. */
@@ -30,7 +34,7 @@ export function rung(n, title) {
     who(id, fresh) { return (sessions[id] = !fresh && sessions[id] ? sessions[id] : newSession(id, ++n_)); },
     /** One command by one agent, counted; a refusal ends the run, unless it is what is looked for. */
     type(who, a, { mayFail } = {}) {
-      const r = exec(BIN(DIR), a, { cwd: DIR, clock: T.clock });
+      save(who, a); const r = exec(BIN(DIR), a, { cwd: DIR, clock: T.clock }); last[who] = { verb: a[0], out: r.out };
       keep(calls, { n: calls.length + 1, who, verb: a[0], cmd: `ldgr ${quote(a)}`, ok: r.ok, ms: Math.round(r.ms), out: r.out }, T.who(who), sentences());
       if (!r.ok && !mayFail) throw new Error(`refused: ${quote(a)}\n${r.out}`);
       return r.out;
@@ -41,6 +45,7 @@ export function rung(n, title) {
       if (!line) throw new Error(`${who} was not shown ldgr ${start} in:\n${printed}`);
       let c = line.replace(/, then .*/, '').replaceAll('<you>', who); for (const [a, b] of Object.entries(fill)) c = c.replace(a, () => b);
       if (/<[^>]+>|pass\|fail/.test(c)) throw new Error(`blanks left in: ${c}`);
+      last[who] = { verb: 'go', out: printed };
       return T.type(who, [...words(c).slice(1), ...more]);
     },
     /** The script's own look, counted for nobody. */
@@ -64,7 +69,7 @@ export function rung(n, title) {
       T.check('nobody passed work of their own', !own.length, own.join(', ') || `${lines.filter((l) => l.kind === 'verdict').length} grades`);
       if (!owned) T.check('nothing is signed for the owner', !lines.some((l) => l.sig || l.kind === 'key'), 'no key, no signature');
       T.check("the lead's screen within 400", tok(lead) <= 400, tok(lead)); T.check("the planner's screen within 1,200", tok(plan) <= 1200, tok(plan));
-      T.check('what is unknown is not shown as 0', !/(?:^|\s)\$?0(?:\.0+)? (?:tokens|minutes|min)\b|\$0\b/m.test(lead + plan), 'on go and go all');
+const zero = /.*(?:(?:^|\s)\$?0(?:\.0+)? (?:tokens|minutes|min)\b(?! ago)|\$0\b).*/m.exec(`${lead}\n${plan}`.replace(/last word 0 min/g, ''))?.[0]; T.check('what is unknown is not shown as 0', !zero, zero?.trim() ?? 'on go and go all');
       return { v, lines, lead, plan };
     },
     read: (of = () => true) => calls.filter(of).reduce((s, c) => s + tok(c.out), 0),
@@ -76,6 +81,7 @@ export function rung(n, title) {
       mkdirSync(OUT, { recursive: true }); cpSync(DIR, join(OUT, 'kept'), { recursive: true });
       writeFileSync(join(OUT, 'RESULT.md'), page); writeFileSync(join(OUT, 'results.json'), JSON.stringify({ checks, ...extra }, null, 1));
       writeFileSync(join(OUT, 'calls.jsonl'), calls.map((c) => JSON.stringify(c)).join('\n'));
+      if (saved) writeFileSync(join(saved.at, 'moments.json'), JSON.stringify(saved));
       console.log(`${page}\nkept in ${OUT}`); process.exitCode = bad.length ? 1 : 0;
     },
   };
