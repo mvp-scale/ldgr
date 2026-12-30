@@ -10950,6 +10950,14 @@ var pickOf = (st, id) => id ? st.decisionLog.findLast((d) => d.id === id && d.pi
 var isTool = (d) => d.pick !== "none";
 var toolOf = (d) => isTool(d) ? d.pick : "no tool";
 var standing3 = (st, id) => [...active(S(st).goals).filter((g) => movesOf(st, id).includes(g.id)), ...settled3(st, id)];
+function afterYes(st, l, go2) {
+  const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
+  return `Do. ${bound.length ? `The owner's yes is on record for ${listed3(bound)}` : "Nothing there waited for a yes"}. Carry on: ${go2}`;
+}
+function besides(st, l) {
+  const others = l.measure === void 0 || l.supersedes?.length ? [] : active(S(st).goals).filter((g) => g.id !== l.aim).slice(-2);
+  return others.length ? `Learn. Can it and ${listed3(others.map((g) => `${g.id} (${g.text})`))} ${others.length > 1 ? "all" : "both"} hold? If not, ask the owner which stands, and replace the other: ${GOAL} --supersedes <the one that goes>` : null;
+}
 function beginWith(st, id) {
   const m = S(st);
   m.used[id] ??= applying(st, id).map((p) => p.id);
@@ -11491,10 +11499,8 @@ var standards_default = {
   next(st, l) {
     const m = S(st), t = m.tasks[l.task], go2 = goOf(st);
     if (isTask(l.from) && (["aim", "practice"].includes(l.kind) || l.pick)) return `Do. It holds once a different agent passes ${l.from}. What is still missing: ${go2} --who <you>`;
-    if (l.kind === "decision" && l.approves) {
-      const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
-      return `Do. ${bound.length ? `The owner's yes is on record for ${listed3(bound)}` : "Nothing there waited for a yes"}. Carry on: ${go2}`;
-    }
+    if (l.kind === "aim") return besides(st, l);
+    if (l.kind === "decision" && l.approves) return afterYes(st, l, go2);
     if (l.kind === "decision" && l.pick) {
       const [a] = l.areas, on = moved(st).filter((x) => x.area === a), olds = [...new Set(on.map((x) => toolOf(x.was)))];
       const told2 = on.length ? `${olds.map((old) => `${on.filter((x) => toolOf(x.was) === old).map((x) => x.task).join(", ")} started on ${old}`).join(", ")}: their briefs say so. ` : "";

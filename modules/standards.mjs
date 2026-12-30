@@ -112,6 +112,16 @@ const isTool = (d) => d.pick !== 'none';
 const toolOf = (d) => (isTool(d) ? d.pick : 'no tool');
 /** The goals and decisions a task's brief shows now. What is among them and was not when the work was last started is marked as new. */
 const standing = (st, id) => [...active(S(st).goals).filter((g) => movesOf(st, id).includes(g.id)), ...settled(st, id)];
+/** What the owner's yes was for, named by tool, so a pick swapped in between does not take a yes meant for another. */
+function afterYes(st, l, go) {
+  const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
+  return `Do. ${bound.length ? `The owner's yes is on record for ${listed(bound)}` : 'Nothing there waited for a yes'}. Carry on: ${go}`;
+}
+/** LDGR cannot tell whether two goals agree, so whoever files one beside others is asked, with the words of the latest. */
+function besides(st, l) {
+  const others = l.measure === undefined || l.supersedes?.length ? [] : active(S(st).goals).filter((g) => g.id !== l.aim).slice(-2);
+  return others.length ? `Learn. Can it and ${listed(others.map((g) => `${g.id} (${g.text})`))} ${others.length > 1 ? 'all' : 'both'} hold? If not, ask the owner which stands, and replace the other: ${GOAL} --supersedes <the one that goes>` : null;
+}
 /** What work was started with: the practices of its first start, and the answers, goals and decisions of its latest. */
 function beginWith(st, id) {
   const m = S(st);
@@ -608,11 +618,8 @@ export default {
   next(st, l) {
     const m = S(st), t = m.tasks[l.task], go = goOf(st);
     if (isTask(l.from) && (['aim', 'practice'].includes(l.kind) || l.pick)) return `Do. It holds once a different agent passes ${l.from}. What is still missing: ${go} --who <you>`;
-    if (l.kind === 'decision' && l.approves) {
-      // Named by tool, so a pick swapped in between does not take a yes meant for another.
-      const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
-      return `Do. ${bound.length ? `The owner's yes is on record for ${listed(bound)}` : 'Nothing there waited for a yes'}. Carry on: ${go}`;
-    }
+    if (l.kind === 'aim') return besides(st, l);
+    if (l.kind === 'decision' && l.approves) return afterYes(st, l, go);
     if (l.kind === 'decision' && l.pick) {
       // Work in hand that was started on the pick this one replaced is named, so nobody finishes on the old one unawares.
       const [a] = l.areas, on = moved(st).filter((x) => x.area === a), olds = [...new Set(on.map((x) => toolOf(x.was)))];

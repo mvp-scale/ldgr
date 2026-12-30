@@ -9,7 +9,7 @@ const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 
 
 export function rung(n, title) {
   useLdgr(arg('ldgr', KIT), process.argv.includes('--source'));
-  const DIR = `/dev/shm/ldgr-rung-${n}`, SIDE = `${DIR}-side`, name = arg('name', ''), at = Date.now();
+  const DIR = `${arg('in', '/dev/shm')}/ldgr-rung-${n}`, SIDE = `${DIR}-side`, name = arg('name', ''), at = Date.now();
   const OUT = join(HERE, 'runs', `rung-${n}-${new Date().toISOString().slice(0, 10)}${name ? `-${name}` : ''}`);
   if (existsSync(OUT)) throw new Error(`${OUT} is there already: give this run a --name`);
   for (const d of [DIR, SIDE]) rmSync(d, { recursive: true, force: true });      // only this rung's own folders

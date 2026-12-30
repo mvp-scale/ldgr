@@ -151,3 +151,11 @@ test('rung 4: work left silent for a day is offered before work nobody has begun
   assert.match(later(1), /You take T1: /); assert.doesNotMatch(later(1), /over from/);
   assert.match(later(25), /You take T2 over from ana: ldgr brief T2/); assert.doesNotMatch(later(25), /You take T1: /);
 });
+
+test('rung 5: a second goal is set beside the first, so a clash is asked about before any work', (t) => {
+  const p = project(t), goal = (text, ...more) => p.ok('goal', text, '--measure', 'shares off', '--target', '0 of 100', ...more);
+  assert.doesNotMatch(goal('Every share is exact to the cent'), /both hold/);
+  assert.match(goal('Every share is a whole dollar'), /next: Learn\. Can it and G1 \(Every share is exact to the cent\) both hold\? If not, ask the owner which stands, and replace the other: ldgr goal "[^\n]*" --supersedes <the one that goes>/);
+  assert.doesNotMatch(goal('Every share is a round dollar', '--supersedes', 'G2'), /both hold/, 'a goal put right is not asked about again');
+  assert.doesNotMatch(p.ok('goal', 'G1', '--now', '3 of 100', '--evidence', 'test:a'), /both hold/);
+});
