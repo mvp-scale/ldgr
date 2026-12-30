@@ -10954,6 +10954,18 @@ function afterYes(st, l, go2) {
   const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
   return `Do. ${bound.length ? `The owner's yes is on record for ${listed3(bound)}` : "Nothing there waited for a yes"}. Carry on: ${go2}`;
 }
+var DECIDED = 5;
+function decidedRows(st, t) {
+  const all2 = settled3(st, t.id), older2 = all2.length - DECIDED, area2 = areasOf(st, t.id)[0] ?? "all";
+  return [
+    ...all2.slice(-DECIDED).flatMap((d) => [...wrapped("decided", `${d.id} ${d.text}`), ...sinceStart(st, t, d)]),
+    ...older2 > 0 ? wrapped("", `and ${older2} more decision${older2 > 1 ? "s" : ""}, before you go against one: ldgr brief ${area2}`) : []
+  ];
+}
+function decidedFor(st, word) {
+  const held = st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === "all" || sameArea(a, area(word))));
+  return held.some((d) => d.areas.some((a) => sameArea(a, area(word)))) ? { text: "what was decided, newest first", rows: held.reverse().map((d) => `${d.id} ${d.text}`) } : null;
+}
 function besides(st, l) {
   const others = l.measure === void 0 || l.supersedes?.length ? [] : active(S(st).goals).filter((g) => g.id !== l.aim).slice(-2);
   return others.length ? `Learn. Can it and ${listed3(others.map((g) => `${g.id} (${g.text})`))} ${others.length > 1 ? "all" : "both"} hold? If not, ask the owner which stands, and replace the other: ${GOAL} --supersedes <the one that goes>` : null;
@@ -11435,7 +11447,7 @@ var standards_default = {
   /** A goal or a practice by its id. */
   named(st, id) {
     const g = S(st).goals.find((x) => x.id === id), p = S(st).practices.find((x) => x.id === id);
-    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : null;
+    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : decidedFor(st, id);
   },
   brief(st, t) {
     const m = S(st), out = [], moves2 = movesOf(st, t.id), own2 = areasOf(st, t.id);
@@ -11470,7 +11482,7 @@ var standards_default = {
       out.push(...wrapped("built on", `${a}: ${isTool(d) ? d.pick : "no tool needed"} (${d.id})${isTool(d) && !d.approved ? ", not approved yet" : ""}`), ...wrapped("", `why: ${d.text}`), ...d.over.flatMap((o) => wrapped("", `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
     });
-    for (const d of settled3(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`), ...sinceStart(st, t, d));
+    out.push(...decidedRows(st, t));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
     return out;
   },
@@ -14625,10 +14637,10 @@ function reclaim(lock) {
 }
 function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_MS) || 6e4 } = {}) {
   const start2 = Date.now();
-  while (!tryLock(lock)) {
+  while (existsSync4(lock) || !tryLock(lock)) {
     if (reclaim(lock)) continue;
     if (Date.now() - start2 > waitMs) throw new Refused(`the ledger is locked by process ${lockPid(lock) ?? "unknown"} (${lock})`, "wait for it to finish; if no writer is running, remove the lock file");
-    sleep(5 + Math.floor(Math.random() * 20));
+    sleep(1 + Math.floor(Math.random() * Math.max(2, 24 - (Date.now() - start2) / 10)));
   }
   try {
     return fn();

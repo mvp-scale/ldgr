@@ -117,6 +117,18 @@ function afterYes(st, l, go) {
   const bound = answers(st).filter((d) => d.approved?.id === l.decision).map(toolFor);
   return `Do. ${bound.length ? `The owner's yes is on record for ${listed(bound)}` : 'Nothing there waited for a yes'}. Carry on: ${go}`;
 }
+/** The newest decisions that hold for a task, and how to read the rest: a year of them would bury what the work is. */
+const DECIDED = 5;
+function decidedRows(st, t) {
+  const all = settled(st, t.id), older = all.length - DECIDED, area = areasOf(st, t.id)[0] ?? 'all';
+  return [...all.slice(-DECIDED).flatMap((d) => [...wrapped('decided', `${d.id} ${d.text}`), ...sinceStart(st, t, d)]),
+    ...(older > 0 ? wrapped('', `and ${older} more decision${older > 1 ? 's' : ''}, before you go against one: ldgr brief ${area}`) : [])];
+}
+/** Every decision that holds for an area, newest first; null when none names it. */
+function decidedFor(st, word) {
+  const held = st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === 'all' || sameArea(a, area(word))));
+  return held.some((d) => d.areas.some((a) => sameArea(a, area(word)))) ? { text: 'what was decided, newest first', rows: held.reverse().map((d) => `${d.id} ${d.text}`) } : null;
+}
 /** LDGR cannot tell whether two goals agree, so whoever files one beside others is asked, with the words of the latest. */
 function besides(st, l) {
   const others = l.measure === undefined || l.supersedes?.length ? [] : active(S(st).goals).filter((g) => g.id !== l.aim).slice(-2);
@@ -554,7 +566,7 @@ export default {
   /** A goal or a practice by its id. */
   named(st, id) {
     const g = S(st).goals.find((x) => x.id === id), p = S(st).practices.find((x) => x.id === id);
-    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : null;
+    return g ? { ...g, rows: [figure(g)] } : p ? { ...p, rows: [`check: ${p.check}`, `area ${p.area} · ${record(p)}`] } : decidedFor(st, id);
   },
   brief(st, t) {
     const m = S(st), out = [], moves = movesOf(st, t.id), own = areasOf(st, t.id);
@@ -591,7 +603,7 @@ export default {
       out.push(...wrapped('built on', `${a}: ${isTool(d) ? d.pick : 'no tool needed'} (${d.id})${isTool(d) && !d.approved ? ', not approved yet' : ''}`), ...wrapped('', `why: ${d.text}`), ...d.over.flatMap((o) => wrapped('', `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== 'passed') out.push(...wrapped('', `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : 'it needs no tool now'}`));
     });
-    for (const d of settled(st, t.id)) out.push(...wrapped('decided', `${d.id} ${d.text}`), ...sinceStart(st, t, d));
+    out.push(...decidedRows(st, t));
     for (const p of applying(st, t.id)) out.push(...wrapped('hold to', `${p.id} ${p.text}`), ...wrapped('', `check: ${p.check}`));
     return out;
   },

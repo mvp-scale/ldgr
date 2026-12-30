@@ -159,3 +159,21 @@ test('rung 5: a second goal is set beside the first, so a clash is asked about b
   assert.doesNotMatch(goal('Every share is a round dollar', '--supersedes', 'G2'), /both hold/, 'a goal put right is not asked about again');
   assert.doesNotMatch(p.ok('goal', 'G1', '--now', '3 of 100', '--evidence', 'test:a'), /both hold/);
 });
+
+test('rung 6: a brief carries the newest five decisions of its area, says how many more there are, and one command lists them all', (t) => {
+  const p = project(t), decide = (n, area = 'rates') => p.ok('decision', `Settled on ${n}`, '--area', area, '--evidence', 'file:n');
+  for (let n = 1; n <= 5; n++) decide(n);
+  p.ok('task', 'Rate a book', '--accept', 'x', '--area', 'rates');
+  assert.doesNotMatch(p.ok('brief', 'T1'), /more decisions/);
+  for (let n = 6; n <= 12; n++) decide(n);
+  decide(13, 'loans');
+  const said = p.ok('brief', 'T1');
+  assert.deepEqual([...said.matchAll(/^decided +(D\d+)/gm)].map((m) => m[1]), ['D8', 'D9', 'D10', 'D11', 'D12']);
+  assert.match(said, /^ +and 7 more decisions, before you go against one: ldgr brief rates$/m);
+  const all = p.ok('brief', 'rates');
+  assert.deepEqual([...all.matchAll(/\bD\d+\b/g)].map((m) => m[0]), Array.from({ length: 12 }, (_, i) => `D${12 - i}`));
+  // One replaced while the work is in hand is told, however many there are.
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('decision', 'Settled again on 1', '--area', 'rates', '--supersedes', 'D1', '--evidence', 'file:n');
+  assert.match(p.ok('brief', 'T1'), /Settled again on 1\n +New since the start, in place of D1/);
+  assert.match(p.no('brief', 'nowhere'), /no task "nowhere"/);
+});

@@ -512,10 +512,12 @@ function reclaim(lock) {
 
 export function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_MS) || 60000 } = {}) {
   const start = Date.now();
-  while (!tryLock(lock)) {
+  // A lock that is there is not tried for, which would cost a file each time.
+  while (existsSync(lock) || !tryLock(lock)) {
     if (reclaim(lock)) continue;
     if (Date.now() - start > waitMs) throw new Refused(`the ledger is locked by process ${lockPid(lock) ?? 'unknown'} (${lock})`, 'wait for it to finish; if no writer is running, remove the lock file');
-    sleep(5 + Math.floor(Math.random() * 20));
+    // Whoever has waited longer looks more often, so nobody is passed over again and again.
+    sleep(1 + Math.floor(Math.random() * Math.max(2, 24 - (Date.now() - start) / 10)));
   }
   try { return fn(); } finally { if (lockPid(lock) === process.pid) remove(lock); }
 }
