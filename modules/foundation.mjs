@@ -2,7 +2,7 @@
 // counted and what it is built on. Each is not defined, proposed, or the owner's. An agent proposes, with where it saw it; only the
 // owner's signature makes a pitch, a domain or a journey theirs, and what they signed stands until they sign what replaces it. Goals and
 // the stack live in the standards module and are read from there. What is missing is one small question at a time, and holds no work.
-import { RUN, nextId } from '../core/engine.mjs';
+import { RUN, bare, nextId, wrapped } from '../core/engine.mjs';
 
 const PHASE_COUNT = [5, 7], AREA_COUNT = [2, 4], PHASE_LENGTH = 24;
 const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
@@ -11,16 +11,19 @@ const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).joi
 const FIVE = [
   { id: 'pitch', title: 'Pitch', ask: 'Why does this project exist?', type: 'ldgr foundation pitch "who it serves, and what they get back" --who <you>' },
   { id: 'domain', title: 'Domain', ask: 'What world is this project in?', type: 'ldgr foundation domain "such as: health, everyday money, games" --who <you>' },
-  { id: 'journey', title: 'Journey', ask: 'What does the customer go through, from first step to last?', type: `ldgr foundation journey --phase "Find: search, compare" (${PHASE_COUNT.join(' to ')} of these) --for "who goes through it" --who <you>` },
+  { id: 'journey', title: 'Journey', ask: 'What does the customer go through, from first step to last?', type: `ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" ... --for "who goes through it" --who <you>\n  all ${PHASE_COUNT.join(' to ')} phases in one command, each with ${AREA_COUNT.join(' to ')} areas` },
   { id: 'goals', title: 'Goals', ask: 'How will you know it works?', type: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"', from: goals },
   { id: 'stack', title: 'Stack', ask: 'What is it built on?', type: 'ldgr decision "why" --pick <tool> --area database --evidence file:<notes>', from: stack },
 ];
 /** Those kept here. The others are read from where they already live. */
 const OWN = FIVE.filter((x) => !x.from).map((x) => x.id);
 
+const goalsHeld = (st) => st.mod.standards.goals.filter((g) => !g.superseded && !g.proposed);
+/** Goals in force that the owner has not signed: an agent may file one, so filing it does not make it theirs. */
+const goalsWaiting = (st) => goalsHeld(st).filter((g) => !st.mod.foundation.goals[g.id]);
 function goals(st) {
-  const held = st.mod.standards.goals.filter((g) => !g.superseded && !g.proposed);
-  return held.length ? { state: 'yours', text: `${held.length} set` } : { state: 'open' };
+  const held = goalsHeld(st), waits = goalsWaiting(st), some = (list, say) => `${list.slice(0, 2).map(say).join('; ')}${list.length > 2 ? `; and ${list.length - 2} more` : ''}`;
+  return !held.length ? { state: 'open' } : waits.length ? { state: 'proposed', text: some(waits, (g) => `${g.text} (${g.id})`) } : { state: 'yours', text: some(held, (g) => g.text) };
 }
 function stack(st) {
   const picks = st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed), waits = picks.filter((d) => d.pick !== 'none' && !d.approved);
@@ -55,9 +58,11 @@ function wrongJourney(typed) {
 // ---------- how each of the five stands ----------
 
 const rowsOf = (st, id) => st.mod.foundation.rows.filter((r) => r.part === id);
+const titles = (rows) => [...new Set(rows.map((r) => titled(r.part)))];
 const titled = (id) => FIVE.find((x) => x.id === id).title;
-/** What waits for the owner: the newest of each that they have not signed. */
-const waiting = (st) => OWN.flatMap((id) => rowsOf(st, id).filter((r) => !r.signed && !r.replaced).slice(-1));
+/** What waits for the owner: the newest of each that they have not signed. A goal alone does not call them; their next yes covers it. */
+const waiting = (st) => [...waitingHere(st), ...(st.on.some((m) => m.id === 'standards') ? goalsWaiting(st).map((g) => ({ id: g.id, part: 'goals', text: g.text })) : [])];
+const waitingHere = (st) => OWN.flatMap((id) => rowsOf(st, id).filter((r) => !r.signed && !r.replaced).slice(-1));
 
 function standing(st, five) {
   const base = { id: five.id, title: five.title, ask: five.ask, type: five.type };
@@ -72,34 +77,95 @@ const settled = (all) => `${all.filter((x) => x.state === 'yours').length} of ${
 
 /** A proposal as it is kept. */
 const rowOf = (l) => ({ id: l.row, part: l.part, text: l.text, phases: (l.phases ?? []).map(phase), people: l.people ?? '', who: l.who, ts: l.ts,
-  seen: (l.evidence ?? []).map((e) => (e.type === 'file' ? e.ref : `${e.type}:${e.ref}`)), signed: null, replaced: null });
+  why: l.why ?? '', seen: (l.evidence ?? []).map((e) => (e.type === 'file' ? e.ref : `${e.type}:${e.ref}`)), signed: null, replaced: null });
 
-const source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(', ')}` : ''].filter(Boolean).join(', ')})`;
+const source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(', ')}` : '', r.why ? `because ${r.why}` : ''].filter(Boolean).join(', ')})`;
 function said(x) {
   const lead = `  ${x.title.padEnd(9)}`;
   if (x.state === 'open') return [`${lead}not defined yet`];
-  if (!x.row && !x.proposal) return [`${lead}${x.state === 'proposed' ? 'proposed: ' : OWN.includes(x.id) ? 'yours: ' : ''}${x.text}`];
+  if (!x.row && !x.proposal) return [`${lead}${x.state === 'proposed' ? 'proposed: ' : OWN.includes(x.id) || x.id === 'goals' ? 'yours: ' : ''}${x.text}`];
   if (!x.row && x.state === 'proposed') return [`${lead}proposed: ${x.text} ${source(x.proposal)}`];
   return [`${lead}yours: ${x.text}`, ...(x.proposal ? [`${' '.repeat(11)}proposed instead: ${x.proposal.text} ${source(x.proposal)}`] : [])];
+}
+
+// ---------- where work sits in the journey, and what a change of direction touches ----------
+
+const journeyOf = (st) => rowsOf(st, 'journey').findLast((r) => r.signed && !r.replaced) ?? null;
+const sameWord = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+/** The phase and the area a word names in these phases: a phase's own name, or one of its areas; null when it is in none. */
+function placeOf(phases, word) {
+  for (const p of phases) {
+    if (sameWord(p.name, word)) return { phase: p.name, area: null };
+    const area = p.areas.find((a) => sameWord(a, word));
+    if (area) return { phase: p.name, area };
+  }
+  return null;
+}
+const placed = (st, id) => { const j = journeyOf(st), word = st.mod.foundation.at[id]; return j && word ? placeOf(j.phases, word) : null; };
+
+const isOpen = (t) => !['passed', 'dropped'].includes(t.status);
+/** The work and goals that rest on what is to be replaced: under a new journey, the open tasks whose place in it is gone. */
+function touched(st, l) {
+  const { at } = st.mod.foundation, open = Object.values(st.tasks).filter(isOpen);
+  if (l.part === 'journey') return open.filter((t) => at[t.id] && !placeOf(l.phases.map(phase), at[t.id])).map((t) => `${t.id} (in ${at[t.id]}, which is gone)`);
+  return [...goalsHeld(st).map((g) => g.id), ...open.map((t) => t.id)];
 }
 
 /** What `ldgr foundation` prints: the five, the next question, and what only the owner can type. */
 function screen(st) {
   const all = standings(st), next = all.find((x) => x.state === 'open'), waits = waiting(st);
-  return [`Foundation: ${settled(all)}`, ...all.flatMap(said),
+  const { looked } = st.mod.foundation;
+  return [`Foundation: ${settled(all)}`, ...all.flatMap(said), ...(looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ''}: still true`] : []),
     ...(all.every((x) => x.state === 'open') ? ['', 'Is something built already? Ask first: May I take a quick look at how this is built?', '  then propose what you saw, each with where: --evidence file:README.md'] : []),
     ...(next ? ['', `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : []),
-    ...(waits.length ? ['', `The owner says yes to ${listed(waits.map((r) => titled(r.part)))}, in their own terminal: ${RUN} foundation yes`] : [])].join('\n');
+    ...(waits.length ? ['', `The owner says yes to ${listed(titles(waits))}, in their own terminal: ${RUN} foundation yes`] : [])].join('\n');
 }
 
 const refuse = (why, fix) => { console.log(`refused: ${why}\n  fix: ${fix}`); return 1; };
 /** One line of the five as typed: a proposal, or the owner's yes to all that waits. */
 function typed({ args, flag, who, evidence }, st) {
   const [part, ...words] = args;
-  if (part === 'yes') return { kind: 'foundation', who, yes: waiting(st).map((r) => r.id), text: `yes to ${listed(waiting(st).map((r) => titled(r.part)))}` };
+  if (part === 'yes') return { kind: 'foundation', who, yes: waiting(st).map((r) => r.id), text: `yes to ${listed(titles(waiting(st)))}` };
+  if (part === 'still') return { kind: 'foundation', who, still: true, text: 'looked at again: still true' };
   const phases = flag('--phase'), who_for = flag.one('--for');
   const text = part === 'journey' ? `${who_for ? `${who_for}: ` : ''}${phases.map((p) => phase(p).name).join(', ')}` : words.join(' ').trim();
-  return { kind: 'foundation', who, part, text, ...(part === 'journey' ? { phases, people: who_for } : {}), evidence: evidence.length ? evidence : undefined };
+  return { kind: 'foundation', who, part, text, ...(part === 'journey' ? { phases, people: who_for } : {}), why: flag.one('--why'), evidence: evidence.length ? evidence : undefined };
+}
+
+function checkPlace(st, l, bad) {
+  const j = journeyOf(st);
+  if (!j) bad('bad-foundation', 'no journey is signed yet, so there is no phase to name', 'leave --phase out, or see: ldgr foundation');
+  if (!placeOf(j.phases, l.phase)) bad('bad-foundation', `"${l.phase}" is in no phase`, `name one of: ${j.phases.map((p) => p.name).join(', ')}; or one of their areas`);
+}
+
+function checkYes(st, l, bad) {
+  const ids = [l.yes].flat(), odd = ids.find((id) => !waiting(st).some((r) => r.id === id));
+  if (odd || !ids.length) bad('bad-foundation', odd ? `${odd} does not wait for a yes` : 'nothing is proposed', 'see what waits: ldgr foundation');
+}
+
+function checkProposal(st, l, { bad, replay }) {
+  if (!OWN.includes(l.part)) bad('bad-foundation', `"${l.part}" is not one of: ${OWN.join(', ')}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick');
+  // One home for one fact: a journey in the contract is changed there.
+  if (!replay && l.part === 'journey' && released(st, 'journey')) bad('bad-foundation', `the journey is in contract ${st.contract.version}`, 'change it there: ldgr draft, then the owner releases it');
+  if (!replay && !l.why && rowsOf(st, l.part).some((r) => r.signed && !r.replaced)) bad('bad-foundation', `the owner signed a ${l.part}, so what replaces it says why`, 'add --why "what changed"');
+  const wrong = l.part === 'journey' ? wrongJourney(l.phases) : null;
+  if (wrong) bad('bad-foundation', ...wrong);
+  if (!/^F\d+$/.test(l.row) || st.mod.foundation.rows.some((r) => r.id === l.row)) bad('bad-foundation', `id "${l.row}" is taken or not F<number>`, 'leave the id out');
+}
+
+/** A proposal takes the place of the one that waited. What the owner signed stands. */
+function propose(rows, l) {
+  for (const r of rows) if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;
+  rows.push(rowOf(l));
+}
+/** The owner's yes: each it names is theirs, in place of what they had signed before. */
+function sign(rows, l) {
+  for (const id of [l.yes].flat()) {
+    const now = rows.find((r) => r.id === id);
+    if (!now) continue;
+    for (const r of rows) if (r.part === now.part && r.signed && !r.replaced) r.replaced = id;
+    now.signed = { who: l.who, ts: l.ts, line: l.id };
+  }
 }
 
 export default {
@@ -107,54 +173,56 @@ export default {
   on: { runs: ['agents'] },
   kinds: ['foundation'],
   dayOne: ['bad-foundation'],
-  init: () => ({ rows: [] }),
+  /** `goals` are those the owner signed; `at` is the phase or area each task names; `looked` is when the five were last said to be still true. */
+  init: () => ({ rows: [], goals: bare(), at: bare(), looked: null, closed: null }),
   /** What the owner signs, in their own words' text: a yes binds to the very lines that were shown. */
-  approvalForms: { yes: (v, l) => l.kind === 'foundation' && Array.isArray(v) && v.length > 0 && v.every((x) => /^F\d+$/.test(x)) },
+  approvalForms: { yes: (v, l) => l.kind === 'foundation' && Array.isArray(v) && v.length > 0 && v.every((x) => /^[FG]\d+$/.test(x)) },
   needsOwner(st, l) {
     if (l.kind !== 'foundation' || l.yes === undefined) return null;
-    return `make this the project's foundation: ${[l.yes].flat().map((id) => { const r = st.mod.foundation.rows.find((x) => x.id === id); return r ? `${titled(r.part)}, "${r.text}"` : id; }).join('; ')}`;
+    return `make this the project's foundation: ${[l.yes].flat().map((id) => { const r = waiting(st).find((x) => x.id === id); return r ? `${titled(r.part)}, "${r.text}"` : id; }).join('; ')}`;
   },
-  assignId(st, l) { if (l.kind === 'foundation' && l.yes === undefined && !l.row) l.row = nextId('F', st.mod.foundation.rows.map((r) => r.id)); },
+  assignId(st, l) { if (l.kind === 'foundation' && l.yes === undefined && !l.still && !l.row) l.row = nextId('F', st.mod.foundation.rows.map((r) => r.id)); },
   check(st, l, { bad, replay }) {
-    if (l.kind !== 'foundation') return;
-    if (l.yes !== undefined) {
-      const odd = [l.yes].flat().find((id) => !waiting(st).some((r) => r.id === id));
-      if (odd || ![l.yes].flat().length) bad('bad-foundation', odd ? `${odd} does not wait for a yes` : 'nothing is proposed', 'see what waits: ldgr foundation');
-      return;
-    }
-    if (!OWN.includes(l.part)) bad('bad-foundation', `"${l.part}" is not one of: ${OWN.join(', ')}`, `ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick`);
-    // One home for one fact: a journey in the contract is changed there.
-    if (!replay && l.part === 'journey' && released(st, 'journey')) bad('bad-foundation', `the journey is in contract ${st.contract.version}`, 'change it there: ldgr draft, then the owner releases it');
-    const wrong = l.part === 'journey' ? wrongJourney(l.phases) : null;
-    if (wrong) bad('bad-foundation', ...wrong);
-    if (!/^F\d+$/.test(l.row) || st.mod.foundation.rows.some((r) => r.id === l.row)) bad('bad-foundation', `id "${l.row}" is taken or not F<number>`, 'leave the id out');
+    if (l.kind === 'task' && l.phase !== undefined && !replay) checkPlace(st, l, bad);
+    if (l.kind !== 'foundation' || l.still) return;
+    // Whether something waited is judged as it is written: on record, it stands whatever has been switched off since.
+    if (l.yes !== undefined) { if (!replay) checkYes(st, l, bad); } else checkProposal(st, l, { bad, replay });
   },
   commit(st, l) {
+    const m = st.mod.foundation;
+    if (l.kind === 'task' && l.phase !== undefined) m.at[l.task] = l.phase;
+    if (l.kind === 'ceremony') m.closed = (l.closes ?? []).at(-1) ?? null;
     if (l.kind !== 'foundation') return;
-    const { rows } = st.mod.foundation;
-    if (l.yes === undefined) {
-      // A proposal takes the place of the one that waited. What the owner signed stands.
-      for (const r of rows) if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;
-      rows.push(rowOf(l));
-      return;
-    }
-    for (const id of [l.yes].flat()) {
-      const now = rows.find((r) => r.id === id);
-      if (!now) continue;
-      for (const r of rows) if (r.part === now.part && r.signed && !r.replaced) r.replaced = id;
-      now.signed = { who: l.who, ts: l.ts, line: l.id };
-    }
+    if (l.still) m.looked = { ts: l.ts, who: l.who, after: m.closed };
+    else if (l.yes === undefined) propose(m.rows, l);
+    else { sign(m.rows, l); for (const id of [l.yes].flat()) if (id.startsWith('G')) m.goals[id] = true; }
+  },
+  extend: {
+    task: { flags: ['--phase'], usage: '[--phase <a phase or an area of the journey>]', line: ({ flag }) => (flag.one('--phase') === undefined ? {} : { phase: flag.one('--phase') }) },
+  },
+  brief(st, t) { const at = placed(st, t.id); return at ? wrapped('phase', at.area ? `${at.phase}: ${at.area}` : at.phase) : []; },
+  /** The phases and areas work is counted by, where the owner signed a journey here and the contract holds none. */
+  places(st) {
+    const j = released(st, 'journey') ? null : journeyOf(st);
+    return j && { phases: j.phases.map((p) => ({ id: p.name, name: p.name, areas: p.areas.map((a) => ({ id: a, name: a })) })), of: (t) => placed(st, t.id) ?? { phase: null, area: null } };
+  },
+  /** A wave has closed: what the owner signed is looked at again. */
+  next(st, line) {
+    const signed = OWN.filter((id) => rowsOf(st, id).some((r) => r.signed && !r.replaced)).map(titled);
+    return line.kind === 'ceremony' && signed.length ? `Repeat. Ask the owner: ${listed(signed)}, still true? Yes: ldgr foundation still. Changed: ldgr foundation <name> "..." --why "..."` : null;
   },
   verbs: {
     foundation: {
-      usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation yes    the owner',
-      flags: ['--phase', '--for', '--evidence'],
+      usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation still    looked at again, nothing changed   |   foundation yes    the owner',
+      flags: ['--phase', '--for', '--evidence', '--why'],
       run(ctx) {
         if (!ctx.args.length) { console.log(screen(ctx.st)); return 0; }
         if (ctx.args[0] === 'yes' && !waiting(ctx.st).length) return refuse('nothing is proposed, so there is nothing to say yes to', 'see how it stands: ldgr foundation');
         const r = ctx.append(ctx.project, (st) => typed(ctx, st), { who: ctx.who });
         if (!r.ok) return refuse(r.why, r.fix);
-        console.log(`${r.lines[0].row ?? 'foundation'} recorded (${r.ids.join(', ')})\nnext: ldgr foundation`);
+        const [l] = r.lines, hit = l.why ? touched(ctx.st, l) : [];
+        if (hit.length) console.log(`It touches: ${listed(hit)}. Ask about each.`);
+        console.log(`${l.row ?? 'foundation'} recorded (${r.ids.join(', ')})\nnext: ldgr foundation`);
         return 0;
       },
     },
@@ -166,7 +234,7 @@ export default {
     return all.some((x) => x.state !== 'yours') ? [`Foundation: ${settled(all)}, next: ldgr foundation`] : [];
   },
   attention(st) {
-    const waits = waiting(st);
+    const waits = waitingHere(st);
     return waits.length ? [{ type: 'Approve', tone: 'warn', why: `The foundation waits for the owner's yes: ${waits.map((r) => titled(r.part)).join(', ')}`, href: `#/${waits[0].part}` }] : [];
   },
   view: (st) => ({ parts: standings(st) }),

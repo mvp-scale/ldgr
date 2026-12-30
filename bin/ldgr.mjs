@@ -164,6 +164,14 @@ function help(config, all, contract) {
   if (!config) console.log('Modules add more verbs; run help inside a project to see its own.');
 }
 
+/** Help on one command: each way to type it, on a line of its own. */
+function helpOn(verb, config, contract) {
+  const line = commands(config).get(verb);
+  if (!line) return false;
+  console.log(ownWords(line, contract).split('   |   ').join('\n'));
+  return true;
+}
+
 /** How one command is typed: the short form when it is one of the few, so a wrong guess is put right in one line. */
 const rightForm = (verb) => { const form = own(SHORT, verb)?.[0] ?? commands({ modules: MODULES.map((m) => m.id) }).get(verb); return form ? `ldgr ${form}` : 'ldgr help shows the few you need'; };
 
@@ -365,6 +373,8 @@ async function main(argv) {
       config = readConfig(project);
       contract = releasedContract(project);
     } catch { /* general help */ }
+    const about = cmd === 'help' ? words[0] : cmd;
+    if (about && about !== 'all' && helpOn(ALIASES[about] ?? about, config, contract)) return 0;
     help(config, cmd === 'help' && words[0] === 'all', contract);
     return 0;
   }

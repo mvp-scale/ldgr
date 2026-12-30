@@ -42,9 +42,10 @@ test('an agent proposes with where it saw it, the owner\'s signature makes it th
 test('what is the owner\'s stands until they sign what replaces it, and the old one is kept', (t) => {
   const p = project(t);
   p.ok('foundation', 'pitch', 'The first pitch', '--who', 'ana'); p.owner('foundation', 'yes');
-  p.ok('foundation', 'pitch', 'A better pitch', '--who', 'bo');
-  assert.match(p.ok('foundation'), /^ {2}Pitch +yours: The first pitch\n {11}proposed instead: A better pitch \(F2, by bo\)$/m);
-  p.ok('foundation', 'pitch', 'A better pitch still', '--who', 'bo');
+  assert.match(p.no('foundation', 'pitch', 'A better pitch', '--who', 'bo'), /bad-foundation[\s\S]*says why[\s\S]*--why/);
+  p.ok('foundation', 'pitch', 'A better pitch', '--why', 'nobody understood it', '--who', 'bo');
+  assert.match(p.ok('foundation'), /^ {2}Pitch +yours: The first pitch\n {11}proposed instead: A better pitch \(F2, by bo, because nobody understood it\)$/m);
+  p.ok('foundation', 'pitch', 'A better pitch still', '--why', 'shorter', '--who', 'bo');
   p.owner('foundation', 'yes');
   const pitch = see(p).modules.foundation.parts.find((x) => x.id === 'pitch');
   assert.deepEqual([pitch.state, pitch.text, pitch.proposal, pitch.earlier.map((x) => x.text)], ['yours', 'A better pitch still', null, ['The first pitch']]);
@@ -75,9 +76,68 @@ test('goals and the stack are read from where they already live', (t) => {
   const p = project(t);
   p.ok('goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200');
   p.ok('decision', 'Two shops write at once', '--pick', 'Postgres', '--area', 'database', '--evidence', 'file:notes.txt');
-  assert.match(p.ok('foundation'), /^ {2}Goals +1 set\n {2}Stack +proposed: Postgres for database$/m);
+  assert.match(p.ok('foundation'), /^ {2}Goals +proposed: No wrong balance \(G1\)\n {2}Stack +proposed: Postgres for database$/m);
   p.owner('decision', 'yes', '--approves', 'database', '--evidence', 'file:notes.txt');
+  assert.match(p.ok('foundation'), /^Foundation: 1 of 5 settled$/m, 'a goal nobody signed is not settled');
+  assert.ok(!see(p).attention.some((a) => /foundation/.test(a.why)), 'a goal alone does not call the owner');
+  assert.match(p.ok('foundation'), /The owner says yes to Goals, in their own terminal/);
+  p.owner('foundation', 'yes');
   assert.match(p.ok('foundation'), /^Foundation: 2 of 5 settled$/m);
+  assert.match(p.ok('foundation'), /^ {2}Goals +yours: No wrong balance$/m);
+  p.ok('goal', 'Nobody waits', '--measure', 'waits', '--target', '0 of 10');
+  assert.match(p.ok('foundation'), /^ {2}Goals +proposed: Nobody waits \(G2\)$/m, 'a new goal needs its own yes');
+});
+
+test('a signature on record replays whatever is switched on or off since', (t) => {
+  const p = project(t);
+  p.ok('goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200'); p.owner('foundation', 'yes');
+  p.ok('module', 'off', 'standards', '--who', 'owner');
+  p.ok('check');
+  assert.match(p.ok('foundation'), /^Foundation: 0 of 3 settled$/m, 'goals and the stack have no home now');
+  p.ok('module', 'on', 'standards');
+  assert.match(p.ok('foundation'), /^ {2}Goals +yours: No wrong balance$/m);
+});
+
+test('the way to type a journey is said whole, and help on one command is that command', (t) => {
+  const p = project(t);
+  p.ok('foundation', 'pitch', 'x', '--who', 'ana'); p.ok('foundation', 'domain', 'y', '--who', 'ana');
+  assert.match(p.ok('foundation'), /then: ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" \.\.\. --for "who goes through it" --who <you>\n {2}all 5 to 7 phases in one command, each with 2 to 4 areas/);
+  assert.match(p.ok('help', 'foundation'), /^foundation {4}the five things[\s\S]*foundation journey --phase/);
+  assert.ok(p.ok('help', 'foundation').split('\n').length < 8);
+  assert.match(p.ok('help', 'verdict'), /^verdict <id> --result pass\|fail/);
+});
+
+const settledJourney = (t) => { const p = project(t); p.ok('foundation', 'journey', ...PHASES, '--for', 'riders', '--who', 'ana'); p.owner('foundation', 'yes'); return p; };
+
+test('a task names its phase or its area, the brief shows it, and what is left is counted there', (t) => {
+  const p = settledJourney(t);
+  p.ok('task', 'Hold a slot', '--accept', 'ok', '--step', 'a', '--phase', 'slot');
+  p.ok('task', 'Bill at pickup', '--accept', 'ok', '--step', 'a', '--phase', 'collect');
+  assert.match(p.no('task', 'Fly', '--accept', 'ok', '--phase', 'air'), /bad-foundation: "air" is in no phase[\s\S]*Find, Book, Hand over, Follow, Collect/);
+  assert.match(p.ok('brief', 'T1'), /^phase {4}Book: slot$/m);
+  assert.match(p.ok('brief', 'T2'), /^phase {4}Collect$/m);
+  const { phases } = see(p).left;
+  assert.deepEqual(phases.map((x) => [x.name, x.tasks.left]), [['Find', 0], ['Book', 1], ['Hand over', 0], ['Follow', 0], ['Collect', 1]]);
+  assert.match(project(t).no('task', 'Early', '--accept', 'ok', '--phase', 'slot'), /no journey is signed yet/);
+});
+
+test('closing a wave asks whether the foundation is still true, and one word says so', (t) => {
+  const p = settledJourney(t);
+  p.ok('module', 'off', 'standards', '--who', 'owner');
+  p.ok('wave', '--title', 'First', '--goal', 'g'); p.ok('task', 'One', '--accept', 'ok', '--step', 'a', '--wave', 'W1'); p.ok('drop', 'T1', 'not needed', '--who', 'ana');
+  assert.match(p.ok('ceremony', '--closes', 'W1', 'learned', '--who', 'lead'), /next: .*Ask the owner: Journey, still true\? Yes: ldgr foundation still\. Changed: ldgr foundation <name> "\.\.\." --why "\.\.\."/);
+  p.ok('foundation', 'still', '--who', 'lead');
+  assert.match(p.ok('foundation'), /^Looked at again after W1: still true$/m);
+});
+
+test('a change of direction lists what it touches', (t) => {
+  const p = settledJourney(t);
+  p.ok('goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200');
+  p.ok('task', 'Hold a slot', '--accept', 'ok', '--step', 'a', '--phase', 'slot'); p.ok('task', 'Take a photo', '--accept', 'ok', '--step', 'a', '--phase', 'photos');
+  const out = p.ok('foundation', 'journey', ...PHASES.slice(0, 2), '--phase', 'Agree: price, day', ...PHASES.slice(4), '--why', 'shops set the slot', '--who', 'ana');
+  assert.match(out, /^It touches: T1 \(in slot, which is gone\)\. Ask about each\.$/m);
+  p.ok('foundation', 'pitch', 'One', '--who', 'ana'); p.owner('foundation', 'yes');
+  assert.match(p.ok('foundation', 'pitch', 'Two', '--why', 'a new customer', '--who', 'ana'), /^It touches: G1, T1 and T2\. Ask about each\.$/m);
 });
 
 test('the pages say what stands, what waits and what to ask; work is never held', (t) => {

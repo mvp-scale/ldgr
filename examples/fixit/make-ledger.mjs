@@ -74,11 +74,11 @@ line(340, 'decision', 'owner', { decision: 'D1', guard: 60, text: 'spending guar
 // What it stands on: proposed by an agent on the first day, and signed by the owner. Its journey is in its contract.
 line(339, 'foundation', 'planner', { row: 'F1', part: 'pitch', text: 'Riders get their bike fixed without losing a day; shops fill their week without chasing anyone.', evidence: ev('file', 'notes/owner-week-1.txt') });
 line(338.9, 'foundation', 'planner', { row: 'F2', part: 'domain', text: 'Local repair services: small sums of money, and people\'s own things' });
-line(338, 'foundation', 'owner', { yes: ['F1', 'F2'], text: 'yes to Pitch and Domain' });
 
 // What the whole project is measured on, how it will be done, and what it holds to from the first day.
 line(336, 'aim', 'owner', { aim: 'G1', text: 'A rider gets the bike booked without a phone call', measure: 'bookings that needed a call', target: '5 of 100 or fewer' });
 line(336, 'aim', 'owner', { aim: 'G2', text: 'Nobody pays for work they did not agree to', measure: 'bills with work not agreed', target: '0 of 100' });
+line(335.5, 'foundation', 'owner', { yes: ['F1', 'F2', 'G1', 'G2'], text: 'yes to Pitch, Domain and Goals' });
 line(335, 'approach', 'owner', { text: 'Phone first, one shop at a time, on real bookings', tests: 'test first, then people try it on a small phone', confidence: 'new', unknown: ['Do shops share one price list?'],
   principles: ['Boring tools before clever ones', 'The rider never waits on us'] });
 for (const [name, h] of [['base', 334], ['money', 333], ['ui', 332], ['database', 331]]) for (const [text, check] of PACKS[name][2]) line(h, 'practice', 'owner', { text, check, area: PACKS[name][0], basis: PACKS[name][1] });
