@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, repeatOf, wrapped } from '../core/engine.mjs';
+import { added, many, together } from '../core/tokens.mjs';
 
 const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
 const NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
@@ -184,6 +185,27 @@ function commit(st, l) {
   count(m.teams, m.team[l.task] ?? 'solo', l.result);
 }
 
+/** What one team's passed tasks took each, its lead's shared read with them. That read is a team's own only where the whole wave was its
+ *  work, all of it counted; a wave where it is not, or was never said, is named as left out. */
+function took(st, team, tasks) {
+  const uses = (t) => added(st.uses.filter((u) => u.task === t.id), 'work'), teamOf = (t) => st.mod.patterns.team[t.id] ?? 'solo';
+  const counted = tasks.filter((t) => { const { used, unknown } = uses(t); return used && !unknown.length; });
+  if (!counted.length) return null;
+  const waves = [...new Set(counted.map((t) => t.wave).filter(Boolean))];
+  const read = new Map(waves.map((w) => [w, Object.values(st.tasks).every((t) => t.wave !== w || t.status === 'dropped' || (teamOf(t) === team && counted.includes(t))) ? added(st.uses.filter((u) => u.wave === w), 'shared').used : null]));
+  const all = together([...counted.map((t) => uses(t).used), ...[...read.values()].filter(Boolean)]), out = waves.filter((w) => !read.get(w));
+  const cached = all.counts && all.tokens ? `, ${Math.round((100 * all.counts.cached) / all.tokens)}% cached` : '';
+  return `${team} ${many(Math.round(all.tokens / counted.length))}${cached} (${counted.length} of ${tasks.length} counted${out.length ? `, lead's read of ${out.length > 3 ? `${out.length} waves` : out.join(', ')} left out` : ''})`;
+}
+
+/** One line for whoever leads: what a passed task took, each team beside solo. Nothing counted, nothing said. */
+function tookRow(st) {
+  const passed = Object.values(st.tasks).filter((t) => t.status === 'passed'), teamOf = (t) => st.mod.patterns.team[t.id] ?? 'solo';
+  const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === 'solo') - (b === 'solo') || a.localeCompare(b));
+  const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
+  return rows.length ? [`Tokens for a passed task: ${rows.join('; ')}`] : [];
+}
+
 // ---------- a team, as calls ----------
 
 const nameless = (st, kind, name) => {
@@ -284,5 +306,6 @@ export default {
     const skills = here(st)?.skills ?? {};
     return skillsOf(st, st.tasks[id]).filter((s) => Object.hasOwn(skills, s)).map((s) => ` · ${s}${after(st.mod.patterns.skills[s])}`).join('');
   },
+  go: (st, { level }) => (level === 'lead' && here(st) ? tookRow(st) : []),
   view: () => ({}),
 };

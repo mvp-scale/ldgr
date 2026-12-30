@@ -68,7 +68,7 @@ One agent per task.
 | run | Records work running somewhere else | `ldgr run --what "Nightly import" --eta +2h` |
 | source | Records a page or file you collected | `ldgr source --url https://example.org/page --file page.html` |
 | plan | Reserves money before spending. Refused over the limit | `ldgr plan --est 2.50 --task T7` |
-| cost | Records what was really spent. Takes `--tokens`, `--model`, `--price batch\|realtime` and `--vendor` as well | `ldgr cost --usd 1.90 --task T7` |
+| cost | Records what was really spent. Takes `--tokens`, `--model`, `--price batch\|realtime` and `--vendor` as well. With `--wave W1` and no `--usd`, the lead records the tokens of what it read for the whole wave; `ldgr go W1` then shows the wave's whole cost | `ldgr cost --usd 1.90 --task T7` |
 | exception | Excuses one task from a rule, with a reason | `ldgr exception T7 --rule no-validation --evidence file:notes.txt "The checker is offline"` |
 
 ## Grade
@@ -77,7 +77,7 @@ Never the agent who did the work.
 
 | Command | What it does | Example |
 |---|---|---|
-| **verdict** | Says pass or fail, with proof. Refused on your own work. A fail may name what broke: `--failed 1,S6`, a criterion and a practice | `ldgr verdict T7 --result pass --who ben --evidence test:search.test.js` |
+| **verdict** | Says pass or fail, with proof. Refused on your own work. A fail may name what broke: `--failed 1,S6`, a criterion and a practice. Takes `--tokens` and `--model`, for what grading used; an agent's program fills them in where it can | `ldgr verdict T7 --result pass --who ben --evidence test:search.test.js` |
 | verify-all | Runs saved checks again, to see if finished work still holds | `ldgr verify-all` |
 
 ## Repeat

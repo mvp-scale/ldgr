@@ -5,6 +5,7 @@
 // Modules (modules/<id>.mjs) add line kinds, rules, fields and views. The core loops over them and never names one.
 import { createHash } from 'node:crypto';
 import { methodOf, signedBy } from './owner.mjs';
+import { isCount, kindsOf, useOf } from './tokens.mjs';
 
 export const CAUSES = ['skill', 'tool', 'task-definition', 'grouping', 'language', 'source', 'budget', 'evidence-gap', 'other'];
 export const CORE_KINDS = ['wave', 'task', 'step', 'start', 'block', 'done', 'verdict', 'postmortem', 'opportunity', 'decision', 'ceremony',
@@ -118,7 +119,7 @@ export function nextId(prefix, ids) {
 export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null } = {}) {
   const st = {
     n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
-    postmortemIds: [], warnings: [], exceptions: [], failures: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
+    postmortemIds: [], warnings: [], exceptions: [], failures: [], uses: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
     all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null, approvals: [],
@@ -469,10 +470,8 @@ function checkValidation({ st, l, t, evidenceRule }) {
 }
 
 function checkDone(line) {
-  const { l, t, replay, soft, evidenceRule, proven, moveFrom } = line;
+  const { l, t, soft, evidenceRule, proven, moveFrom } = line;
   moveFrom('in_progress');
-  // What the work used is taken as said or not at all: a figure that is not one would be added up wrong.
-  if (!replay && l.tokens !== undefined && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad('bad-used', `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, 'give --tokens as a count, or leave it out');
   if (!proven(l.evidence)) evidenceRule('no-evidence', 'completed needs evidence','add --evidence type:ref (commit, test, file, command or validate)');
   checkValidation(line);
   if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
@@ -601,8 +600,12 @@ const KIND_CHECKS = Object.assign(bare(), {
   ceremony: checkCeremony, focus: checkFocus, exception: checkException, warning: checkWarning, key: ({ st, l }) => checkKey(st, l),
 });
 
-function checkPrice(st, l, replay) {
-  if (!replay && l.price !== undefined && !prices(st.contract).includes(l.price)) bad('bad-used', `"${l.price}" is not a price`, `use one of: ${prices(st.contract).join(', ')}; or leave it out`);
+/** What a line says was used is taken as said or not at all: a figure that is not one would be added up wrong. */
+function checkUsed(st, l, replay) {
+  if (replay) return;
+  if (['done', 'verdict'].includes(l.kind) && l.tokens !== undefined && !isCount(l.tokens)) bad('bad-used', `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, 'give --tokens as a count, or leave it out');
+  if (l.counts !== undefined && !kindsOf(l.counts, l.tokens)) bad('bad-used', 'the four counts do not add up to the tokens', 'leave the counts out: the program fills them in');
+  if (l.price !== undefined && !prices(st.contract).includes(l.price)) bad('bad-used', `"${l.price}" is not a price`, `use one of: ${prices(st.contract).join(', ')}; or leave it out`);
 }
 
 /** Module rules. On write only the modules that are on judge a line. On replay a module re-checks only its own kinds, for shape. */
@@ -630,7 +633,7 @@ export function check(st, l, { replay = false } = {}) {
   checkEnvelope(st, l, mod, replay);
   const line = judging(st, l, replay);
   KIND_CHECKS[l.kind]?.(line);
-  checkPrice(st, l, replay);
+  checkUsed(st, l, replay);
   checkByModules(st, l, { mod, replay, soft: line.soft });
   checkHeld(line);
   // Size is judged after that, so a line that is wrong in a more telling way is refused for that.
@@ -662,10 +665,12 @@ function checkRule(st, l) {
 const turnedDown = (s) => { const at = String(s).indexOf(':'); return at < 0 ? { name: String(s).trim(), why: '' } : { name: String(s).slice(0, at).trim(), why: String(s).slice(at + 1).trim() }; };
 
 /** What every line says about who holds what, kept before the line's own change: each writer's last line, the task's last word, who
- *  noted or worked a try that is now graded, and whether an owner's exception has freed the hold there is (not the next one). */
+ *  noted or worked a try that is now graded, what the line says was used, and whether an owner's exception has freed the hold there is (not the next one). */
 function heard(st, l, t) {
   // A warning is the tool's own line, not something its writer said.
   if (l.kind !== 'warning') st.said.set(normWho(l.who), { kind: l.kind, task: l.task ?? null, ts: l.ts });
+  const use = useOf(l, t ? t.wave : l.wave);
+  if (use) st.uses.push(use);
   if (!t) return;
   t.lastTs = l.ts;
   if (l.kind === 'verdict') [t.tried, t.writers] = [t.workers, new Set()];

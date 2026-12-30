@@ -22,6 +22,14 @@ function read(file, into) {
   }
 }
 
+/** The kinds of token, each with the field it is in. A message that lacks one makes that count unknown for all of them. */
+const KINDS_OF_TOKEN = { fresh: 'input_tokens', written: 'cache_creation_input_tokens', cached: 'cache_read_input_tokens', output: 'output_tokens' };
+function byKind(all) {
+  const fields = Object.entries(KINDS_OF_TOKEN);
+  if (!all.every(({ usage: u }) => fields.every(([, f]) => Number.isInteger(u[f])))) return null;
+  return Object.fromEntries(fields.map(([kind, f]) => [kind, all.reduce((n, { usage: u }) => n + u[f], 0)]));
+}
+
 export default {
   id: 'claude-code',
   /** The longest one command of Claude Code may take. */
@@ -37,7 +45,7 @@ export default {
       failed: kind === 'failed' ? String(input.error ?? '').split('\n')[0] : null, output: text(out) ?? text(out?.stdout) ?? '', changed: changedFile(kind, input) };
   },
   /**
-   * Turns, tokens and model so far: a helper's own transcript, or the session's with those of its helpers that are not told apart
+   * Turns, tokens, their four kinds and model so far: a helper's own transcript, or the session's with those of its helpers that are not told apart
    * (`skip`). The transcript's format is the program's own and may change, so anything unreadable is null, which reads as unknown.
    */
   usage(input, { helper = null, skip = [] } = {}) {
@@ -50,7 +58,7 @@ export default {
       const tokens = all.reduce((n, { usage: u }) => n + (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), 0);
       // The price is told only when every message was billed the same way.
       const prices = new Set(all.map(({ usage: u }) => (u.service_tier === 'batch' ? 'batch' : ['standard', 'priority'].includes(u.service_tier) ? 'realtime' : null)));
-      return { turns: all.length, tokens, model: all.map((m) => m.model).filter((m) => m && !m.startsWith('<')).at(-1) ?? null, price: prices.size === 1 ? [...prices][0] : null };
+      return { turns: all.length, tokens, counts: byKind(all), model: all.map((m) => m.model).filter((m) => m && !m.startsWith('<')).at(-1) ?? null, price: prices.size === 1 ? [...prices][0] : null };
     } catch { return null; }
   },
   /** `say` is put where the agent reads it; `timeoutMs` gives a command about to run the time it needs, and decides no permission. */

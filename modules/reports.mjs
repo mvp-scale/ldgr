@@ -7,6 +7,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import claude from '../adapters/claude-code.mjs';
 import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
 import { goOf, shellWord } from '../core/flow.mjs';
+import { NOTHING, kindsOf, less, plus, within } from '../core/tokens.mjs';
 
 const FILE = 'now.json';
 export const SURE = ['high', 'medium', 'low'];
@@ -18,6 +19,8 @@ export const ADAPTERS = { 'claude-code': claude };
 const STATE = { working: 'TASK_STATE_WORKING', input: 'TASK_STATE_INPUT_REQUIRED', completed: 'TASK_STATE_COMPLETED', failed: 'TASK_STATE_FAILED', canceled: 'TASK_STATE_CANCELED' };
 const OVER = new Set([STATE.completed, STATE.failed, STATE.canceled]);
 const KEEP_MS = 864e5;
+/** How long a session's own count is kept, and how long what the hook before a command counted waits for that command. */
+const SESSION_MS = 30 * KEEP_MS, READY_MS = 600000;
 const WAITS = /ldgr(?:\.mjs)?["']?\s+block\b[\s\S]*\s--wait(?=\s|$)/;
 const SPOKEN = ['start', 'step', 'block', 'reply', 'done', 'verdict', 'drop', 'note', 'handoff'];
 /** The lines that say where their writer stopped, so a session that ends after one has reported. */
@@ -57,7 +60,15 @@ function parse(text) {
     return Object.fromEntries(Object.entries(agents ?? {}).filter(([, e]) => e?.metadata?.ldgr?.task && e.status?.timestamp));
   } catch { return {}; }
 }
-const write = (agents) => `${JSON.stringify({ v: 1, agents })}\n`;
+/** What is kept of each session, beside its agents: what it used that is on record already, its helpers, and where its graders began. */
+function sessionsIn(text) {
+  try { return JSON.parse(text).sessions ?? {}; } catch { return {}; }
+}
+/** The file as it is written: its agents, and its sessions as they were unless they are given. */
+function write(agents, text, sessions = sessionsIn(text)) {
+  const kept = Object.entries(sessions).filter(([, s]) => Date.now() - Date.parse(s.at) < SESSION_MS);
+  return `${JSON.stringify({ v: 1, agents, ...(kept.length ? { sessions: Object.fromEntries(kept) } : {}) })}\n`;
+}
 const facts = (e) => e.metadata.ldgr;
 const mine = (agents, task, who) => Object.values(agents).find((e) => facts(e).task === task && same(facts(e).who, who));
 
@@ -97,7 +108,7 @@ function note(agents, st, l, at) {
     const was = agents[key] && facts(agents[key]).task === l.task ? facts(agents[key]) : null;
     agents[key] = entry(key, l.task, st, at);
     // Going on in the same session, what it used before still counts.
-    if (was?.session) facts(agents[key]).before = { session: was.session, base: was.base, toolCalls: was.toolCalls, callsAt: was.toolCalls, outside: was.outside, turns: was.turns, tokens: was.tokens, model: was.model };
+    if (was?.session) facts(agents[key]).before = { session: was.session, base: was.base, toolCalls: was.toolCalls, callsAt: was.toolCalls, outside: was.outside, turns: was.turns, tokens: was.tokens, counts: was.counts, model: was.model };
     return;
   }
   if (l.kind === 'reply') { if (mine(agents, l.task, who)) mark(mine(agents, l.task, who), 'input', `answered by ${l.who}`, at); return; }
@@ -133,6 +144,76 @@ const answerWith = (id) => `ldgr answer ${id} "${SLOTS[1]}" --who <you>`;
 const ownerTypes = (id) => `${RUN} answer ${id} "${SLOTS[0]}" --who owner`;
 const stepWith = (m) => `ldgr step ${m.task} ${m.step + 1} --sure ${SURE_ASKED} --who ${shellWord(m.who)}`;
 const checkIn = (m, late, types) => `no step of ${m.task} has finished for ${late} minutes.${m.step < m.steps ? ` When step ${m.step + 1} is finished, say how sure you are: ${stepWith(m)}.` : ''} If the plan is not working, ask one question and wait: ${ask(m.task, types, m.who)}`;
+
+// ---------- what a session used that is no task's work: its grading, and what it read for a whole wave ----------
+
+const usedOf = ({ tokens, counts }) => ({ tokens, counts: counts ?? null });
+const newSession = () => ({ taken: NOTHING, helpers: [], from: {}, said: {} });
+
+/** What a command asks of the session's own count: a card was read, which is where grading it begins; a grade; or a cost. */
+function countAsked(ev, commands) {
+  const of = (verb) => commands.filter(([v]) => v === verb).map(([, id]) => id);
+  return { read: ev.kind === 'after' && of('brief').length > 0, grades: ev.kind === 'before' ? of('verdict') : [], cost: ev.kind === 'before' && of('cost').length > 0 };
+}
+const anyAsked = (wants) => wants.read || wants.grades.length > 0 || wants.cost;
+/** The helpers of this session that are counted apart: those with work here, now or before, and one that has just read a card. */
+function helpersOf(session, kept, seen, reader) {
+  const working = Object.values(seen).map(facts).filter((m) => m.session === session && m.helper).map((m) => m.helper);
+  return [...new Set([...(kept?.helpers ?? []), ...(reader ? [reader] : []), ...working])];
+}
+
+/** Keeps what the session has used where a card is read or graded, and before a cost, what it used that no line has yet: what its lead read
+ *  for everybody, and each helper's first turn. Work still in hand is left for its own finish. `usage` counts one agent, `all` the session. */
+function keepCount(sessions, { ev, helper, wants, agents, usage, all }) {
+  const key = helper ?? '', s = sessions[ev.session] ??= newSession(), at = new Date().toISOString();
+  s.at = at;
+  if (helper && !s.helpers.includes(helper)) s.helpers.push(helper);
+  const used = wants.read || wants.grades.length ? usage(helper) : null;
+  // A helper with no transcript yet has used nothing; a session that cannot be read has no place to count from.
+  if (wants.read) s.from[key] = used ? usedOf(used) : helper ? NOTHING : undefined;
+  if (used && s.from[key]) for (const id of wants.grades) s.said[`verdict ${id}`] = { ...less(used, s.from[key]), model: used.model, price: used.price, key, now: usedOf(used), at };
+  if (!wants.cost || !all) return;
+  const inHand = Object.values(agents).map(facts).filter((m) => m.session === ev.session && m.base && !m.done)
+    .flatMap((m) => { const u = usage(m.helper ?? null); return u ? [less(u, m.base)] : []; });
+  s.said.cost = { ...less(all, inHand.reduce(plus, s.taken)), at };
+}
+
+/** What the hook before this command counted for it, in whichever session that was: the newest. */
+const countFor = (sessions, name) => Object.values(sessions).filter((s) => Date.now() - Date.parse(s.said[name]?.at) < READY_MS)
+  .sort((a, b) => b.said[name].at.localeCompare(a.said[name].at))[0];
+
+/** Puts one figure of an agent on record: whatever else that agent has in hand, a task or a card to grade, counts on without it. */
+function record(sessions, agents, { session, key, used, now }) {
+  const s = sessions[session], past = (from) => plus(from, within(used, less(now, from)));
+  s.taken = plus(s.taken, used);
+  if (s.from[key]) s.from[key] = past(s.from[key]);
+  for (const m of Object.values(agents).map(facts)) if (m.session === session && (m.helper ?? '') === key && m.base && !m.done) Object.assign(m.base, past(m.base));
+}
+
+const isFigure = (m) => Number.isInteger(m?.tokens);
+/** A line is on record, so what was counted for it is not counted again. */
+function taken(sessions, agents, l) {
+  if (l.kind === 'done') {
+    const e = mine(agents, l.task, l.who), m = e && facts(e);
+    if (sessions[m?.session] && m.base && isFigure(m)) record(sessions, agents, { session: m.session, key: m.helper ?? '', used: usedOf(m), now: plus(m.base, usedOf(m)) });
+    return;
+  }
+  const name = l.kind === 'cost' ? 'cost' : `verdict ${l.task}`, s = ['cost', 'verdict'].includes(l.kind) && countFor(sessions, name), said = s && s.said[name];
+  if (!said) return;
+  delete s.said[name];
+  // Money typed by hand took none of the session's tokens.
+  if (l.kind === 'cost' && l.tokens !== said.tokens) return;
+  if (!said.now) { s.taken = plus(s.taken, usedOf(said)); return; }
+  record(sessions, agents, { session: Object.keys(sessions).find((k) => sessions[k] === s), key: said.key, used: usedOf(said), now: said.now });
+  s.from[said.key] = said.now;
+}
+/** What was counted, as the fields of a line. What was typed wins, and nothing counted is left unsaid. */
+function asFields(st, said, flag) {
+  if (!said) return {};
+  const typed = flag.one('--tokens') !== undefined;
+  const fields = { tokens: said.tokens || undefined, counts: said.tokens && !typed ? kindsOf(said.counts, said.tokens) : undefined, model: said.model?.slice(0, LIMITS.model), price: prices(st.contract).includes(said.price) ? said.price : undefined };
+  return Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && flag.one(`--${k}`) === undefined));
+}
 
 // ---------- what a program's hooks say ----------
 
@@ -172,6 +253,18 @@ function started(commands, output) {
   return [...String(output ?? '').matchAll(/^(?:([TB]\d+) start recorded|already recorded as ([TB]\d+))/gm)].map((x) => x[1] ?? x[2]).filter((task) => asked.includes(task));
 }
 
+/** Whether it is time to count again: its program stops or ends, or it has made as many calls as the project counts by. */
+const due = (ev, m) => ['idle', 'ended', 'helper-ended'].includes(ev.kind) || (['after', 'failed'].includes(ev.kind) && ((m.toolCalls ?? 0) + 1) % (m.every ?? NUMBERS.every_calls) === 0);
+
+/** What each of these agents has used so far, and the whole session where that is asked. The transcript is read here, before the lock is
+ *  taken, and only when it is time to report. */
+function countNow(adapter, input, { helpers, now, whole }) {
+  const counted = new Map();
+  const usage = (of) => { const k = of ?? ''; if (!counted.has(k)) counted.set(k, adapter.usage(input, { helper: of, skip: helpers })); return counted.get(k); };
+  for (const of of now) usage(of);
+  return { counted, usage, all: whole ? adapter.usage(input, { helper: null, skip: [] }) : null };
+}
+
 /** One thing an agent's program reported, told to the file; what is to be said back to the program, or null. */
 export function hear(tools, adapter, input, env) {
   const ev = adapter.read(input, env);
@@ -182,21 +275,19 @@ export function hear(tools, adapter, input, env) {
   // Bound only by a start this session typed itself: output alone can hold anybody's words.
   const commands = typed(ev.command), starts = ev.kind === 'after' ? started(commands, ev.output) : [];
   const bound = (e) => facts(e).session === ev.session && (ev.kind === 'ended' || (facts(e).helper ?? null) === helper);
-  const helpers = Object.values(seen).filter((e) => facts(e).session === ev.session && facts(e).helper).map((e) => facts(e).helper);
+  const wants = countAsked(ev, commands), counting = starts.length > 0 || anyAsked(wants);
+  const helpers = helpersOf(ev.session, sessionsIn(tools.kept(FILE))[ev.session], seen, wants.read && helper);
   // Nothing of this session's is being followed: nothing to write.
-  if (!starts.length && !Object.values(seen).some(bound)) return adapter.reply(ev.event, { timeoutMs: wait, input });
-  // The transcript is read before the lock is taken, and only when it is time to report.
-  const counted = new Map();
-  const usage = (of) => { const k = of ?? ''; if (!counted.has(k)) counted.set(k, adapter.usage(input, { helper: of, skip: helpers })); return counted.get(k); };
-  const due = (m) => starts.length || ['idle', 'ended', 'helper-ended'].includes(ev.kind) || ((ev.kind === 'after' || ev.kind === 'failed') && ((m.toolCalls ?? 0) + 1) % (m.every ?? NUMBERS.every_calls) === 0);
+  if (!counting && !Object.values(seen).some(bound)) return adapter.reply(ev.event, { timeoutMs: wait, input });
   // Counted again just before a task is finished, so the finish says what was used up to then.
   const finishing = ev.kind === 'before' ? commands.filter(([verb]) => verb === 'done').map(([, task]) => task) : [];
-  if (starts.length) usage(helper);
-  for (const e of Object.values(seen).filter(bound)) if (due(facts(e)) || finishing.includes(facts(e).task)) usage(facts(e).helper ?? null);
+  const now = Object.values(seen).filter(bound).map(facts).filter((m) => starts.length || due(ev, m) || finishing.includes(m.task)).map((m) => m.helper ?? null);
+  const { counted, usage, all } = countNow(adapter, input, { helpers, now: counting ? [helper, ...now] : now, whole: wants.cost });
 
   let say = null;
   tools.keep(FILE, (text) => {
-    const agents = parse(text);
+    const agents = parse(text), sessions = sessionsIn(text);
+    if (counting) keepCount(sessions, { ev, helper, wants, agents, usage, all });
     for (const task of starts) {
       // The start just typed made this line afresh. One that a session already holds was started somewhere else.
       const e = Object.values(agents).find((x) => facts(x).task === task && !facts(x).session);
@@ -205,7 +296,7 @@ export function hear(tools, adapter, input, env) {
       delete m.before;
       // Where the session stood at the start. With nothing to read there, what it used before cannot be taken off, so it is unknown.
       // A helper with no transcript yet has used nothing.
-      Object.assign(m, was ?? { base: used ? { turns: used.turns, tokens: used.tokens } : helper ? { turns: 0, tokens: 0 } : null, model: used?.model ?? undefined },
+      Object.assign(m, was ?? { base: used ? { turns: used.turns, ...usedOf(used) } : helper ? { turns: 0, ...NOTHING } : null, model: used?.model ?? undefined },
         { session: ev.session, helper: helper ?? undefined, pid: ev.pid ?? undefined, program: adapter.id, bound: at });
       e.contextId = ev.session;
     }
@@ -224,8 +315,7 @@ export function hear(tools, adapter, input, env) {
       if ((ev.kind === 'after' || ev.kind === 'failed') && !starts.includes(m.task)) m.toolCalls = (m.toolCalls ?? 0) + 1;
       const used = counted.get(m.helper ?? '');
       if (used && m.base) {
-        const less = (x, from) => Math.max(0, x - from);
-        Object.assign(m, { turns: less(used.turns, m.base.turns), tokens: less(used.tokens, m.base.tokens), model: used.model ?? m.model, price: used.price ?? undefined });
+        Object.assign(m, { turns: Math.max(0, used.turns - m.base.turns), ...less(used, m.base), model: used.model ?? m.model, price: used.price ?? undefined });
       }
       keepSeen(m, ev, tools.root);
       const working = e.status.state === STATE.working && !m.done;
@@ -243,7 +333,7 @@ export function hear(tools, adapter, input, env) {
       }
       mark(e, e.status.state, null, at);
     }
-    return write(agents);
+    return write(agents, text, sessions);
   });
   return adapter.reply(ev.event, { say, timeoutMs: wait, input });
 }
@@ -397,7 +487,7 @@ async function waitFor(tools, { id, who }) {
     }
     if (Date.now() - beat >= 30000) {
       beat = Date.now();
-      tools.keep(FILE, (text) => { const agents = parse(text), e = mine(agents, id, who); if (!e) return null; mark(e, e.status.state, null, new Date().toISOString()); return write(agents); });
+      tools.keep(FILE, (text) => { const agents = parse(text), e = mine(agents, id, who); if (!e) return null; mark(e, e.status.state, null, new Date().toISOString()); return write(agents, text); });
     }
   }
 }
@@ -467,8 +557,15 @@ export default {
     } },
     // What the agent's program counted since the task was taken goes on its finish. What was typed wins, and nothing counted is left unsaid.
     done: { prepare({ st, id, who, flag }) {
-      const e = mine(parse(st.files?.[FILE]), id, who), m = e && facts(e);
-      return m ? Object.fromEntries([['tokens', m.tokens || undefined], ['model', m.model?.slice(0, LIMITS.model)], ['price', prices(st.contract).includes(m.price) ? m.price : undefined]].filter(([k, v]) => v && flag.one(`--${k}`) === undefined)) : {};
+      const e = mine(parse(st.files?.[FILE]), id, who);
+      return asFields(st, e && facts(e), flag);
+    } },
+    // What a grader used since it read the card, or since its last grade.
+    verdict: { prepare({ st, id, flag }) { return asFields(st, countFor(sessionsIn(st.files?.[FILE]), `verdict ${id}`)?.said[`verdict ${id}`], flag); } },
+    // A wave's cost with no money: what its lead's session used that no task and no grade has. Beside money typed, nothing is filled in.
+    cost: { prepare({ st, flag }) {
+      const typed = flag.one('--usd') !== undefined || flag.one('--tokens') !== undefined || flag.one('--wave') === undefined;
+      return typed ? {} : asFields(st, countFor(sessionsIn(st.files?.[FILE]), 'cost')?.said.cost, flag);
     } },
     block: {
       flags: ['--wait'], boolean: ['--wait'], usage: '[--wait]',
@@ -500,13 +597,13 @@ export default {
     },
   },
   written(tools, st, lines) {
-    const told = lines.filter((l) => SPOKEN.includes(l.kind) && (l.task || l.kind === 'handoff'));
+    const told = lines.filter((l) => l.kind === 'cost' || (SPOKEN.includes(l.kind) && (l.task || l.kind === 'handoff')));
     if (!told.length) return;
     tools.keep(FILE, (text) => {
-      const agents = parse(text), at = new Date().toISOString();
+      const agents = parse(text), sessions = sessionsIn(text), at = new Date().toISOString();
       prune(agents, at);
-      for (const l of told) { note(agents, st, l, at); countFromHere(agents, l); }
-      return write(agents);
+      for (const l of told) { if (l.kind !== 'cost') { note(agents, st, l, at); countFromHere(agents, l); } taken(sessions, agents, l); }
+      return write(agents, text, sessions);
     }, { waitMs: 10000 });
   },
   stepped: () => ` --sure ${SURE_ASKED}`,

@@ -4,6 +4,7 @@
 // a task finishes, and is never refused for being too high: the money is gone, so it is recorded, warned about and shown. What was not
 // said is unknown, never zero. The guard is a decision on the record.
 import { PRICES, Violation, bare, isAmount, nextId, toNumber, RUN } from '../core/engine.mjs';
+import { added, kindsSaid, many, together } from '../core/tokens.mjs';
 
 const MONEY = ['usd', 'est_usd', 'budget', 'cost'];
 const EPS = 1e-9;
@@ -52,7 +53,7 @@ export const FIGURES = [
   { id: 'guard', says: 'The most the owner allows to be spent.', of: (st) => guardOf(st) },
   { id: 'left', says: 'The spending limit less what is spent and what open plans hold back.', of: left },
   { id: 'day', says: 'Costs recorded today.', of: (st, now) => spent(st, (e) => e.date === day(now)) },
-  { id: 'tokens', says: 'Tokens recorded on costs and finished tasks.', of: (st) => sumOrNull(S(st).rows, 'tokens') },
+  { id: 'tokens', says: 'Tokens recorded on costs, finished tasks and grades.', of: (st) => sumOrNull(S(st).rows, 'tokens') },
   { id: 'uncosted', says: 'Finished tasks with no recorded cost.', of: (st) => uncosted(st) },
 ];
 const SHARE = { id: 'used', says: "What a wave has spent, as a share of its budget." };
@@ -60,6 +61,8 @@ const SHARE = { id: 'used', says: "What a wave has spent, as a share of its budg
 /** The plans a cost releases: the one it names, or else every open plan of the run it names (of its task, when it names one). A task
  *  finished with its cost releases what was held for it; a run's own plan waits for the run's cost. */
 const settled = (st, l) => {
+  // Tokens alone are no money, so what was held back for it still waits.
+  if (l.kind === 'cost' && l.usd === undefined) return [];
   const open = () => Object.values(S(st).plans).filter((p) => p.open);
   if (l.kind === 'cost') return open().filter((p) => p.id === l.plan || (!l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
   return l.kind === 'done' && l.usd !== undefined ? open().filter((p) => p.task === l.task && !p.run) : [];
@@ -121,6 +124,20 @@ function warnCost(st, l, soft) {
   if (plan && l.usd > plan.est * 1.2 + EPS) soft('over-estimate', `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, 'estimate the next plan from this real figure');
 }
 
+/** Everything a wave used, by what it was for: the work, the grading, and what its lead read for all of it. A part nobody counted is named,
+ *  so the sum is then at least that. */
+function wholeCost(st, wave) {
+  const uses = st.uses.filter((u) => u.wave === wave);
+  if (!uses.length) return [];
+  const parts = [['work', 'work'], ['grading', 'grading'], ['lead and shared read', 'shared']].map(([name, part]) => ({ name, part, ...added(uses, part) }));
+  const all = together(parts.flatMap((p) => p.used ?? []));
+  if (!all) return [`Whole cost of ${wave}: unknown`];
+  const short = parts.some((p) => !p.used || p.unknown.length);
+  const said = parts.map((p) => `${p.name} ${!p.used ? 'unknown' : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(', ')})` : ''}`}`).join(', ');
+  return [`Whole cost of ${wave}: ${short ? 'at least ' : ''}${many(all.tokens)} tokens (${kindsSaid(all.counts)})`,
+    `  ${said}${parts.at(-1).used ? '' : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`];
+}
+
 export default {
   id: 'spend',
   on: { runs: ['paid-models'] },
@@ -161,7 +178,7 @@ export default {
       if (l.wave && !st.waves[l.wave]) bad('unknown-wave', `no wave "${l.wave}"`, 'name a wave that exists, or none');
     }
     if (l.kind === 'cost') {
-      if (l.usd === undefined) bad('bad-amount', 'a cost line states what was paid', 'add --usd <amount>');
+      if (l.usd === undefined && l.tokens === undefined) bad('bad-amount', 'a cost line states what was paid, or the tokens used', 'add --usd <amount>, or --tokens <n>');
       if (l.plan && !S(st).plans[l.plan]) bad('bad-plan', `no plan "${l.plan}"`, 'name the plan the cost settles, or none');
     }
     if (l.kind === 'plan') {
@@ -171,7 +188,7 @@ export default {
     if (replay) return;
     if (l.kind === 'cost' || l.kind === 'plan') checkOrigin(st, l, bad);
     if (l.kind === 'plan') checkPlan(st, l, bad);
-    if (l.kind === 'cost' || (l.kind === 'done' && l.usd !== undefined)) warnCost(st, l, soft);
+    if (['cost', 'done'].includes(l.kind) && l.usd !== undefined) warnCost(st, l, soft);
     if (l.kind === 'done' && l.usd !== undefined && paidFor(st, l.task)) soft('cost-added', `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, 'give done only what was not recorded with ldgr cost');
     const t = st.tasks[l.task];
     if (l.kind === 'start' && t && exhausted(st, t)) soft('budget-exhausted', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, 'block it with the cause and write a post-mortem; do not keep spending');
@@ -190,7 +207,7 @@ export default {
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
     const releases = settled(st, l);
-    const tokens = (l.kind === 'cost' || l.kind === 'done') && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
+    const tokens = ['cost', 'done', 'verdict'].includes(l.kind) && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
     if (isAmount(paid) || tokens !== null) {
       m.rows.push({ usd: isAmount(paid) ? paid : null, tokens, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task, model: l.model ?? null, price: l.price ?? null });
     }
@@ -209,10 +226,10 @@ export default {
   used: (st, l) => (paidFor(st, l.task) ? null : `Cost of ${l.task} is unknown. If money was spent and you know how much: ldgr cost --usd <n> --task ${l.task}`),
   verbs: {
     cost: {
-      usage: `cost --usd <n> [--task T1] [--wave W1] [--vendor name] [--tokens n] [--model name] [--price <${PRICES.join('|')}>] [--plan P1] [--run R1] ["what"]`,
+      usage: `cost --usd <n> | --tokens <n> [--task T1] [--wave W1] [--vendor name] [--model name] [--price <${PRICES.join('|')}>] [--plan P1] [--run R1] ["what"]`,
       flags: ['--usd', '--task', '--wave', '--vendor', '--tokens', '--model', '--price', '--plan', '--run'],
       line: ({ who, text, flag }) => ({ kind: 'cost', who, usd: toNumber(flag.one('--usd')), task: flag.one('--task'), wave: flag.one('--wave'), vendor: flag.one('--vendor'),
-        tokens: toNumber(flag.one('--tokens')), model: flag.one('--model'), price: flag.one('--price'), plan: flag.one('--plan'), run: flag.one('--run'), text: text || `cost ${flag.one('--usd') ?? ''}` }),
+        tokens: toNumber(flag.one('--tokens')), model: flag.one('--model'), price: flag.one('--price'), plan: flag.one('--plan'), run: flag.one('--run'), text: text || (flag.one('--usd') === undefined ? 'tokens used' : `cost ${flag.one('--usd')}`) }),
     },
     plan: {
       usage: 'plan --est <usd> [--task T1] [--wave W1] [--run R1] ["what"]    reserve before spending',
@@ -242,11 +259,11 @@ export default {
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
   holds: exhausted,
   brief: (st, t) => (t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? 'unknown' : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
-  go(st, { level }) {
+  go(st, { level, wave }) {
     if (level === 'worker') return [];
     const sum = knownSpend(st), guard = guardOf(st), none = uncosted(st);
     const paid = sum === null ? `unknown${guard != null ? `, guard ${usd(guard)}` : ''}` : `${usd(sum)}${guard != null ? ` of ${usd(guard)} guard` : ''}`;
-    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`];
+    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`, ...(wave ? wholeCost(st, wave) : [])];
   },
   view(st, { now }) {
     const money = entries(st);

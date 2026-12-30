@@ -174,6 +174,12 @@ const files = {
     breaks: 'Nothing that runs: test/rings.test.mjs goes red when a hook or an edge is not as named.',
     tests: ['test/rings.test.mjs'],
   }),
+  'core/tokens.mjs': f('engine', 'What an agent used, in four kinds of token: adding, taking away, and what each line of a ledger says was used.', {
+    rules: [r('Four counts that do not add up to the total are not kept', 'sum(counts) === tokens ? counts : null'), r('A finish or a grade that says nothing is kept as unknown', 'tokens: said ? l.tokens : null')],
+    extend: 'A new kind of token is one name in KINDS and one field in the adapter. A new line that says what was used is one entry in PART.',
+    breaks: 'What a task, a grade and a wave are said to have cost.',
+    tests: ['test/whole.test.mjs', 'test/finish.test.mjs'],
+  }),
   'core/engine.mjs': f('engine', 'The state engine: judges a line, applies it, replays the file and answers what is ready.', {
     rules: [r('It only works on what it is given: it imports only hashing and signature checking', "import { createHash } from 'node:crypto';"), r('A line that needs the owner is refused without their signature', "bad('needs-owner'"), r('Each line names the hash of the line before it', 'if (l.prev !== undefined && l.prev !== st.last)'),
       r('Nobody passes their own work', 'the Evaluator cannot be an agent that did the work'), r('Day-one rules are enforced in every mode', "st.dayOne.has(rule) || (st.modes[rule] === 'enforce'"),
