@@ -6,7 +6,7 @@ import YAML from 'yaml';
 import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
-import { MODULES, Refused, append, createEmptyLedger, ignoreKept, ignoredKept, isObject, load, moduleById, nextVersion, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
+import { MODULES, Refused, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isObject, load, moduleById, nextVersion, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
   versions, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
@@ -45,10 +45,10 @@ export const QUESTIONS = [
   { id: 'claude', ask: 'Add the Claude Code skill and guard?', onlyIf: (a, ctx) => ctx.hasClaude, fallback: () => 'no', read: yesNo },
 ];
 
-/** The modules the answers turn on, each with the answer that caused it. */
-export function modulesFor(answers) {
+/** The modules the answers turn on, each with the answer that caused it. `calls` says which of a module's answers count. */
+export function modulesFor(answers, calls = (m) => m.on) {
   return MODULES.flatMap((m) => {
-    for (const [q, values] of Object.entries(m.on ?? {})) {
+    for (const [q, values] of Object.entries(calls(m) ?? {})) {
       const hit = [answers[q]].flat().find((v) => values.includes(v));
       if (hit) return [{ id: m.id, because: `${q} = ${hit}` }];
     }
@@ -57,7 +57,7 @@ export function modulesFor(answers) {
 }
 
 /** Parts of this version that the project's own answers call for and that are not on: an older project is told, never switched. */
-export const offered = (config) => modulesFor(config.answers ?? {}).filter((m) => !config.modules.includes(m.id)).map((m) => `This version also has ${m.id}, which is off here (${m.because}). To turn it on: ldgr module on ${m.id}`);
+export const offered = (config) => modulesFor(config.answers ?? {}, (m) => m.on ?? m.offer).filter((m) => !config.modules.includes(m.id)).map((m) => `This version also has ${m.id}, which is off here (${m.because}). To turn it on: ldgr module on ${m.id}`);
 
 /** Takes each question in turn: what was given, else what `ask` returns (a terminal), else the default. */
 export async function collect(given, ctx, ask) {
@@ -121,7 +121,7 @@ export function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in .ledger/contract/${name}/`, `then the owner, in their own terminal: ${RUN} release --by <who>`];
+    return [`${name} is open: change the files in .ledger/contract/${name}/`, ...draftProblems(config.modules, join(project.dir, 'contract', name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
 

@@ -47,6 +47,7 @@ node dist/ldgr.mjs serve --project examples/fixit    # the console
 | `core/agents.mjs` | what agents are told in projects that use LDGR |
 | `sim/` | a pretend project run through every stage: `sim/README.md` |
 | `docs/acceptance-criteria.md` | how to write a pass rule |
+| `docs/extend.md` | how to add your own patterns, modules and adapters |
 | `dev/` | how the source fits together: `node dev/ask.mjs`, or `node bin/ldgr.mjs serve --dev --project examples/fixit` |
 
 ## Never

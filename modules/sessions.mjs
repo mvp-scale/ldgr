@@ -366,6 +366,7 @@ export default {
   id: 'sessions',
   on: { runs: ['agents'] },
   kinds: ['handoff'],
+  screen,                            // the text of a go screen, for one who plays it (the dry run)
   dayOne: ['bad-handoff'],
   init: () => ({ handoff: null }),
   check(st, l, { bad }) {

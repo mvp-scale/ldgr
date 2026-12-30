@@ -27,6 +27,7 @@ LEARN  research, only where an area needs it
 
 LEARN  hand out the work: the lead or the owner
   ldgr ready                                      -> T1  -  Split a bill
+  patterns released, a graded task with a skill   -> ready says: T5  -  Split a tip · build: 1 of 1 passed first time
 + ldgr ready   -> T1 · build · haiku passed 4 of 5 first time · hand over: ldgr brief T1
 +              -> T4 · waits for a grade · hand over: ldgr brief T4
 +              -> T5 · a7 silent 31 minutes · when it frees
@@ -56,7 +57,8 @@ GRADE  a different agent; the owner, when there is no other
   ldgr verdict T1 --result fail --failed 1 --who ben --evidence test:check.mjs "what went wrong"
   ldgr postmortem T1 --cause skill --resolution retry --who ben --evidence test:check.mjs "why it failed"
   start after a fail                              -> refused until the postmortem; then anyone may take it
-+ a pass, or a fail with its cause                -> scores the model and the pattern
+  a pass, or a fail with its cause                -> scores the skill and the team, at the first grade
++ a pass, or a fail with its cause                -> scores the model
 
 REPEAT
   ldgr lesson "Give odd cents to the first people" --pattern rounding --scope money --who ben   -> K1

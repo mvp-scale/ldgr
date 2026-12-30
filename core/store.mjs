@@ -213,9 +213,17 @@ export function verify(project, releases = null) {
   return problems;
 }
 
+/** Every problem the modules that are on find in their own files of one contract version. */
+export const draftProblems = (on, dir) => MODULES.filter((m) => on.includes(m.id)).flatMap((m) => m.problems?.(dir) ?? []);
+
+const counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? 's' : ''} in its files\n  ${wrong.join('\n').replaceAll('\n', '\n  ')}`;
+
 /** Refuses to lock a version that cannot be read back, is the wrong shape, or still holds the template's placeholders. */
-function checkDraft(v, files) {
+function checkDraft(v, files, on) {
   const refuse = (why, fix = `fix .ledger/contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
+  // A module's own files come first: it says which line of one is wrong, and how to put it right.
+  const wrong = draftProblems(on, v.dir);
+  if (wrong.length) refuse(counted(wrong));
   const read = new Map(files.filter((f) => f.endsWith('.yaml')).map((f) => [f, parseYaml(join(v.dir, f))]));
   const journey = read.get('journey.yaml');
   if (read.has('journey.yaml')) {
@@ -236,7 +244,7 @@ function checkDraft(v, files) {
 
 /** Releases a version and records it in the ledger. The caller holds the ledger lock. */
 function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().toISOString()).slice(0, 10) }) {
-  const { st, chain } = load(project);
+  const { st, chain, config } = load(project);
   if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
   const all = versions(project);
   const drafts = all.filter((v) => !v.release && !st.releases[v.name]);
@@ -255,7 +263,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     files = v.release.files ?? {};
   } else {
     const names = filesOf(v.dir);
-    checkDraft(v, names);
+    checkDraft(v, names, config.modules);
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
     writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
   }
@@ -273,8 +281,19 @@ export const release = (project, name, options) => withLock(project.lock, () => 
 const objects = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
 const object = (x) => (isObject(x) ? x : {});
 
-/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. */
-export function contract(project) {
+/** Puts on the contract what each module that is on reads from its folder of the version, under the module's name. A folder is read when
+ *  it is first asked for, once: most commands never ask, and so take no longer for it. */
+function readByModules(terms, on, dir) {
+  for (const m of MODULES.filter((x) => x.reads && on.includes(x.id))) {
+    let read;
+    Object.defineProperty(terms, m.id, { get: () => (read === undefined ? (read = m.reads(dir)) : read) });
+  }
+  return terms;
+}
+
+/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. `on` names the modules
+ *  whose own files are wanted: a module that is off has nothing read. */
+export function contract(project, on = []) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
   const rd = (rel) => (existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
@@ -294,10 +313,10 @@ export function contract(project) {
   const experience = object(rd('experience.yaml'));
   const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
   const rules = rd('rules/ledger.yaml');
-  return {
+  return readByModules({
     version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')),
     rules: { ledger: isObject(rules) ? rules : null },
-  };
+  }, on, v.dir);
 }
 
 // ---------- the ledger file and its head pin ----------
@@ -369,7 +388,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   const opts = { modules: MODULES, enabled: config.modules, config };
   let terms = null;
   let failure = null;
-  try { terms = contract(project); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
+  try { terms = contract(project, config.modules); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
   opts.contract = terms;
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
@@ -530,6 +549,14 @@ function alreadyThere(st, l, ts) {
   return had && { id: had.id, line: had.line ?? { ...l, ts } };
 }
 
+/** A typed line with its time, and with what a module takes from the released contract for it. Only the writer does this: a line read
+ *  back is what it was when written. */
+function completed(st, typed) {
+  const line = { ...typed, ts: typed.ts ?? new Date().toISOString() };
+  for (const m of st.on) m.fill?.(st, line);
+  return line;
+}
+
 /** The writer itself. The caller holds the ledger lock. */
 function appendHeld(project, lines, { who, once }) {
   const { st, chain, buf } = load(project);
@@ -551,11 +578,11 @@ function appendHeld(project, lines, { who, once }) {
   const repeated = [];
   try {
     const made = typeof lines === 'function' ? lines(st) : lines;
-    for (const l of [made].flat()) {
-      const ts = l.ts ?? new Date().toISOString();
+    for (const typed of [made].flat()) {
+      const l = completed(st, typed), { ts } = l;
       const had = once && alreadyThere(st, l, ts);
       if (had) { repeated.push(had); continue; }
-      const r = add({ ...l, ts });
+      const r = add(l);
       done.push(r.line);
       for (const w of r.warnings) {
         add({ kind: 'warning', who, ts, rule: w.rule, text: w.text, fix: w.fix, about: r.line.id, ...(r.line.task ? { task: r.line.task } : {}) });

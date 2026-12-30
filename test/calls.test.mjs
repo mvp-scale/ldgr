@@ -51,6 +51,14 @@ function work(p, id, who, proof = 'test:split.test.mjs') {
 }
 const pass = (p, id, who) => p.ok(words(`verdict ${id} --result pass --who ${who} --evidence test:check.mjs`));
 const anyLesson = 'Give odd cents to the first people';
+/** Files a task that names the build skill, and says its id. */
+const filed = (p, title) => p.ok(words(`task "${title}" --accept "it works" --skill build --who lead`)).match(/^(T\d+) /m)[1];
+/** The patterns module on, and the files it puts in a draft released by the owner. */
+function withPatterns(p) {
+  p.ok(words('module on patterns'));
+  p.owner(words('release --by owner'));
+  return p;
+}
 
 // `s.p` is the project the menu is typed in, from the first line to the last. The other names are copies of it, kept for a later line.
 const STEPS = {
@@ -138,6 +146,13 @@ const STEPS = {
   },
   'ldgr ready -> T1 - Split a bill': (s, line) => {
     assert.match(s.p.ok(typed(line)), /^T1 {2}- {2}Split a bill$/m);
+  },
+  'patterns released, a graded task with a skill -> ready says: T5 - Split a tip · build: 1 of 1 passed first time': (s) => {
+    const p = withPatterns(s.p.copy()), first = filed(p, 'Split a tip');
+    work(p, first, 'ana');
+    pass(p, first, 'ben');
+    const next = filed(p, 'Split a fare');
+    assert.match(p.ok(['ready']), new RegExp(`^${next} {2}- {2}Split a fare · build: 1 of 1 passed first time$`, 'm'));
   },
   '+ ldgr ready -> T1 · build · haiku passed 4 of 5 first time · hand over: ldgr brief T1': (s) => {
     assert.doesNotMatch(s.p.ok(['ready']), /hand over|passed \d+ of \d+/);
@@ -236,14 +251,21 @@ const STEPS = {
     s.unexplained.no(words('start T1 --who cy'), /unexplained/);
     assert.match(s.failed.ok(words('start T1 --who cy')), /^T1 start recorded/m);
   },
-  '+ a pass, or a fail with its cause -> scores the model and the pattern': (s) => {
-    const grades = [['verdict T1 --result pass'], ['verdict T1 --result fail --failed 1', 'postmortem T1 --cause skill --resolution retry']];
-    for (const lines of grades) {
-      const p = s.handedIn.copy();
-      p.ok(words(`lesson "${anyLesson}" --pattern rounding --scope project --who cy`));
-      for (const l of lines) p.ok(words(`${l} --who ben --evidence test:check.mjs "why, in short"`));
-      assert.doesNotMatch(p.ok(['ready']), /passed \d+ of \d+|\d+ of \d+ passed/, `no model or pattern has a score: ${lines[0]}`);
-    }
+  'a pass, or a fail with its cause -> scores the skill and the team, at the first grade': (s) => {
+    const p = withPatterns(s.p.copy()), id = filed(p, 'Split a tip');
+    p.ok(words(`start ${id} --who ana --team pod`));
+    p.ok(words(`done ${id} --who ana --evidence test:split.test.mjs`));
+    p.ok(words(`verdict ${id} --result fail --failed 1 --who ben --evidence test:check.mjs "why, in short"`));
+    const next = filed(p, 'Split a fare');
+    assert.match(p.ok(words(`brief ${next} --team pod`)), /^team {5}pod \(v\d+\.\d+\): 0 of 1 passed first time( \(solo \d of \d\))?$/m);
+    assert.match(p.ok(['ready']), /· build: 0 of 1 passed first time/);
+  },
+  '+ a pass, or a fail with its cause -> scores the model': (s) => {
+    const p = withPatterns(s.handedIn.copy()), id = filed(p, 'Split a tip');
+    work(p, id, 'ana');
+    pass(p, id, 'ben');
+    filed(p, 'Split a fare');
+    assert.doesNotMatch(p.ok(['ready']), /haiku|sonnet|opus|fable|by model/, 'no model has a score');
   },
   'ldgr lesson "Give odd cents to the first people" --pattern rounding --scope money --who ben -> K1': (s, line) => {
     assert.match(s.p.ok(typed(line)), /^K1 /m);

@@ -124,7 +124,7 @@ test('connections come from the source, and the ones imports cannot show are lis
   assert.equal(uses('console/index.html', 'console/app.js')[0].how, 'import');
   // A hook is followed to every module that offers it, worked out from the modules themselves.
   const views = file('core/view.mjs').uses.filter((u) => u.how === 'hook' && u.passes.startsWith('view:')).map((u) => u.to);
-  assert.equal(views.length, 10);
+  assert.equal(views.length, 12);
   assert.ok(file('modules/spend.mjs').usedBy.some((u) => u.from === 'core/engine.mjs' && u.passes.startsWith('holds:')));
   assert.ok(file('core/store.mjs').tests.includes('test/store.test.mjs'));
   assert.ok(file('core/engine.mjs').reach > file('core/engine.mjs').usedBy.filter((u) => u.how === 'import').length);
@@ -280,7 +280,8 @@ test('a layer page leads with the short answer and folds the detail', async () =
   const [{ default: page }, map] = await Promise.all([load('dev/page.js'), mapOf()]);
   for (const narrow of [false, true]) for (const l of map.layers) {
     const html = page(map, `layer/${l.id}`, { narrow });
-    assert.ok([...inView(html).matchAll(/<(li|tr)[\s>]/g)].length <= 20, `${l.id}: a short page`);
+    // One row a file and one a connection: the modules layer has a file each for patterns and the dry run.
+    assert.ok([...inView(html).matchAll(/<(li|tr)[\s>]/g)].length <= 22, `${l.id}: a short page`);
     assert.match(inView(html), /Connects to/, l.id);
     assert.match(html, /Every connection/, l.id);
   }

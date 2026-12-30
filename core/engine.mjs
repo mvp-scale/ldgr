@@ -62,7 +62,7 @@ export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', '
   'no-new-evidence', 'bad-mode', 'bad-block-type', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule', 'bad-used']);
 
 /** The core rules that only ever warn, each with why no decision can make it refuse. */
-const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date" };
+const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'unknown-skill': 'old ledgers hold skills that are free words' };
 
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
 export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
@@ -983,7 +983,7 @@ export function wrapped(label, text, most = LIMITS.text) {
 const touchRows = (t) => (t.touches.length ? wrapped('touches', t.touches.join(', '), LIMITS.field) : []);
 
 /** Everything an agent needs to start one task, nothing else. */
-export function brief(st, id) {
+export function brief(st, id, asked) {
   const t = st.tasks[id];
   if (!t) bad('unknown-task', `no task "${id}"`, 'run ldgr ready to see task ids');
   const wv = t.wave ? st.waves[t.wave] : null;
@@ -1004,7 +1004,7 @@ export function brief(st, id) {
     for (const m of st.on) out.push(...(m.failed?.(st, t) ?? []));
     if (t.failed.because) out.push(...wrapped('because', t.failed.because, LIMITS.field));
   }
-  for (const m of st.on) out.push(...(m.brief?.(st, t) ?? []));
+  for (const m of st.on) out.push(...(m.brief?.(st, t, asked) ?? []));
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? 'steps  ' : '       '}  ${i + 1}. ${s}${i < t.step ? '  done' : ''}`));
   // A pass mark is what the work is judged on, so it is never cut short.

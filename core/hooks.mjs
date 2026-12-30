@@ -14,6 +14,10 @@ export const HOOKS = [
   'commit', // keeps its state from each line, on or off
   'assignId', // gives its lines their ids
   'repeats', // the id under which one of its own lines is already recorded
+  'fill', // what a typed line takes from the released contract before it is judged; never on a line read back
+  // Files of its own in the contract
+  'reads', // what it reads from its folder of the released contract, while it is on
+  'problems', // every problem in its files of a contract version: a draft is told them, and a release is refused
   // The owner
   'needsOwner', // which lines only the owner may write
   'approvalForms', // the one form each of its approval fields takes
@@ -33,6 +37,8 @@ export const HOOKS = [
   'step', // called by sessions: the next step when no task gives one
   // Screens
   'go', // called by sessions: its section of go
+  'screen', // a go screen as text, for one who plays it and prints nothing
+  'listed', // what stands after a task in ready
   'brief', // its lines in a task's brief
   'failed', // brief lines under a failed task
   'toAnswer', // called by sessions: what stands beside a question that waits
@@ -55,6 +61,7 @@ export const HOOKS = [
   // Setup
   'id', // its name
   'on', // the setup answers that switch it on
+  'offer', // the answers under which an older project is told of it, though init never switches it on
   'busy', // why it cannot be switched off now
   'opening', // what is recorded when it is switched on
   'seeds', // the contract files it starts with

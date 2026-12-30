@@ -1,0 +1,7 @@
+use_when: something that worked is broken
+not_when: it never worked; use build
+steps:
+  - a check that fails because of the fault
+  - the fault repaired, and that check passes
+  - every other check still passes
+proof: the failing check, kept as a test the grader can run

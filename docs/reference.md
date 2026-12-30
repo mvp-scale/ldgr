@@ -147,6 +147,8 @@ hold:
 | watch | the signs of an agent in trouble, in `go` and on the console's first page |
 | standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
+| patterns | your skills, teams, workers, tools and workflows, from the contract: see [extend.md](extend.md). Off until `ldgr module on patterns` |
+| tryout | `try W1`: play a wave with stand-in agents, writing nothing. Off until `ldgr module on tryout` |
 | journey | stages, domains, capabilities and people from the contract; tasks name where they work |
 
 Rerun commands run only from `done` and `verify-all`, in the project folder, without a shell (no pipes; use `sh -c "..."` if you need them). The console never runs anything. A rerun command must exit 0 and print exactly one line holding a JSON object. The time limit is 300 seconds (`rerun_timeout_s` in `config.yaml`). Whatever the command started in its process group is stopped when it finishes, fails, runs out of time or `ldgr` is interrupted; a program that starts its own session escapes this. Inside a rerun `LDGR_IN_RERUN` is set, and `done` and `verify-all` are refused.

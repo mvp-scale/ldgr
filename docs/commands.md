@@ -132,5 +132,7 @@ Two older names also work: `add` is the same as `task`, and `readme` is the same
 | sources | `source`, `has-source` |
 | recheck | `verify-all` |
 | watch | none: it adds signs of trouble to `go` and the console |
+| patterns | none: it adds `task --workflow`, and `--team` to `start` and `brief`; see [extend.md](extend.md). Off until you ask |
+| tryout | `try` |
 
 Everything else is always there.

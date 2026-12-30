@@ -184,13 +184,47 @@ function replayed(project) {
   return l;
 }
 
+const aboutOf = (l) => l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+
+/** What a typed command writes: its one line with what the modules' flags add, or the several a module makes of that. */
+function typed(def, extensions, args, extra) {
+  const line = def.line(args);
+  for (const e of extensions) Object.assign(line, e.line?.(args));
+  return extensions.map((e) => e.lines?.(args, line)).find(Boolean) ?? { ...line, ...extra };
+}
+
+/** The next tasks, in order, each with what a module puts after it. */
+function sayReady(st) {
+  const list = ready(st), told = Object.values(st.tasks).filter((t) => answered(st, t));
+  for (const t of told) console.log(`${t.id}  ${ANSWERED}  ${t.title}`);
+  for (const t of list) console.log(`${t.task}  ${t.capability ?? '-'}  ${t.title}${st.on.map((m) => m.listed?.(st, t.task) ?? '').join('')}`);
+  if (!list.length && !told.length) console.log('nothing is ready');
+  const due = readyToEnforce(st);
+  // The owner decides that, so no command is offered to whoever asks for work.
+  if (due.length) console.log(`rules ready to enforce, if the owner approves: ${due.map((r) => `${r.rule} (${r.runs} runs)`).join(', ')}`);
+  return 0;
+}
+
+/** A task's brief, with what a module's own flags ask of it, and the one thing to type next. */
+function sayBrief(project, config, flag, id) {
+  const extensions = MODULES.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, 'brief')).filter(Boolean);
+  onlyFlags(flag, extensions.flatMap((e) => e.flags), 'brief');
+  if (!id) usage('which task?', 'ldgr brief <id>');
+  const { st } = replayed(project);
+  console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag })))));
+  const next = nextFor(st, id, flag.one('--who') ?? process.env.LDGR_WHO);
+  if (next) console.log(`\nnext: ${next}`);
+  return 0;
+}
+
 /** What to say of a line: that it is recorded, or under which id it already was and nothing is written. A start typed again is still
  *  told to the modules, so an agent cleared and starting again is followed where it now is. */
 function outcome(r, def) {
   const [again] = r.repeated;
   if (again) return { l: again.line, told: [again.line].filter((x) => x.kind === 'start'), head: `already recorded as ${again.id}` };
   const l = r.lines[0];
-  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  // A command that files several tasks names each.
+  const about = r.lines.map(aboutOf).filter(Boolean).join(', ');
   return { l, told: r.lines, head: `${about ? `${about} ` : ''}${def.says ?? (l.kind === 'aim' ? 'goal' : l.kind)} recorded (${r.ids.join(', ')})` };
 }
 
@@ -221,10 +255,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
   let before = null;
   const r = append(project, (st) => {
     before = st;
-    const args = { id, who, text, ev, flag, st, config };
-    const line = def.line(args);
-    for (const e of extensions) Object.assign(line, e.line?.(args));
-    return { ...line, ...extra };
+    return typed(def, extensions, { id, who, text, ev, flag, st, config }, extra);
   }, { who, once: true });
   // A module may have something to save from a refused line: what it says follows the fix.
   if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
@@ -414,27 +445,11 @@ async function main(argv) {
       onlyFlags(flag, ['--adopt'], cmd);
       console.log(pinHead(project, { adopt: Boolean(flag.one('--adopt')) }));
       return 0;
-    case 'ready': {
+    case 'ready':
       onlyFlags(flag, [], cmd);
-      const { st } = replayed(project);
-      const list = ready(st), told = Object.values(st.tasks).filter((t) => answered(st, t));
-      for (const t of told) console.log(`${t.id}  ${ANSWERED}  ${t.title}`);
-      for (const t of list) console.log(`${t.task}  ${t.capability ?? '-'}  ${t.title}`);
-      if (!list.length && !told.length) console.log('nothing is ready');
-      const due = readyToEnforce(st);
-      // The owner decides that, so no command is offered to whoever asks for work.
-      if (due.length) console.log(`rules ready to enforce, if the owner approves: ${due.map((r) => `${r.rule} (${r.runs} runs)`).join(', ')}`);
-      return 0;
-    }
-    case 'brief': {
-      onlyFlags(flag, [], cmd);
-      if (!words[0]) usage('which task?', 'ldgr brief <id>');
-      const { st } = replayed(project);
-      console.log(brief(st, words[0]));
-      const next = nextFor(st, words[0], flag.one('--who') ?? process.env.LDGR_WHO);
-      if (next) console.log(`\nnext: ${next}`);
-      return 0;
-    }
+      return sayReady(replayed(project).st);
+    case 'brief':
+      return sayBrief(project, config, flag, words[0]);
     case 'view':
       onlyFlags(flag, [], cmd);
       console.log(JSON.stringify(view(project), null, 1));

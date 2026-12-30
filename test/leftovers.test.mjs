@@ -156,7 +156,8 @@ test('the words that stand for an answer are not one, so a line pasted as shown 
 test('upgrade names a part this project\'s answers call for and does not have on', (t) => {
   const p = project(t);
   const config = readConfig(openProject(p.dir));
-  assert.deepEqual(offered(config), []);
+  // The optional layer is told of, and init never switches it on; a project has nothing else to be offered.
+  assert.deepEqual(offered(config).map((said) => /also has (\w+)/.exec(said)[1]), ['patterns', 'tryout']);
   const lacks = { ...config, modules: config.modules.filter((m) => m !== 'reports') };
   assert.match(offered(lacks).join('\n'), /ldgr module on reports/);
 });

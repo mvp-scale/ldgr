@@ -57,7 +57,8 @@ Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means n
 /** The skill an agent reads: only the verbs of the modules that are on. */
 export function skillText(ids) {
   const on = MODULES.filter((m) => ids.includes(m.id));
-  const added = on.flatMap((m) => Object.keys(m.verbs ?? {}));
+  // An unsaid verb is the lead's or the owner's to type, so agents are not told of it.
+  const added = on.flatMap((m) => Object.entries(m.verbs ?? {}).filter(([, v]) => !v.unsaid).map(([name]) => name));
   const flow = few((v) => added.includes(v) || !MODULES.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== 'Setup');
   const shownVerbs = new Set(flow.flatMap((f) => f.verbs));
   const rest = added.filter((v) => !shownVerbs.has(v));

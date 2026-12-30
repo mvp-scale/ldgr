@@ -1,0 +1,4 @@
+# To use it, add "tool: check" to a skill, and write check.mjs in your project:
+# it prints one line of JSON, and ends with 0 only when the work is right.
+use_when: one command can say whether the work is right
+run: node check.mjs
