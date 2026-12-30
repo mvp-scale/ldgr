@@ -73,8 +73,8 @@ test('a brief ends with the one thing to type next, whatever state the task is i
   p.ok('start', 'T1', '--who', 'ana');
   assert.equal(next(), 'next: Do. When it works: ldgr done T1 --who <you> --evidence test:<file>');
   p.ok('block', 'T1', 'which one?', '--who', 'ana');
-  assert.equal(next(), 'next: Do. Once it is answered: ldgr start T1 --who <you>');
-  p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  assert.equal(next(), 'next: Do. Once it is answered: ldgr start T1 --who ana');
+  p.ok('answer', 'T1', 'this one', '--who', 'ben'); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.equal(next(), 'next: Grade. Not your work? Check it yourself, then: ldgr verdict T1 --result pass|fail --who <you> --evidence test:<file>');
   p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   assert.match(next(), /^next: Repeat\. Say why it failed: ldgr postmortem T1 /);

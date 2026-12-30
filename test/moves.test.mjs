@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
+import { moved } from './clock.mjs';
 import { project } from './helpers.mjs';
 
 const go = (p, who) => p.ok('go', ...(who ? ['--who', who] : []));
@@ -20,6 +21,7 @@ test('go prints the moves for each state the work is in, then the two that alway
   p.ok('block', 'T1', 'which?', '--who', 'ana');
   assert.deepEqual(verbs(go(p, 'ana')), ['start']);
   assert.deepEqual(verbs(go(p)), ['answer']);
+  p.ok('answer', 'T1', 'that one', '--who', 'ben');
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.deepEqual(verbs(go(p)), ['brief']);
   assert.deepEqual(verbs(go(p, 'ben')), ['brief', 'verdict']);
@@ -73,8 +75,9 @@ test('go knows who asks: your own work comes first, and lines meant for others a
   p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ben');
   assert.match(mine('ben'), /it works: ldgr done T2 --who ben /);
   assert.doesNotMatch(mine('ben'), /You take|T1|<you>/, 'no line about work ana holds while ben has his own');
-  assert.match(mine('cy'), /You take T1 over from ana: ldgr brief T1 --who cy/);
-  assert.doesNotMatch(mine('cy'), /ldgr (done|block|note)/);
+  assert.match(mine('cy'), /ana has T1: it frees in 30 min, or at once with ana's handoff/);
+  assert.doesNotMatch(mine('cy'), /You take|ldgr (start|done|block|note)/);
+  assert.match(p.call(['go', '--who', 'cy'], moved(31)).stdout, /You take T1 over from ana: ldgr brief T1 --who cy/);
   p.ok('done', 'T2', '--who', 'ben', '--evidence', 'test:b');
   assert.match(mine('ben'), /T2 is your own work: nothing to type/);
   assert.doesNotMatch(mine('ben'), /ldgr verdict/);
@@ -88,8 +91,10 @@ test('taking over what somebody else holds is offered only when nothing is free'
   const p = project(t), mine = (who) => p.ok('go', '--who', who).split('Next\n')[1];
   p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana');
   assert.match(mine('cy'), /You take T2: /); assert.doesNotMatch(mine('cy'), /over from/);
+  assert.doesNotMatch(mine('cy'), /ana has T1/);
   p.ok('start', 'T2', '--who', 'ben');
-  assert.match(mine('cy'), /You take T1 over from ana/);
+  assert.match(mine('cy'), /ana has T1: it frees in \d+ min/);
+  assert.match(p.call(['go', '--who', 'cy'], moved(31)).stdout, /You take T1 over from ana/);
 });
 
 test('a finished wave is closed from the list, like everything else', (t) => {

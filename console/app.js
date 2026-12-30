@@ -9,11 +9,11 @@ const store = {
 };
 
 let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
-let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
+let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0, call = 'go';
 const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
 const actOpen = new Set(), views = {};
 /** The way a page was last seen is how it is seen next time. */
 const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
@@ -170,6 +170,7 @@ const ACTS = {
     store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view();
   },
   how(el) { how = Number(el.dataset.id); view(); },
+  call(el) { call = el.dataset.id; view(); document.querySelector(`[data-act=call][data-id="${call}"]`)?.focus({ preventScroll: true }); },
   wave(el) { const id = el.dataset.id; if (id === open) { letGo(); store.set('waves.open', store.get('waves.open', []).filter((x) => x !== id)); } else toggle('waves.open', id); view(); },
   group(el) { const id = el.dataset.id; actOpen.has(id) ? actOpen.delete(id) : actOpen.add(id); view(); },
   timeline(el) {

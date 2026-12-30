@@ -19,6 +19,20 @@ node gaps.mjs [--ldgr /path]                      # the seven gaps known before 
 
 After changing LDGR's source, either run `npm run bundle` in that copy or pass `--source`. Without one of these the old `dist/ldgr.mjs` is tested.
 
+## Which `go` is read
+
+A newer LDGR has three screens, chosen by what is typed; an older one has a single `go`. The script tells them apart by the first answer ("What to type" is the older one), so the same script drives both, and on an older LDGR it types the same commands as before.
+
+| Who | Types | In the script |
+|---|---|---|
+| an agent, also a no-memory arrival | `ldgr go --who <name>` | follows only what this screen prints; counted |
+| the lead | `ldgr go` | read where a row asks what only a lead is told: the owner key, the stage, a quiet agent, what needs someone |
+| the planner | `ldgr go all` | read where a row asks for the plan: open tasks and states, waves, decisions, a new goal that work will name |
+
+A lead's and a planner's looks are typed as `test`, so they are not counted. Where a row says something is shown to nobody, all three screens are read. A fact that is missing from the screen its reader types leaves the row failed: that is a finding about LDGR, not something to read from a higher screen. An agent keeps a line it was shown once (a step, a lesson), since a newer `go` prints the lesson line only when nothing is open.
+
+A proof the script names is a file that exists, except the two under `no/such/` that the cheating rows name on purpose.
+
 ## What a run leaves
 
 Each run is built in `work/` (removed first) and then moved to `runs/<date>-<time>-<name>/`. A run never overwrites another.

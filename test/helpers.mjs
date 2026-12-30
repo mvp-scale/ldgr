@@ -1,7 +1,7 @@
 // Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,11 +48,22 @@ export function fillDraft(dir, version = 'v1.1') {
   }
 }
 
+/** The files the tests' proofs name, which every project holds: the writer refuses a `test:` or `file:` proof that is not there. */
+const PROOFS = ['a', 'b', 'c', 'd', 'n', 'x', 'y', 'a.mjs', 'a.test.js', 'search.test.js', 'all-searches', 'mail', 'old.txt', 'other.txt', 'count', 'counts/calls.txt',
+  'notes.txt', 'notes/pages.md', 'notes/sandbox.md', 'spec/kestrel.md', 'T1.check.mjs'];
+function writeProofs(dir) {
+  for (const name of PROOFS) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), '');
+  }
+}
+
 /** A project set up by `ldgr init` in a temp folder, with the given modules answered for. */
 export function project(t, { runs = 'agents', recheck = 'no', research = 'no', journey = 'no', flags = [] } = {}) {
   const dir = join(tmp(t), 'proj');
   const made = run(['init', '--project', dir, '--yes', '--runs', runs, '--recheck', recheck, '--research', research, '--journey', journey, ...flags]);
   assert.equal(made.code, 0, made.out);
+  writeProofs(dir);
   const call = (args, opts) => run([...args, '--project', dir], opts);
   const ledger = join(dir, '.ledger', 'ledger.jsonl');
   return {

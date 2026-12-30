@@ -311,7 +311,7 @@ test('6: every warn rule the code raises is one a decision can name', () => {
 
 test('6: enforcing needs a real rule and its warnings from three tasks; superseding takes it back', (t) => {
   const p = project(t, { runs: 'people' });
-  for (let i = 0; i < 3; i++) p.ok('task', 'No pass mark');
+  for (let i = 1; i <= 3; i++) p.ok('task', `No pass mark ${i}`);
   const warns = p.lines().filter((l) => l.kind === 'warning').map((l) => l.id);
   const enforce = (rule, ids) => ['decision', 'why', '--rule', rule, '--mode', 'enforce', ...ids.flatMap((id) => ['--evidence', `line:${id}`])];
   assert.match(p.no(...enforce('no-acceptance', ['L901', 'L902', 'L903'])), /unproven-rule.*L901/);
@@ -409,7 +409,10 @@ test('whoever reported it done is one of those who did the work', (t) => {
   const p = project(t);
   p.task();
   work(p, 'T1', 'ana');
-  assert.match(p.ok('done', 'T1', '--who', 'bo', '--evidence', 'test:x'), /warned: not-owner/);
+  assert.match(p.no('done', 'T1', '--who', 'bo', '--evidence', 'test:x'), /not-owner/);
+  p.ok('handoff', 'T1', '--did', 'half of it', '--next', 'bo takes it', '--who', 'ana');
+  p.ok('start', 'T1', '--who', 'bo');
+  p.ok('done', 'T1', '--who', 'bo', '--evidence', 'test:x');
   assert.match(p.no('verdict', 'T1', '--result', 'pass', '--who', 'bo', '--evidence', 'test:x'), /self-verdict/);
 });
 

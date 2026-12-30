@@ -85,17 +85,18 @@ const STEPS = {
     s.p.no(typed(line, ['…', '--evidence file:notes.md']), /nothing is chosen for g1/, { env: atTerminal() });
     s.p.copy().ok(words('start T1 --who ana'));
   },
-  '+ task, goal, lesson, step sent twice -> already recorded, T1': (s) => {
+  'task, goal, lesson, step sent twice -> already recorded as T1': (s) => {
     const p = s.p.copy();
-    const task = words('task "Split a bill" --accept "0 of 200 bills differ by a cent" --wave W1 --who lead');
+    const task = words('task "Split a bill" --accept "0 of 200 bills differ by a cent" --step "make it pass" --wave W1 --moves G1 --who lead');
     const goal = words('goal "Bills split to the cent" --measure "bills that do not add up" --target "0 of 200" --who lead');
     const lesson = words(`lesson "${anyLesson}" --pattern rounding --who ben`);
-    assert.match(p.ok(task), /^T2 task recorded/m);
-    assert.match(p.ok(goal), /^G2 goal recorded/m);
+    assert.match(p.ok(task), /^already recorded as T1$/m);
+    assert.match(p.ok(goal), /^already recorded as G1$/m);
     assert.match(p.ok(lesson), /^K1 lesson recorded/m);
-    assert.match(p.ok(lesson), /^K2 lesson recorded/m);
+    assert.match(p.ok(lesson), /^already recorded as K1$/m);
     p.ok(words('start T1 --who ana'));
-    for (const again of [1, 2]) assert.match(p.ok(words('step T1 1 --who ana')), /^T1 step recorded/m, `step, time ${again}`);
+    assert.match(p.ok(words('step T1 1 --who ana')), /^T1 step recorded/m);
+    assert.match(p.ok(words('step T1 1 --who ana')), /^already recorded as T1$/m);
   },
   'ldgr task "Recon: money" --recon money --wave W1 --accept … --step … --who lead -> T3': (s, line) => {
     // The menu names T2 and never files it: work on money outside the wave, so its brief shows the money lesson and W1 is not held by it.
@@ -120,11 +121,13 @@ const STEPS = {
     pass(s.p, 'T3', 'cy');
     assert.match(s.p.owner(yes), /yes is on record for decimal\.js/);
   },
-  '+ only tasks in that area, or that need T3, wait today the whole wave waits': (s) => {
+  'only tasks in that area, or that need T3, wait': (s) => {
     const p = s.recon.copy();
     p.ok(words('task "Round a share" --accept "no cent is lost" --wave W1 --area money --who lead'));
-    assert.doesNotMatch(p.ok(['ready']), /^T1 /m);
-    p.no(words('start T1 --who ana'), /W1 is paused/);
+    p.ok(words('task "Use the tool" --accept "it is used" --needs T3 --who lead'));
+    p.copy().ok(words('start T1 --who ana'));
+    p.no(words('start T4 --who ana'), /wave-not-ready: T4 is paused/);
+    p.no(words('start T5 --who ana'), /needs-unmet: T5 needs T3/);
   },
   'pod: one agent holds T3, the others add ldgr note T3 "…", an agent outside the pod grades': (s) => {
     for (const who of ['ben', 'cy']) s.pod.ok(words(`note T3 "${who} looked at one tool" --who ${who}`));
@@ -174,13 +177,13 @@ const STEPS = {
     assert.doesNotMatch(p.ok(typed(line)), /you are/i);
     assert.equal(p.last().who, 'agent');
   },
-  '+ start on work in hand -> refused: a7 has it': (s) => {
-    assert.match(s.p.copy().ok(words('start T1 --who ben')), /^T1 start recorded/m);
+  'start on work in hand -> refused: a7 has it': (s) => {
+    s.p.copy().no(words('start T1 --who ben'), /not-owner: ana has T1/);
   },
-  '+ start on an unanswered question -> refused: T1 waits for an answer': (s) => {
+  'start on an unanswered question -> refused: T1 waits for an answer': (s) => {
     const p = s.p.copy();
     p.ok(words('block T1 "Round half up or to even?" --who ana --type decision'));
-    assert.match(p.ok(words('start T1 --who ben')), /^T1 start recorded/m);
+    p.no(words('start T1 --who ben'), /unanswered: T1 waits for the owner/);
   },
   'ldgr step T1 1 --who ana --sure high': (s, line) => {
     assert.match(s.p.ok(typed(line)), /^T1 step recorded/m);
@@ -192,16 +195,19 @@ const STEPS = {
     }
     assert.match(s.p.ok(typed(line)), /^T1 done recorded/m);
   },
-  '+ done or verdict naming a test: or file: that is not there -> refused': (s) => {
+  'done or verdict naming a test: or file: that is not there -> refused': (s) => {
     const p = s.inHand.copy();
-    p.ok(words('done T1 --who ana --evidence test:no/such.test.mjs'));
-    p.ok(words('verdict T1 --result pass --who ben --evidence file:no/such.md'));
+    p.no(words('done T1 --who ana --evidence test:no/such.test.mjs'), /proof-missing: test:no\/such\.test\.mjs/);
+    p.ok(words('done T1 --who ana --evidence test:split.test.mjs'));
+    p.no(words('verdict T1 --result pass --who ben --evidence file:no/such.md'), /proof-missing: file:no\/such\.md/);
   },
-  '+ step or done from an agent that lost the task -> refused: a8 has it': (s) => {
+  'step or done from an agent that lost the task -> refused: a8 has it': (s) => {
     const p = s.inHand.copy();
+    // A handoff passes the work on, so another may take it at once.
+    p.ok(words('handoff T1 --did "half the split" --next "the other half" --who ana'));
     p.ok(words('start T1 --who ben'));
-    assert.match(p.ok(words('step T1 1 --who ana')), /^T1 step recorded/m);
-    assert.match(p.ok(words('done T1 --who ana --evidence test:split.test.mjs')), /warned: not-owner/);
+    p.no(words('step T1 1 --who ana'), /not-owner: ben has T1/);
+    p.no(words('done T1 --who ana --evidence test:split.test.mjs'), /not-owner: ben has T1/);
   },
   'stuck: ldgr block T1 "the exact question" --who ana --type decision': (s, line) => {
     s.stuck = s.inHand.copy();
@@ -225,8 +231,8 @@ const STEPS = {
     s.unexplained = s.failed.copy();
     assert.match(s.failed.ok(typed(line)), /^T1 postmortem recorded/m);
   },
-  '+ start after a fail -> refused until the postmortem; then anyone may take it': (s) => {
-    assert.match(s.unexplained.ok(words('start T1 --who cy')), /^T1 start recorded/m);
+  'start after a fail -> refused until the postmortem; then anyone may take it': (s) => {
+    s.unexplained.no(words('start T1 --who cy'), /unexplained/);
     assert.match(s.failed.ok(words('start T1 --who cy')), /^T1 start recorded/m);
   },
   '+ a pass, or a fail with its cause -> scores the model, the pattern and the lessons used': (s) => {

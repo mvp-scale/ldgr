@@ -12,6 +12,7 @@ const held = (p) => see(p).modules.standards.practices.filter((x) => !x.supersed
 const recon = (p, ...more) => p.ok('task', 'Recon: money', '--recon', 'money', '--accept', 'a goal and practices', '--step', 'look', ...more);
 const propose = (p, id, text = 'Whole cents only') => p.ok('practice', text, '--check', 'add 0.10 and 0.20', '--area', 'money', '--from', id);
 const goal = (p, ...more) => p.ok('goal', 'Never lose a cent', '--measure', 'wrong balances', '--target', '0 of 200', ...more);
+const explain = (p, id) => p.ok('postmortem', id, '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'file:notes', 'the rule was wrong');
 const finish = (p, id, result) => { p.ok('done', id, '--who', 'ana', '--evidence', 'file:notes'); return p.ok('verdict', id, '--result', result, '--who', 'ben', '--evidence', 'file:notes'); };
 
 test('a wave with nothing to aim for pauses, a graded recon fills the pool, and the wave goes on', (t) => {
@@ -47,9 +48,9 @@ test('a failed or dropped recon puts nothing in force, and a new try proposes ag
   finish(p, 'T1', 'fail');
   assert.deepEqual(held(p), []);
   assert.match(p.no('practice', 'Late', '--check', 'c', '--area', 'money', '--from', 'T1'), /not in progress/);
-  p.ok('start', 'T1', '--who', 'ana'); propose(p, 'T1', 'Whole cents, always'); finish(p, 'T1', 'pass');
+  explain(p, 'T1'); p.ok('start', 'T1', '--who', 'ana'); propose(p, 'T1', 'Whole cents, always'); finish(p, 'T1', 'pass');
   assert.deepEqual(held(p), ['S2'], 'what was failed does not come back');
-  recon(p); p.ok('start', 'T2', '--who', 'ana'); propose(p, 'T2', 'Another'); p.ok('drop', 'T2', 'not needed');
+  recon(p); p.ok('start', 'T2', '--who', 'ana'); propose(p, 'T2', 'Another'); p.ok('drop', 'T2', 'not needed', '--who', 'ana');
   assert.deepEqual(held(p), ['S2']);
 });
 
@@ -61,7 +62,7 @@ test('arguing with a practice replaces it only when the argument passes', (t) =>
   assert.deepEqual(held(p), ['S1'], 'the old one stands while it is argued');
   finish(p, 'T1', 'fail');
   assert.deepEqual(held(p), ['S1']);
-  p.ok('start', 'T1', '--who', 'ana'); argue('T1'); finish(p, 'T1', 'pass');
+  explain(p, 'T1'); p.ok('start', 'T1', '--who', 'ana'); argue('T1'); finish(p, 'T1', 'pass');
   assert.deepEqual(held(p), ['S3']);
 });
 
@@ -72,10 +73,12 @@ test('the pause is judged once for a wave, the owner can waive it, and a wave un
   p.no('start', 'T1', '--who', 'ana');
   p.owner('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:mail', 'a trial');
   p.ok('start', 'T1', '--who', 'ana');
-  p.ok('start', 'T2', '--who', 'cy');
+  // The waiver opened what T1 draws. T2 names an area of its own, which still has nothing.
+  assert.match(p.no('start', 'T2', '--who', 'cy'), /T2 is paused: no goal that can be measured, and no practices for ui, and nothing chosen for ui\n/);
   // Work outside a wave is never paused, so it is only sent on to its brief.
   assert.match(p.task('Small fix'), /next: Learn\. ldgr brief T3, then ldgr start T3 --who <you>\s*$/);
   p.ok('start', 'T3', '--who', 'di');
+  p.task('Three', '--wave', 'W1'); p.ok('start', 'T4', '--who', 'ed');
 });
 
 test('a wave that has its goal and practices starts, and a wrong goal is refused', (t) => {

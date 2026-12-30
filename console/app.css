@@ -202,6 +202,16 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .hstep.on{color:var(--ink)}.hstep.on .hnum{background:var(--btn);border-color:var(--btn);color:#fff}
 .hbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px;align-items:start}.hbody>div{min-width:0}
 @media (min-width:821px){.hbody{min-height:170px}}
+/* the system on one map: thin lines, a colour each, all from the tokens above; the loop and its calls stand out */
+.c-loop{--cc:var(--accent)}.c-plan{--cc:var(--ink)}.c-research{--cc:var(--c-live)}.c-stop{--cc:var(--ink3)}.c-ask{--cc:var(--amber)}.c-failed{--cc:var(--red)}.c-finish{--cc:var(--q3)}
+.cmap svg{display:block;width:100%;height:auto}.cmap .track{fill:none;stroke:var(--cc);stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}.cmap .track.c-loop{stroke-width:2.75}
+.cmap .cname{font-size:14px;font-weight:750;fill:var(--ink)}.cmap .cwhen{font-size:12.5px;fill:var(--ink2)}.cmap .cn{font-size:13px;font-weight:750;fill:#fff;text-anchor:middle}
+.clt{fill:var(--btn);stroke:var(--accent);stroke-width:2}.cln{font-size:14px;font-weight:650;fill:var(--ink);text-anchor:middle}
+.cst{cursor:pointer;outline:none}.cst .hit{fill:transparent}.cst .stop{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}.cst.busy .stop{fill:var(--btn)}.cst .cl{font-size:13px;fill:var(--ink2)}
+.cst.main .stop{stroke-width:2}.cst.main .cl{font-size:15px;font-weight:700;fill:var(--ink)}.cst.hub .stop{fill:var(--accent);stroke:var(--accent)}.cst.hub .cl{font-size:16px;font-weight:800;fill:var(--accent)}
+.cst:hover .stop,.cst.on .stop{stroke:var(--accent);stroke-width:3.5}.cst:hover .cl,.cst.on .cl{fill:var(--accent)}.cst:focus-visible .stop{stroke:var(--focus);stroke-width:5}
+.cabout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:4px 28px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}.cabout>div{min-width:0}.chere{margin-top:6px}
+.crow{border-left:3px solid var(--cc);padding:1px 0 3px 10px;margin:12px 0}.cstops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.cchip.on{border-color:var(--accent);color:var(--accent)}.cchip b{color:var(--accent)}
 .hflow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,6fr);gap:12px;border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
 .hpart{min-width:0}.hpart h4{color:var(--ink2)}.hpart pre.code{margin:0}
 .hcmd{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border-left:3px solid var(--line);border-radius:6px;padding:6px 9px;margin-bottom:6px;overflow-wrap:anywhere}.hcmd.on{border-left-color:var(--accent)}
@@ -211,10 +221,8 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px}
 .hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:var(--btn);border-color:var(--btn);color:#fff}
 .htask{box-shadow:none}.htask:hover{border-color:var(--line)}
-.hgoal{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:14px}
 .hwaves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:10px}
 .hwave{border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:10px;padding:9px 12px}.hwave>b{font-size:14px}.hnote{margin:2px 0 8px}
-.hbit{display:flex;gap:8px;align-items:baseline;padding:3px 0}
 
 /* drawer */
 .drawer{position:fixed;top:0;right:-560px;width:540px;max-width:100%;height:100vh;height:100dvh;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);transition:right .2s,visibility 0s .2s;z-index:6;overflow:auto;padding:22px;visibility:hidden;overflow-wrap:anywhere}

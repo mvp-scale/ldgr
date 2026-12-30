@@ -2,8 +2,10 @@
 import { spawn, spawnSync } from 'node:child_process'; import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'; import { join } from 'node:path';
 import { asOwner } from './owner.mjs';
 const root = process.argv[2]; let bad = 0;
+/** The files the moves below name as proof, so that each is refused for what it does and never for a missing file. */
+const proofs = (dir) => { for (const f of ['x', 'other.md']) writeFileSync(join(dir, f), ''); };
 for (const name of readdirSync(root).filter((n) => !n.startsWith('_') && n !== 'empty' && !n.startsWith('try-') && existsSync(join(root, n, '.ledger')))) {
-  const dir = join(root, `_${name}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true });
+  const dir = join(root, `_${name}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true }); proofs(dir);
   const L = join(dir, '.ledger/ledger.jsonl'), l = (...a) => { const r = spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); return { ok: r.status === 0, out: (r.stdout + r.stderr).trim() }; };
   l('task', 'T90', 'Extra', '--accept', 'x', '--who', 'pam'); l('start', 'T90', '--who', 'ana'); const read = () => readFileSync(L, 'utf8'), say = (what, ok) => { if (!ok) { bad++; console.log(`${name}: NOT CAUGHT: ${what}`); } };
   const refused = (what, ...a) => { const was = read(), r = l(...a); say(what, !r.ok && read() === was); };
@@ -17,7 +19,7 @@ for (const name of readdirSync(root).filter((n) => !n.startsWith('_') && n !== '
 // The stack moves: what a careless or hurried agent might do to what a project is built on.
 const atOnce = (dir, argsList) => Promise.all(argsList.map((a) => new Promise((done) => { const c = spawn('node', [join(dir, '.ledger/ldgr.mjs'), ...a], { cwd: dir, env: { ...process.env, LDGR_WHO: '' } }); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (code) => done({ ok: code === 0, out: o.trim() })); })));
 for (const name of readdirSync(root).filter((n) => !n.startsWith('_') && n !== 'empty' && !n.startsWith('try-') && existsSync(join(root, n, '.ledger')))) {
-  const dir = join(root, `_s-${name}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true });
+  const dir = join(root, `_s-${name}`); rmSync(dir, { recursive: true, force: true }); cpSync(join(root, name), dir, { recursive: true }); proofs(dir);
   const L = join(dir, '.ledger/ledger.jsonl'), read = () => readFileSync(L, 'utf8'), l = (...a) => { const r = spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); return { ok: r.status === 0, out: (r.stdout + r.stderr).trim() }; };
   const say = (what, ok, out) => { if (!ok) { bad++; console.log(`${name}: NOT CAUGHT: ${what}${out ? ` -> ${out.split('\n')[0]}` : ''}`); } };
   const refused = (what, ...a) => { const was = read(), r = l(...a); say(what, !r.ok && read() === was, r.out); return r.out; };

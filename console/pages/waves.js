@@ -16,7 +16,7 @@ function row(S, ui, w, kind) {
   const { passed, total, says } = tally(S, 'waves', w.id);
   const last = ts.map((t) => t.last).filter((x) => ms(x) !== null).sort().pop();
   const cost = !spend ? '' : `<span class="num" title="${E(isNum(w.budget) ? 'budget ' + money(w.budget) : 'no budget')}">${isNum(w.usd) && num(w.usd) > 0 ? E(money(w.usd)) : '—'}${isNum(w.budget) ? `<span class="small"> / ${E(money(w.budget))}</span>` : ''}</span>`;
-  // A wave that has not started says whether it may: the gate is judged once, at its first start, and never again.
+  // A wave none of whose work may start says so; one that has not started says whether it may.
   const [tone, word] = kind === 'open' && w.gate === 'waiting' ? ['warn', 'Waiting'] : kind === 'open' && w.gate === 'ready' ? ['ready', 'Ready to start'] : [TONE[kind], WORD[kind]];
   const head = `<button type="button" class="wv click" data-act="wave" data-id="${E(w.id)}"${kind === 'none' ? '' : at(w.id, ui.open)} aria-expanded="${open}"><span class="nw wst"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>${dot(tone)}${word}</span><b class="wid">${E(kind === 'none' ? '—' : w.id)}</b><span class="wvt" title="${E(w.title)}">${E(w.title || '')}</span><span class="wvp"${tells(says)}>${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}<span class="small num">${passed}/${total}</span>${aside(says)}</span>${cost}<span class="small">${last ? E(ago(last, ui.now)) : '—'}</span></button>`;
   if (!open) return head;

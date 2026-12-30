@@ -1,6 +1,6 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project.
-import { AGENTS_CLEAR, ANSWERED, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, shown, stuck, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, stateNow, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -16,7 +16,7 @@ const setAside = (t) => t.status === 'failed' && !t.pendingRetry && t.unexplaine
 const fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ['step', 'done', 'verdict', 'drop'].includes(l.kind)));
 
 /** Work that can be handed to somebody: what is ready, and a failure whose reason is written, left to be taken. */
-const toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter(setAside)].filter((t) => !stuck(st, t.id));
+const toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside(t) && !unmet(st, t).length)].filter((t) => !stuck(st, t.id));
 
 // ---------- filling a screen ----------
 
@@ -183,8 +183,9 @@ function stoppedRows(st) {
   return rows.length ? rows : ['  no work recorded yet'];
 }
 
+const stageOf = (st) => st.on.map((m) => m.stage?.(st)).find(Boolean);
 function stagePart(st, rank) {
-  const at = st.on.map((m) => m.stage?.(st)).find(Boolean);
+  const at = stageOf(st);
   return part(rank, at ? 'Stage' : null, at ? [`  ${at.name}: ${cut(at.why, 90)}`] : [], 'Stage');
 }
 const commandRows = (list) => list.map(([when, type]) => `  ${when}: ${type}`);
@@ -192,7 +193,7 @@ const commands = (rank, list) => part(rank, list.length ? 'Next' : null, command
 /** A heading only where there is something under it. */
 const under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
 
-const stateOf = (st, t) => (answered(st, t) ? ANSWERED : heldBy(st, t) ? 'waiting' : shown(st, t).replace('_', ' '));
+const stateOf = (st, t) => (answered(st, t) ? ANSWERED : stateNow(st, t).replace('_', ' '));
 const openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
 
 // ---------- the lead's screen ----------
@@ -244,17 +245,42 @@ function handParts(st, ctx, f, held, asked) {
   ];
 }
 
+/** A silence in its largest whole unit, so that old work reads as old. */
+function span(minutes) {
+  const [size, unit] = minutes >= 1440 ? [1440, 'day'] : minutes >= 120 ? [60, 'hour'] : [1, 'min'];
+  const n = Math.floor(minutes / size);
+  return `${n} ${unit}${n > 1 && unit !== 'min' ? 's' : ''}`;
+}
+/** An open task, and beside work whose holder has gone silent, who that is and for how long. */
+function idleRow(st, t, running) {
+  const quiet = running.find((a) => a.task === t.id && a.state === 'silent');
+  return `${openRow(st, t)}${quiet ? ` · ${quiet.who}, silent ${span(quiet.quiet)}` : ''}`;
+}
+/** That nothing is filed, or nothing open, in the words the lead reads under the same heading. */
+function emptyRows(st) {
+  if (!tasksOf(st).length) return ['  nothing is filed yet'];
+  if (tasksOf(st).some(isOpen)) return [];
+  const step = idleStep(st);
+  return step.some((row) => row.startsWith('  nothing is open')) ? step : ['  nothing is open', ...step];
+}
+/** What a worker with nothing in hand is told of the whole: that there is no work, and then, as once the project is locked, where it
+ *  stands. */
+function wholeParts(st) {
+  const tasks = tasksOf(st), shown = tasks.length && (!tasks.some(isOpen) || stageOf(st)?.name === 'locked');
+  return [...under(0.5, 'Next step', emptyRows(st)), ...(shown ? stagePart(st, 0.7) : [])];
+}
+
 /** An agent with nothing in hand: its own questions, what it can take or grade, and what others wait on. */
 function idleParts(st, ctx, f, asked) {
-  const { reports = [], runs = [], ...others } = saidBy(st, ctx);
+  const { standards = [], reports = [], runs = [], ...others } = saidBy(st, ctx);
   const h = st.mod.sessions.handoff, mine = new Set(asked.map((t) => t.id));
   const waiting = tasksOf(st).filter((t) => t.status === 'blocked' && !answered(st, t) && !mine.has(t.id));
   const forOwner = (t) => !AGENTS_CLEAR.includes(t.blockType);
   return [
-    ...under(1, 'Yours, asked', asked.map((x) => ownAsked(st, x))), ...sections(2, reports),
+    ...wholeParts(st), ...sections(1, standards), ...under(1, 'Yours, asked', asked.map((x) => ownAsked(st, x))), ...sections(2, reports),
     ...under(5, 'Needs the owner', waiting.filter(forOwner).map((t) => questionRow(st, t, f.loose))),
     ...under(4, 'Stuck', waiting.filter((t) => !forOwner(t)).map((t) => questionRow(st, t, f.loose))),
-    ...under(6, 'Open tasks', tasksOf(st).filter((t) => isOpen(t) && !waiting.includes(t)).map((t) => openRow(st, t))),
+    ...under(6, 'Open tasks', tasksOf(st).filter((t) => isOpen(t) && !waiting.includes(t)).map((t) => idleRow(st, t, f.running))),
     ...sections(7, runs), ...under(8, 'Where we stopped', fresh(st, h) ? handoffRows(st, 60) : []), ...sections(9, Object.values(others).flat()),
     ...commands(3, moves(st, ready(st)[0]?.task, ctx.who)),
   ];
@@ -331,6 +357,12 @@ export default {
     if (l.kind !== 'handoff') return;
     for (const f of ['did', 'next']) if (typeof l[f] !== 'string' || !l[f].trim()) bad('bad-handoff', `a handoff says what was done and what comes next; "${f}" is missing`, 'ldgr handoff [T1] --did "..." --next "..."');
     if (l.task && !st.tasks[l.task]) bad('unknown-task', `no task "${l.task}"`, 'name a task that exists, or none');
+  },
+  /** A handoff typed again, with nothing else written by its writer since, is the one on record. */
+  repeats(st, l) {
+    if (l.kind !== 'handoff') return null;
+    const last = [...st.lines.values()].findLast((x) => x.kind !== 'warning' && same(x.who, l.who));
+    return last && alike(l, last) ? { id: last.id, line: last } : null;
   },
   commit(st, l) {
     if (l.kind !== 'handoff') return;

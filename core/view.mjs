@@ -1,6 +1,6 @@
 // The view JSON the console reads, built fresh from the ledger, the contract and the settings. It only reads:
 // no command recorded in the ledger is ever run from here.
-import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, shown, stale, staleHours, tallied, waveStatus } from './engine.mjs';
+import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, stale, stateNow, staleHours, tallied, waveStatus } from './engine.mjs';
 import { fingerprintOf } from './owner.mjs';
 import { load, verify } from './store.mjs';
 
@@ -16,7 +16,7 @@ function reader(st) {
   const asked = new Map(), marks = new Map();
   for (const l of st.lines.values()) {
     if (l.kind === 'block') asked.set(l.task, l.type);
-    else if (l.kind === 'reply') marks.set(l.id, answerMark(st, asked.get(l.task)));
+    else if (l.kind === 'reply') marks.set(l.id, l.sig ? '' : answerMark(st, asked.get(l.task)));
   }
   return (l) => `${textOf(l)}${marks.get(l.id) ?? ''}`;
 }
@@ -30,7 +30,7 @@ function taskViews(st, now, read) {
     histories.get(l.task).push({ ts: l.ts, kind: l.kind, who: l.who, text: read(l), evidence: l.evidence ?? [] });
   }
   return Object.values(st.tasks).map((t) => {
-    const told = answered(st, t), status = told ? 'answered' : shown(st, t);
+    const told = answered(st, t), status = told ? 'answered' : stateNow(st, t);
     const { tone, label, detail } = say(st, t, late);
     return merged(st, 'task', {
       id: t.id, title: t.title, why: t.why, status, lane: laneOf(st, t), tone, label, detail, blocker: status === 'blocked' ? t.blockType : null, who: t.who, wave: t.wave,

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, apply, empty, hashOf, isAmount, needsOwner, replay, serialise } from './engine.mjs';
+import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
 import MODULES from '../modules/index.mjs';
@@ -500,8 +500,49 @@ function unsignedContract(project, st) {
   return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
 }
 
+/** The proofs that name a file. A command, a commit, an address or anything else is taken as said. */
+const FILE_PROOF = new Set(['test', 'file', 'path']);
+
+/** What a cited path may name: as written first, so a file whose name holds # or : is found, then without the `#part` and the `:line` that
+ *  people put after it. The last is the plain path. */
+function citedPaths(ref) {
+  const cuts = ref.split('#').map((_, i, parts) => parts.slice(0, parts.length - i).join('#'));
+  return cuts.flatMap((path) => [path, path.replace(/(:\d+(-\d+)?)+$/, '')]).filter(Boolean);
+}
+
+/** A test or a file cited as proof is there when its line is written, looked up from the project folder. Only the writer looks: a file that
+ *  goes later changes no history. */
+function checkProof(project, l) {
+  for (const { type, ref } of l.imported ? [] : l.evidence ?? []) {
+    if (!FILE_PROOF.has(type)) continue;
+    const paths = citedPaths(String(ref)).map((path) => resolve(project.root, path));
+    if (!paths.some((path) => existsSync(path))) throw new Violation('proof-missing', `${type}:${ref} is not there: looked for ${paths.at(-1)}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
+  }
+}
+
+/** Puts one line to the engine's rules, then to what only the disk can tell. In that order a line wrong in a more telling way is refused for
+ *  that, and the owner is never asked to sign a line that would be refused for its proof. */
+function judged(project, st, raw, said) {
+  const l = JSON.parse(raw);
+  let r = null, unsigned = null;
+  try { r = apply(st, l); } catch (e) {
+    if (!(e instanceof Violation && ['needs-owner', 'no-key'].includes(e.rule))) throw e;
+    unsigned = new NeedsOwner(said, st.owner?.key ?? null);
+  }
+  checkProof(project, l);
+  if (unsigned) throw unsigned;
+  return r;
+}
+
+/** A typed line that is on record already is not written again: under which id it stands, and the line to speak of. What the tool
+ *  records for itself, such as a setting changed back, is never asked about, and is written each time. */
+function alreadyThere(st, l, ts) {
+  const had = repeatOf(st, l);
+  return had && { id: had.id, line: had.line ?? { ...l, ts } };
+}
+
 /** The writer itself. The caller holds the ledger lock. */
-function appendHeld(project, lines, { who }) {
+function appendHeld(project, lines, { who, once }) {
   const { st, chain, buf } = load(project);
   if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
   const raws = [], done = [], warnings = [];
@@ -514,18 +555,17 @@ function appendHeld(project, lines, { who }) {
       l.sig = { key: l.kind === 'key' ? st.owner?.key.key ?? l.key : st.owner.key.key, value: owner.sign(signedBytes(st.owner?.project ?? l.project, l)) };
     }
     const raw = JSON.stringify(l);
-    let r;
-    try { r = apply(st, JSON.parse(raw)); } catch (e) {
-      if (e instanceof Violation && ['needs-owner', 'no-key'].includes(e.rule)) throw new NeedsOwner(said, st.owner?.key ?? null);
-      throw e;
-    }
+    const r = judged(project, st, raw, said);
     raws.push(raw);
     return r;
   };
+  const repeated = [];
   try {
     const made = typeof lines === 'function' ? lines(st) : lines;
     for (const l of [made].flat()) {
       const ts = l.ts ?? new Date().toISOString();
+      const had = once && alreadyThere(st, l, ts);
+      if (had) { repeated.push(had); continue; }
       const r = add({ ...l, ts });
       done.push(r.line);
       for (const w of r.warnings) {
@@ -539,9 +579,14 @@ function appendHeld(project, lines, { who }) {
   }
   const unreleased = st.owner && raws.length ? unsignedContract(project, st) : null;
   if (unreleased) return { ok: false, ...unreleased };
+  writeLines(project, st, raws, buf.length);
+  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, repeated, st };
+}
+
+/** Puts checked lines on disk, after the `size` bytes there are. */
+function writeLines(project, st, raws, size) {
   // For each line: what the pin will be, then the line, then the pin. Whenever the writer is cut off the pin is at most one line behind,
   // and pin-head can tell its line from one somebody typed. A write that fails is cut back off the file.
-  let size = buf.length;
   raws.forEach((raw, i) => {
     const after = size + Buffer.byteLength(raw) + 1;
     const pin = `${pinText(st.n - raws.length + i + 1, hashOf(raw), after)}\n`;
@@ -556,15 +601,15 @@ function appendHeld(project, lines, { who }) {
     size = after;
   });
   if (raws.length) remove(project.next);
-  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, st };
 }
 
 /**
  * Appends lines: each checked, chained and followed by a warning line per rule it bent; nothing is written when any line is refused.
  * `lines` is a line, a list, or a function of the state that returns them (run while the lock is held, so ids and criteria are current).
+ * With `once`, for a line somebody typed, one that only says again what is on record is left out.
  */
-export function append(project, lines, { who = 'ldgr' } = {}) {
-  return withLock(project.lock, () => appendHeld(project, lines, { who }));
+export function append(project, lines, { who = 'ldgr', once = false } = {}) {
+  return withLock(project.lock, () => appendHeld(project, lines, { who, once }));
 }
 
 /**

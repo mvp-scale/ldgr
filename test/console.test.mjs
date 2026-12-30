@@ -678,7 +678,7 @@ test('with standards off, Lessons offers no practice; under a lock, the page off
   assert.match(plain(page(S, 'rules')), /Principles and approach Not stated\. The project is locked/);
   assert.match(plain(page(S, 'built')), /Practices None held\. The project is locked/);
   assert.match(plain(cardOf(page(S, 'rules'), 'Lock')), /holds its rules: the goals, the approach, the practices and the stack\. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it\. The work goes on\./);
-  assert.match(plain(page(all(), 'how')), /An exception lets one task past one rule, once\. Past wave-not-ready, that one start opens the wave for the rest of its tasks\./);
+  assert.match(plain(page(all(), 'how')), /An exception lets one task past one rule, once\. Past wave-not-ready, that one start opens its areas for the rest of the wave\./);
 });
 
 test('work its wave holds back is not shown as nothing to do', () => {

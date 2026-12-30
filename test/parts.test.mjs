@@ -77,11 +77,13 @@ test('a wave waits at its first start until every area it touches has an answer 
     new RegExp(`next: Learn\\. W1 is paused: nothing chosen for database, api\\. A short recon first: ldgr task "Recon: database, api" --recon database,api --wave W1 ${rx(RECON)}\\s*$`));
   p.task('One', '--wave', 'W1'); p.task('Two', '--wave', 'W1', '--area', 'queue');
   const before = p.read();
-  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no practices for queue, and nothing chosen for database, api, queue\n  fix: do a short recon: ldgr task "Recon: database, api, queue" --recon database,api,queue --wave W1 ${RECON}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: nothing chosen for database, api\n  fix: do a short recon: ldgr task "Recon: database, api" --recon database,api --wave W1 ${RECON}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.match(p.no('start', 'T2', '--who', 'ana'), /^refused: wave-not-ready: T2 is paused: no practices for queue, and nothing chosen for queue\n/);
   assert.equal(p.read(), before, 'nothing is written');
   assert.deepEqual((({ areas, gate, waits }) => ({ areas, gate, waits }))(see(p).waves[0]), { areas: ['database', 'api', 'queue'], gate: 'waiting', waits: ['no practices for queue', 'nothing chosen for database, api, queue'] });
   pick(p, 'Postgres', 'database'); pick(p, 'none', 'api'); pick(p, 'Kafka', 'queue'); practice(p, 'queue');
-  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres), queue (Kafka)\n  fix: the owner says yes, in their own terminal: ${YES('database,queue')}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres)\n  fix: the owner says yes, in their own terminal: ${YES('database')}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.match(p.no('start', 'T2', '--who', 'ana'), /^refused: wave-not-ready: T2 is paused: no yes from the owner for queue \(Kafka\)\n/);
   assert.deepEqual(see(p).waves[0].waits, ['no yes from the owner for database (Postgres), queue (Kafka)']);
   yes(p, 'database,queue');
   assert.equal(see(p).waves[0].gate, 'ready');
@@ -139,14 +141,15 @@ test('a pick from a task holds only when a different agent passes it, and is str
   p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'file:n');
   assert.deepEqual((({ proposed, superseded }) => ({ proposed, superseded }))(row('D1')), { proposed: 'T1', superseded: true }, 'struck');
   assert.deepEqual((({ state, proposed, earlier }) => ({ state, proposed, earlier }))(part(p, 'database')), { state: 'open', proposed: [], earlier: [] });
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'file:n', 'the choice was not argued');
   p.ok('start', 'T1', '--who', 'ana'); propose('Postgres', 'database', 'T1'); finish(p, 'T1');
   assert.deepEqual((({ state, id, pick, from, proposed, over }) => ({ state, id, pick, from, proposed, over }))(part(p, 'database')),
     { state: 'chosen', id: 'D2', pick: 'Postgres', from: 'T1', proposed: [], over: [{ name: 'SQLite', why: 'one writer' }] });
   assert.equal(row('D2').proposed, null);
-  recon(p, 'cache'); p.ok('start', 'T2', '--who', 'ana'); propose('Redis', 'cache', 'T2'); p.ok('drop', 'T2', 'not needed');
+  recon(p, 'cache'); p.ok('start', 'T2', '--who', 'ana'); propose('Redis', 'cache', 'T2'); p.ok('drop', 'T2', 'not needed', '--who', 'ana');
   assert.deepEqual([row('D3').superseded, part(p, 'cache').state], [true, 'open']);
   // Two recons for one area: the first to pass holds, and the other's pick is struck.
-  for (const id of ['T3', 'T4']) { recon(p, 'queue'); p.ok('start', id, '--who', 'ana'); propose(id === 'T3' ? 'Kafka' : 'RabbitMQ', 'queue', id); p.ok('done', id, '--who', 'ana', '--evidence', 'file:n'); }
+  for (const id of ['T3', 'T4']) { recon(p, 'queue', '--why', `the look of ${id}`); p.ok('start', id, '--who', 'ana'); propose(id === 'T3' ? 'Kafka' : 'RabbitMQ', 'queue', id); p.ok('done', id, '--who', 'ana', '--evidence', 'file:n'); }
   for (const id of ['T3', 'T4']) p.ok('verdict', id, '--result', 'pass', '--who', 'ben', '--evidence', 'file:n');
   assert.deepEqual([part(p, 'queue').pick, part(p, 'queue').earlier, row('D5').superseded, row('D5').replaced_by], ['Kafka', [], true, 'D4']);
   p.ok('module', 'off', 'standards');
@@ -198,7 +201,7 @@ test('go never offers work its wave holds back: it prints one line for the wave,
   assert.doesNotMatch(list, /You take T[12]/);
   assert.match(p.ok('brief', 'T1'), /\nnext: Learn\. W1 waits for research on database: ldgr go\s*$/);
   const [t1] = see(p).tasks;
-  assert.deepEqual([t1.status, t1.lane, t1.tone, t1.label, t1.detail, see(p).counts.ready], ['ready', 'open', 'quiet', 'Waiting', 'W1 waits for research on database', 1]);
+  assert.deepEqual([t1.status, t1.lane, t1.tone, t1.label, t1.detail, see(p).counts.ready], ['waiting', 'open', 'quiet', 'Waiting', 'W1 waits for research on database', 1]);
   p.ok('drop', 'T3', 'not needed');
   assert.match(p.ok('go'), /Next step\n {2}W1 waits for research on database\n/);
   assert.equal(see(p).counts.ready, 0);
@@ -238,7 +241,8 @@ test('a recon in hand is told what is still missing, one thing at a time, and on
   assert.doesNotMatch(flat(p.ok('brief', 'T2')), /choose|--pick/, 'nothing is left to choose');
   // A recon of one area, with its steps closed.
   recon(p, 'sms'); p.ok('start', 'T3', '--who', 'ana'); p.ok('step', 'T3', '1', '--who', 'ana');
-  assert.match(p.ok('block', 'T3', 'which?', '--who', 'ana') && p.ok('start', 'T3', '--who', 'ana'), /how to propose\. Then see what is still missing: ldgr go --who <you>\s*$/);
+  p.ok('block', 'T3', 'which?', '--who', 'ana'); p.ok('answer', 'T3', 'the first', '--who', 'cy');
+  assert.match(p.ok('start', 'T3', '--who', 'ana'), /how to propose\. Then see what is still missing: ldgr go --who <you>\s*$/);
   assert.match(flat(p.ok('brief', 'T3')), /recon Find what this area should aim for, be built on and hold to\..*choose For this area: up to three options.*--pick "<tool>" --area sms .*--area sms --from T3, at most 7/);
 });
 
@@ -296,7 +300,7 @@ test('a swap with a task in hand is said in its brief, in next and in attention;
   assert.deepEqual([parts('T1'), parts('T2'), parts('T3')], [old, old, [{ area: 'payments', id: 'D3', pick: 'Stripe', current: true }]]);
   assert.deepEqual([part(p, 'payments').earlier, part(p, 'payments').approved], [['D1'], null]);
   // Started again, it is built on what is in force now.
-  p.ok('block', 'T2', 'which account?', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ana');
+  p.ok('block', 'T2', 'which account?', '--who', 'ana'); p.ok('answer', 'T2', 'the shop one', '--who', 'cy'); p.ok('start', 'T2', '--who', 'ana');
   assert.deepEqual([parts('T2')[0].current, warned()], [true, []]);
   assert.doesNotMatch(p.ok('brief', 'T2'), /Started on/);
   assert.deepEqual(parts('T1'), old, 'passed work keeps the pick it was built on');
@@ -393,8 +397,8 @@ test('the view carries parts, and areas, goals and practices on every task and w
   assert.deepEqual(shape(t3), { areas: ['sms'], moves: ['G1'], practices: all, parts: [{ area: 'sms', id: null, pick: null, current: true }] });
   assert.deepEqual(shape(t4), { areas: [], moves: ['G1'], practices: all, parts: [] }, 'it names no goal, so it is held to the one in force, as its brief says');
   assert.deepEqual((({ areas, moves, practices, gate, waits }) => ({ areas, moves, practices, gate, waits }))(w1),
-    { areas: ['database', 'ui'], moves: ['G1'], practices: [...all, 'S6', 'S7'], gate: 'waiting', waits: ['no practices for ui', 'nothing chosen for ui'] });
-  assert.deepEqual(v.attention.map((a) => [a.tone, a.why, a.href, a.id]), [['info', 'W1 waits for research on ui', '#/timeline/W1', 'W1'], ['info', 'Goal G1 has never been measured: wrong balances', '#/goals', 'G1']]);
+    { areas: ['database', 'ui'], moves: ['G1'], practices: [...all, 'S6', 'S7'], gate: 'ready', waits: ['no practices for ui', 'nothing chosen for ui'] });
+  assert.deepEqual(v.attention.map((a) => [a.tone, a.why, a.href, a.id]), [['info', 'Part of W1 waits for research on ui', '#/timeline/W1', 'W1'], ['info', 'Goal G1 has never been measured: wrong balances', '#/goals', 'G1']]);
   assert.deepEqual([s.lock, v.exceptions, v.failures], [null, [], []]);
   assert.deepEqual(v.modules.sources.items.map((x) => [x.url, x.note]), [['notes/shop.txt', ''], [page, 'How writers queue']]);
   // The wave is answered, then started; a task keeps the practices it started with.
@@ -468,7 +472,7 @@ test('with standards off the new flags are refused and the view keeps its shape'
 
 test('every refusal of a pick or a yes names its fix', (t) => {
   const p = base(t), D = (...flags) => ['decision', 'Why', ...flags, ...E];
-  recon(p, 'api'); recon(p, 'api'); p.ok('start', 'T1', '--who', 'ana');
+  recon(p, 'api'); recon(p, 'api', '--why', 'a second look'); p.ok('start', 'T1', '--who', 'ana');
   pick(p, 'Postgres', 'database'); pick(p, 'none', 'ui'); pick(p, 'Hono', 'api', '--from', 'T1', '--who', 'ana');
   const name = ['a pick is the tool\'s name: 1 to 60 characters, no colon', 'put the reason in the sentence: ldgr decision "why this one" --pick Postgres --area database --evidence url:<page>'];
   const belongs = 'add --pick "<tool>" --area <area>, or leave it out', why = 'write it as --over "SQLite: one writer at a time", or leave --over out';

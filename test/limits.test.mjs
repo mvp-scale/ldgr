@@ -26,7 +26,7 @@ test('text at the limit is written; one character more is refused and nothing is
 test('the same note twice is refused, however it is spaced or cased; another task may have it', (t) => {
   const p = project(t);
   p.task();
-  p.task();
+  p.task('Do it again');
   p.ok('note', 'T1', 'The cache is per user');
   assert.match(p.no('note', 'T1', 'the cache  is per USER', '--who', 'bo'), /duplicate-note/);
   p.ok('note', 'T2', 'The cache is per user');

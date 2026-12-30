@@ -4,7 +4,7 @@ There are 48. **Most people need the nine in bold.** `ldgr help` shows those nin
 
 - `T7` is a task. Use your own task's number.
 - Add `--who <your name>` to anything you record, so the ledger knows who did what.
-- Evidence is written `type:where`, such as `test:search.test.js` or `commit:abc123`.
+- Evidence is written `type:where`, such as `test:search.test.js` or `commit:abc123`. A `test:`, `file:` or `path:` proof must exist, looked for from the project folder (`:12` or `#part` after the path is fine); a command, commit or address is taken as said.
 - A few commands need a part of LDGR switched on. The last section says which.
 
 ## Set the goal
@@ -32,7 +32,7 @@ You, or a lead agent.
 | Give a wave its focus, for its tasks to draw from | `ldgr wave --title "Prepaid credit" --goal "Customers can pay ahead" --area money --moves G1` |
 | Save a lesson for one area | `ldgr lesson "Round once, at the end" --pattern rounding --scope money` |
 
-A wave is paused when its first task starts until it has a goal and, for each area it touches, practices and an answer to what it is built on, with the owner's yes to each tool. The owner can let it go ahead: `ldgr exception T7 --rule wave-not-ready --evidence file:notes.txt "Trial only"`.
+A task in a wave waits until there is a goal and, for each of its areas, practices and an answer to what it is built on, with the owner's yes to each tool; work in other areas goes on. The owner can let it go ahead: `ldgr exception T7 --rule wave-not-ready --evidence file:notes.txt "Trial only"`.
 
 ## Learn
 
@@ -55,10 +55,10 @@ One agent per task.
 
 | Command | What it does | Example |
 |---|---|---|
-| **start** | Takes the task, so nobody else does | `ldgr start T7` |
-| **done** | Says it is finished, with proof. Refused without it. Takes what the work used, once: `--tokens`, `--model`, and with the spend module `--cost`, `--price batch\|realtime`, `--vendor`. An agent's program fills in tokens and model where it can. What is not said is shown as unknown | `ldgr done T7 --evidence test:search.test.js` |
-| **block** | Stops, and asks the exact question. `--type` says what it is stuck on: decision, access, dependency, defect or unknown. `--wait` returns when it is answered. Use it for a choice that touches a goal, the stack or another package's files; write any other choice as a note | `ldgr block T7 "Which payment provider do we use?" --type decision` |
-| step | Closes one step of the task. `--sure high\|medium\|low` says how it is going; low means ask and wait | `ldgr step T7 1 --sure medium` |
+| **start** | Takes the task, so nobody else does | `ldgr start T7 --who <you>` |
+| **done** | Says it is finished, with proof. Refused without it. Takes what the work used, once: `--tokens`, `--model`, and with the spend module `--cost`, `--price batch\|realtime`, `--vendor`. An agent's program fills in tokens and model where it can. What is not said is shown as unknown | `ldgr done T7 --who <you> --evidence test:search.test.js` |
+| **block** | Stops, and asks the exact question. `--type` says what it is stuck on: decision, access, dependency, defect or unknown. `--wait` returns when it is answered. Use it for a choice that touches a goal, the stack or another package's files; write any other choice as a note | `ldgr block T7 "Which payment provider do we use?" --who <you> --type decision` |
+| step | Closes one step of the task. `--sure high\|medium\|low` says how it is going; low means ask and wait | `ldgr step T7 1 --who <you> --sure medium` |
 | note | Tells the next agent on this task something: a choice you made, or where you are. Write one before you stop: what was never written cannot be listed | `ldgr note T7 "The slow part is the date filter"` |
 | answer | Answers the question a blocked task waits on. Never typed by whoever asked, and never an approval | `ldgr answer T7 "The one we already use" --who sam` |
 | handoff | Says where you stopped, for the next session | `ldgr handoff T7 --did "Found the slow part" --next "Fix the date filter"` |

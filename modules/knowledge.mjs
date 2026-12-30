@@ -1,5 +1,5 @@
 // Knowledge: lessons (tagged with the pattern they show) and assumptions. Both can be superseded; neither is ever rewritten.
-import { LIMITS, nextId, wrapped } from '../core/engine.mjs';
+import { LIMITS, nextId, onRecordAs, wrapped } from '../core/engine.mjs';
 import { areasOf, sameArea } from './standards.mjs';
 
 const REPEATED = 3;
@@ -42,6 +42,12 @@ export default {
     if (!new RegExp(`^${t.prefix}\\d+$`).test(id) || rows.some((r) => r.id === id)) bad('bad-entry', `${l.kind} id "${id}" is taken or not ${t.prefix}<number>`, 'leave the id out');
     for (const old of l.supersedes ?? []) if (!rows.some((r) => r.id === old)) bad('bad-entry', `no ${l.kind} "${old}" to supersede`, `name an existing ${l.kind} id`);
     if (l.kind === 'lesson' && !l.pattern) soft('no-pattern', 'a lesson names the pattern it shows, so repeats can be counted', 'add --pattern <short-tag>');
+  },
+  /** A lesson typed again while it still stands is the same lesson. */
+  repeats(st, l) {
+    if (l.kind !== 'lesson') return null;
+    const on = onRecordAs(st, l, (x) => !st.mod.knowledge.lessons.find((r) => r.id === x.lesson).superseded);
+    return on ? { id: on.lesson, line: on } : null;
   },
   commit(st, l) {
     const t = TYPES[l.kind];

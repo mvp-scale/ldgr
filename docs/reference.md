@@ -13,9 +13,9 @@ They live in the ledger, as lines, because they grow with the work. Every task's
 | **Built on**: what one area is built on, why, and what was turned down. No tool needed is an answer too: `--pick none` | `ldgr decision "Two shops write at once" --pick Postgres --area database --over "SQLite: one writer at a time" --evidence url:https://example.org/page` | The owner says yes once, for as many areas as wait: `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
 | **Practice**: a rule, how someone else checks it, and where it applies | `ldgr standards --start base,money` | `ldgr practice "..." --check "..." --area all --from K1` turns a lesson into one |
 
-**Nothing to aim for, hold to or build on yet?** A wave is paused at its first task until it has a measured goal and, for every area it touches, practices and an answer to what it is built on. A tool also needs the owner's yes; no tool needed does not. `ldgr go` says which of these a wave waits for, and offers one short recon for all its bare areas: `ldgr task "Recon: money" --recon money --accept "one goal, then for each area a tool, its source and at most 7 practices"`. What it proposes with `--from T7` is held once a different agent passes the recon, so best practices and the stack go through Learn, Do, Grade, Repeat like any other work. A recon recommends; the owner picks the tool, and only the owner swaps one: a new pick with `--supersedes` and the old one's id.
+**Nothing to aim for, hold to or build on yet?** A task in a wave waits until there is a measured goal and, for each of its areas (its own, or else its wave's), practices and an answer to what it is built on; work in other areas goes on. A tool also needs the owner's yes; no tool needed does not. `ldgr go` says which of these a wave waits for, and offers one short recon for all its bare areas: `ldgr task "Recon: money" --recon money --accept "one goal, then for each area a tool, its source and at most 7 practices"`. What it proposes with `--from T7` is held once a different agent passes the recon, so best practices and the stack go through Learn, Do, Grade, Repeat like any other work. A recon recommends; the owner picks the tool, and only the owner swaps one: a new pick with `--supersedes` and the old one's id.
 
-One answer stands for each area, so two tools for two needs are two areas. A pick or a yes is replaced by a new one with `--supersedes`, never reopened under its old id. A tool's name of several words goes in quotes: `--pick "GitHub Actions"`. Work outside a wave is never paused, and a wave under way is never judged again. A locked project refuses a pick, a swap and a yes, and keeps the standards module on; before the lock, `ldgr go` asks once for any area nothing was chosen for.
+One answer stands for each area, so two tools for two needs are two areas. A pick or a yes is replaced by a new one with `--supersedes`, never reopened under its old id. A tool's name of several words goes in quotes: `--pick "GitHub Actions"`. Work outside a wave is never paused, and an area is judged once for a wave: after its work there has begun it is never held again. A locked project refuses a pick, a swap and a yes, and keeps the standards module on; before the lock, `ldgr go` asks once for any area nothing was chosen for.
 
 A task says what it touches, or takes it from its wave: `ldgr task "..." --accept "..." --area money --moves G1`. One that names no goal is held to every goal in force, as its brief shows; with more than one goal, name it. Each practice keeps a score: how many tasks started with it, and how many of those passed their first check. Replace the ones that do not help with `--supersedes`. A grader may name the practice a failure broke, beside the criteria: `--failed 1,S6`. `ldgr standards` shows them all, and so do Goals and Stack in the console.
 
@@ -78,7 +78,7 @@ The settings file is changed in one place only (the hook is added to the text; n
 
 ## What is always on
 
-Waves, tasks and steps; bugs with a computed priority; block and drop; done with evidence; an independent verdict; post-mortems, opportunities, ceremonies and decisions; focus; rules that warn first and can be promoted to refuse; a hash chain with a head pin; contracts that are locked once released. `ldgr help all` lists every verb in your project.
+Waves, tasks and steps; bugs with a computed priority; block and drop; done with evidence, where a `test:`, `file:` or `path:` proof must be there; an independent verdict; post-mortems, opportunities, ceremonies and decisions; focus; rules that warn first and can be promoted to refuse; a hash chain with a head pin; contracts that are locked once released. `ldgr help all` lists every verb in your project.
 
 What a block can be stuck on is `decision`, `access`, `dependency`, `defect` or `unknown`. A project that needs its own list puts `block_types: [money, legal]` in `rules/ledger.yaml` of its contract (see [The contract](#the-contract)).
 
@@ -86,7 +86,7 @@ What a block can be stuck on is `decision`, `access`, `dependency`, `defect` or 
 
 With the `reports` module on (it is, when agents run here), `.ledger/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or a file path.
 
-An agent's state is written when it starts, at each step (`ldgr step T7 1 --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
+An agent's state is written when it starts, at each step (`ldgr step T7 1 --who <you> --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
 
 In Claude Code, `ldgr claude on` adds hooks that also count tool calls and tokens, notice the same failure twice or a long time without a step, and see a session end. Any other program that can type a command can do all of the rest; with no hooks, only silence shows that it has gone, and its tokens are unknown. Cost is never taken from a program's own estimate. A new program is one file in `adapters/`.
 
@@ -98,6 +98,15 @@ reports:
   every_calls: 10         # tool calls between counts of tokens
   checkin_minutes: 30     # no step for this long: told to check in
   wait_seconds: 540       # how long block --wait waits
+```
+
+## One holder
+
+Work in hand is its holder's until it frees. Another agent's `start`, `step`, `done`, `block` or `drop` on it is refused (`not-owner`), and the refusal says when it frees: at once when the holder's program is known to have ended or the holder's last line is a `handoff`; after a `note`, once the holder has been quiet for the silence limit (15 minutes, `reports.silent_minutes`), since a note in the middle of work does not pass it on; otherwise after 30 minutes with no line from the holder. An agent known to be running is never taken over. The owner frees it whenever they like: `ldgr exception T1 --rule not-owner --evidence command:why "why it is taken"`. Once it is free another agent may `start` it (or `drop` it); `step`, `done` and `block` stay with whoever holds it. A project may hold its own number in the contract's `rules/ledger.yaml`, apart from the one that says when an agent is silent:
+
+```yaml
+hold:
+  free_minutes: 30
 ```
 
 | Module | What it adds |
@@ -120,7 +129,7 @@ Rerun commands run only from `done` and `verify-all`, in the project folder, wit
 
 Which task and wave a cost belongs to follows from the plan it settles, the run it names or the task; a different wave or task is refused. A cost is always recorded, since the money is gone, and warns when it takes a task, wave or the project over budget. Those warnings only warn: no decision can make them refuse. A plan is the step that refuses, before money goes.
 
-A cost is asked for when a task finishes: `ldgr done T7 --evidence test:x --cost 0.40`. A `done` with a cost releases what a plan held for the task; a run's own plan waits for the run's cost. A finished task with no recorded cost is shown as unknown, never as $0; where no cost at all is recorded, the totals read unknown too. The Spend page groups what was recorded by vendor, wave, model, batch or real time, and task. The prices are `batch` and `realtime`; a project that needs its own list puts `prices: [batch, realtime, flex]` in `rules/ledger.yaml` of its contract.
+A cost is asked for when a task finishes: `ldgr done T7 --who <you> --evidence test:x --cost 0.40`. A `done` with a cost releases what a plan held for the task; a run's own plan waits for the run's cost. A finished task with no recorded cost is shown as unknown, never as $0; where no cost at all is recorded, the totals read unknown too. The Spend page groups what was recorded by vendor, wave, model, batch or real time, and task. The prices are `batch` and `realtime`; a project that needs its own list puts `prices: [batch, realtime, flex]` in `rules/ledger.yaml` of its contract.
 
 The guard is `budget` in `config.yaml`, and the ledger records it. Change it with `ldgr budget <usd|none> "why"`, which saves both. If the file is edited by hand the two disagree and every new plan is refused until `ldgr budget` records the right figure. This puts a change on the record; it does not stop whoever can run `ldgr` from making one.
 

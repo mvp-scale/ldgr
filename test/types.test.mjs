@@ -39,6 +39,7 @@ test('a block that does not say is let through with a warning, and shows as unkn
   assert.equal(p.lines().find((l) => l.kind === 'block').type, undefined, 'the line says only what was typed');
   assert.match(p.ok('brief', 'T1'), /^blocker  unknown$/m);
   assert.equal(see(p).tasks[0].blocker, 'unknown');
+  p.ok('answer', 'T1', 'the first', '--who', 'ben');
   p.ok('start', 'T1', '--who', 'ana');
   assert.equal(see(p).tasks[0].blocker, null, 'a task that moves again is stuck on nothing');
   assert.doesNotMatch(p.ok('brief', 'T1'), /^blocker/m);
@@ -104,10 +105,10 @@ test('work: blocked, waiting on a handoff, done, failed, stalled, a finished wav
   p.ok('wave', '--title', 'First', '--goal', 'something');
   p.task('All passed', '--wave', 'W1'); p.owner('exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'file:n', 'a trial');
   p.ok('start', 'T1', '--who', 'ana'); done(p, 'T1'); grade(p, 'T1', 'pass');
-  p.task(); p.ok('start', 'T2', '--who', 'ana'); block(p, 'T2', '--type', 'decision');
-  p.task(); p.ok('start', 'T3', '--who', 'ana'); done(p, 'T3');
-  p.task(); p.ok('start', 'T4', '--who', 'ana'); done(p, 'T4'); grade(p, 'T4', 'fail');
-  p.task(); p.ok('start', 'T5', '--who', 'ana');
+  p.task('Asks'); p.ok('start', 'T2', '--who', 'ana'); block(p, 'T2', '--type', 'decision');
+  p.task('Waits for a grade'); p.ok('start', 'T3', '--who', 'ana'); done(p, 'T3');
+  p.task('Failed'); p.ok('start', 'T4', '--who', 'ana'); done(p, 'T4'); grade(p, 'T4', 'fail');
+  p.task('In hand'); p.ok('start', 'T5', '--who', 'ana');
   for (const n of [1, 2, 3]) p.ok('lesson', `lesson number ${n}`, '--pattern', 'same', '--who', 'ana');
   p.ok('handoff', '--did', 'half', '--next', 'the rest', '--blocked', 'the key is missing', '--who', 'ana');
   typed(later(p, 72), [/^T2 is blocked/, 'Blocked'], [/^Waiting: the key/, 'Blocked'], [/T3 is done/, 'Grade'], [/T4 failed/, 'Fix'], [/T5 is stalled/, 'Late'],

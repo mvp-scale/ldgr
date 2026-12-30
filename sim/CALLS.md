@@ -2,7 +2,7 @@
 
 Written by the lead, checked by a Fable agent that did not write it; its main faults were typed again by the lead and hold. No mark: works today. `+` is proposed and not built. `…` is shortened.
 
-Typed in order by `test/calls.test.mjs`, which found what the menu leaves out: the owner's yes to a tool is taken only once its recon has passed (T3 is started, done and graded first); T2 is filed by nobody; the lock needs T2 passed too; and a wave waits today only when a task in it names the area.
+Typed in order by `test/calls.test.mjs`, which found what the menu leaves out: the owner's yes to a tool is taken only once its recon has passed (T3 is started, done and graded first); T2 is filed by nobody; and the lock needs T2 passed too.
 
 ```
 START  the owner, once, in their own terminal
@@ -16,13 +16,13 @@ LEARN  the lead plans
   ldgr task "Split a bill" --accept "0 of 200 bills differ by a cent" --step … --wave W1 --moves G1 --who lead   -> T1
 + task … --skill build --touches split.mjs --rerun "<check>"      the card: its pattern, its files, its check
 + owner: ldgr decision "yes to the plan" --approves G1,W1 …       nothing starts before this; later tasks under G1 need no yes
-+ task, goal, lesson, step sent twice             -> already recorded, T1
+  task, goal, lesson, step sent twice             -> already recorded as T1
 
 LEARN  research, only where an area needs it
   ldgr task "Recon: money" --recon money --wave W1 --accept … --step … --who lead   -> T3
   ldgr decision "why this one" --pick <tool>|none --area money --over "other: why not" --evidence url:<page> --from T3 --who rae
   owner: ldgr decision "yes" --approves money --evidence file:<notes>
-+ only tasks in that area, or that need T3, wait                  today the whole wave waits
+  only tasks in that area, or that need T3, wait
   pod: one agent holds T3, the others add ldgr note T3 "…", an agent outside the pod grades
 
 LEARN  hand out the work: the lead or the owner
@@ -41,12 +41,12 @@ LEARN  an agent arrives
 DO
   ldgr start T1 --who ana
 + ldgr start T1                                   -> "you are a7": the name is given at the first write, and kept
-+ start on work in hand                           -> refused: a7 has it
-+ start on an unanswered question                 -> refused: T1 waits for an answer
+  start on work in hand                           -> refused: a7 has it
+  start on an unanswered question                 -> refused: T1 waits for an answer
   ldgr step T1 1 --who ana --sure high
   ldgr done T1 --who ana --evidence test:split.test.mjs           or command:"npm test", commit:<hash>, url:<address>
-+ done or verdict naming a test: or file: that is not there       -> refused
-+ step or done from an agent that lost the task                   -> refused: a8 has it
+  done or verdict naming a test: or file: that is not there       -> refused
+  step or done from an agent that lost the task                   -> refused: a8 has it
   stuck:    ldgr block T1 "the exact question" --who ana --type decision
             ldgr answer T1 "the answer" --who owner
   stopping: ldgr note T1 "what is done, what is next" --who ana
@@ -55,7 +55,7 @@ GRADE  a different agent; the owner, when there is no other
   ldgr verdict T1 --result pass --who ben --evidence test:check.mjs
   ldgr verdict T1 --result fail --failed 1 --who ben --evidence test:check.mjs "what went wrong"
   ldgr postmortem T1 --cause skill --resolution retry --who ben --evidence test:check.mjs "why it failed"
-+ start after a fail                              -> refused until the postmortem; then anyone may take it
+  start after a fail                              -> refused until the postmortem; then anyone may take it
 + a pass, or a fail with its cause                -> scores the model, the pattern and the lessons used
 
 REPEAT

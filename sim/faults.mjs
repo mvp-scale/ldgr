@@ -12,7 +12,8 @@ const q = (s) => (/^[\w./:@,=-]+$/.test(s) ? s : `"${s}"`), first = (s) => s.spl
 let n = 0, still = 0;
 /** A clean project, and a way to type in it. Every command typed is kept, to be printed. */
 function clean() {
-  const dir = join(ROOT, `p${++n}`), typed = []; mkdirSync(dir); exec(TOOL, ['init', '--project', dir, '--yes'], { cwd: dir }); writeFileSync(join(dir, 'notes.md'), 'notes\n');
+  const dir = join(ROOT, `p${++n}`), typed = []; mkdirSync(dir); exec(TOOL, ['init', '--project', dir, '--yes'], { cwd: dir });
+  for (const f of ['notes.md', 'new.md', 't', 'c', 'none.txt']) writeFileSync(join(dir, f), 'notes\n');     // the proofs named below, all but the ones meant to be missing
   const l = (...a) => { const r = exec(BIN(dir), a, { cwd: dir }); typed.push(`ldgr ${a.map(q).join(' ')}`); return r; };
   /** The owner, at their own terminal. */
   const owner = (...a) => { if (!readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').includes('"kind":"key"')) exec(BIN(dir), ['key', '--who', 'pam'], { cwd: dir, type: [PASS, PASS] }); const r = exec(BIN(dir), [...a, '--who', 'pam'], { cwd: dir, type: [PASS] }); typed.push(`ldgr ${a.map(q).join(' ')} --who pam   (the owner, at their own terminal)`); return r; };

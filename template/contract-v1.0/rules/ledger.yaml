@@ -39,8 +39,11 @@ limits:
   evidence: 10
   notes: 5
   over: text, a field or evidence over its limit is refused and nothing is written; an agent's notes past the limit, counted per task since it was last started, warn
+hold:
+  rule: work in hand is its holder's; it frees when its agent is known to have ended or its holder hands it off; else when it has been silent too long, sooner after a note; never while its agent is known to run; the owner's exception always frees it
+  free_minutes: 30
 stale:
-  rule: a task in progress with no new line past the window is flagged, so another agent may take it over; a ceremony decides whether it still matters
+  rule: a task in progress with no new line past the window is flagged; a ceremony decides whether it still matters
   window_hours: 48
 five_rules:
   - One line per fact, appended, never edited.

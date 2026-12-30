@@ -69,7 +69,7 @@ const hooks = [
   { hook: 'advice', in: 'core/engine.mjs', holds: 'modules.flatMap((m) => m.advice ?? [])', say: 'rules that only ever warn' },
   { hook: 'places', in: 'core/view.mjs', holds: 'm.places?.(st, { contract })', say: 'the phases and areas work is counted by' },
   { hook: 'used', in: 'core/flow.mjs', holds: 'm.used?.(st, line)', say: 'what to ask for once, at the finish' },
-  { hook: 'rules', in: 'core/engine.mjs', holds: '(m.rules ?? []).includes(l.rule)', say: 'rules that warn first' },
+  { hook: 'rules', in: 'core/engine.mjs', holds: 'st.all.some((m) => (m.rules ?? []).includes(rule))', say: 'rules that warn first' },
   { hook: 'heldTo', in: 'core/engine.mjs', holds: 'm.heldTo?.(st, l.task)', say: 'what a failed verdict may name' },
   { hook: 'waits', in: 'core/engine.mjs', holds: 'm.waits?.(st, t)', say: 'why ready work may not start yet' },
   { hook: 'rank', in: 'core/engine.mjs', holds: 'm.rank?.(st, t)', say: 'the order work is taken in' },
@@ -97,9 +97,11 @@ const hooks = [
   { hook: 'running', in: 'modules/sessions.mjs', holds: 'm.running?.(st,', say: 'who is at work, and how' },
   { hook: 'loose', in: 'modules/sessions.mjs', holds: 'm.loose?.(st,', say: 'what is not safe to lose' },
   { hook: 'hooked', in: 'bin/ldgr.mjs', holds: 'own(m.hooked, cmd)', say: "what a program's hooks type, in no help" },
+  { hook: 'alive', in: 'core/engine.mjs', holds: 'm.alive?.(st, t)', say: 'whether the holder of a task is still running' },
+  { hook: 'repeats', in: 'core/engine.mjs', holds: 'm.repeats?.(st, l)', say: 'whether one of its lines is already recorded' },
   { hook: 'answered', in: 'core/engine.mjs', holds: 'm.answered?.(st, t)', say: 'the answer a blocked task has been given' },
   { hook: 'stepped', in: 'core/flow.mjs', holds: 'm.stepped?.(st)', say: 'what closing a step also says' },
-  { hook: 'written', in: 'bin/ldgr.mjs', holds: 'm.written?.(tools(project), r.st, r.lines)', say: 'told the lines just written' },
+  { hook: 'written', in: 'bin/ldgr.mjs', holds: 'm.written?.(tools(project), r.st, told)', say: 'told the lines just written' },
   { hook: 'files', in: 'core/store.mjs', holds: 'm.files ?? []', say: 'the small files it keeps beside the ledger' },
   { hook: 'agentHooks', in: 'core/agents.mjs', holds: "m.agentHooks?.('claude-code') ?? []", say: "the hooks it needs in an agent program's settings" },
 ];
@@ -295,6 +297,9 @@ const files = {
   'console/pages/board.js': page('The Board page: tasks in lanes.', 'The Board page.'),
   'console/pages/decisions.js': page('The Decisions page, with assumptions below.', 'The Decisions page.'),
   'console/pages/drawer.js': page('The drawer for one task or one capability.', 'What every task link opens.'),
+  'console/callmap.js': page('The whole system on one map, for How it works: the loop, its calls, and the lines that join it.', 'The map on the How it works page.', {
+    extend: 'A call is one entry in STOPS and a stop in LINES. test/callmap.test.mjs types each one.', tests: ['test/callmap.test.mjs'],
+  }),
   'console/pages/how.js': page('The How it works page: the four steps, told as one story.', 'The first page a new person sees. Its commands are run by tests.', {
     rules: [r('Every command in the story is run by test/commands.test.mjs', 'export const STEPS')], extend: 'Change STEPS. Keep each command one that runs.', tests: ['test/console.test.mjs', 'test/commands.test.mjs', 'test/flow.test.mjs'],
   }),

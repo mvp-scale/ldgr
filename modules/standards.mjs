@@ -1,11 +1,11 @@
 // Standards: the goals the whole project is measured on, the approach it takes, and the practices it holds to. All are lines, so they
 // grow with the work: a lesson that proves itself becomes a practice, and one that does not help is superseded. Briefs carry what applies.
-// A wave pauses before its first work when there is no goal or no practice for its area. A recon task then proposes them, and they are held
-// once a different agent passes that task: what the project holds to goes through the same loop as the work.
+// A task in a wave waits when there is no goal, or no practice for its own areas; work in other areas goes on. A recon task then proposes
+// them, and they are held once a different agent passes that task: what the project holds to goes through the same loop as the work.
 // What an area is built on is a decision with a pick: a tool, or none needed. One answer stands for each area; a tool needs the owner's yes
-// once, and a wave also waits at its first work until every area it touches has its answer and every tool its yes.
+// once, and a task also waits until each of its areas has its answer and every tool its yes. An area is judged once for a wave.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, normWho, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
+import { LIMITS, nextId, normWho, onRecordAs, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
 import { goOf } from '../core/flow.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
@@ -169,28 +169,63 @@ const packs = ({ loose, aimless, open }) => {
 /** A recon that is still to come back: not passed, dropped, or failed and set aside. */
 const underWay = (t) => !(['passed', 'dropped'].includes(t.status) || (t.status === 'failed' && !t.pendingRetry && t.unexplained === 0));
 
-/** How a wave that has not started waits, or null when nothing holds it: what is missing, the words everyone is told, and the one command
- *  that moves it on. The gate at its first start, `go`, a brief, `next:` and the console all read this. */
-function waiting(st, w) {
-  const m = S(st);
-  if (!m.waves[w] || m.waves[w].started || st.waves[w]?.closed) return null;
-  const areas = touched(st, w), gap = missing(st, areas, aims(st, w));
-  if (!gap.out.length) return null;
+/** What these areas of a wave still lack, or null when nothing holds work on them. An area is judged once for a wave, at its first work
+ *  there; work that names none, in a wave under way, is not judged again. */
+function lack(st, w, list) {
+  const wave = S(st).waves[w];
+  if (!wave || st.waves[w]?.closed) return null;
+  const areas = list.filter((a) => a !== 'all' && !wave.begun?.some((b) => sameArea(a, b)));
+  if (wave.begun && !areas.length) return null;
+  const gap = missing(st, areas, aimed(st, []));
+  return gap.out.length ? { ...gap, areas } : null;
+}
+/** The recon already sent for what is missing, in this wave or for one of its areas elsewhere: nobody researches the same thing twice. */
+function sentFor(st, w, gap) {
+  const m = S(st), recons = Object.values(st.tasks).filter((t) => m.tasks[t.id]?.recon && underWay(t));
+  // A recon that names no area looks at everything; one for other areas is not this one.
+  const covers = (t) => !gap.bare.length || !m.tasks[t.id].areas.length || m.tasks[t.id].areas.some((a) => gap.bare.includes(a));
+  return recons.find((t) => t.wave === w && covers(t)) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
+}
+/** How held work is told: what is missing, the words everyone reads, and the one command that moves it on. `who` is what waits. */
+function told(st, w, who, gap) {
+  const says = (rest) => `${who[0].toUpperCase()}${who.slice(1)} ${rest}`, held = { gap, who };
   const going = `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
   // Locked: nothing can be chosen or approved until the owner unlocks.
-  if (m.locked && (gap.open.length || gap.unsaid.length)) return { gap, state: 2, says: `${w} waits for the owner to unlock`, command: null, fix: UNLOCK_FIX };
-  if (!gap.research) { const ask = yes(gap.unsaid.map((d) => d.areas[0])); return { gap, state: 5, says: `${w} waits for the owner's yes to ${few(gap.unsaid.map(toolFor))}`, command: null, fix: `the owner says yes, in their own terminal: ${ask}; ${going}` }; }
-  // Its own recon, or one under way elsewhere for an area it lacks: nobody is sent to research the same thing twice.
-  const recons = Object.values(st.tasks).filter((t) => m.tasks[t.id]?.recon && underWay(t)), sent = recons.find((t) => t.wave === w) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
-  const whose = sent?.wave === w ? 'its recon' : `the recon of ${sent ? areasOf(st, sent.id).join(', ') : ''}`;
-  if (sent) return { gap, state: 3, says: `${w} waits for ${sent.id}, ${whose}`, command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
-  const on = gap.bare.length ? gap.bare : areas, command = recon(on, w);
-  return { gap, state: 4, says: `${w} waits for research${on.length ? ` on ${on.join(', ')}` : ''}`, command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  if (S(st).locked && (gap.open.length || gap.unsaid.length)) return { ...held, state: 2, says: says('waits for the owner to unlock'), command: null, fix: UNLOCK_FIX };
+  if (!gap.research) { const ask = yes(gap.unsaid.map((d) => d.areas[0])); return { ...held, state: 5, says: says(`waits for the owner's yes to ${few(gap.unsaid.map(toolFor))}`), command: null, fix: `the owner says yes, in their own terminal: ${ask}; ${going}` }; }
+  const sent = sentFor(st, w, gap), whose = sent?.wave === w ? 'its recon' : `the recon of ${sent ? areasOf(st, sent.id).join(', ') : ''}`;
+  if (sent) return { ...held, state: 3, says: says(`waits for ${sent.id}, ${whose}`), command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
+  const on = gap.bare.length ? gap.bare : gap.areas, command = recon(on, w);
+  return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(', ')}` : ''}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+}
+const excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === 'wave-not-ready');
+/** Whether this task waits, and how: for what its own areas lack, or else those its wave names. A recon, work outside a wave and work the
+ *  owner let through never wait. The gate at a start, `go`, a brief, `next:` and the console all read this, or `waveWaits` below. */
+function taskWaits(st, id) {
+  const w = st.tasks[id]?.wave, mine = S(st).tasks[id];
+  if (!w || mine?.recon || excepted(st, id)) return null;
+  const gap = lack(st, w, areasOf(st, id));
+  // A task that names its own areas waits alone; one that draws its wave's waits with it.
+  return gap && told(st, w, mine?.areas.length ? id : w, gap);
+}
+/** What a wave's work waits for: what its open tasks lack, or, before it has any, what it names. `whole` when none of it can start. */
+function waveWaits(st, w) {
+  const open = members(st, w).filter((t) => t.status !== 'passed'), held = open.filter((t) => lack(st, w, areasOf(st, t.id)));
+  if (open.length && !held.length) return null;
+  const gap = lack(st, w, held.length ? [...new Set(held.flatMap((t) => areasOf(st, t.id)))] : touched(st, w)), whole = held.length === open.length;
+  return gap && { ...told(st, w, whole ? w : `part of ${w}`, gap), whole };
+}
+/** Work started in a wave puts it under way in the task's areas, and in every area of the wave that lacks nothing then: none of those is
+ *  judged again. */
+function begin(st, id) {
+  const w = st.tasks[id]?.wave, wave = S(st).waves[w];
+  if (!wave) return;
+  const goals = aimed(st, []), complete = touched(st, w).filter((a) => !missing(st, [a], goals).out.length);
+  wave.begun = [...new Set([...(wave.begun ?? []), ...areasOf(st, id), ...complete])];
 }
 /** Whether a wave still has work to do. */
 const unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !['passed', 'dropped'].includes(t.status));
-const waits = (st) => Object.keys(S(st).waves).map((w) => [w, waiting(st, w)]).filter(([, held]) => held);
-const excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === 'wave-not-ready');
+const waits = (st) => Object.keys(S(st).waves).map((w) => [w, waveWaits(st, w)]).filter(([, held]) => held);
 /** Whether this agent proposed some of what a task brings. */
 const putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
 /** Work in hand that was last started on a pick since replaced: the task, its area, what it was started on and what stands now. */
@@ -220,7 +255,7 @@ function parts(st) {
     return { area: a, state: !now ? 'open' : isTool(now) ? 'chosen' : 'none', id: now?.id ?? null, pick: now && isTool(now) ? now.pick : null, why: now?.text ?? '', over: now?.over ?? [], evidence: now?.evidence ?? [],
       who: now?.who ?? null, ts: now?.ts ?? null, from: now?.from ?? null, approved: now?.approved ?? null, proposed: mine.filter((d) => d.proposed && !d.superseded).map((d) => d.id), earlier: earlier.map((d) => d.id),
       goals: [...new Set([...its.tasks.flatMap((id) => movesOf(st, id)), ...its.waves.flatMap((w) => aims(st, w))])], practices: active(m.practices).filter((p) => sameArea(p.area, a)).map((p) => p.id), ...its,
-      waits: its.waves.filter((w) => { const gap = waiting(st, w)?.gap; return gap && (gap.open.includes(a) || gap.unsaid.includes(now)); }), sources: [...new Set(collected.filter(cites).map((src) => src.url))] };
+      waits: its.waves.filter((w) => { const gap = waveWaits(st, w)?.gap; return gap && (gap.open.includes(a) || gap.unsaid.includes(now)); }), sources: [...new Set(collected.filter(cites).map((src) => src.url))] };
   });
 }
 
@@ -243,6 +278,9 @@ function list(st) {
 const GO = {
   lead: (st) => active(S(st).goals).map((g) => `Goal   ${g.id} ${g.text}: ${g.now ?? 'not measured'}, target ${g.target}`),
   worker(st, { who }) {
+    // Before there is any work, the goals are what an agent files it against, so they are named.
+    const goals = active(S(st).goals);
+    if (!Object.keys(st.tasks).length) return goals.length ? ['Goals', ...goals.map((g) => `  ${g.id} ${g.text}: ${g.now ?? 'not measured'}, target ${g.target}`)] : [];
     const t = Object.values(st.tasks).find((x) => x.status === 'in_progress' && normWho(x.who) === normWho(who));
     const moved = t ? movesOf(st, t.id).slice(0, 2).map((id) => `${id} ${S(st).goals.find((g) => g.id === id).text}`) : [];
     return moved.length ? [`moves ${moved.join(', ')}`] : [];
@@ -374,15 +412,20 @@ export default {
     if (l.kind === 'verdict' && !replay && putForward(st, l.task, l.who)) bad('self-verdict', `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, 'have a different agent give the verdict');
     if (l.kind === 'wave' && !replay) for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, 'see ldgr standards');
     if (l.kind === 'start' && !replay && !l.imported) {
-      // Judged once for a wave, at its first work: after that the wave is under way.
-      const w = st.tasks[l.task]?.wave, held = w && !S(st).tasks[l.task]?.recon && !excepted(st, l.task) ? waiting(st, w) : null;
-      if (held) bad('wave-not-ready', `${w} is paused: ${held.gap.out.join(', and ')}`, held.fix.replace('<task>', l.task));
+      const held = taskWaits(st, l.task);
+      if (held) bad('wave-not-ready', `${held.who} is paused: ${held.gap.out.join(', and ')}`, held.fix.replace('<task>', l.task));
     }
     if (l.kind === 'task' && !replay) {
       for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, 'see ldgr standards');
       // With one goal in force there is nothing to name: the task is held to it. With more, naming none means all of them.
       if (active(goals).length > 1 && !l.moves?.length && !l.recon && !S(st).waves[l.wave]?.moves.length) soft('no-aim', 'a task names the goal it moves', `add ${active(goals).map((g) => `--moves ${g.id}`).join(' or ')}, or ask why the task is here`);
     }
+  },
+  /** A goal filed again while it still stands is the same goal. A reading of one (`--now`, with no measure) is a new measurement. */
+  repeats(st, l) {
+    if (l.kind !== 'aim' || l.measure === undefined) return null;
+    const on = onRecordAs(st, l, (x) => !S(st).goals.find((g) => g.id === x.aim).superseded);
+    return on ? { id: on.aim, line: on } : null;
   },
   commit(st, l) {
     const m = S(st), retire = (rows, ids, by) => { for (const r of rows) if (ids.includes(r.id) && !r.superseded) Object.assign(r, { superseded: true, replaced_by: by }); };
@@ -408,13 +451,12 @@ export default {
       if (!proposed) retire(m.practices, replaces, l.practice);
       m.practices.push({ id: l.practice, text: l.text, check: l.check, area: l.area, basis: l.basis ?? 'from this project', from: l.from ?? null, judged: 0, first: 0, broken: [], superseded: false, proposed, replaces, replaced_by: null });
     } else if (l.kind === 'approach') m.approach = { text: l.text, tests: l.tests, confidence: l.confidence, unknown: l.unknown ?? [], principles: l.principles ?? [], ts: l.ts, who: l.who };
-    else if (l.kind === 'wave') m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], started: false };
+    else if (l.kind === 'wave') m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], begun: null };
     else if (l.kind === 'task') m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], recon: Boolean(l.recon), judged: false };
     else if (l.kind === 'start') {
       m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
       m.built[l.task] = areasOf(st, l.task).map((a) => answer(st, a)?.id ?? null);
-      const w = m.waves[st.tasks[l.task]?.wave];
-      if (w && !m.tasks[l.task]?.recon) w.started = true;
+      if (!m.tasks[l.task]?.recon) begin(st, l.task);
     }
     // A pass puts what the task proposed in force, and retires what it replaces. A fail or a drop strikes it: a new try proposes again.
     if (l.kind === 'verdict' || l.kind === 'drop') {
@@ -533,7 +575,7 @@ export default {
   /** What a failed verdict may name: the practices the task started with, and those its brief shows now. */
   heldTo: (st, id) => [...(S(st).used[id] ?? []), ...applying(st, id).map((p) => p.id)],
   /** The words for work its wave holds back: `go` does not offer it, and its brief sends back to `go`. */
-  waits: (st, t) => (t.wave && !S(st).tasks[t.id]?.recon && !excepted(st, t.id) ? waiting(st, t.wave)?.says ?? null : null),
+  waits: (st, t) => taskWaits(st, t.id)?.says ?? null,
   /** A recon in hand is told what its areas still lack, one thing at a time, counting what it has already proposed; nothing once it has it all. */
   lacks(st, t) {
     const m = S(st), id = t.id, from = `--from ${id} --who <you>`, mine = (rows) => [...active(rows), ...proposals(rows, id)];
@@ -568,21 +610,21 @@ export default {
       return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. ${left.length ? `Close each step (${left.join(', ')}), then` : 'Then'} see what is still missing: ${go} --who <you>`;
     }
     if (l.kind === 'verdict' && t?.recon && l.result === 'pass') {
-      // A recon answers for its wave when that has not started, and otherwise for its own areas.
-      const w = st.tasks[l.task].wave, own = areasOf(st, l.task), held = w && !m.waves[w]?.started ? waiting(st, w) : null, gap = held?.gap ?? (w && !m.waves[w]?.started ? { out: [] } : missing(st, own, aimed(st, [])));
+      // A recon answers for what its wave still waits for; with nothing waiting in a wave under way, for its own areas.
+      const w = st.tasks[l.task].wave, own = areasOf(st, l.task), held = w ? waveWaits(st, w) : null, gap = held?.gap ?? (w && !m.waves[w]?.begun ? { out: [] } : missing(st, own, aimed(st, [])));
       if (!gap.out.length) return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
       if (held && held.state !== 4) {
         if (held.state === 5) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go}`;
         return `Learn. ${l.task} passed. ${held.says}${held.state === 2 ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
       }
       if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go}`;
-      return `Learn. ${l.task} passed, but ${held ? `${w} is still paused` : 'still missing'}: ${gap.out.join(', and ')}. Another recon: ${held?.command ?? recon(gap.bare.length ? gap.bare : own, w)}${packs(gap)}`;
+      return `Learn. ${l.task} passed, but ${held ? `${held.who} is still paused` : 'still missing'}: ${gap.out.join(', and ')}. Another recon: ${held?.command ?? recon(gap.bare.length ? gap.bare : own, w)}${packs(gap)}`;
     }
     // Work outside a wave is never paused, so its writer is only sent on to the brief. Nor is a wave whose areas are answered and approved.
     if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || !l.wave)) return null;
-    const held = waiting(st, l.wave);
+    const held = l.kind === 'task' ? taskWaits(st, l.task) : waveWaits(st, l.wave);
     if (!held) return null;
-    return held.state === 4 ? `Learn. ${l.wave} is paused: ${held.gap.out.join(', and ')}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
+    return held.state === 4 ? `Learn. ${held.who} is paused: ${held.gap.out.join(', and ')}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
   },
   /** What the lines of `go` that file new work also carry: the goal it moves, once there is more than one to choose from. */
   filed: (st) => (active(S(st).goals).length > 1 ? '--moves <goal>' : ''),
@@ -619,9 +661,9 @@ export default {
       parts: own.map((a, i) => { const now = answer(st, a), d = pickOf(st, m.built[t.id]?.[i]) ?? now; return { area: a, id: d?.id ?? null, pick: d && isTool(d) ? d.pick : null, current: d === now }; }) };
   },
   wave(st, w) {
-    const own = touched(st, w.id), held = waiting(st, w.id);
+    const own = touched(st, w.id), held = waveWaits(st, w.id);
     return { areas: own, moves: aims(st, w.id), practices: active(S(st).practices).filter((p) => p.area === 'all' || own.some((a) => sameArea(a, p.area))).map((p) => p.id),
-      gate: held ? 'waiting' : S(st).waves[w.id]?.started || w.closed ? 'started' : 'ready', waits: held?.gap.out ?? [] };
+      gate: held?.whole ? 'waiting' : S(st).waves[w.id]?.begun || w.closed ? 'started' : 'ready', waits: held?.gap.out ?? [] };
   },
   view: (st) => ({ goals: S(st).goals.map(({ filed, ...g }) => ({ ...g, met: g.now === null ? null : met(g.now, g.target) })), approach: S(st).approach, practices: S(st).practices, parts: parts(st), stage: stage(st), lock: S(st).locked }),
   attention(st) {

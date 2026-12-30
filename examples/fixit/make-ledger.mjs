@@ -2,7 +2,7 @@
 // Every line is written through the tool, so it is checked, chained, pinned and warned on exactly as real work would be. Times are
 // relative to now, so stalled, late and "this week" look right on the day it is written.
 //   node examples/fixit/make-ledger.mjs [--fresh] [--project <dir>]     --fresh writes it again
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
@@ -205,6 +205,13 @@ function write(list) {
   const r = append(project, list);
   if (!r.ok) throw new Error(`refused: ${r.why} (${r.fix})`);
   return r;
+}
+// Every test and file a line cites is there, since the writer refuses one that is not: a made-up stand-in for each.
+for (const { type, ref } of lines.flatMap((l) => l.evidence ?? [])) {
+  if (type !== 'test' && type !== 'file') continue;
+  const file = join(root, ref.split(':')[0]);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, '// Made up for the example: it stands where the proof would.\n');
 }
 const first = write(lines.sort((a, b) => a.ts.localeCompare(b.ts)));
 

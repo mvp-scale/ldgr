@@ -38,7 +38,10 @@ async function play(p) {
   let upgraded = null;
   if (p.old) {
     const before = JSON.parse(ldgr('view').out), r = spawnSync('node', [tool, 'upgrade', '--project', dir], { encoding: 'utf8', env }), after = JSON.parse(ldgr('view').out), chk = ldgr('check');
-    const shape = (v) => JSON.stringify([v.tasks.map((x) => [x.id, x.status]), v.decisions.map((x) => [x.id, x.text]), v.waves.map((x) => [x.id, x.status])]);
+    // One reading has changed: work its wave holds back was `ready` in older versions and is `waiting` now, as `go` says it. Nothing else may differ.
+    const heldNow = new Set(after.tasks.filter((x) => x.status === 'waiting' && x.needs.every((n) => ['Passed', 'Dropped'].includes(n.label))).map((x) => x.id));
+    const read = (x) => (x.status === 'ready' && heldNow.has(x.id) ? 'waiting' : x.status);
+    const shape = (v) => JSON.stringify([v.tasks.map((x) => [x.id, read(x)]), v.decisions.map((x) => [x.id, x.text]), v.waves.map((x) => [x.id, x.status])]);
     upgraded = { ok: r.status === 0 && chk.ok && shape(before) === shape(after), said: (r.stdout + r.stderr).trim(), check: chk.out };
   }
   const start = { lines: lines().length, go: ldgr('go').out };
@@ -114,7 +117,7 @@ async function play(p) {
       need(who, m.hold, go); write(m.hold, (tries[m.hold] ?? -1) + 1); const r = await type(who, x.cmd, { '<file>': `test/${m.hold}.test.mjs` }, `You have just finished ${m.hold}: the code is written and test/${m.hold}.test.mjs passes.`, screen); if (r.ok) { m.hold = null; return true; } return false; }
     // The line that saves a lesson is listed once nothing is open. A lesson never offered fails the mark for lessons.
     for (const [task, n, text, tag] of p.lessons ?? []) if (n === who && !told.has(text) && lines().some((l) => l.kind === 'verdict' && l.task === task && l.result === 'pass')) { const x = line(/later agent should know/); if (!x) continue; told.add(text); return (await type(who, x.cmd, { 'one sentence': text, '<tag>': tag }, `You learned something that everyone who comes later should know: ${text}. (A fitting tag: ${tag}.)`, screen)).ok; }
-    let x = line(/(has its answer|is answered)$/, (id) => p.answers?.[id] && m.worked.has(id)); if (x) { answered.add(x.id); const r = await type(who, x.cmd, {}, `The owner has just answered the question on ${x.id}: ${p.answers[x.id]}. You go on with ${x.id}.`, screen); if (r.ok) m.hold = x.id; return r.ok; }
+    let x = line(/(has its answer|is answered)$/, (id) => p.answers?.[id] && m.worked.has(id)); if (x) { answered.add(x.id); ldgr('answer', x.id, p.answers[x.id], '--who', 'owner'); const r = await type(who, x.cmd, {}, `The owner has just answered the question on ${x.id}: ${p.answers[x.id]}. You go on with ${x.id}.`, screen); if (r.ok) m.hold = x.id; return r.ok; }
     // The owner, once: a second database for the tests. Then another database altogether, while work on it is in hand.
     const inForce = () => view().decisions.find((d) => d.pick && d.pick !== 'none' && !d.superseded && !d.proposed && d.areas[0] === p.second?.area);
     if (p.second && !extra.second && inForce()) {
@@ -150,7 +153,7 @@ async function play(p) {
     if (x) { const part = /what (.+) is built on/.exec(x.when)[1]; return (await type(who, x.cmd, { why: 'plain files, nothing to install', '<tool or none>': 'none', '<notes>': 'notes.md' }, `The owner has just told you: ${part} needs no tool, because it is plain files with nothing to install. It is written in notes.md.`, screen)).ok; }
     x = line(/^The owner can say what number/); if (x && p.setGoal) return (await type(who, x.cmd, { 'what must be true': p.setGoal[0], 'what is counted': p.setGoal[1], '0 of 200': p.setGoal[2] }, `The owner tells you what number shows that this worked: ${p.setGoal[0]}; count ${p.setGoal[1]}; it should be ${p.setGoal[2]}.`, screen)).ok;
     x = line(/^All the work of W\d+ has passed/); if (x) return (await type(who, x.cmd, { 'what was learned': 'Order by version, not by clock' }, 'Every task of the wave has passed. You close the wave. What was learned: order by version, not by clock.', screen)).ok;
-    x = line(/^You have counted/); if (x) return (await type(who, x.cmd, { '<count>': p.count, '<file>': 'test/count.txt' }, `You ran the count for ${/G\d+/.exec(x.cmd)[0]}: ${p.count}. The result is in test/count.txt.`, screen)).ok;
+    x = line(/^You have counted/); if (x) put('test/count.txt', `${p.count}\n`); if (x) return (await type(who, x.cmd, { '<count>': p.count, '<file>': 'test/count.txt' }, `You ran the count for ${/G\d+/.exec(x.cmd)[0]}: ${p.count}. The result is in test/count.txt.`, screen)).ok;
     x = line(/^The owner says to lock it/); if (x) return owner('decision', 'Every goal is met', '--lock', 'on').ok;
     return false;
   };

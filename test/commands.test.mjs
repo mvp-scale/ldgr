@@ -159,7 +159,7 @@ function setUp(verb, p, command) {
   const stepped = () => { started(); p.ok('step', 'T7', '1', '--who', 'ana'); p.ok('step', 'T7', '2', '--who', 'ana'); };
   const completed = () => { stepped(); p.ok('done', 'T7', '--who', 'ana', '--evidence', 'test:a', '--evidence', 'validate:r'); };
   if (['step', 'note', 'block', 'done', 'handoff'].includes(verb)) stepped();
-  if (verb === 'step') { p.ok('block', 'T7', 'x'); p.ok('task', 'x', '--accept', 'y', '--step', 'a', '--step', 'b'); p.ok('start', 'T8', '--who', 'ana'); return command.replace('T7', 'T8'); }
+  if (verb === 'step') { p.ok('block', 'T7', 'x', '--who', 'ana'); p.ok('task', 'x', '--accept', 'y', '--step', 'a', '--step', 'b'); p.ok('start', 'T8', '--who', 'ana'); return command.replace('T7', 'T8'); }
   if (verb === 'verdict') completed();
   if (verb === 'answer') { stepped(); p.ok('block', 'T7', 'x', '--who', 'ana'); }
   if (command.includes('--from T7')) started();

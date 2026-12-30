@@ -75,8 +75,8 @@ ldgr task "First piece of work" --accept "what must be true" --step "build it" -
 ldgr start T1 --who ana
 ldgr step T1 1 --who ana
 ldgr step T1 2 --who ana
-ldgr done T1 --who ana --evidence test:first.test.js
-ldgr verdict T1 --result pass --who ben --evidence test:first.test.js
+ldgr done T1 --who ana --evidence command:"npm test"
+ldgr verdict T1 --result pass --who ben --evidence command:"npm test"
 ldgr serve
 ```
 

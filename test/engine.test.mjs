@@ -200,17 +200,29 @@ test('a self-verdict is refused however the name is typed, and for anyone who wo
   const st = empty();
   apply(st, task('T1'));
   apply(st, line('start', 'Ana Smith', { task: 'T1' }));
+  apply(st, line('note', 'Ana Smith', { task: 'T1', text: 'over to Bo' }));
+  // A note frees the work only once its writer has been quiet for the silence limit: the clock is moved on.
+  clock += 16 * 60;
+  apply(st, line('start', 'Bo', { task: 'T1' }));
   apply(st, line('step', 'Bo', { task: 'T1', step: 1 }));
-  apply(st, line('block', 'Cy', { task: 'T1' }));
+  apply(st, line('note', 'Bo', { task: 'T1', text: 'over to Dee' }));
+  clock += 16 * 60;
   apply(st, line('start', 'Dee', { task: 'T1' }));
   apply(st, line('step', 'Dee', { task: 'T1', step: 2 }));
   apply(st, line('done', 'Dee', { task: 'T1', evidence: E }));
   const judge = (who) => line('verdict', who, { task: 'T1', result: 'fail', criteria: [{ criterion: 'it works', result: 'fail' }], evidence: E });
   for (const who of ['ana smith', ' ANASMITH ', 'A n a  S m i t h', 'bo', 'B O', 'dee', 'DEE\u200b']) assert.equal(refused(st, judge(who)), 'self-verdict', who);
-  apply(st, judge('Cy'));                      // blocking is not doing the work
-  apply(st, line('start', 'Eve', { task: 'T1' }));
-  apply(st, line('done', 'Eve', { task: 'T1', evidence: E }));
+  apply(st, judge('Cy'));
+  const again = (who) => {
+    apply(st, line('postmortem', 'Cy', { task: 'T1', cause: 'skill', resolution: 'retry', evidence: E }));
+    apply(st, line('block', 'Fay', { task: 'T1' }));
+    apply(st, line('start', who, { task: 'T1' }));
+    apply(st, line('done', who, { task: 'T1', evidence: E }));
+  };
+  again('Eve');
   apply(st, judge('ana smith'));               // the work since the last verdict was Eve's alone
+  again('Gil');
+  apply(st, judge('Fay'));                     // asking is not doing the work
   assert.equal(st.tasks.T1.status, 'failed');
 });
 

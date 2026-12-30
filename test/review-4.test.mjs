@@ -83,6 +83,7 @@ test('5: after two failures of the same kind the next step is a question, and th
   assert.match(p.ok('brief', 'T1'), /next: .*ldgr block T1 "/);
   // The offered command is typed, not only read.
   p.ok('block', 'T1', 'Hold it on the server or in the page?', '--who', 'ana');
+  p.ok('answer', 'T1', 'On the server', '--who', 'cy');
   p.ok('start', 'T1', '--who', 'ana');
   assert.match(p.ok('brief', 'T1'), /attempt 3/);
   // An answer still allows another try, and a failure of another kind is not the same failure.

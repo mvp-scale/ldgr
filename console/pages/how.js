@@ -1,5 +1,6 @@
-// How it works: one task's story in four steps, and how a large problem is broken down.
+// How it works: one task's story in four steps, then the whole system on one map.
 import { E, arr, obj, num, plural, mod, card, badge, str, short, aside, sentences } from '../lib.js';
+import { callMap } from '../callmap.js';
 
 /** The story, one screen for each letter. The commands in `type` each add a line, in order, in one project; those in `read` only look.
  *  `record` is what the command at `key` stores, without its time and its link to the line before; `checks` is what the tool does
@@ -66,19 +67,10 @@ function flow(s) {
 <div class="small foot-note">${s.type.length + s.read.length > 1 ? `The record of the highlighted command is shown. ` : ''}${s.read.length ? `<b>${s.read.map((c) => E(c)).join('</b> and <b>')}</b> only ${s.read.length > 1 ? 'read' : 'reads'} the ledger. ` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>`;
 }
 
-const mark = (t, text) => `<div class="hbit"><i class="sdot t-${t}" aria-hidden="true"></i><span>${E(text)}</span></div>`;
-function large() {
-  const wave = (n, name, note, bits) => `<div class="hwave"><div class="small">Wave ${n}</div><b>${name}</b><div class="small hnote">${note}</div>${bits}</div>`;
-  return card('A large problem is many small ones', `<p class="hwhy">Split the goal into waves, and each wave into tasks that one agent can finish and one check can prove. The example below is made up.</p>
-<div class="hgoal"><span class="small">Goal</span> <b>Customers find what they need in one search</b></div>
-<div class="hwaves">${wave(1, 'Can it work at all?', 'The biggest unknown goes first, while changing course is cheap.', mark('good', 'Try two search engines: passed') + mark('stop', 'Try a third: failed, and we know why'))}${wave(2, 'Build it', 'Starts from what wave 1 proved.', mark('live', 'Connect the winner: in progress') + mark('ready', 'Handle spelling mistakes: ready'))}${wave(3, 'Roll it out', 'Waits until there is something worth rolling out.', mark('quiet', 'One region first: waiting') + mark('quiet', 'Everyone: waiting'))}</div>
-<div class="small foot-note">A wave closes with a ceremony: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>`);
-}
-
 /** How the Rules page is read: what a warning leads to, and what an exception lets through. */
-const bend = (S) => card('Rules warn first', `<p>A rule in warn mode lets the work through and records why. After it warns on ${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</p>`);
+const bend = (S) => card('Rules warn first', `<p>A rule in warn mode lets the work through and records why. After it warns on ${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens its areas for the rest of the wave.</p>`);
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return `<div class="stack">${story(S, at)}${large()}${bend(S)}</div>`;
+  return `<div class="stack">${story(S, at)}${card('The whole system, on one map', callMap(S, obj(ui)))}${bend(S)}</div>`;
 }

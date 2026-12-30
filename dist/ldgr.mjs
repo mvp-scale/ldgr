@@ -185,9 +185,7 @@ var WARN_RULES = /* @__PURE__ */ new Set([
   "bug-not-pooled",
   "bad-source",
   "step-order",
-  "needs-unmet",
   "no-steps",
-  "not-owner",
   "steps-unfinished",
   "verdict-missing-criteria",
   "too-many-notes",
@@ -196,7 +194,6 @@ var WARN_RULES = /* @__PURE__ */ new Set([
   "bad-resolution",
   "resolution-mismatch",
   "no-source",
-  "wave-not-complete",
   "pattern-mismatch",
   "pattern-count",
   "bad-retire",
@@ -264,7 +261,9 @@ function empty({ modules = [], enabled = [], modes = {}, config = {}, contract: 
     contract: contract2,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null,
-    approvals: []
+    approvals: [],
+    // The last line each writer wrote: what says whether work it holds has been passed on, or left quiet.
+    said: /* @__PURE__ */ new Map()
   };
   for (const m of modules) {
     for (const r of m.dayOne ?? []) st.dayOne.add(r);
@@ -279,9 +278,17 @@ function ruleIsOff(st, rule) {
 }
 function waveStatus(st, w) {
   if (st.waves[w]?.closed) return "closed";
-  const members2 = Object.values(st.tasks).filter((t) => t.wave === w);
-  const settled3 = (t) => t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry;
-  return members2.length > 0 && members2.every((t) => settled3(t) && t.unexplained === 0) ? "completed" : "open";
+  const members2 = membersOf(st, w);
+  return members2.length > 0 && members2.every(settled) ? "completed" : "open";
+}
+var membersOf = (st, w) => Object.values(st.tasks).filter((t) => t.wave === w);
+var settled = (t) => (t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry) && t.unexplained === 0;
+function notDone(st, w) {
+  if (st.waves[w].closed) return [`wave ${w} is closed already`, "see where things stand: ldgr ready"];
+  const t = membersOf(st, w).find((x) => !settled(x));
+  if (!t) return [`wave ${w} has no work yet`, `file some: ldgr task "..." --accept "what must be true" --wave ${w}`];
+  const fix = t.status === "passed" ? `write why it failed first: ldgr postmortem ${t.id} --cause <cause> --resolution fixed --who <you> --evidence test:<file> "why, max 15 words"` : `finish or drop it first: ldgr brief ${t.id}`;
+  return [`wave ${w} still has ${t.id} open`, fix];
 }
 function checkSize(l) {
   if (l.kind === "warning") return;
@@ -300,6 +307,62 @@ var sameText = (a, b) => normWho(a) === normWho(b);
 function stuck(st, id) {
   const [a, b] = st.failures.filter((f) => f.task === id).slice(-2), kind = (f) => `${f.because?.cause}|${f.unmet.join("|")}`;
   return st.tasks[id].status === "failed" && st.tasks[id].pendingRetry && Boolean(b?.because) && kind(a) === kind(b);
+}
+var FREE_MINUTES = 30;
+var freeMinutes = (contract2) => {
+  const own2 = Number(contract2?.rules?.ledger?.hold?.free_minutes);
+  return own2 > 0 ? own2 : FREE_MINUTES;
+};
+var SILENT_MINUTES = 15;
+var silentMinutes = (contract2) => {
+  const own2 = Number(contract2?.rules?.ledger?.reports?.silent_minutes);
+  return own2 > 0 ? own2 : SILENT_MINUTES;
+};
+var holderOf = (t) => t.status === "in_progress" || t.status === "blocked" && !t.asked ? t.who : null;
+var handedOff = (last, t) => last.kind === "handoff" && [t.id, null].includes(last.task);
+var quietLimit = (contract2, last, t) => last.kind === "note" && last.task === t.id ? Math.min(silentMinutes(contract2), freeMinutes(contract2)) : freeMinutes(contract2);
+function holdOf(st, t, now) {
+  const who = holderOf(t);
+  if (!who) return null;
+  const alive3 = st.on.map((m) => m.alive?.(st, t)).find((x) => x !== void 0);
+  if (alive3 && !t.freed) return { who, running: true };
+  const last = st.said.get(normWho(who));
+  if (t.freed || alive3 === false || handedOff(last, t)) return { who, free: true };
+  const minutes2 = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 6e4) + quietLimit(st.contract, last, t);
+  return minutes2 > 0 ? { who, minutes: minutes2, handoff: st.on.some((m) => m.kinds?.includes("handoff")) } : { who, free: true };
+}
+var whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ""}`;
+var WRITERS = /* @__PURE__ */ new Set(["id", "ts", "prev", "sig"]);
+function alike(line, on) {
+  const given = ID_FIELD[line.kind] ?? line.kind;
+  const said = (l, k) => JSON.stringify(k === "who" ? normWho(l[k]) : l[k]);
+  return [.../* @__PURE__ */ new Set([...Object.keys(line), ...Object.keys(on)])].filter((k) => !WRITERS.has(k) && !(k === given && line[k] === void 0)).every((k) => said(line, k) === said(on, k));
+}
+var onRecordAs = (st, line, stands = () => true) => [...st.lines.values()].findLast((x) => x.kind === line.kind && alike(line, x) && stands(x));
+function standing(st, on) {
+  const nth = [...st.lines.values()].filter((l) => l.kind === "decision").indexOf(on);
+  return !st.decisionLog[nth].superseded;
+}
+var FILED = {
+  task: (st, on) => !["passed", "dropped"].includes(st.tasks[on.task].status),
+  wave: (st, on) => !st.waves[on.wave].closed,
+  decision: standing
+};
+function closedAlready(st, l) {
+  const t = st.tasks[l.task];
+  if (t?.status !== "in_progress" || normWho(l.who) !== normWho(t.who)) return false;
+  const past = [...st.lines.values()].filter((x) => x.task === l.task);
+  return past.slice(past.findLastIndex((x) => x.kind === "verdict") + 1).some((x) => x.kind === "step" && alike(l, x));
+}
+function repeatOf(st, l) {
+  if (l.imported) return null;
+  const t = st.tasks[l.task];
+  if (l.kind === "start") return t?.status === "in_progress" && normWho(l.who) === normWho(t.who) ? { id: t.id } : null;
+  if (needsOwner(st, l)) return null;
+  if (l.kind === "step") return closedAlready(st, l) ? { id: t.id } : null;
+  if (!Object.hasOwn(FILED, l.kind)) return st.on.map((m) => m.repeats?.(st, l)).find(Boolean) ?? null;
+  const on = onRecordAs(st, l, (x) => FILED[l.kind](st, x));
+  return on ? { id: on[ID_FIELD[l.kind]], line: on } : null;
 }
 function coreNeeds(st, l) {
   if (l.kind === "exception") return [`let ${l.task} past the rule ${l.rule}`];
@@ -359,8 +422,7 @@ function judging(st, l, replay2) {
   };
   const moveFrom = (...ok) => {
     mustTask();
-    if (l.kind === "start" && t.status === "in_progress" && normWho(l.who) !== normWho(t.who)) return;
-    if (l.kind === "start" && t.status === "in_progress") bad("bad-transition", `${l.task} is already started, by ${t.who}`, `when it works: ldgr done ${l.task} --who <you> --evidence test:<file>`);
+    if (l.kind === "start" && t.status === "in_progress") return;
     if (!ok.includes(t.status) && t.status === "completed") bad("bad-transition", `${l.kind}: ${l.task} is done and waits for a different agent to grade it`, "nothing more to record: tell the owner if nobody else can");
     if (!ok.includes(t.status) && t.status === "passed") bad("bad-transition", `${l.kind}: ${l.task} has passed, and passed work stays passed`, 'file the new work: ldgr task "..." --accept "what must be true"');
     if (!ok.includes(t.status)) bad("bad-transition", `${l.kind} on ${l.task} while ${t.status}`, `${l.kind} is allowed only from: ${ok.join(", ")}`);
@@ -419,9 +481,14 @@ function checkStep({ l, t, soft, moveFrom }) {
   if (!Number.isInteger(l.step) || l.step < 1 || l.step > t.steps.length) soft("step-order", `${l.task} has no step ${l.step}`, `steps run from 1 to ${t.steps.length}`);
   else if (l.step !== t.step + 1) soft("step-order", `${l.task} closes step ${l.step} after step ${t.step}`, `close step ${t.step + 1} next`);
 }
-function checkStart({ st, l, t, soft, moveFrom }) {
+function checkNewTry(st, t) {
+  if (t.status === "failed" && t.unexplained) bad("unexplained", `${t.id} failed, and why is not written`, `write it first: ldgr postmortem ${t.id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`);
+  const [need] = unmet(st, t);
+  if (need) bad("needs-unmet", `${t.id} needs ${need}, which has not passed`, `it starts once ${need} has passed: ldgr brief ${need}`);
+}
+function checkStart({ st, l, t, replay: replay2, soft, moveFrom }) {
   moveFrom("open", "failed", "blocked");
-  for (const n of t.needs) if (st.tasks[n].status !== "passed") soft("needs-unmet", `${l.task} needs ${n}, which is ${st.tasks[n].status}`, `finish ${n} (passed) first`);
+  if (!replay2 && !l.imported && !holderOf(t)) checkNewTry(st, t);
   if (!t.steps.length && !l.imported) soft("no-steps", `${l.task} starts with no steps`, "give it 2 to 4 steps, each an outcome, so one agent works them in order");
 }
 function checkBlock({ st, l, t, replay: replay2, soft, moveFrom }) {
@@ -439,7 +506,6 @@ function checkValidation({ st, l, t, evidenceRule }) {
 function checkDone(line) {
   const { l, t, replay: replay2, soft, evidenceRule, proven: proven2, moveFrom } = line;
   moveFrom("in_progress");
-  if (normWho(l.who) !== normWho(t.who)) soft("not-owner", `${l.task} is held by ${t.who}`, `to take it over: ldgr start ${l.task} --who <you>`);
   if (!replay2 && l.tokens !== void 0 && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad("bad-used", `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, "give --tokens as a count, or leave it out");
   if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
   checkValidation(line);
@@ -452,9 +518,10 @@ function checkBroken({ st, l, replay: replay2 }) {
   }
 }
 function checkVerdict(line) {
-  const { l, t, soft, evidenceRule, proven: proven2, moveFrom } = line;
+  const { l, t, replay: replay2, soft, evidenceRule, proven: proven2, moveFrom } = line;
   moveFrom("completed");
   if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad("self-verdict", "the Evaluator cannot be an agent that did the work", "have a different agent give the verdict");
+  if (!replay2 && !l.imported && t.writers.has(normWho(l.who))) bad("self-verdict", `${l.who} wrote a note on ${l.task}, so cannot grade it`, `another agent grades it: ldgr brief ${l.task}`);
   if (!["pass", "fail"].includes(l.result)) bad("bad-result", "result is pass or fail", "add --result pass | fail");
   checkBroken(line);
   if (!Array.isArray(l.criteria) || !l.criteria.length || l.criteria.some((c) => !c?.criterion || !["pass", "fail"].includes(c.result))) {
@@ -481,9 +548,12 @@ function checkNote({ l, t, replay: replay2, soft, mustTask }) {
   if (t.notes.some((n) => sameText(n, l.text))) bad("duplicate-note", `${l.task} already has this note`, "nothing to do: it is recorded");
   if ((t.noted.get(normWho(l.who)) ?? 0) >= LIMITS.notes) soft("too-many-notes", `${l.who} has written ${LIMITS.notes} notes on ${l.task} since it was started`, "note only what changes what the next agent does; put a running log in a file and cite it");
 }
-function checkDrop({ t, mustTask }) {
+function checkDrop({ l, t, replay: replay2, mustTask }) {
   mustTask();
   if (t.status === "passed" || t.status === "dropped") bad("bad-transition", `cannot drop a ${t.status} task`, "passed work stays passed");
+  if (replay2 || l.imported) return;
+  if (t.status === "completed") bad("bad-transition", `${l.task} is done and waits for a grade, so it is not dropped`, `a different agent grades it: ldgr brief ${l.task}`);
+  if ((t.status === "failed" || t.asked) && t.tried.has(normWho(l.who))) bad("bad-transition", `${l.task} failed on work of ${l.who}, who therefore does not drop it`, "another agent or the owner drops it; take other work: ldgr ready");
 }
 function checkOpportunity({ st, l, idOk, soft }) {
   idOk("opportunity", l.opp);
@@ -508,11 +578,10 @@ function checkRelease({ st, l }) {
   if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release");
   if (st.releases[l.version]) bad("duplicate-release", `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
 }
-function checkClosedWaves({ st, l, soft }) {
+function checkClosedWaves({ st, l, replay: replay2 }) {
   for (const w of l.closes ?? []) {
     if (!st.waves[w]) bad("unknown-wave", `no wave "${w}"`, "close only existing waves");
-    const s = waveStatus(st, w);
-    if (s !== "completed") soft("wave-not-complete", `wave ${w} is ${s}`, "every member must be passed, dropped, or failed with a post-mortem and no retry pending");
+    if (!replay2 && !l.imported && waveStatus(st, w) !== "completed") bad("wave-not-complete", ...notDone(st, w));
   }
 }
 function checkPatterns({ st, l, soft }) {
@@ -570,6 +639,19 @@ function checkByModules(st, l, { mod, replay: replay2, soft }) {
   } : soft };
   for (const m of replay2 ? mod ? [mod] : [] : st.on) m.check?.(st, l, ctx);
 }
+var TAKES = ["start", "drop"];
+var HOLDERS = [...TAKES, "step", "done", "block"];
+function checkHeld({ st, l, t, replay: replay2 }) {
+  if (replay2 || l.imported || !t || !HOLDERS.includes(l.kind)) return;
+  const hold = holdOf(st, t, l.ts);
+  if (!hold || normWho(l.who) === normWho(hold.who) || hold.free && TAKES.includes(l.kind)) return;
+  if (hold.free) bad("not-owner", `${hold.who} has ${l.task}, and it is free to take`, `take it first: ldgr start ${l.task} --who <you>`);
+  bad(
+    "not-owner",
+    hold.running ? `${hold.who} has ${l.task} and is running: it is not taken over` : `${hold.who} has ${l.task}: ${whenFree(hold)}`,
+    `the owner can free it now: ldgr exception ${l.task} --rule not-owner --evidence command:why "why it is taken" --who owner`
+  );
+}
 function check(st, l, { replay: replay2 = false } = {}) {
   const mod = owner(st, l.kind);
   checkEnvelope(st, l, mod, replay2);
@@ -577,13 +659,15 @@ function check(st, l, { replay: replay2 = false } = {}) {
   KIND_CHECKS[l.kind]?.(line);
   checkPrice(st, l, replay2);
   checkByModules(st, l, { mod, replay: replay2, soft: line.soft });
+  checkHeld(line);
   if (!replay2 && !l.imported) checkSize(l);
   if (l.kind !== "key") checkSignature(st, l, replay2);
 }
+var settable = (st, rule) => WARN_RULES.has(rule) || st.all.some((m) => (m.rules ?? []).includes(rule));
 function checkRule(st, l) {
   if (st.dayOne.has(l.rule)) bad("unknown-rule", `"${l.rule}" is always enforced; no decision changes it`, "leave the rule out of the decision");
   if (st.advice.has(l.rule) && l.mode === "enforce") bad("unknown-rule", `"${l.rule}" only warns: money already spent is recorded, whatever it costs`, "leave the rule out of the decision");
-  if (!WARN_RULES.has(l.rule) && !st.all.some((m) => (m.rules ?? []).includes(l.rule))) bad("unknown-rule", `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
+  if (!settable(st, l.rule)) bad("unknown-rule", `there is no rule "${l.rule}"`, 'copy the name from a "warned:" message or from ldgr ready');
   if (l.mode !== "enforce") return;
   const from = /* @__PURE__ */ new Set();
   for (const e of l.evidence ?? []) {
@@ -598,9 +682,18 @@ var turnedDown = (s) => {
   const at = String(s).indexOf(":");
   return at < 0 ? { name: String(s).trim(), why: "" } : { name: String(s).slice(0, at).trim(), why: String(s).slice(at + 1).trim() };
 };
+function heard(st, l, t) {
+  if (l.kind !== "warning") st.said.set(normWho(l.who), { kind: l.kind, task: l.task ?? null, ts: l.ts });
+  if (!t) return;
+  t.lastTs = l.ts;
+  if (l.kind === "verdict") [t.tried, t.writers] = [t.workers, /* @__PURE__ */ new Set()];
+  if (["note", "handoff"].includes(l.kind)) t.writers.add(normWho(l.who));
+  if (l.kind === "start") t.freed = false;
+  if (l.kind === "exception" && l.rule === "not-owner") t.freed = true;
+}
 function commit(st, l) {
   const t = l.task ? st.tasks[l.task] : void 0;
-  if (t) t.lastTs = l.ts;
+  heard(st, l, t);
   if (t && (l.kind === "done" || l.kind === "cost")) {
     if (Number.isInteger(l.tokens) && l.tokens >= 0) t.used.tokens = (t.used.tokens ?? 0) + l.tokens;
     if (typeof l.model === "string" && l.model) t.used.model = l.model;
@@ -641,6 +734,7 @@ function commit(st, l) {
         pendingRetry: false,
         who: null,
         workers: /* @__PURE__ */ new Set(),
+        writers: /* @__PURE__ */ new Set(),
         evidence: l.evidence ?? [],
         verdict: null,
         steps: l.steps ?? [],
@@ -650,6 +744,8 @@ function commit(st, l) {
         notes: [],
         noted: /* @__PURE__ */ new Map(),
         lastTs: l.ts,
+        tried: /* @__PURE__ */ new Set(),
+        freed: false,
         used: { tokens: null, model: null, price: null },
         stage: l.stage ?? null,
         domain: l.domain ?? null,
@@ -838,7 +934,7 @@ function replay(text2, opts = {}) {
 function serialise(st, line) {
   return JSON.stringify({ ...withIds(st, line), prev: st.last });
 }
-var unmet = (st, t) => t.needs.filter((n) => st.tasks[n].status !== "passed");
+var unmet = (st, t) => t.needs.filter((n) => !["passed", "dropped"].includes(st.tasks[n].status));
 var shown = (st, t) => t.status === "open" ? unmet(st, t).length ? "waiting" : "ready" : t.status === "failed" && t.pendingRetry ? "retry" : t.status;
 var setAside = (t) => t.status === "failed" && !t.pendingRetry && t.unexplained === 0;
 var laneOf = (st, t) => {
@@ -847,6 +943,7 @@ var laneOf = (st, t) => {
   return LANES.find((l) => l.holds.includes(state))?.id ?? state;
 };
 var heldBy = (st, t) => shown(st, t) === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) ?? null : null;
+var stateNow = (st, t) => heldBy(st, t) ? "waiting" : shown(st, t);
 function orderKey(st, t) {
   const f = [t.id, t.wave, t.capability, t.domain].map((x) => x ? st.focus.indexOf(x) : -1).filter((i) => i >= 0);
   const ranks = st.on.map((m) => m.rank?.(st, t)).filter((r) => Number.isFinite(r));
@@ -856,12 +953,12 @@ var byOrder = (st) => (a, b) => {
   const x = orderKey(st, a), y = orderKey(st, b);
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 };
-var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !st.on.some((m) => m.holds?.(st, t)) && !heldBy(st, t)).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
+var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !unmet(st, t).length && !st.on.some((m) => m.holds?.(st, t)) && !heldBy(st, t)).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
 var stale = (st, now, hours = 48) => Object.values(st.tasks).filter((t) => t.status === "in_progress" && (Date.parse(now) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
 var staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hours ?? 48;
 function readyToEnforce(st) {
   const by = bare();
-  for (const w of st.warnings) if (modeOf(st, w.rule) === "warn" && !st.advice.has(w.rule) && !ruleIsOff(st, w.rule)) (by[w.rule] ??= /* @__PURE__ */ new Set()).add(w.task ?? w.about ?? w.id);
+  for (const w of st.warnings) if (modeOf(st, w.rule) === "warn" && settable(st, w.rule) && !st.advice.has(w.rule) && !ruleIsOff(st, w.rule)) (by[w.rule] ??= /* @__PURE__ */ new Set()).add(w.task ?? w.about ?? w.id);
   return Object.entries(by).filter(([, s]) => s.size >= READY_AFTER).map(([rule, s]) => ({ rule, runs: s.size, warnings: st.warnings.filter((w) => w.rule === rule).map((w) => w.id) }));
 }
 function say(st, t, staleIds = []) {
@@ -929,9 +1026,9 @@ function brief(st, id) {
   if (wv) out.push(`goal     ${wv.goal}`);
   if (skills.length) out.push(`skills   ${skills.join(", ")}`);
   if (t.validator) out.push(`validate ${t.validator}`);
-  const told = answered(st, t);
-  out.push(`state    ${told ? ANSWERED : shown(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
-  if (t.status === "blocked") out.push(...told ? [] : [`blocker  ${t.blockType}`], ...wrapped(told ? "asked" : "waits on", t.blockedBy));
+  const told2 = answered(st, t);
+  out.push(`state    ${told2 ? ANSWERED : stateNow(st, t)} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
+  if (t.status === "blocked") out.push(...told2 ? [] : [`blocker  ${t.blockType}`], ...wrapped(told2 ? "asked" : "waits on", t.blockedBy));
   if (t.failed) {
     out.push(...wrapped("failed", t.failed.text));
     if (t.failed.unmet.length) out.push(...wrapped("", `not met: ${t.failed.unmet.join("; ")}`, LIMITS.criterion * LIMITS.criteria * 2));
@@ -946,7 +1043,7 @@ function brief(st, id) {
   t.needs.forEach((n, i) => {
     const d = st.tasks[n];
     const proof = d.status === "open" ? null : d.evidence[0];
-    out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${shown(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
+    out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${stateNow(st, d)}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
   });
   for (const note2 of t.notes.slice(-3)) out.push(...wrapped("note", note2));
   return out.join("\n");
@@ -7774,6 +7871,16 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .hstep.on{color:var(--ink)}.hstep.on .hnum{background:var(--btn);border-color:var(--btn);color:#fff}
 .hbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px 28px;align-items:start}.hbody>div{min-width:0}
 @media (min-width:821px){.hbody{min-height:170px}}
+/* the system on one map: thin lines, a colour each, all from the tokens above; the loop and its calls stand out */
+.c-loop{--cc:var(--accent)}.c-plan{--cc:var(--ink)}.c-research{--cc:var(--c-live)}.c-stop{--cc:var(--ink3)}.c-ask{--cc:var(--amber)}.c-failed{--cc:var(--red)}.c-finish{--cc:var(--q3)}
+.cmap svg{display:block;width:100%;height:auto}.cmap .track{fill:none;stroke:var(--cc);stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}.cmap .track.c-loop{stroke-width:2.75}
+.cmap .cname{font-size:14px;font-weight:750;fill:var(--ink)}.cmap .cwhen{font-size:12.5px;fill:var(--ink2)}.cmap .cn{font-size:13px;font-weight:750;fill:#fff;text-anchor:middle}
+.clt{fill:var(--btn);stroke:var(--accent);stroke-width:2}.cln{font-size:14px;font-weight:650;fill:var(--ink);text-anchor:middle}
+.cst{cursor:pointer;outline:none}.cst .hit{fill:transparent}.cst .stop{fill:var(--panel);stroke:var(--ink);stroke-width:1.5}.cst.busy .stop{fill:var(--btn)}.cst .cl{font-size:13px;fill:var(--ink2)}
+.cst.main .stop{stroke-width:2}.cst.main .cl{font-size:15px;font-weight:700;fill:var(--ink)}.cst.hub .stop{fill:var(--accent);stroke:var(--accent)}.cst.hub .cl{font-size:16px;font-weight:800;fill:var(--accent)}
+.cst:hover .stop,.cst.on .stop{stroke:var(--accent);stroke-width:3.5}.cst:hover .cl,.cst.on .cl{fill:var(--accent)}.cst:focus-visible .stop{stroke:var(--focus);stroke-width:5}
+.cabout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:4px 28px;border-top:1px solid var(--line);margin-top:10px;padding-top:10px}.cabout>div{min-width:0}.chere{margin-top:6px}
+.crow{border-left:3px solid var(--cc);padding:1px 0 3px 10px;margin:12px 0}.cstops{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.cchip.on{border-color:var(--accent);color:var(--accent)}.cchip b{color:var(--accent)}
 .hflow{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,6fr);gap:12px;border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
 .hpart{min-width:0}.hpart h4{color:var(--ink2)}.hpart pre.code{margin:0}
 .hcmd{font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border-left:3px solid var(--line);border-radius:6px;padding:6px 9px;margin-bottom:6px;overflow-wrap:anywhere}.hcmd.on{border-left-color:var(--accent)}
@@ -7783,10 +7890,8 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .hsay{font-size:22px;line-height:1.25;margin:4px 0 8px}.hwhy{font-size:14px;line-height:1.5;color:var(--ink2);margin:0 0 12px}
 .hnav{display:flex;gap:8px}.hbtn{padding:8px 14px;font-weight:600}.hbtn.main{background:var(--btn);border-color:var(--btn);color:#fff}
 .htask{box-shadow:none}.htask:hover{border-color:var(--line)}
-.hgoal{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px;font-size:14px}
 .hwaves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:10px}
 .hwave{border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:10px;padding:9px 12px}.hwave>b{font-size:14px}.hnote{margin:2px 0 8px}
-.hbit{display:flex;gap:8px;align-items:baseline;padding:3px 0}
 
 /* drawer */
 .drawer{position:fixed;top:0;right:-560px;width:540px;max-width:100%;height:100vh;height:100dvh;background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);transition:right .2s,visibility 0s .2s;z-index:6;overflow:auto;padding:22px;visibility:hidden;overflow-wrap:anywhere}
@@ -7865,11 +7970,11 @@ const store = {
 };
 
 let S = null, etag = null, fetched = 0, mode = 'Connecting', failed = '';
-let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0;
+let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polling = 0, seenAtEntry = '', how = 0, call = 'go';
 const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
 const actOpen = new Set(), views = {};
 /** The way a page was last seen is how it is seen next time. */
 const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
@@ -8026,6 +8131,7 @@ const ACTS = {
     store.set('folds', { ...obj(store.get('folds', {})), [el.dataset.id]: el.dataset.open !== 'true' }); view();
   },
   how(el) { how = Number(el.dataset.id); view(); },
+  call(el) { call = el.dataset.id; view(); document.querySelector(\`[data-act=call][data-id="\${call}"]\`)?.focus({ preventScroll: true }); },
   wave(el) { const id = el.dataset.id; if (id === open) { letGo(); store.set('waves.open', store.get('waves.open', []).filter((x) => x !== id)); } else toggle('waves.open', id); view(); },
   group(el) { const id = el.dataset.id; actOpen.has(id) ? actOpen.delete(id) : actOpen.add(id); view(); },
   timeline(el) {
@@ -8077,6 +8183,87 @@ function start() {
 }
 
 start();
+`,
+  "callmap.js": `// The system on one map, under the loop on How it works. The green line is the loop: L, D, G and R with the calls that carry it, \`ldgr go\`
+// first. Six thinner lines, a colour each, leave it when something comes up and join it again. A stop shows the tasks that wait there now.
+import { E, arr, plural, tasksOf } from './lib.js';
+
+const ANA = '--who ana', PROOF = '--evidence test:<file>';
+/** A call: where it is drawn, who types it, the words to type, and what it is for. \`main\` calls carry the loop; \`side\` is where the name of
+ *  another stands. \`at\` are the states of the tasks that wait there, and \`wait\` says so. */
+export const STOPS = {
+  go: { x: 232, y: 262, main: true, who: 'every agent, before anything else', type: \`ldgr go \${ANA}\`, say: 'Where things stand, and what to type. Every agent starts here, and comes back here after each task or when its memory is cleared.', next: 'brief' },
+  brief: { x: 325, y: 262, main: true, who: 'the agent taking the task', type: \`ldgr brief T1 \${ANA}\`, say: 'Everything about one task: what must be true, and what others found out.', next: 'start' },
+  start: { x: 488, y: 262, main: true, who: 'one agent', type: \`ldgr start T1 \${ANA}\`, say: 'Take the task. From here one agent holds it.', next: 'step', at: ['ready', 'retry'], wait: 'ready to start' },
+  step: { x: 557, y: 262, main: true, who: 'the agent holding the task', type: \`ldgr step T1 1 \${ANA} --sure high\`, say: 'Close each step as it is finished, and say how sure you are.', next: 'done', at: ['in_progress'], wait: 'being worked on' },
+  done: { x: 622, y: 262, main: true, who: 'the agent holding the task', type: \`ldgr done T1 \${ANA} \${PROOF}\`, say: 'Say it works, and show the proof. It is a claim until another agent checks it.', next: 'verdict' },
+  verdict: { x: 835, y: 262, main: true, who: 'a different agent', type: \`ldgr verdict T1 --result pass --who ben \${PROOF}\`, say: 'Pass or fail, from an agent that did not do the work.', next: 'lesson', at: ['completed'], wait: 'waiting for a grade' },
+  lesson: { x: 1045, y: 262, main: true, who: 'whoever learned something', type: \`ldgr lesson "Give odd cents to the first people" --pattern rounding \${ANA}\`, say: 'One sentence the next agent should know. Its brief will show it.', next: 'go' },
+  goal: { x: 139, y: 64, side: 'right', who: 'you, or a lead agent', type: 'ldgr goal "Bills split to the cent" --measure "bills that do not add up" --target "0 of 200"', say: 'What you want, with a number that shows when it is reached.', next: 'wave' },
+  wave: { x: 139, y: 128, who: 'a lead agent', type: 'ldgr wave W1 --title Split --goal "A bill is split"', say: 'A round of work toward the goal, small enough to finish and learn from.', next: 'task' },
+  task: { x: 139, y: 192, side: 'right', who: 'you, or a lead agent', type: 'ldgr task "Split a bill" --accept "0 of 200 bills differ by a cent" --wave W1', say: 'One piece of work for one agent, and what must be true when it is done.', next: 'go', at: ['waiting'], wait: 'waiting for other work' },
+  recon: { x: 300, y: 128, who: 'a lead agent', type: 'ldgr task "Recon: money" --recon money --wave W1 --accept "a tool is proposed" --step "ask, look, propose"', say: 'Find out before building: one task that looks at what nobody knows yet.', next: 'pick' },
+  pick: { x: 385, y: 128, who: 'the agent that looked', type: 'ldgr decision "why this one" --pick <tool> --area money --evidence url:<page> --from T3 --who rae', say: 'Propose what to build on, and why not the others.', next: 'approve' },
+  approve: { x: 488, y: 192, side: 'left', who: 'the owner', type: 'ldgr decision "yes" --approves money --evidence file:<notes>', say: 'The owner says yes. Then the work in that area may start.', next: 'start' },
+  note: { x: 557, y: 192, side: 'right', who: 'the agent holding the task', type: \`ldgr note T1 "what is done, what is next" \${ANA}\`, say: 'Before you stop: what is done and what is next. Now you can be cleared.', next: 'handoff' },
+  handoff: { x: 557, y: 128, side: 'right', who: 'an agent ending its session', type: \`ldgr handoff --did "split built" --next "prove it" \${ANA}\`, say: 'What this session leaves for the next one, which starts at ldgr go.', next: 'go' },
+  block: { x: 557, y: 314, side: 'right', who: 'the agent holding the task', type: \`ldgr block T1 "Round half up or to even?" \${ANA} --type decision\`, say: 'Stuck on something that is not yours to choose? Ask, then take other work.', next: 'answer', at: ['blocked'], wait: 'waiting for an answer' },
+  answer: { x: 522, y: 354, side: 'below', who: 'the owner, or whoever knows', type: 'ldgr answer T1 "To even" --who owner', say: 'The answer goes on record, and the same agent goes on.', next: 'start', at: ['answered'], wait: 'answered, ready to go on' },
+  postmortem: { x: 835, y: 334, side: 'right', who: 'whoever knows why it failed', type: \`ldgr postmortem T1 --cause skill --resolution retry --who ben \${PROOF} "why it failed"\`, say: 'After a fail, say why. Then somebody tries again with a better idea.', next: 'start', at: ['failed'], wait: 'failed' },
+  practice: { x: 1045, y: 212, side: 'left', who: 'a lead agent', type: 'ldgr practice "the one rule" --check "how to check it" --area money --from K1 --who lead', say: 'When lessons repeat, make one rule of them that every brief carries.', next: 'ceremony' },
+  ceremony: { x: 1045, y: 163, side: 'left', who: 'a lead agent', type: 'ldgr ceremony --closes W1 --who lead "what was learned"', say: 'Close the wave: what was learned, and what changes next.', next: 'measure' },
+  measure: { x: 1045, y: 113, side: 'left', name: 'goal --now', who: 'any agent', type: \`ldgr goal G1 --now "0 of 200" \${PROOF} --who cy\`, say: 'Count the goal again. Is it reached?', next: 'lock' },
+  lock: { x: 1045, y: 64, side: 'left', who: 'the owner', type: \`ldgr decision "all goals met" --lock on \${PROOF}\`, say: 'All goals met: the owner locks version one.', next: null },
+};
+const nameOf = (id) => STOPS[id].name ?? id;
+
+/** The lines: the calls each stops at in order, its track, where its name stands and how wide it is, and when it is needed. The loop is first. */
+export const LINES = [
+  { id: 'loop', name: 'The loop', wide: 69, when: 'every task, then round again', calls: ['go', 'brief', 'start', 'step', 'done', 'verdict', 'lesson', 'go'], path: 'M139 262H1082Q1096 262 1096 276V436Q1096 450 1082 450H70Q56 450 56 436V276Q56 262 70 262H139', at: [626, 440] },
+  { id: 'plan', name: 'Plan', wide: 35, when: 'before work starts', calls: ['goal', 'wave', 'task', 'go'], path: 'M139 262V64', at: [139, 38] },
+  { id: 'research', name: 'Research', wide: 73, when: 'what nobody knows yet', calls: ['wave', 'recon', 'pick', 'approve', 'start'], path: 'M139 128H474Q488 128 488 142V262', at: [291, 98] },
+  { id: 'stop', name: 'Stop', wide: 37, when: 'so anyone can carry on', calls: ['step', 'note', 'handoff', 'go'], path: 'M557 262V78Q557 64 543 64H246Q232 64 232 78V262', at: [350, 54] },
+  { id: 'ask', name: 'Ask', wide: 29, when: 'the choice is not yours', calls: ['step', 'block', 'answer', 'start'], path: 'M557 262V340Q557 354 543 354H502Q488 354 488 340V262', at: [626, 354] },
+  { id: 'failed', name: 'Failed', wide: 48, when: 'say why, try again', calls: ['verdict', 'postmortem', 'start'], path: 'M835 262V390Q835 404 821 404H469Q455 404 455 390V262', at: [626, 394] },
+  { id: 'finish', name: 'Finish', wide: 48, when: 'close it, or lock it', calls: ['lesson', 'practice', 'ceremony', 'measure', 'lock'], path: 'M1045 262V64', at: [930, 38] },
+];
+/** The letters stand in the columns of the rail in the card above. */
+const LETTERS = [['Learn', 139], ['Do', 418], ['Grade', 696], ['Repeat', 975]];
+
+const waitingAt = (S, id) => tasksOf(S).filter((t) => arr(STOPS[id].at).includes(t.status));
+const LABEL = { up: (s) => [s.x + 9, s.y - 11, 'start'], right: (s, r) => [s.x + r + 7, s.y + 4.5, 'start'], left: (s, r) => [s.x - r - 7, s.y + 4.5, 'end'], below: (s, r) => [s.x, s.y + r + 15, 'middle'] };
+
+function stop(S, id, chosen) {
+  const s = STOPS[id], n = waitingAt(S, id).length, r = n ? 10 : s.main ? 7 : 5, wide = r + (n > 9 ? 4 : 0), [x, y, anchor] = LABEL[s.side ?? 'up'](s, r);
+  const says = \`\${nameOf(id)}: \${s.say}\${n ? \` \${plural(n, 'task')} here now, \${s.wait}.\` : ''}\`;
+  return \`<g class="cst\${s.main ? ' main' : ''}\${id === 'go' ? ' hub' : ''}\${n ? ' busy' : ''}\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" role="button" tabindex="0" aria-pressed="\${id === chosen}" aria-label="\${E(says)}"><title>\${E(says)}</title>
+<rect class="hit" x="\${s.x - 22}" y="\${s.y - 24}" width="44" height="44"/><rect class="stop" x="\${s.x - wide}" y="\${s.y - r}" width="\${wide * 2}" height="\${r * 2}" rx="\${r}"/>\${n ? \`<text class="cn" x="\${s.x}" y="\${s.y + 4.5}">\${n}</text>\` : ''}<text class="cl" x="\${x}" y="\${y}" text-anchor="\${anchor}">\${E(nameOf(id))}</text></g>\`;
+}
+
+function drawing(S, chosen) {
+  const tracks = [...LINES].reverse().map((l) => \`<path class="track c-\${l.id}" d="\${l.path}"/>\`).join('');
+  const names = LINES.map((l) => \`<text class="cname c-\${l.id}" x="\${l.at[0]}" y="\${l.at[1]}">\${l.name}</text><text class="cwhen" x="\${l.at[0] + l.wide + 8}" y="\${l.at[1]}">\${l.when}</text>\`).join('');
+  const letters = LETTERS.map(([name, x]) => \`<circle class="clt" cx="\${x}" cy="262" r="17"/><text class="cn" x="\${x}" y="267">\${name[0]}</text><text class="cln" x="\${x}" y="299">\${name}</text>\`).join('');
+  return \`<div class="cmap"><svg viewBox="0 18 1114 446" role="group" aria-label="The loop Learn, Do, Grade, Repeat with its calls, and the lines that join it">\${tracks}<path class="track c-loop" d="M608 443l-8 7 8 7"/>\${names}\${letters}\${Object.keys(STOPS).map((id) => stop(S, id, chosen)).join('')}</svg></div>\`;
+}
+
+/** The same for a narrow screen: each line with its calls in order. */
+function listed(S, chosen) {
+  const chip = (id) => { const n = waitingAt(S, id).length; return \`<button type="button" class="cchip\${id === chosen ? ' on' : ''}" data-act="call" data-id="\${id}" aria-pressed="\${id === chosen}">\${E(nameOf(id))}\${n ? \` <b>\${n}</b>\` : ''}</button>\`; };
+  return LINES.map((l) => \`<div class="crow c-\${l.id}"><div><b>\${l.name}</b> <span class="small">\${l.when}</span></div><div class="cstops">\${l.calls.map(chip).join('')}</div></div>\`).join('');
+}
+
+function about(S, id) {
+  const s = STOPS[id], here = waitingAt(S, id), next = s.next ? \` Next: <button type="button" class="link" data-act="call" data-id="\${s.next}">\${E(nameOf(s.next))}</button>\` : '';
+  const tasks = here.slice(0, 4).map((t) => \`<a href="#/task/\${encodeURIComponent(t.id)}">\${E(t.id)} \${E(t.title)}</a>\`).join(', ');
+  return \`<div class="cabout"><div><h2 class="hsay">\${E(nameOf(id))}</h2><p class="hwhy">\${E(s.say)}</p></div>
+<div><div class="hcmd on">\${E(s.type)}</div><div class="small">Typed by \${E(s.who)}.\${next}</div>\${here.length ? \`<div class="chere">\${plural(here.length, 'task')} here now, \${s.wait}: \${tasks}\${here.length > 4 ? \` and \${here.length - 4} more\` : ''}</div>\` : ''}</div></div>\`;
+}
+
+export function callMap(S, { call, narrow } = {}) {
+  const chosen = Object.hasOwn(STOPS, call ?? '') ? call : 'go';
+  return \`\${narrow ? listed(S, chosen) : drawing(S, chosen)}\${about(S, chosen)}\`;
+}
 `,
   "index.html": `<!doctype html>
 <html lang="en">
@@ -8535,8 +8722,9 @@ export function capDrawer(S, id) {
 \${sec('In its domain', c.domain.definition || c.domain.goal ? \`<div class="small">\${E(c.domain.definition || c.domain.goal)}</div>\` : '')}\`;
 }
 `,
-  "pages/how.js": `// How it works: one task's story in four steps, and how a large problem is broken down.
+  "pages/how.js": `// How it works: one task's story in four steps, then the whole system on one map.
 import { E, arr, obj, num, plural, mod, card, badge, str, short, aside, sentences } from '../lib.js';
+import { callMap } from '../callmap.js';
 
 /** The story, one screen for each letter. The commands in \`type\` each add a line, in order, in one project; those in \`read\` only look.
  *  \`record\` is what the command at \`key\` stores, without its time and its link to the line before; \`checks\` is what the tool does
@@ -8603,21 +8791,12 @@ function flow(s) {
 <div class="small foot-note">\${s.type.length + s.read.length > 1 ? \`The record of the highlighted command is shown. \` : ''}\${s.read.length ? \`<b>\${s.read.map((c) => E(c)).join('</b> and <b>')}</b> only \${s.read.length > 1 ? 'read' : 'reads'} the ledger. \` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>\`;
 }
 
-const mark = (t, text) => \`<div class="hbit"><i class="sdot t-\${t}" aria-hidden="true"></i><span>\${E(text)}</span></div>\`;
-function large() {
-  const wave = (n, name, note, bits) => \`<div class="hwave"><div class="small">Wave \${n}</div><b>\${name}</b><div class="small hnote">\${note}</div>\${bits}</div>\`;
-  return card('A large problem is many small ones', \`<p class="hwhy">Split the goal into waves, and each wave into tasks that one agent can finish and one check can prove. The example below is made up.</p>
-<div class="hgoal"><span class="small">Goal</span> <b>Customers find what they need in one search</b></div>
-<div class="hwaves">\${wave(1, 'Can it work at all?', 'The biggest unknown goes first, while changing course is cheap.', mark('good', 'Try two search engines: passed') + mark('stop', 'Try a third: failed, and we know why'))}\${wave(2, 'Build it', 'Starts from what wave 1 proved.', mark('live', 'Connect the winner: in progress') + mark('ready', 'Handle spelling mistakes: ready'))}\${wave(3, 'Roll it out', 'Waits until there is something worth rolling out.', mark('quiet', 'One region first: waiting') + mark('quiet', 'Everyone: waiting'))}</div>
-<div class="small foot-note">A wave closes with a ceremony: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>\`);
-}
-
 /** How the Rules page is read: what a warning leads to, and what an exception lets through. */
-const bend = (S) => card('Rules warn first', \`<p>A rule in warn mode lets the work through and records why. After it warns on \${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens the wave for the rest of its tasks.</p>\`);
+const bend = (S) => card('Rules warn first', \`<p>A rule in warn mode lets the work through and records why. After it warns on \${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens its areas for the rest of the wave.</p>\`);
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return \`<div class="stack">\${story(S, at)}\${large()}\${bend(S)}</div>\`;
+  return \`<div class="stack">\${story(S, at)}\${card('The whole system, on one map', callMap(S, obj(ui)))}\${bend(S)}</div>\`;
 }
 `,
   "pages/journey.js": `// The journey, seen by phase or by the people who go through it.
@@ -9245,7 +9424,7 @@ function row(S, ui, w, kind) {
   const { passed, total, says } = tally(S, 'waves', w.id);
   const last = ts.map((t) => t.last).filter((x) => ms(x) !== null).sort().pop();
   const cost = !spend ? '' : \`<span class="num" title="\${E(isNum(w.budget) ? 'budget ' + money(w.budget) : 'no budget')}">\${isNum(w.usd) && num(w.usd) > 0 ? E(money(w.usd)) : '—'}\${isNum(w.budget) ? \`<span class="small"> / \${E(money(w.budget))}</span>\` : ''}</span>\`;
-  // A wave that has not started says whether it may: the gate is judged once, at its first start, and never again.
+  // A wave none of whose work may start says so; one that has not started says whether it may.
   const [tone, word] = kind === 'open' && w.gate === 'waiting' ? ['warn', 'Waiting'] : kind === 'open' && w.gate === 'ready' ? ['ready', 'Ready to start'] : [TONE[kind], WORD[kind]];
   const head = \`<button type="button" class="wv click" data-act="wave" data-id="\${E(w.id)}"\${kind === 'none' ? '' : at(w.id, ui.open)} aria-expanded="\${open}"><span class="nw wst"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>\${dot(tone)}\${word}</span><b class="wid">\${E(kind === 'none' ? '—' : w.id)}</b><span class="wvt" title="\${E(w.title)}">\${E(w.title || '')}</span><span class="wvp"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}<span class="small num">\${passed}/\${total}</span>\${aside(says)}</span>\${cost}<span class="small">\${last ? E(ago(last, ui.now)) : '—'}</span></button>\`;
   if (!open) return head;
@@ -9838,8 +10017,11 @@ limits:
   evidence: 10
   notes: 5
   over: text, a field or evidence over its limit is refused and nothing is written; an agent's notes past the limit, counted per task since it was last started, warn
+hold:
+  rule: work in hand is its holder's; it frees when its agent is known to have ended or its holder hands it off; else when it has been silent too long, sooner after a note; never while its agent is known to run; the owner's exception always frees it
+  free_minutes: 30
 stale:
-  rule: a task in progress with no new line past the window is flagged, so another agent may take it over; a ceremony decides whether it still matters
+  rule: a task in progress with no new line past the window is flagged; a ceremony decides whether it still matters
   window_hours: 48
 five_rules:
   - One line per fact, appended, never edited.
@@ -10077,20 +10259,34 @@ var endings = (st, id) => [
   ["You stop part way", `ldgr note ${id} "what is done, what is next" --who <you>`]
 ];
 var alsoOnStep = (st) => st.on.map((m) => m.stepped?.(st)).filter(Boolean).join("");
-function movesFor(st, t, who) {
-  const id = t.id, state = shown(st, t), own2 = who && did(st, t, who);
-  if (state === "completed") return [
+var kept = (id, hold) => hold.running ? `${hold.who} is running ${id}, so it is not taken over` : `${hold.who} has ${id}: ${whenFree(hold)}`;
+var takeOver = (id, hold) => hold.free ? [`You take ${id} over from ${hold.who}`, `ldgr brief ${id} --who <you>`] : [kept(id, hold), `ldgr brief ${id} --who <you>`];
+function askedMoves(st, t, who, hold) {
+  const told2 = answered(st, t);
+  if (!hold || who && holds(t, who)) return [[told2 ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
+  return told2 ? [takeOver(t.id, hold)] : [];
+}
+var mustWait = (st, t) => ["open", "failed"].includes(t.status) && !t.unexplained ? unmet(st, t) : [];
+function gradeMoves(st, t, who) {
+  const id = t.id, own2 = who && did(st, t, who);
+  if (own2 && !holds(t, who) && !t.workers.has(normWho(who)) && t.writers.has(normWho(who))) return [[`${id} has your note on it`, "another agent grades it"]];
+  return [
     ...own2 ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]],
     ...who && !own2 ? [] : [[`${id} is your own work`, "nothing to type: tell the owner it waits for a grade"]]
   ];
-  if (state === "in_progress") return who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]];
-  if (state === "blocked") return [[answered(st, t) ? `${id} is ${ANSWERED}` : `When ${id} is answered`, `ldgr start ${id} --who <you>`]];
+}
+function movesFor(st, t, who, now = (/* @__PURE__ */ new Date()).toISOString()) {
+  const id = t.id, state = shown(st, t);
+  if (state === "completed") return gradeMoves(st, t, who);
+  if (state === "in_progress") return who && holds(t, who) ? [] : [takeOver(id, holdOf(st, t, now))];
+  if (state === "blocked") return askedMoves(st, t, who, holdOf(st, t, now));
   if (state === "failed" && t.unexplained) return [[`To read why ${id} failed`, `ldgr brief ${id}`], [`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
+  if (mustWait(st, t).length) return [[`${id} waits for ${mustWait(st, t).join(", ")}`, `ldgr brief ${id}`]];
   if (stuck(st, id)) return [[`${id} failed twice the same way`, ask(st, id)]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
 var holds = (t, who) => normWho(t.who) === normWho(who);
-var did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
+var did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || t.writers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
 var filled = (rows, who) => rows.map(([when, type]) => [when, who ? type.replaceAll("<you>", shellWord(who)) : type]);
 function handMoves(st, t, who, checkedIn) {
   const id = t.id;
@@ -10103,13 +10299,13 @@ function handMoves(st, t, who, checkedIn) {
     stopping: filled([["any other choice, or stopping", `ldgr note ${id} "what you chose, what is next" --who <you>`]], who)
   };
 }
-function newWork(st) {
+function newWork(st, who) {
   if (Object.values(st.tasks).some((t) => !["passed", "dropped"].includes(t.status))) return [];
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
   const also = st.on.map((m) => m.filed?.(st)).filter(Boolean).map((x) => ` ${x}`).join("");
   return [
     [last ? "New work, or a change to work that passed" : "New work, or a goal to reach", `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
-    ...last ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : [],
+    ...last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : [],
     ...has("lesson") ? [["Something every later agent should know", 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : []
   ];
 }
@@ -10118,7 +10314,7 @@ function otherMoves(st, who) {
   return filled([
     ...wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : [],
     ...st.on.flatMap((m) => m.moves?.(st, who) ?? []),
-    ...newWork(st)
+    ...newWork(st, who)
   ], who);
 }
 function moves(st, first2, who) {
@@ -10135,18 +10331,38 @@ function moves(st, first2, who) {
 var shellWord = (s) => /^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
 var goOf = (st) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "go")) ? "ldgr go" : "ldgr ready";
 var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`;
+function nothingToStart(st, t, who) {
+  if (t.status === "blocked" && t.blockType === "decision" && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
+  const hold = who && !holds(t, who) ? holdOf(st, t, (/* @__PURE__ */ new Date()).toISOString()) : null;
+  if (!hold) return null;
+  if (t.status === "blocked" && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
+  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
+  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+}
+function nothingToDo(st, t, who) {
+  const waits2 = mustWait(st, t);
+  if (waits2.length) return `Learn. It waits for ${waits2.join(", ")}: ${goOf(st)}`;
+  if (t.status === "completed" && who && did(st, t, who)) return `Grade. You had a hand in ${t.id}, so another agent grades it: ${goOf(st)}`;
+  return nothingToStart(st, t, who);
+}
 function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t), held = heldBy(st, t);
   if (held) return `Learn. ${held}: ${goOf(st)}`;
   if (stuck(st, id)) return `Learn. ${id} failed twice the same way. Ask the owner: ${ask(st, id)}`;
+  const nothing = nothingToDo(st, t, who);
+  if (nothing) return nothing;
   if (state === "ready" || state === "retry") return `Do. Before any work: ldgr start ${id} --who <you>`;
-  if (state === "in_progress" && who && !holds(t, who)) return `Do. ${t.who} has it. To take it over: ldgr start ${id} --who <you>`;
   if (state === "in_progress") return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
-  if (state === "blocked") return `Do. ${answered(st, t) ? "Go on with it" : "Once it is answered"}: ldgr start ${id} --who <you>`;
+  if (state === "blocked") return `Do. ${answered(st, t) ? "Go on with it" : "Once it is answered"}: ldgr start ${id} --who ${who || t.asked ? "<you>" : shellWord(t.who)}`;
   if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
   if (state === "failed") return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
-  if (state === "waiting") return `Learn. It waits for ${t.needs.filter((n) => st.tasks[n].status !== "passed").join(", ")}: ${goOf(st)}`;
   return null;
+}
+function afterWhy(st, line) {
+  const id = line.task, t = st.tasks[id];
+  if (stuck(st, id)) return nextFor(st, id);
+  const again = line.resolution === "retry" && t.status === "failed" && !mustWait(st, t).length;
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
 function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
@@ -10173,7 +10389,7 @@ function nextAfter(st, line) {
       if (line.result === "fail") return sayWhy(id);
       return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>. Then' : "Carry on:"} ${go2}`;
     case "postmortem":
-      return stuck(st, id) ? nextFor(st, id) : line.resolution === "retry" && t.status === "failed" ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${go2}`;
+      return afterWhy(st, line);
     case "lesson":
       return `Learn. ${go2}`;
     default:
@@ -10252,7 +10468,7 @@ var drawn = (st, id, field) => {
 var areasOf = (st, id) => drawn(st, id, "areas");
 var sameArea = (a, b) => area(a) === area(b);
 var applying = (st, id) => active(S(st).practices).filter((p) => p.area === "all" || areasOf(st, id).some((a) => sameArea(a, p.area)));
-var settled = (st, id) => st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === "all" || areasOf(st, id).some((b) => sameArea(a, b))));
+var settled2 = (st, id) => st.decisionLog.filter((d) => !d.superseded && !d.pick && !d.approves.length && d.areas.some((a) => a === "all" || areasOf(st, id).some((b) => sameArea(a, b))));
 var isTask = (id) => /^[TB]\d+$/.test(id ?? "");
 var answer = (st, a) => answers(st).findLast((d) => sameArea(d.areas[0], a)) ?? null;
 var pickOf = (st, id) => id ? st.decisionLog.findLast((d) => d.id === id && d.pick) ?? null : null;
@@ -10310,26 +10526,53 @@ var packs = ({ loose: loose2, aimless, open: open2 }) => {
   return ways.length && helps && !open2.length ? `; or, if you already know: ${ways.join(" and ")}` : "";
 };
 var underWay = (t) => !(["passed", "dropped"].includes(t.status) || t.status === "failed" && !t.pendingRetry && t.unexplained === 0);
-function waiting(st, w) {
-  const m = S(st);
-  if (!m.waves[w] || m.waves[w].started || st.waves[w]?.closed) return null;
-  const areas2 = touched(st, w), gap = missing(st, areas2, aims(st, w));
-  if (!gap.out.length) return null;
+function lack(st, w, list2) {
+  const wave = S(st).waves[w];
+  if (!wave || st.waves[w]?.closed) return null;
+  const areas2 = list2.filter((a) => a !== "all" && !wave.begun?.some((b) => sameArea(a, b)));
+  if (wave.begun && !areas2.length) return null;
+  const gap = missing(st, areas2, aimed(st, []));
+  return gap.out.length ? { ...gap, areas: areas2 } : null;
+}
+function sentFor(st, w, gap) {
+  const m = S(st), recons = Object.values(st.tasks).filter((t) => m.tasks[t.id]?.recon && underWay(t));
+  const covers = (t) => !gap.bare.length || !m.tasks[t.id].areas.length || m.tasks[t.id].areas.some((a) => gap.bare.includes(a));
+  return recons.find((t) => t.wave === w && covers(t)) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
+}
+function told(st, w, who, gap) {
+  const says = (rest) => `${who[0].toUpperCase()}${who.slice(1)} ${rest}`, held = { gap, who };
   const going = `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
-  if (m.locked && (gap.open.length || gap.unsaid.length)) return { gap, state: 2, says: `${w} waits for the owner to unlock`, command: null, fix: UNLOCK_FIX };
+  if (S(st).locked && (gap.open.length || gap.unsaid.length)) return { ...held, state: 2, says: says("waits for the owner to unlock"), command: null, fix: UNLOCK_FIX };
   if (!gap.research) {
     const ask3 = yes(gap.unsaid.map((d) => d.areas[0]));
-    return { gap, state: 5, says: `${w} waits for the owner's yes to ${few2(gap.unsaid.map(toolFor))}`, command: null, fix: `the owner says yes, in their own terminal: ${ask3}; ${going}` };
+    return { ...held, state: 5, says: says(`waits for the owner's yes to ${few2(gap.unsaid.map(toolFor))}`), command: null, fix: `the owner says yes, in their own terminal: ${ask3}; ${going}` };
   }
-  const recons = Object.values(st.tasks).filter((t) => m.tasks[t.id]?.recon && underWay(t)), sent = recons.find((t) => t.wave === w) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
-  const whose = sent?.wave === w ? "its recon" : `the recon of ${sent ? areasOf(st, sent.id).join(", ") : ""}`;
-  if (sent) return { gap, state: 3, says: `${w} waits for ${sent.id}, ${whose}`, command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
-  const on = gap.bare.length ? gap.bare : areas2, command = recon(on, w);
-  return { gap, state: 4, says: `${w} waits for research${on.length ? ` on ${on.join(", ")}` : ""}`, command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  const sent = sentFor(st, w, gap), whose = sent?.wave === w ? "its recon" : `the recon of ${sent ? areasOf(st, sent.id).join(", ") : ""}`;
+  if (sent) return { ...held, state: 3, says: says(`waits for ${sent.id}, ${whose}`), command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
+  const on = gap.bare.length ? gap.bare : gap.areas, command = recon(on, w);
+  return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(", ")}` : ""}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+}
+var excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === "wave-not-ready");
+function taskWaits(st, id) {
+  const w = st.tasks[id]?.wave, mine2 = S(st).tasks[id];
+  if (!w || mine2?.recon || excepted(st, id)) return null;
+  const gap = lack(st, w, areasOf(st, id));
+  return gap && told(st, w, mine2?.areas.length ? id : w, gap);
+}
+function waveWaits(st, w) {
+  const open2 = members(st, w).filter((t) => t.status !== "passed"), held = open2.filter((t) => lack(st, w, areasOf(st, t.id)));
+  if (open2.length && !held.length) return null;
+  const gap = lack(st, w, held.length ? [...new Set(held.flatMap((t) => areasOf(st, t.id)))] : touched(st, w)), whole = held.length === open2.length;
+  return gap && { ...told(st, w, whole ? w : `part of ${w}`, gap), whole };
+}
+function begin(st, id) {
+  const w = st.tasks[id]?.wave, wave = S(st).waves[w];
+  if (!wave) return;
+  const goals = aimed(st, []), complete = touched(st, w).filter((a) => !missing(st, [a], goals).out.length);
+  wave.begun = [.../* @__PURE__ */ new Set([...wave.begun ?? [], ...areasOf(st, id), ...complete])];
 }
 var unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !["passed", "dropped"].includes(t.status));
-var waits = (st) => Object.keys(S(st).waves).map((w) => [w, waiting(st, w)]).filter(([, held]) => held);
-var excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === "wave-not-ready");
+var waits = (st) => Object.keys(S(st).waves).map((w) => [w, waveWaits(st, w)]).filter(([, held]) => held);
 var putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
 var moved = (st, only = ["in_progress", "blocked", "completed"]) => Object.values(st.tasks).filter((t) => only.includes(t.status)).flatMap((t) => areasOf(st, t.id).flatMap((a, i) => {
   const was = pickOf(st, S(st).built[t.id]?.[i]), now = answer(st, a);
@@ -10371,7 +10614,7 @@ function parts(st) {
       practices: active(m.practices).filter((p) => sameArea(p.area, a)).map((p) => p.id),
       ...its,
       waits: its.waves.filter((w) => {
-        const gap = waiting(st, w)?.gap;
+        const gap = waveWaits(st, w)?.gap;
         return gap && (gap.open.includes(a) || gap.unsaid.includes(now));
       }),
       sources: [...new Set(collected.filter(cites).map((src) => src.url))]
@@ -10387,8 +10630,8 @@ function list(st) {
   unknown: ${u}`).join("")}${a.principles.map((x) => `
   principle: ${x}`).join("")}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
   const built = parts(st), wide = Math.max(0, ...built.map((x) => x.area.length));
-  const unsigned = (id) => st.decisionLog.some((d) => d.id === id && d.signed === false) ? ", not signed" : "";
-  const stands = (x) => x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})${x.state === "none" ? "" : x.approved ? `, approved in ${x.approved.id}${unsigned(x.approved.id)}` : ", waits for the owner's yes"}`;
+  const unsigned2 = (id) => st.decisionLog.some((d) => d.id === id && d.signed === false) ? ", not signed" : "";
+  const stands = (x) => x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})${x.state === "none" ? "" : x.approved ? `, approved in ${x.approved.id}${unsigned2(x.approved.id)}` : ", waits for the owner's yes"}`;
   out.push("", "Built on", ...built.length ? built.map((x) => `  ${x.area.padEnd(wide)}  ${stands(x)}`) : ['  nothing recorded yet: ldgr decision "why this one" --pick "<tool>" --area <area> --evidence url:<page>']);
   out.push("", "Practices", ...active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
       check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
@@ -10399,6 +10642,8 @@ function list(st) {
 var GO = {
   lead: (st) => active(S(st).goals).map((g) => `Goal   ${g.id} ${g.text}: ${g.now ?? "not measured"}, target ${g.target}`),
   worker(st, { who }) {
+    const goals = active(S(st).goals);
+    if (!Object.keys(st.tasks).length) return goals.length ? ["Goals", ...goals.map((g) => `  ${g.id} ${g.text}: ${g.now ?? "not measured"}, target ${g.target}`)] : [];
     const t = Object.values(st.tasks).find((x) => x.status === "in_progress" && normWho(x.who) === normWho(who));
     const moved2 = t ? movesOf(st, t.id).slice(0, 2).map((id) => `${id} ${S(st).goals.find((g) => g.id === id).text}`) : [];
     return moved2.length ? [`moves ${moved2.join(", ")}`] : [];
@@ -10530,13 +10775,19 @@ var standards_default = {
       for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
     }
     if (l.kind === "start" && !replay2 && !l.imported) {
-      const w = st.tasks[l.task]?.wave, held = w && !S(st).tasks[l.task]?.recon && !excepted(st, l.task) ? waiting(st, w) : null;
-      if (held) bad2("wave-not-ready", `${w} is paused: ${held.gap.out.join(", and ")}`, held.fix.replace("<task>", l.task));
+      const held = taskWaits(st, l.task);
+      if (held) bad2("wave-not-ready", `${held.who} is paused: ${held.gap.out.join(", and ")}`, held.fix.replace("<task>", l.task));
     }
     if (l.kind === "task" && !replay2) {
       for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, "see ldgr standards");
       if (active(goals).length > 1 && !l.moves?.length && !l.recon && !S(st).waves[l.wave]?.moves.length) soft("no-aim", "a task names the goal it moves", `add ${active(goals).map((g) => `--moves ${g.id}`).join(" or ")}, or ask why the task is here`);
     }
+  },
+  /** A goal filed again while it still stands is the same goal. A reading of one (`--now`, with no measure) is a new measurement. */
+  repeats(st, l) {
+    if (l.kind !== "aim" || l.measure === void 0) return null;
+    const on = onRecordAs(st, l, (x) => !S(st).goals.find((g) => g.id === x.aim).superseded);
+    return on ? { id: on.aim, line: on } : null;
   },
   commit(st, l) {
     const m = S(st), retire = (rows, ids, by) => {
@@ -10578,13 +10829,12 @@ var standards_default = {
       if (!proposed) retire(m.practices, replaces, l.practice);
       m.practices.push({ id: l.practice, text: l.text, check: l.check, area: l.area, basis: l.basis ?? "from this project", from: l.from ?? null, judged: 0, first: 0, broken: [], superseded: false, proposed, replaces, replaced_by: null });
     } else if (l.kind === "approach") m.approach = { text: l.text, tests: l.tests, confidence: l.confidence, unknown: l.unknown ?? [], principles: l.principles ?? [], ts: l.ts, who: l.who };
-    else if (l.kind === "wave") m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], started: false };
+    else if (l.kind === "wave") m.waves[l.wave] = { areas: l.areas ?? [], moves: l.moves ?? [], begun: null };
     else if (l.kind === "task") m.tasks[l.task] = { areas: l.areas ?? [], moves: l.moves ?? [], recon: Boolean(l.recon), judged: false };
     else if (l.kind === "start") {
       m.used[l.task] ??= applying(st, l.task).map((p) => p.id);
       m.built[l.task] = areasOf(st, l.task).map((a) => answer(st, a)?.id ?? null);
-      const w = m.waves[st.tasks[l.task]?.wave];
-      if (w && !m.tasks[l.task]?.recon) w.started = true;
+      if (!m.tasks[l.task]?.recon) begin(st, l.task);
     }
     if (l.kind === "verdict" || l.kind === "drop") {
       const passed = l.kind === "verdict" && l.result === "pass";
@@ -10721,7 +10971,7 @@ var standards_default = {
       out.push(...wrapped("built on", `${a}: ${isTool(d) ? d.pick : "no tool needed"} (${d.id})${isTool(d) && !d.approved ? ", not approved yet" : ""}`), ...wrapped("", `why: ${d.text}`), ...d.over.flatMap((o) => wrapped("", `not ${o.name}: ${o.why}`)));
       if (was && was !== d && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
     });
-    for (const d of settled(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
+    for (const d of settled2(st, t.id)) out.push(...wrapped("decided", `${d.id} ${d.text}`));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
     return out;
   },
@@ -10730,7 +10980,7 @@ var standards_default = {
   /** What a failed verdict may name: the practices the task started with, and those its brief shows now. */
   heldTo: (st, id) => [...S(st).used[id] ?? [], ...applying(st, id).map((p) => p.id)],
   /** The words for work its wave holds back: `go` does not offer it, and its brief sends back to `go`. */
-  waits: (st, t) => t.wave && !S(st).tasks[t.id]?.recon && !excepted(st, t.id) ? waiting(st, t.wave)?.says ?? null : null,
+  waits: (st, t) => taskWaits(st, t.id)?.says ?? null,
   /** A recon in hand is told what its areas still lack, one thing at a time, counting what it has already proposed; nothing once it has it all. */
   lacks(st, t) {
     const m = S(st), id = t.id, from = `--from ${id} --who <you>`, mine2 = (rows) => [...active(rows), ...proposals(rows, id)];
@@ -10756,8 +11006,8 @@ var standards_default = {
     }
     if (l.kind === "decision" && l.pick) {
       const [a] = l.areas, on = moved(st).filter((x) => x.area === a), olds = [...new Set(on.map((x) => toolOf(x.was)))];
-      const told = on.length ? `${olds.map((old) => `${on.filter((x) => toolOf(x.was) === old).map((x) => x.task).join(", ")} started on ${old}`).join(", ")}: their briefs say so. ` : "";
-      return l.pick === "none" ? `Learn. ${a} needs no tool: on record. ${told}Carry on: ${go2}` : `Learn. ${a} is now ${l.pick}. ${told}It waits for the owner's yes, given in their own terminal. Carry on: ${go2}`;
+      const told2 = on.length ? `${olds.map((old) => `${on.filter((x) => toolOf(x.was) === old).map((x) => x.task).join(", ")} started on ${old}`).join(", ")}: their briefs say so. ` : "";
+      return l.pick === "none" ? `Learn. ${a} needs no tool: on record. ${told2}Carry on: ${go2}` : `Learn. ${a} is now ${l.pick}. ${told2}It waits for the owner's yes, given in their own terminal. Carry on: ${go2}`;
     }
     if (l.kind === "decision") return l.areas || l.rule || l.lock ? null : `Learn. No brief will show ${l.decision}: it names no area. To show it, file it again with --area <area>|all --supersedes ${l.decision}`;
     if (l.kind === "start" && t?.recon) {
@@ -10765,19 +11015,19 @@ var standards_default = {
       return `Learn. ldgr brief ${l.task} says what to ask, where to look and how to propose. ${left2.length ? `Close each step (${left2.join(", ")}), then` : "Then"} see what is still missing: ${go2} --who <you>`;
     }
     if (l.kind === "verdict" && t?.recon && l.result === "pass") {
-      const w = st.tasks[l.task].wave, own2 = areasOf(st, l.task), held2 = w && !m.waves[w]?.started ? waiting(st, w) : null, gap = held2?.gap ?? (w && !m.waves[w]?.started ? { out: [] } : missing(st, own2, aimed(st, [])));
+      const w = st.tasks[l.task].wave, own2 = areasOf(st, l.task), held2 = w ? waveWaits(st, w) : null, gap = held2?.gap ?? (w && !m.waves[w]?.begun ? { out: [] } : missing(st, own2, aimed(st, [])));
       if (!gap.out.length) return `Do. What ${l.task} proposed is now held: ldgr standards. The work it was for can start`;
       if (held2 && held2.state !== 4) {
         if (held2.state === 5) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed2(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
         return `Learn. ${l.task} passed. ${held2.says}${held2.state === 2 ? `, in their own terminal. Carry on: ${go2}` : `: ${held2.command ?? go2}`}`;
       }
       if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed2(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
-      return `Learn. ${l.task} passed, but ${held2 ? `${w} is still paused` : "still missing"}: ${gap.out.join(", and ")}. Another recon: ${held2?.command ?? recon(gap.bare.length ? gap.bare : own2, w)}${packs(gap)}`;
+      return `Learn. ${l.task} passed, but ${held2 ? `${held2.who} is still paused` : "still missing"}: ${gap.out.join(", and ")}. Another recon: ${held2?.command ?? recon(gap.bare.length ? gap.bare : own2, w)}${packs(gap)}`;
     }
     if (l.kind !== "wave" && (l.kind !== "task" || t.recon || !l.wave)) return null;
-    const held = waiting(st, l.wave);
+    const held = l.kind === "task" ? taskWaits(st, l.task) : waveWaits(st, l.wave);
     if (!held) return null;
-    return held.state === 4 ? `Learn. ${l.wave} is paused: ${held.gap.out.join(", and ")}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go2}` : `: ${held.command ?? go2}`}`;
+    return held.state === 4 ? `Learn. ${held.who} is paused: ${held.gap.out.join(", and ")}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go2}` : `: ${held.command ?? go2}`}`;
   },
   /** What the lines of `go` that file new work also carry: the goal it moves, once there is more than one to choose from. */
   filed: (st) => active(S(st).goals).length > 1 ? "--moves <goal>" : "",
@@ -10825,12 +11075,12 @@ var standards_default = {
     };
   },
   wave(st, w) {
-    const own2 = touched(st, w.id), held = waiting(st, w.id);
+    const own2 = touched(st, w.id), held = waveWaits(st, w.id);
     return {
       areas: own2,
       moves: aims(st, w.id),
       practices: active(S(st).practices).filter((p) => p.area === "all" || own2.some((a) => sameArea(a, p.area))).map((p) => p.id),
-      gate: held ? "waiting" : S(st).waves[w.id]?.started || w.closed ? "started" : "ready",
+      gate: held?.whole ? "waiting" : S(st).waves[w.id]?.begun || w.closed ? "started" : "ready",
       waits: held?.gap.out ?? []
     };
   },
@@ -10890,6 +11140,12 @@ var knowledge_default = {
     if (!new RegExp(`^${t.prefix}\\d+$`).test(id) || rows.some((r) => r.id === id)) bad2("bad-entry", `${l.kind} id "${id}" is taken or not ${t.prefix}<number>`, "leave the id out");
     for (const old of l.supersedes ?? []) if (!rows.some((r) => r.id === old)) bad2("bad-entry", `no ${l.kind} "${old}" to supersede`, `name an existing ${l.kind} id`);
     if (l.kind === "lesson" && !l.pattern) soft("no-pattern", "a lesson names the pattern it shows, so repeats can be counted", "add --pattern <short-tag>");
+  },
+  /** A lesson typed again while it still stands is the same lesson. */
+  repeats(st, l) {
+    if (l.kind !== "lesson") return null;
+    const on = onRecordAs(st, l, (x) => !st.mod.knowledge.lessons.find((r) => r.id === x.lesson).superseded);
+    return on ? { id: on.lesson, line: on } : null;
   },
   commit(st, l) {
     const t = TYPES[l.kind];
@@ -10990,7 +11246,7 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
       fail(new Violation("rerun", `'${command}' could not run: ${e.message}`, fix));
       return;
     }
-    let out = "", err = "", size3 = 0, over = false, settled3 = false;
+    let out = "", err = "", size3 = 0, over = false, settled4 = false;
     const kill = () => {
       if (!child.pid) return;
       try {
@@ -11006,8 +11262,8 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
     for (const name of Object.keys(SIGNALS)) process.on(name, signalled);
     process.on("exit", kill);
     const finish = (error, value) => {
-      if (settled3) return;
-      settled3 = true;
+      if (settled4) return;
+      settled4 = true;
       clearTimeout(timer);
       kill();
       for (const name of Object.keys(SIGNALS)) process.removeListener(name, signalled);
@@ -11208,7 +11464,7 @@ var claude_code_default = {
 var FILE = "now.json";
 var SURE = ["high", "medium", "low"];
 var SURE_ASKED = `<${SURE.join("|")}>`;
-var NUMBERS = { silent_minutes: 15, every_calls: 10, checkin_minutes: 30, wait_seconds: 540 };
+var NUMBERS = { silent_minutes: SILENT_MINUTES, every_calls: 10, checkin_minutes: 30, wait_seconds: 540 };
 var ADAPTERS = { "claude-code": claude_code_default };
 var STATE = { working: "TASK_STATE_WORKING", input: "TASK_STATE_INPUT_REQUIRED", completed: "TASK_STATE_COMPLETED", failed: "TASK_STATE_FAILED", canceled: "TASK_STATE_CANCELED" };
 var OVER = /* @__PURE__ */ new Set([STATE.completed, STATE.failed, STATE.canceled]);
@@ -11227,6 +11483,9 @@ var alive = (pid) => {
   }
 };
 var same2 = (a, b) => normWho(a) === normWho(b);
+var forOwner = (type) => type === "decision";
+var namesOwner = (st, who) => ["owner", st.owner?.who].some((name) => name && same2(name, who));
+var unsigned = (st, t, answer2) => answer2.signed ? "" : answerMark(st, t.blockType);
 var minutes = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 6e4);
 var since = (at, now) => Math.max(0, minutes(at, now));
 var print = (s) => createHash3("sha256").update(String(s)).digest("hex").slice(0, 16);
@@ -11319,16 +11578,20 @@ function prune(agents, at) {
 var ask2 = (id, types, who) => `ldgr block ${id} "the exact question, max 15 words" --wait --who ${shellWord(who)} --type <${types.join("|")}>`;
 var SLOTS = ["your answer", "the answer, max 15 words"];
 var answerWith = (id) => `ldgr answer ${id} "${SLOTS[1]}" --who <you>`;
+var ownerTypes = (id) => `${RUN} answer ${id} "${SLOTS[0]}" --who owner`;
 var stepWith = (m) => `ldgr step ${m.task} ${m.step + 1} --sure ${SURE_ASKED} --who ${shellWord(m.who)}`;
 var checkIn = (m, late2, types) => `no step of ${m.task} has finished for ${late2} minutes.${m.step < m.steps ? ` When step ${m.step + 1} is finished, say how sure you are: ${stepWith(m)}.` : ""} If the plan is not working, ask one question and wait: ${ask2(m.task, types, m.who)}`;
+function started(commands3, output) {
+  const asked = commands3.filter(([verb]) => verb === "start").map(([, task]) => task);
+  return [...String(output ?? "").matchAll(/^(?:([TB]\d+) start recorded|already recorded as ([TB]\d+))/gm)].map((x) => x[1] ?? x[2]).filter((task) => asked.includes(task));
+}
 function hear(tools2, adapter, input, env) {
   const ev = adapter.read(input, env);
   if (!ev) return null;
   const at = (/* @__PURE__ */ new Date()).toISOString(), helper = ev.helper ?? null;
   const wait = ev.kind === "before" && WAITS.test(ev.command) ? Math.min(adapter.callMs ?? Infinity, (numbers(tools2.rules()).wait_seconds + 60) * 1e3) : null;
   const seen = parse2(tools2.kept(FILE));
-  const commands3 = typed(ev.command), asked = commands3.filter(([verb]) => verb === "start").map(([, task]) => task);
-  const starts = ev.kind === "after" ? [...String(ev.output ?? "").matchAll(/^([TB]\d+) start recorded/gm)].map((x) => x[1]).filter((task) => asked.includes(task)) : [];
+  const commands3 = typed(ev.command), starts = ev.kind === "after" ? started(commands3, ev.output) : [];
   const bound = (e) => facts(e).session === ev.session && (ev.kind === "ended" || (facts(e).helper ?? null) === helper);
   const helpers = Object.values(seen).filter((e) => facts(e).session === ev.session && facts(e).helper).map((e) => facts(e).helper);
   if (!starts.length && !Object.values(seen).some(bound)) return adapter.reply(ev.event, { timeoutMs: wait, input });
@@ -11416,7 +11679,7 @@ function agentsNow(st, now = (/* @__PURE__ */ new Date()).toISOString()) {
       sure: m.sure ?? null,
       stepAt: m.stepAt,
       question: state === "asking" ? t.blockedBy : null,
-      answer: state === "answered" ? { ...q.answer, ...answerMark(st, t.blockType) ? { signed: false } : {} } : null,
+      answer: state === "answered" ? { ...q.answer, ...unsigned(st, t, q.answer) ? { signed: false } : {} } : null,
       program: m.program ?? null,
       started: m.started,
       heard: e.status.timestamp,
@@ -11427,6 +11690,12 @@ function agentsNow(st, now = (/* @__PURE__ */ new Date()).toISOString()) {
       facts: m.facts ?? {}
     }];
   });
+}
+function holderRuns(st, t) {
+  const e = mine(parse2(st.files?.[FILE]), t.id, t.who), m = e && facts(e);
+  if (!m) return void 0;
+  if (gone(m)) return false;
+  return m.pid ? true : void 0;
 }
 function tell(tasks, l, n) {
   const task = tasks.get(l.task) ?? { by: /* @__PURE__ */ new Map() }, who = normWho(l.who), own2 = task.by.get(who) ?? {};
@@ -11464,8 +11733,8 @@ function hand(record2, t, e, now) {
   };
 }
 function hands(st, record2, now) {
-  const heard = new Map(Object.values(parse2(st.files?.[FILE])).filter((e) => same2(facts(e).who, st.tasks[facts(e).task]?.who)).map((e) => [facts(e).task, e]));
-  return new Map(Object.values(st.tasks).filter((t) => t.status === "in_progress").map((t) => [t.id, hand(record2, t, heard.get(t.id), now)]));
+  const heard2 = new Map(Object.values(parse2(st.files?.[FILE])).filter((e) => same2(facts(e).who, st.tasks[facts(e).task]?.who)).map((e) => [facts(e).task, e]));
+  return new Map(Object.values(st.tasks).filter((t) => t.status === "in_progress").map((t) => [t.id, hand(record2, t, heard2.get(t.id), now)]));
 }
 function running(st, { now }) {
   const limit = numbers(rulesOf(st)).silent_minutes;
@@ -11516,7 +11785,7 @@ function loose(st, { now }) {
 }
 async function waitFor(tools2, { id, who }) {
   const from = Date.now(), name = shellWord(who);
-  console.log(`waiting for an answer. Whoever knows it types: ${answerWith(id)}`);
+  console.log(forOwner(tools2.load().st.tasks[id]?.blockType) ? `${id} waits for the owner, who types: ${ownerTypes(id)}` : `waiting for an answer. Whoever knows it types: ${answerWith(id)}`);
   const limit = numbers(tools2.rules()).wait_seconds * 1e3;
   const pid = () => {
     const e = mine(parse2(tools2.kept(FILE)), id, who);
@@ -11528,7 +11797,7 @@ async function waitFor(tools2, { id, who }) {
     if (chain.ok) {
       const t = st.tasks[id], q = st.mod.reports.asked[id];
       if (q?.answer) {
-        console.log(`answered by ${q.answer.who}${answerMark(st, t.blockType)}: ${q.answer.text}
+        console.log(`answered by ${q.answer.who}${unsigned(st, t, q.answer)}: ${q.answer.text}
 next: Do. Go on with it: ldgr start ${id} --who ${name}`);
         return 0;
       }
@@ -11559,6 +11828,31 @@ next: Learn. Take other work: ${chain.ok ? goOf(st) : "ldgr go"}
     }
   }
 }
+function checkStart2(st, l, bad2) {
+  const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
+  if (l.imported || t?.status !== "blocked" || !q || q.answer) return;
+  bad2("unanswered", `${t.id} waits for ${forOwner(t.blockType) ? "the owner" : "an answer"}`, `take other work: ${goOf(st)}`);
+}
+function checkOverrule(st, l, q, bad2) {
+  const had = `${l.task} is already answered by ${q.answer.who}`;
+  if (!st.owner) bad2("bad-answer", `${had}, and with no owner key nobody can overrule it`, `the owner sets one, once, in their own terminal: ${RUN} key`);
+  if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ldgr start ${l.task} --who ${shellWord(q.who)}`);
+}
+function checkReply(st, l, bad2) {
+  const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
+  if (!t) bad2("unknown-task", `no task "${l.task ?? ""}"`, 'name the task whose question you answer: ldgr answer T1 "..."');
+  if (t.status !== "blocked" || !q) bad2("bad-answer", `${t.id} is not waiting for an answer`, "ldgr go says what is");
+  if (q.answer) checkOverrule(st, l, q, bad2);
+  if (SLOTS.some((s) => same2(s, l.text))) bad2("bad-answer", `"${l.text}" only shows where the answer goes`, `put your own answer in its place: ldgr answer ${t.id} "..." --who ${shellWord(l.who)}`);
+  if (normWho(l.who) === "agent") bad2("bad-answer", "an answer says who gave it", `ldgr answer ${t.id} "..." --who <your name>`);
+  if (same2(l.who, q.who)) bad2("bad-answer", `${q.who} asked it, so the answer comes from someone else`, `ldgr answer ${t.id} "..." --who <whoever answers>`);
+}
+function afterAsking(st, { task: id, type, who }) {
+  const [waits2, answers2] = forOwner(type) ? [`${id} waits for the owner. `, `The owner types: ${ownerTypes(id)}`] : ["", `Whoever knows the answer types: ${answerWith(id)}`];
+  return `Learn. ${waits2}Take other work: ${goOf(st)}
+      ${answers2}
+      Or wait here for it: ldgr block ${id} --wait --who ${shellWord(who)}`;
+}
 var reports_default = {
   id: "reports",
   on: { runs: ["agents"] },
@@ -11571,19 +11865,18 @@ var reports_default = {
   check(st, l, { bad: bad2, replay: replay2 }) {
     if (replay2) return;
     if (l.kind === "step" && l.sure !== void 0 && !SURE.includes(l.sure)) bad2("bad-sure", `"${l.sure}" is not how sure you are`, `use one of: ${SURE.join(", ")}`);
-    if (l.kind !== "reply") return;
-    const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
-    if (!t) bad2("unknown-task", `no task "${l.task ?? ""}"`, 'name the task whose question you answer: ldgr answer T1 "..."');
-    if (t.status !== "blocked" || !q) bad2("bad-answer", `${t.id} is not waiting for an answer`, "ldgr go says what is");
-    if (q.answer) bad2("bad-answer", `${t.id} is already answered by ${q.answer.who}`, `whoever asked goes on: ldgr start ${t.id} --who ${shellWord(q.who)}`);
-    if (SLOTS.some((s) => same2(s, l.text))) bad2("bad-answer", `"${l.text}" only shows where the answer goes`, `put your own answer in its place: ldgr answer ${t.id} "..." --who ${shellWord(l.who)}`);
-    if (normWho(l.who) === "agent") bad2("bad-answer", "an answer says who gave it", `ldgr answer ${t.id} "..." --who <your name>`);
-    if (same2(l.who, q.who)) bad2("bad-answer", `${q.who} asked it, so the answer comes from someone else`, `ldgr answer ${t.id} "..." --who <whoever answers>`);
+    if (l.kind === "start") checkStart2(st, l, bad2);
+    if (l.kind === "reply") checkReply(st, l, bad2);
+  },
+  // An answer in place of another is the owner's: no agent's word takes the place of one already given.
+  needsOwner(st, l) {
+    const had = l.kind === "reply" && st.mod.reports.asked[l.task]?.answer;
+    return had ? `replace the answer of ${had.who} on ${l.task}` : null;
   },
   commit(st, l) {
     const { asked } = st.mod.reports;
     if (l.kind === "block") asked[l.task] = { who: l.who, answer: null };
-    else if (l.kind === "reply" && asked[l.task]) asked[l.task].answer = { who: l.who, text: l.text, ts: l.ts };
+    else if (l.kind === "reply" && asked[l.task]) asked[l.task].answer = { who: l.who, text: l.text, ts: l.ts, ...l.sig ? { signed: true } : {} };
     else if (["start", "done", "verdict", "drop"].includes(l.kind)) delete asked[l.task];
   },
   answered: (st, t) => t.status === "blocked" ? st.mod.reports.asked[t.id]?.answer ?? null : null,
@@ -11629,12 +11922,12 @@ var reports_default = {
     }
   },
   written(tools2, st, lines) {
-    const told = lines.filter((l) => SPOKEN.includes(l.kind) && (l.task || l.kind === "handoff"));
-    if (!told.length) return;
+    const told2 = lines.filter((l) => SPOKEN.includes(l.kind) && (l.task || l.kind === "handoff"));
+    if (!told2.length) return;
     tools2.keep(FILE, (text2) => {
       const agents = parse2(text2), at = (/* @__PURE__ */ new Date()).toISOString();
       prune(agents, at);
-      for (const l of told) note(agents, st, l, at);
+      for (const l of told2) note(agents, st, l, at);
       return write(agents);
     }, { waitMs: 1e4 });
   },
@@ -11642,9 +11935,7 @@ var reports_default = {
   next(st, line) {
     const id = line.task;
     if (line.kind === "step" && line.sure === "low") return `Do. You are not sure, so ask one question and wait: ${ask2(id, blockTypes(st.contract), line.who)}`;
-    if (line.kind === "block") return `Learn. Take other work: ${goOf(st)}
-      Whoever knows the answer types: ${answerWith(id)}
-      Or wait here for it: ldgr block ${id} --wait --who ${shellWord(line.who)}`;
+    if (line.kind === "block") return afterAsking(st, line);
     const q = line.kind === "reply" && st.mod.reports.asked[id];
     return q ? `Do. ${q.who} goes on: ldgr start ${id} --who ${shellWord(q.who)}` : null;
   },
@@ -11652,21 +11943,22 @@ var reports_default = {
   // A decision is the owner's to make, so an agent with a name is not offered it.
   moves(st, who) {
     const open2 = (x) => x.status === "blocked" && st.mod.reports.asked[x.id] && !st.mod.reports.asked[x.id].answer;
-    const theirs = (x) => who && (same2(st.mod.reports.asked[x.id].who, who) || x.blockType === "decision" && !same2(who, "owner"));
+    const theirs = (x) => who && (same2(st.mod.reports.asked[x.id].who, who) || forOwner(x.blockType) && !same2(who, "owner"));
     const t = Object.values(st.tasks).find((x) => open2(x) && !theirs(x));
     return t ? [[`You can answer the question on ${t.id}`, answerWith(t.id)]] : [];
   },
   brief(st, t) {
     if (t.status !== "blocked" || !st.mod.reports.asked[t.id]) return [];
     const { answer: answer2 } = st.mod.reports.asked[t.id];
-    return wrapped("answer", answer2 ? `by ${answer2.who}${answerMark(st, t.blockType)}: ${answer2.text}` : `none yet: ${answerWith(t.id)}`);
+    if (answer2) return wrapped("answer", `by ${answer2.who}${unsigned(st, t, answer2)}: ${answer2.text}`);
+    return forOwner(t.blockType) ? [...wrapped("answer", `none yet: ${t.id} waits for the owner`), `         ${ownerTypes(t.id)}`] : wrapped("answer", `none yet: ${answerWith(t.id)}`);
   },
   task: (st, t) => {
     const a = t.status === "blocked" && st.mod.reports.asked[t.id]?.answer;
-    return a ? { detail: `answered by ${a.who}${answerMark(st, t.blockType)}: ${a.text}` } : {};
+    return a ? { detail: `answered by ${a.who}${unsigned(st, t, a)}: ${a.text}` } : {};
   },
   /** Said by go beside a question that waits, so that whoever reads it can pass it to the owner as it is. */
-  toAnswer: (st, id) => st.tasks[id]?.status === "blocked" && st.mod.reports.asked[id] && !st.mod.reports.asked[id].answer ? `the owner answers: ${RUN} answer ${id} "your answer" --who owner` : null,
+  toAnswer: (st, id) => st.tasks[id]?.status === "blocked" && st.mod.reports.asked[id] && !st.mod.reports.asked[id].answer ? `the owner answers: ${ownerTypes(id)}` : null,
   // What no hook can say to a program without them: its own agent, long without a step, is told in `go`.
   go(st, { now, who }) {
     const own2 = who && agentsNow(st, now).find((a) => same2(a.who, who) && ["working", "unsure"].includes(a.state));
@@ -11675,10 +11967,11 @@ var reports_default = {
   },
   attention(st, { now }) {
     const agents = agentsNow(st, now);
-    const waiting2 = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${answerMark(st, t.blockType)})`, href: `#/task/${t.id}`, id: t.id }));
-    return [...waiting2, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task }] : [])];
+    const waiting = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
+    return [...waiting, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task }] : [])];
   },
   view: (st, { now }) => ({ agents: agentsNow(st, now) }),
+  alive: holderRuns,
   running,
   loose
 };
@@ -11792,7 +12085,7 @@ var same3 = (a, b) => normWho(a) === normWho(b);
 var isOpen = (t) => !["passed", "dropped"].includes(t.status);
 var setAside2 = (t) => t.status === "failed" && !t.pendingRetry && t.unexplained === 0;
 var fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ["step", "done", "verdict", "drop"].includes(l.kind)));
-var toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter(setAside2)].filter((t) => !stuck(st, t.id));
+var toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside2(t) && !unmet(st, t).length)].filter((t) => !stuck(st, t.id));
 var part = (rank, head, rows, name = head) => rows.length || head ? [{ rank, head, rows, name }] : [];
 var size2 = (line) => line.length + 1;
 var MORE = 16;
@@ -11939,14 +12232,15 @@ function stoppedRows(st) {
   const rows = [...handoffRows(st), ...work.map((l) => `  ${l.ts.slice(0, 10)} ${l.who}: ${cut(l.task && !String(l.text).startsWith(l.task) ? `${l.task} ${l.text}` : l.text, 90)}`)];
   return rows.length ? rows : ["  no work recorded yet"];
 }
+var stageOf = (st) => st.on.map((m) => m.stage?.(st)).find(Boolean);
 function stagePart(st, rank) {
-  const at = st.on.map((m) => m.stage?.(st)).find(Boolean);
+  const at = stageOf(st);
   return part(rank, at ? "Stage" : null, at ? [`  ${at.name}: ${cut(at.why, 90)}`] : [], "Stage");
 }
 var commandRows = (list2) => list2.map(([when, type]) => `  ${when}: ${type}`);
 var commands = (rank, list2) => part(rank, list2.length ? "Next" : null, commandRows(list2), "Next");
 var under = (rank, head, rows) => part(rank, rows.length ? head : null, rows, head);
-var stateOf = (st, t) => answered(st, t) ? ANSWERED : heldBy(st, t) ? "waiting" : shown(st, t).replace("_", " ");
+var stateOf = (st, t) => answered(st, t) ? ANSWERED : stateNow(st, t).replace("_", " ");
 var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}`;
 function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
@@ -12001,17 +12295,38 @@ function handParts(st, ctx, f, held, asked) {
     ...part(6, null, commandRows(others), "Next")
   ];
 }
+function span(minutes2) {
+  const [size3, unit] = minutes2 >= 1440 ? [1440, "day"] : minutes2 >= 120 ? [60, "hour"] : [1, "min"];
+  const n = Math.floor(minutes2 / size3);
+  return `${n} ${unit}${n > 1 && unit !== "min" ? "s" : ""}`;
+}
+function idleRow(st, t, running2) {
+  const quiet = running2.find((a) => a.task === t.id && a.state === "silent");
+  return `${openRow(st, t)}${quiet ? ` · ${quiet.who}, silent ${span(quiet.quiet)}` : ""}`;
+}
+function emptyRows(st) {
+  if (!tasksOf(st).length) return ["  nothing is filed yet"];
+  if (tasksOf(st).some(isOpen)) return [];
+  const step = idleStep(st);
+  return step.some((row) => row.startsWith("  nothing is open")) ? step : ["  nothing is open", ...step];
+}
+function wholeParts(st) {
+  const tasks = tasksOf(st), shown2 = tasks.length && (!tasks.some(isOpen) || stageOf(st)?.name === "locked");
+  return [...under(0.5, "Next step", emptyRows(st)), ...shown2 ? stagePart(st, 0.7) : []];
+}
 function idleParts(st, ctx, f, asked) {
-  const { reports = [], runs = [], ...others } = saidBy(st, ctx);
+  const { standards = [], reports = [], runs = [], ...others } = saidBy(st, ctx);
   const h = st.mod.sessions.handoff, mine2 = new Set(asked.map((t) => t.id));
-  const waiting2 = tasksOf(st).filter((t) => t.status === "blocked" && !answered(st, t) && !mine2.has(t.id));
-  const forOwner = (t) => !AGENTS_CLEAR.includes(t.blockType);
+  const waiting = tasksOf(st).filter((t) => t.status === "blocked" && !answered(st, t) && !mine2.has(t.id));
+  const forOwner2 = (t) => !AGENTS_CLEAR.includes(t.blockType);
   return [
+    ...wholeParts(st),
+    ...sections(1, standards),
     ...under(1, "Yours, asked", asked.map((x) => ownAsked(st, x))),
     ...sections(2, reports),
-    ...under(5, "Needs the owner", waiting2.filter(forOwner).map((t) => questionRow(st, t, f.loose))),
-    ...under(4, "Stuck", waiting2.filter((t) => !forOwner(t)).map((t) => questionRow(st, t, f.loose))),
-    ...under(6, "Open tasks", tasksOf(st).filter((t) => isOpen(t) && !waiting2.includes(t)).map((t) => openRow(st, t))),
+    ...under(5, "Needs the owner", waiting.filter(forOwner2).map((t) => questionRow(st, t, f.loose))),
+    ...under(4, "Stuck", waiting.filter((t) => !forOwner2(t)).map((t) => questionRow(st, t, f.loose))),
+    ...under(6, "Open tasks", tasksOf(st).filter((t) => isOpen(t) && !waiting.includes(t)).map((t) => idleRow(st, t, f.running))),
     ...sections(7, runs),
     ...under(8, "Where we stopped", fresh(st, h) ? handoffRows(st, 60) : []),
     ...sections(9, Object.values(others).flat()),
@@ -12084,6 +12399,12 @@ var sessions_default = {
     if (l.kind !== "handoff") return;
     for (const f of ["did", "next"]) if (typeof l[f] !== "string" || !l[f].trim()) bad2("bad-handoff", `a handoff says what was done and what comes next; "${f}" is missing`, 'ldgr handoff [T1] --did "..." --next "..."');
     if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
+  },
+  /** A handoff typed again, with nothing else written by its writer since, is the one on record. */
+  repeats(st, l) {
+    if (l.kind !== "handoff") return null;
+    const last = [...st.lines.values()].findLast((x) => x.kind !== "warning" && same3(x.who, l.who));
+    return last && alike(l, last) ? { id: last.id, line: last } : null;
   },
   commit(st, l) {
     if (l.kind !== "handoff") return;
@@ -12219,7 +12540,7 @@ var FIGURES = [
   { id: "uncosted", says: "Finished tasks with no recorded cost.", of: (st) => uncosted(st) }
 ];
 var SHARE = { id: "used", says: "What a wave has spent, as a share of its budget." };
-var settled2 = (st, l) => {
+var settled3 = (st, l) => {
   const open2 = () => Object.values(S2(st).plans).filter((p) => p.open);
   if (l.kind === "cost") return open2().filter((p) => p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task));
   return l.kind === "done" && l.usd !== void 0 ? open2().filter((p) => p.task === l.task && !p.run) : [];
@@ -12266,7 +12587,7 @@ function checkPlan(st, l, bad2) {
 }
 function warnCost(st, l, soft) {
   const o = origin(st, l);
-  const gone2 = new Set(settled2(st, l).map((p) => p.id));
+  const gone2 = new Set(settled3(st, l).map((p) => p.id));
   const after = (keep2) => round(spent(st, keep2) + reserved(st, (p) => !gone2.has(p.id) && keep2(p)) + l.usd);
   const over = (rule, what, keep2, limit, fix) => {
     if (limit != null && after(keep2) > limit + EPS) soft(rule, `${what}: ${usd(after(keep2))} spent and reserved is over ${usd(limit)}`, fix);
@@ -12345,7 +12666,7 @@ var spend_default = {
     }
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
-    const releases = settled2(st, l);
+    const releases = settled3(st, l);
     const tokens = (l.kind === "cost" || l.kind === "done") && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
     if (isAmount(paid) || tokens !== null) {
       m.rows.push({ usd: isAmount(paid) ? paid : null, tokens, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task, model: l.model ?? null, price: l.price ?? null });
@@ -12843,11 +13164,11 @@ function load(project, { config = readConfig(project) } = {}) {
   }
   if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
   const state = failure ? empty(opts) : st;
-  state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
+  state.files = Object.fromEntries(kept2().map((n) => [n, readKept(project, n)]));
   const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : "", error: failure?.error ?? null, fix: failure?.fix ?? null };
   return { st: state, chain, config, contract: terms, buf: snap.buf };
 }
-var kept = () => modules_default.flatMap((m) => m.files ?? []);
+var kept2 = () => modules_default.flatMap((m) => m.files ?? []);
 var lockFor = (name) => name.replace(/\.\w+$/, ".lock");
 var readKept = (project, name) => {
   try {
@@ -12870,7 +13191,7 @@ function keep(project, name, change, { waitMs = 500 } = {}) {
     return false;
   }
 }
-var ignoredKept = () => kept().flatMap((n) => [n, `${lockFor(n)}*`]);
+var ignoredKept = () => kept2().flatMap((n) => [n, `${lockFor(n)}*`]);
 function ignoreKept(project) {
   const file = join3(project.dir, ".gitignore"), now = readKept(project, ".gitignore") ?? "";
   const missing2 = ignoredKept().filter((l) => !now.split(/\r?\n/).includes(l));
@@ -12976,7 +13297,36 @@ function unsignedContract(project, st) {
   const [changed2] = differences(v, record2.files);
   return changed2 ? { why: `the contract in use was not released by the owner: ${changed2}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
 }
-function appendHeld(project, lines, { who }) {
+var FILE_PROOF = /* @__PURE__ */ new Set(["test", "file", "path"]);
+function citedPaths(ref) {
+  const cuts = ref.split("#").map((_, i, parts3) => parts3.slice(0, parts3.length - i).join("#"));
+  return cuts.flatMap((path) => [path, path.replace(/(:\d+(-\d+)?)+$/, "")]).filter(Boolean);
+}
+function checkProof(project, l) {
+  for (const { type, ref } of l.imported ? [] : l.evidence ?? []) {
+    if (!FILE_PROOF.has(type)) continue;
+    const paths = citedPaths(String(ref)).map((path) => resolve2(project.root, path));
+    if (!paths.some((path) => existsSync3(path))) throw new Violation("proof-missing", `${type}:${ref} is not there: looked for ${paths.at(-1)}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
+  }
+}
+function judged(project, st, raw, said) {
+  const l = JSON.parse(raw);
+  let r = null, unsigned2 = null;
+  try {
+    r = apply(st, l);
+  } catch (e) {
+    if (!(e instanceof Violation && ["needs-owner", "no-key"].includes(e.rule))) throw e;
+    unsigned2 = new NeedsOwner(said, st.owner?.key ?? null);
+  }
+  checkProof(project, l);
+  if (unsigned2) throw unsigned2;
+  return r;
+}
+function alreadyThere(st, l, ts) {
+  const had = repeatOf(st, l);
+  return had && { id: had.id, line: had.line ?? { ...l, ts } };
+}
+function appendHeld(project, lines, { who, once }) {
   const { st, chain, buf } = load(project);
   if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
   const raws = [], done = [], warnings = [];
@@ -12988,20 +13338,20 @@ function appendHeld(project, lines, { who }) {
       l.sig = { key: l.kind === "key" ? st.owner?.key.key ?? l.key : st.owner.key.key, value: owner2.sign(signedBytes(st.owner?.project ?? l.project, l)) };
     }
     const raw = JSON.stringify(l);
-    let r;
-    try {
-      r = apply(st, JSON.parse(raw));
-    } catch (e) {
-      if (e instanceof Violation && ["needs-owner", "no-key"].includes(e.rule)) throw new NeedsOwner(said, st.owner?.key ?? null);
-      throw e;
-    }
+    const r = judged(project, st, raw, said);
     raws.push(raw);
     return r;
   };
+  const repeated = [];
   try {
     const made = typeof lines === "function" ? lines(st) : lines;
     for (const l of [made].flat()) {
       const ts = l.ts ?? (/* @__PURE__ */ new Date()).toISOString();
+      const had = once && alreadyThere(st, l, ts);
+      if (had) {
+        repeated.push(had);
+        continue;
+      }
       const r = add({ ...l, ts });
       done.push(r.line);
       for (const w of r.warnings) {
@@ -13015,7 +13365,10 @@ function appendHeld(project, lines, { who }) {
   }
   const unreleased = st.owner && raws.length ? unsignedContract(project, st) : null;
   if (unreleased) return { ok: false, ...unreleased };
-  let size3 = buf.length;
+  writeLines(project, st, raws, buf.length);
+  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, repeated, st };
+}
+function writeLines(project, st, raws, size3) {
   raws.forEach((raw, i) => {
     const after = size3 + Buffer.byteLength(raw) + 1;
     const pin = `${pinText(st.n - raws.length + i + 1, hashOf(raw), after)}
@@ -13035,10 +13388,9 @@ function appendHeld(project, lines, { who }) {
     size3 = after;
   });
   if (raws.length) remove(project.next);
-  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, st };
 }
-function append(project, lines, { who = "ldgr" } = {}) {
-  return withLock(project.lock, () => appendHeld(project, lines, { who }));
+function append(project, lines, { who = "ldgr", once = false } = {}) {
+  return withLock(project.lock, () => appendHeld(project, lines, { who, once }));
 }
 function reconfigure(project, fn, { who = "agent" } = {}) {
   return withLock(project.lock, () => {
@@ -13138,9 +13490,9 @@ function secretAsker() {
     keys.on("data", take2);
     keys.resume();
     if (early) {
-      const kept2 = early;
+      const kept3 = early;
       early = "";
-      take2(kept2);
+      take2(kept3);
     }
   });
 }
@@ -13154,7 +13506,7 @@ function reader(st) {
   const asked = /* @__PURE__ */ new Map(), marks = /* @__PURE__ */ new Map();
   for (const l of st.lines.values()) {
     if (l.kind === "block") asked.set(l.task, l.type);
-    else if (l.kind === "reply") marks.set(l.id, answerMark(st, asked.get(l.task)));
+    else if (l.kind === "reply") marks.set(l.id, l.sig ? "" : answerMark(st, asked.get(l.task)));
   }
   return (l) => `${textOf(l)}${marks.get(l.id) ?? ""}`;
 }
@@ -13167,7 +13519,7 @@ function taskViews(st, now, read2) {
     histories.get(l.task).push({ ts: l.ts, kind: l.kind, who: l.who, text: read2(l), evidence: l.evidence ?? [] });
   }
   return Object.values(st.tasks).map((t) => {
-    const told = answered(st, t), status = told ? "answered" : shown(st, t);
+    const told2 = answered(st, t), status = told2 ? "answered" : stateNow(st, t);
     const { tone, label, detail } = say(st, t, late2);
     return merged(st, "task", {
       id: t.id,
@@ -13379,7 +13731,7 @@ function signature(project) {
       seen.push(`${file}:none`);
     }
   };
-  [project.config, project.ledger, project.head, join4(project.dir, "contract"), ...kept().map((n) => join4(project.dir, n))].forEach(add);
+  [project.config, project.ledger, project.head, join4(project.dir, "contract"), ...kept2().map((n) => join4(project.dir, n))].forEach(add);
   return createHash6("sha256").update(seen.join("\n")).digest("hex").slice(0, 16);
 }
 function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = CONSOLE, dev = null } = {}) {
@@ -13811,7 +14163,7 @@ function upgrade(project) {
   const file = join6(project.dir, "ldgr.mjs");
   if (resolve3(TOOL) === resolve3(file)) throw new Refused("this is the project's own copy of the tool", `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
   const text2 = theTool();
-  const told = readText(join6(project.root, AGENTS)), agents = told === null || told.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:
+  const told2 = readText(join6(project.root, AGENTS)), agents = told2 === null || told2.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:
   ${POINTER}`];
   const parts3 = offered2(readConfig(project));
   return withLock(project.lock, () => {
@@ -14253,6 +14605,13 @@ function replayed(project) {
   if (!l.chain.ok) throw new Refused(l.chain.error, l.chain.fix);
   return l;
 }
+function outcome(r, def) {
+  const [again] = r.repeated;
+  if (again) return { l: again.line, told: [again.line].filter((x) => x.kind === "start"), head: `already recorded as ${again.id}` };
+  const l = r.lines[0];
+  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  return { l, told: r.lines, head: `${about ? `${about} ` : ""}${def.says ?? (l.kind === "aim" ? "goal" : l.kind)} recorded (${r.ids.join(", ")})` };
+}
 async function writeLine(project, config, verb, def, extensions, { flag, words: words2, cut: cut2 }, moduleVerb) {
   const flags2 = [...def.flags ?? [], "--who", ...moduleVerb ? [] : ["--evidence", ...extensions.flatMap((e) => e.flags)]];
   onlyFlags(flag, flags2, verb);
@@ -14280,14 +14639,13 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
     const line = def.line(args);
     for (const e of extensions) Object.assign(line, e.line?.(args));
     return { ...line, ...extra };
-  }, { who });
+  }, { who, once: true });
   if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
-  const l = r.lines[0];
-  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-  console.log(`${about ? `${about} ` : ""}${def.says ?? (l.kind === "aim" ? "goal" : l.kind)} recorded (${r.ids.join(", ")})`);
+  const { l, told: told2, head } = outcome(r, def);
+  console.log(head);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
   for (const m of modules_default.filter((x) => config.modules.includes(x.id))) try {
-    m.written?.(tools(project), r.st, r.lines);
+    m.written?.(tools(project), r.st, told2);
   } catch (e) {
     if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
   }
@@ -14450,8 +14808,8 @@ async function main(argv2) {
       if (altered.length) return 1;
       console.log(`ledger replays: ${chain.lines} lines, ${Object.keys(st.tasks).length} tasks, ${st.warnings.length} warnings; head pin holds; contract intact`);
       if (st.owner) {
-        const unsigned = st.approvals.filter((a) => a.row?.signed === false).length;
-        console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned ? `; ${unsigned} approval${unsigned === 1 ? " from before it is" : "s from before it are"} not signed` : ""}`);
+        const unsigned2 = st.approvals.filter((a) => a.row?.signed === false).length;
+        console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned2 ? `; ${unsigned2} approval${unsigned2 === 1 ? " from before it is" : "s from before it are"} not signed` : ""}`);
       }
       return 0;
     }
@@ -14466,10 +14824,10 @@ async function main(argv2) {
     case "ready": {
       onlyFlags(flag, [], cmd);
       const { st } = replayed(project);
-      const list2 = ready(st), told = Object.values(st.tasks).filter((t) => answered(st, t));
-      for (const t of told) console.log(`${t.id}  ${ANSWERED}  ${t.title}`);
+      const list2 = ready(st), told2 = Object.values(st.tasks).filter((t) => answered(st, t));
+      for (const t of told2) console.log(`${t.id}  ${ANSWERED}  ${t.title}`);
       for (const t of list2) console.log(`${t.task}  ${t.capability ?? "-"}  ${t.title}`);
-      if (!list2.length && !told.length) console.log("nothing is ready");
+      if (!list2.length && !told2.length) console.log("nothing is ready");
       const due2 = readyToEnforce(st);
       if (due2.length) console.log(`rules ready to enforce, if the owner approves: ${due2.map((r) => `${r.rule} (${r.runs} runs)`).join(", ")}`);
       return 0;

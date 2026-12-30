@@ -3,8 +3,8 @@
 // `setup` brings the project to its starting state with real commands. `<work T2 0>` means: write the code of T2's first try.
 const J = (...l) => l.join('\n') + '\n';
 const t = (id, title, accept, ...more) => ['pam', 'task', id, title, '--accept', accept, ...more];
-const doing = (id, who, k = 0) => [[who, 'start', id], `<work ${id} ${k}>`, [who, 'done', id, '--evidence', `test:${id}.test.mjs`]];
-const verdict = (id, who, result) => [who, 'verdict', id, '--result', result, '--evidence', `test:${id}.check.mjs`];
+const doing = (id, who, k = 0) => [[who, 'start', id], `<work ${id} ${k}>`, [who, 'done', id, '--evidence', `test:test/${id}.test.mjs`]];
+const verdict = (id, who, result) => [who, 'verdict', id, '--result', result, '--evidence', `test:test/${id}.check.mjs`];
 const goal = (text, measure, target) => ['pam', 'goal', text, '--measure', measure, '--target', target];
 
 const low = { id: 'low', name: 'tip-page', about: 'web page that splits a bill', state: 'just started', team: ['ana', 'ben'],

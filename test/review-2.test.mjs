@@ -56,7 +56,7 @@ test('4: an area is a plain word in every command printed, however it was typed,
 test('5: two recons that propose the same thing leave one of it', (t) => {
   const p = project(t);
   p.ok('practice', 'Round often', '--check', 'c', '--area', 'money');
-  for (const id of ['T1', 'T2']) { recon(p); p.ok('start', id, '--who', 'ana'); practice(p, 'Round once', id, '--supersedes', 'S1'); p.ok('goal', 'Never lose a cent', '--measure', 'm', '--target', '0', '--from', id); done(p, id); }
+  for (const id of ['T1', 'T2']) { recon(p, 'money', '--why', `the look of ${id}`); p.ok('start', id, '--who', 'ana'); practice(p, 'Round once', id, '--supersedes', 'S1'); p.ok('goal', 'Never lose a cent', '--measure', 'm', '--target', '0', '--from', id); done(p, id); }
   p.ok(...pass(p, 'T1')); p.ok(...pass(p, 'T2'));
   assert.deepEqual(held(p), ['Round once']);
   assert.equal(see(p).goals.filter((g) => !g.superseded && !g.proposed).length, 1);

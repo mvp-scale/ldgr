@@ -184,6 +184,16 @@ function replayed(project) {
   return l;
 }
 
+/** What to say of a line: that it is recorded, or under which id it already was and nothing is written. A start typed again is still
+ *  told to the modules, so an agent cleared and starting again is followed where it now is. */
+function outcome(r, def) {
+  const [again] = r.repeated;
+  if (again) return { l: again.line, told: [again.line].filter((x) => x.kind === 'start'), head: `already recorded as ${again.id}` };
+  const l = r.lines[0];
+  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
+  return { l, told: r.lines, head: `${about ? `${about} ` : ''}${def.says ?? (l.kind === 'aim' ? 'goal' : l.kind)} recorded (${r.ids.join(', ')})` };
+}
+
 async function writeLine(project, config, verb, def, extensions, { flag, words, cut }, moduleVerb) {
   const flags = [...(def.flags ?? []), '--who', ...(moduleVerb ? [] : ['--evidence', ...extensions.flatMap((e) => e.flags)])];
   onlyFlags(flag, flags, verb);
@@ -215,15 +225,14 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
     const line = def.line(args);
     for (const e of extensions) Object.assign(line, e.line?.(args));
     return { ...line, ...extra };
-  }, { who });
+  }, { who, once: true });
   // A module may have something to save from a refused line: what it says follows the fix.
   if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
-  const l = r.lines[0];
-  const about = l.aim ?? l.practice ?? l.run ?? l.plan ?? l.lesson ?? l.assumption ?? l.decision ?? l.ceremony ?? l.opp ?? l.task ?? l.wave;
-  console.log(`${about ? `${about} ` : ''}${def.says ?? (l.kind === 'aim' ? 'goal' : l.kind)} recorded (${r.ids.join(', ')})`);
+  const { l, told, head } = outcome(r, def);
+  console.log(head);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
   // The line is written: a module that cannot follow it says nothing about that.
-  for (const m of MODULES.filter((x) => config.modules.includes(x.id))) try { m.written?.(tools(project), r.st, r.lines); } catch (e) { if (process.env.LDGR_DEBUG) console.error(String(e?.stack)); }
+  for (const m of MODULES.filter((x) => config.modules.includes(x.id))) try { m.written?.(tools(project), r.st, told); } catch (e) { if (process.env.LDGR_DEBUG) console.error(String(e?.stack)); }
   if (then) return then(tools(project), { id, who });
   const next = nextAfter(r.st, l);
   if (next) console.log(`next: ${next}`);

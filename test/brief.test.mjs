@@ -43,6 +43,7 @@ test('a blocked task says what it waits on, and stops saying so once it moves ag
   const p = base(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('block', 'T1', 'which payment provider?', '--who', 'ana');
   assert.match(p.ok('brief', 'T1'), /^waits on which payment provider\?$/m);
+  p.ok('answer', 'T1', 'the one we have', '--who', 'ben');
   p.ok('start', 'T1', '--who', 'ana');
   assert.doesNotMatch(p.ok('brief', 'T1'), /^waits on/m);
 });

@@ -13,6 +13,7 @@ export const HOOKS = [
   'check', // refuses or warns about a line
   'commit', // keeps its state from each line, on or off
   'assignId', // gives its lines their ids
+  'repeats', // the id under which one of its own lines is already recorded
   // The owner
   'needsOwner', // which lines only the owner may write
   'approvalForms', // the one form each of its approval fields takes
@@ -45,6 +46,7 @@ export const HOOKS = [
   'waits', // why a ready task may not start yet
   'heldTo', // what else a failed verdict may name
   'answered', // the answer a blocked task has been given
+  'alive', // whether the program of whoever holds a task runs, has ended, or cannot be told
   // The console
   'view', // its part of the view
   'task', // fields added to each task in the view

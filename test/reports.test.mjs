@@ -11,6 +11,7 @@ import { ADAPTERS, hear } from '../modules/reports.mjs';
 import { planClaude } from '../core/agents.mjs';
 import overview from '../console/pages/overview.js';
 import { renderDrawer, renderPage } from '../console/render.js';
+import { moved } from './clock.mjs';
 import { CLI, project, run, start, tmp } from './helpers.mjs';
 
 const EV = ['--evidence', 'test:a'];
@@ -317,17 +318,16 @@ function two(t) {
 test('go says a question is answered, ready to carry on only when it has one, and offers the answered one first', (t) => {
   const p = two(t);
   p.ok('block', 'T1', 'Euros or pounds?', '--type', 'decision', '--who', 'ana');
-  for (const who of ['dee', 'ana']) {
-    const out = p.ok('go', '--who', who);
-    assert.doesNotMatch(out, /T1 is answered, ready to carry on/);
-    assert.match(out, new RegExp(`When T1 is answered: ldgr start T1 --who ${who}`));
-  }
-  assert.match(p.ok('brief', 'T1'), /next: Do\. Once it is answered: ldgr start T1/);
+  for (const who of ['dee', 'ana']) assert.doesNotMatch(p.ok('go', '--who', who), /T1 is answered, ready to carry on/);
+  assert.match(p.ok('go', '--who', 'ana'), /When T1 is answered: ldgr start T1 --who ana/);
+  assert.doesNotMatch(p.ok('go', '--who', 'dee'), /ldgr start T1/);
+  assert.match(p.ok('brief', 'T1'), /next: Learn\. T1 waits for the owner\./);
   p.ok('block', 'T2', 'Which colour?', '--type', 'access', '--who', 'bo');
   p.ok('answer', 'T2', 'the blue one', '--who', 'owner');
-  const out = p.ok('go', '--who', 'dee');
-  assert.match(out, /T2 is answered, ready to carry on: ldgr start T2 --who dee/);
-  assert.doesNotMatch(out, /T1 is answered, ready to carry on|When T1 is answered/);
+  assert.match(p.ok('go', '--who', 'bo'), /T2 is answered, ready to carry on: ldgr start T2 --who bo/);
+  const out = p.call(['go', '--who', 'dee'], moved(31)).stdout;
+  assert.match(out, /You take T2 over from bo: ldgr brief T2 --who dee/);
+  assert.doesNotMatch(out, /T1 is answered, ready to carry on|When T1 is answered|You take T1/);
   assert.match(p.ok('brief', 'T2'), /next: Do\. Go on with it: ldgr start T2/);
 });
 

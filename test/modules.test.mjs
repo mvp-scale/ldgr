@@ -101,6 +101,7 @@ test('a claim that changed marks its task until it is done again', (t) => {
   assert.equal(p.call(['verify-all']).code, 1);
   assert.deepEqual(changed(), [true, false]);
   p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:x');
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ben', '--evidence', 'test:x', 'the count changed');
   p.ok('start', 'T1', '--who', 'ana');
   assert.deepEqual(changed(), [true, false], 'still so while it is worked on');
   finish(p);

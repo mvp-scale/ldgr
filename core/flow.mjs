@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { ANSWERED, BLOCK_TYPES, answered, blockTypes, heldBy, normWho, shown, stuck, waveStatus } from './engine.mjs';
+import { ANSWERED, BLOCK_TYPES, answered, blockTypes, heldBy, holdOf, normWho, shown, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -46,20 +46,44 @@ const endings = (st, id) => [['It works', `ldgr done ${id} --who <you> ${EV}`], 
 /** What a module adds to the line that closes a step. */
 const alsoOnStep = (st) => st.on.map((m) => m.stepped?.(st)).filter(Boolean).join('');
 
-/** The moves that fit one task as it stands, for somebody who is not holding it: when, and what to type. With a name, only the lines meant for that agent. */
-export function movesFor(st, t, who) {
-  const id = t.id, state = shown(st, t), own = who && did(st, t, who);
-  if (state === 'completed') return [...(own ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]]),
+/** Why another may not take held work, and when that ends: every screen says it in these words. */
+const kept = (id, hold) => (hold.running ? `${hold.who} is running ${id}, so it is not taken over` : `${hold.who} has ${id}: ${whenFree(hold)}`);
+/** What is offered on work another holds: to take it over once the hold has ended, and until then only to read it. */
+const takeOver = (id, hold) => (hold.free ? [`You take ${id} over from ${hold.who}`, `ldgr brief ${id} --who <you>`] : [kept(id, hold), `ldgr brief ${id} --who <you>`]);
+
+/** The moves on work that asked. Its holder goes on with it; another takes it only once it is answered and the hold has ended. */
+function askedMoves(st, t, who, hold) {
+  const told = answered(st, t);
+  // A question asked about failed work holds nothing: whoever reads this may take it.
+  if (!hold || (who && holds(t, who))) return [[told ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
+  return told ? [takeOver(t.id, hold)] : [];
+}
+
+/** What keeps work nobody holds from a new try: its needs. Failed work is asked why first. */
+const mustWait = (st, t) => (['open', 'failed'].includes(t.status) && !t.unexplained ? unmet(st, t) : []);
+
+/** The moves on work that waits for a grade. Nobody grades what they had a hand in. */
+function gradeMoves(st, t, who) {
+  const id = t.id, own = who && did(st, t, who);
+  if (own && !holds(t, who) && !t.workers.has(normWho(who)) && t.writers.has(normWho(who))) return [[`${id} has your note on it`, 'another agent grades it']];
+  return [...(own ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]]),
     ...(who && !own ? [] : [[`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']])];
-  if (state === 'in_progress') return who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]];
-  if (state === 'blocked') return [[answered(st, t) ? `${id} is ${ANSWERED}` : `When ${id} is answered`, `ldgr start ${id} --who <you>`]];
+}
+
+/** The moves that fit one task as it stands, for somebody who is not holding it: when, and what to type. With a name, only the lines meant for that agent. */
+export function movesFor(st, t, who, now = new Date().toISOString()) {
+  const id = t.id, state = shown(st, t);
+  if (state === 'completed') return gradeMoves(st, t, who);
+  if (state === 'in_progress') return who && holds(t, who) ? [] : [takeOver(id, holdOf(st, t, now))];
+  if (state === 'blocked') return askedMoves(st, t, who, holdOf(st, t, now));
   if (state === 'failed' && t.unexplained) return [[`To read why ${id} failed`, `ldgr brief ${id}`], [`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
+  if (mustWait(st, t).length) return [[`${id} waits for ${mustWait(st, t).join(', ')}`, `ldgr brief ${id}`]];
   if (stuck(st, id)) return [[`${id} failed twice the same way`, ask(st, id)]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
 const holds = (t, who) => normWho(t.who) === normWho(who);
 /** Whether this agent's own word went into the work, as its worker or, by a module's count, otherwise: then another grades it. */
-const did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
+const did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || t.writers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
 /** The lines with the reader's own name where one is asked for. */
 export const filled = (rows, who) => rows.map(([when, type]) => [when, who ? type.replaceAll('<you>', shellWord(who)) : type]);
 
@@ -78,14 +102,16 @@ export function handMoves(st, t, who, checkedIn) {
   };
 }
 
-/** The lines that file new work and save a lesson. They are shown only when nothing is open: until then there is work to get on with. */
-function newWork(st) {
+/** The lines that file new work and save a lesson. They are shown only when nothing is open: until then there is work to get on with.
+ *  All that was filed has then passed or been dropped, so the line that files work to wait for the last task waits for nothing: the lead,
+ *  who plans an order, is shown how all the same; a named agent's short screen is not. */
+function newWork(st, who) {
   if (Object.values(st.tasks).some((t) => !['passed', 'dropped'].includes(t.status))) return [];
   const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
   // A module may add to the lines that file work what such a task should name.
   const also = st.on.map((m) => m.filed?.(st)).filter(Boolean).map((x) => ` ${x}`).join('');
   return [[last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
-    ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []),
+    ...(last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []),
     ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : [])];
 }
 
@@ -93,7 +119,7 @@ function newWork(st) {
 export function otherMoves(st, who) {
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
   return filled([...(wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : []),
-    ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st)], who);
+    ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who)], who);
 }
 
 /** What an agent with nothing in hand can type: the moves of one task for each state the work is in, then the ones that always fit. Nobody
@@ -115,19 +141,47 @@ export const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String
 export const goOf = (st) => (st.on.some((m) => Object.hasOwn(m.verbs ?? {}, 'go')) ? 'ldgr go' : 'ldgr ready');
 const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`;
 
+/** What a reader with nothing of this task to start is told: a decision the owner has yet to make, or work another holds. Else null. */
+function nothingToStart(st, t, who) {
+  if (t.status === 'blocked' && t.blockType === 'decision' && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
+  const hold = who && !holds(t, who) ? holdOf(st, t, new Date().toISOString()) : null;
+  if (!hold) return null;
+  // A question still waiting is its holder's to go on with, and nothing of it is another's to start.
+  if (t.status === 'blocked' && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
+  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
+  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+}
+
+/** What a reader with nothing to start or grade here is told: it waits for a need, or their hand is in it already, or as below. Else null. */
+function nothingToDo(st, t, who) {
+  const waits = mustWait(st, t);
+  if (waits.length) return `Learn. It waits for ${waits.join(', ')}: ${goOf(st)}`;
+  if (t.status === 'completed' && who && did(st, t, who)) return `Grade. You had a hand in ${t.id}, so another agent grades it: ${goOf(st)}`;
+  return nothingToStart(st, t, who);
+}
+
 /** What to type after reading a task's brief, by the state it is in; null once there is nothing left to do. */
 export function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t), held = heldBy(st, t);
   if (held) return `Learn. ${held}: ${goOf(st)}`;
   if (stuck(st, id)) return `Learn. ${id} failed twice the same way. Ask the owner: ${ask(st, id)}`;
+  const nothing = nothingToDo(st, t, who);
+  if (nothing) return nothing;
   if (state === 'ready' || state === 'retry') return `Do. Before any work: ldgr start ${id} --who <you>`;
-  if (state === 'in_progress' && who && !holds(t, who)) return `Do. ${t.who} has it. To take it over: ldgr start ${id} --who <you>`;
   if (state === 'in_progress') return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
-  if (state === 'blocked') return `Do. ${answered(st, t) ? 'Go on with it' : 'Once it is answered'}: ldgr start ${id} --who <you>`;
+  // Read by nobody named, work that is held is still its holder's to take up, so the line names them.
+  if (state === 'blocked') return `Do. ${answered(st, t) ? 'Go on with it' : 'Once it is answered'}: ldgr start ${id} --who ${who || t.asked ? '<you>' : shellWord(t.who)}`;
   if (state === 'completed') return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
   if (state === 'failed') return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
-  if (state === 'waiting') return `Learn. It waits for ${t.needs.filter((n) => st.tasks[n].status !== 'passed').join(', ')}: ${goOf(st)}`;
   return null;
+}
+
+/** After the reason is written: another try where one may start, the owner where it failed the same way twice, else whatever is next. */
+function afterWhy(st, line) {
+  const id = line.task, t = st.tasks[id];
+  if (stuck(st, id)) return nextFor(st, id);
+  const again = line.resolution === 'retry' && t.status === 'failed' && !mustWait(st, t).length;
+  return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
 
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
@@ -146,7 +200,7 @@ export function nextAfter(st, line) {
     case 'verdict':
       if (line.result === 'fail') return sayWhy(id);
       return `Repeat. ${has('lesson') ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>. Then' : 'Carry on:'} ${go}`;
-    case 'postmortem': return stuck(st, id) ? nextFor(st, id) : line.resolution === 'retry' && t.status === 'failed' ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${go}`;
+    case 'postmortem': return afterWhy(st, line);
     case 'lesson': return `Learn. ${go}`;
     default: return null;
   }

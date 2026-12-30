@@ -63,13 +63,16 @@ export function keep(calls, c, session, sentences) {
 export function classify(sess, verb, out, sentences) {
   const b = { total: out.length, wNew: 0, wRep: 0, hNew: 0, hRep: 0, rep: {} }, rest = [];
   const add = (k, n) => { b.rep[k] = (b.rep[k] ?? 0) + n; };
-  let how = false, under = false;
+  let how = false, under = false, list = false;
   for (const l of out.split('\n')) {
     if (l === 'What to type') { how = true; rest.push(l); continue; }
-    const next = /^next: /.test(l) || (under && /^ {6}\S/.test(l)), isHow = how || next || /^\s+fix: /.test(l) || /^(warned|refused): /.test(l);
+    // A newer go says what to type in rows under "Next", which ends at the next line that is not indented.
+    if (verb === 'go' && /^\S/.test(l)) { list = l === 'Next'; if (list) { rest.push(l); continue; } }
+    const row = list && ROW.test(l);
+    const next = /^next: /.test(l) || (under && /^ {6}\S/.test(l)), isHow = how || row || next || /^\s+fix: /.test(l) || /^(warned|refused): /.test(l);
     under = next;
     if (!isHow || !l.trim()) { rest.push(l); continue; }
-    const k = how ? `${verb} / What to type` : `${verb} / ${/^\s*(\w+):/.exec(l)?.[1] ?? 'next'}:`;
+    const k = how ? `${verb} / What to type` : row ? `${verb} / Next` : `${verb} / ${/^\s*(\w+):/.exec(l)?.[1] ?? 'next'}:`;
     if (sess.lines.has(l)) { b.hRep += l.length + 1; add(k, l.length + 1); } else { b.hNew += l.length + 1; sess.lines.add(l); }
   }
   const blocks = [];
@@ -91,7 +94,16 @@ export function classify(sess, verb, out, sentences) {
 export const newSession = (who, n) => ({ who, id: `${who}#${n}`, seen: new Set(), lines: new Set() });
 
 // ---- go, read as an agent reads it
-export const parseGo = (go) => (go.split('What to type\n')[1] ?? '').split('\n').map((l) => /^ {2}- (.*?): (.*)$/.exec(l)).filter(Boolean).map(([, when, cmd]) => ({ when, cmd, id: /\bT\d+\b/.exec(when)?.[0] ?? /\bT\d+\b/.exec(cmd)?.[0] }));
+/** A row that says when and then what to type, on a screen with headings: two spaces, the words, a colon, the command. */
+const ROW = /^ {2}(?! )(.*?): ((?:ldgr |nothing to type).*)$/;
+/** Whether a screen is an older LDGR's: one list of what to type, the same for everyone. */
+export const oneScreen = (go) => /^What to type$/m.test(go);
+/** The rows of go that say what to type. An older LDGR has them under "What to type". A newer one has them under "Next" and, on a lead's
+ *  screen, under the sections that name a task; only what a row itself prints is taken. */
+export function parseGo(go) {
+  const rows = oneScreen(go) ? go.split('What to type\n')[1].split('\n').map((l) => /^ {2}- (.*?): (.*)$/.exec(l)) : go.split('\n').map((l) => ROW.exec(l));
+  return rows.filter(Boolean).map(([, when, cmd]) => ({ when, cmd, id: /\bT\d+\b/.exec(when)?.[0] ?? /\bT\d+\b/.exec(cmd)?.[0] }));
+}
 export const section = (go, name) => { const m = new RegExp(`^${name}\\n((?: .*\\n?)*)`, 'm').exec(go); return m ? m[1].trimEnd() : ''; };
 
 // ---- plain notes of the same facts: what a tidy team would keep in one NOTES.md, with no ledger. Made from the console's data.
