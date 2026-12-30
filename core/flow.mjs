@@ -43,44 +43,71 @@ const ask = (st, id) => `ldgr block ${id} "the exact question, max 15 words" --w
 const endings = (st, id) => [['It works', `ldgr done ${id} --who <you> ${EV}`], ['Only the owner can answer something', ask(st, id)],
   ['You stop part way', `ldgr note ${id} "what is done, what is next" --who <you>`]];
 
-/** The moves that fit one task as it stands: when, and what to type. With a name, only the lines meant for that agent. */
-function movesFor(st, t, who) {
-  const id = t.id, state = shown(st, t), own = who && did(t, who);
+/** What a module adds to the line that closes a step. */
+const alsoOnStep = (st) => st.on.map((m) => m.stepped?.(st)).filter(Boolean).join('');
+
+/** The moves that fit one task as it stands, for somebody who is not holding it: when, and what to type. With a name, only the lines meant for that agent. */
+export function movesFor(st, t, who) {
+  const id = t.id, state = shown(st, t), own = who && did(st, t, who);
   if (state === 'completed') return [...(own ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]]),
     ...(who && !own ? [] : [[`${id} is your own work`, 'nothing to type: tell the owner it waits for a grade']])];
-  if (state === 'in_progress') {
-    // A module may know what the work still lacks (a recon with something left to propose): that comes before saying it works.
-    const [works, ...others] = endings(st, id), first = st.on.map((m) => m.lacks?.(st, t)).find((x) => x?.length) ?? [[`${id} works`, works[1]]];
-    return [...(who && !holds(t, who) ? [] : [...first, ...others]), ...(who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]])];
-  }
+  if (state === 'in_progress') return who && holds(t, who) ? [] : [[`You take ${id} over from ${t.who}`, `ldgr brief ${id} --who <you>`]];
   if (state === 'blocked') return [[answered(st, t) ? `${id} is ${ANSWERED}` : `When ${id} is answered`, `ldgr start ${id} --who <you>`]];
-  if (state === 'failed' && t.unexplained) return [[`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
+  if (state === 'failed' && t.unexplained) return [[`To read why ${id} failed`, `ldgr brief ${id}`], [`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
   if (stuck(st, id)) return [[`${id} failed twice the same way`, ask(st, id)]];
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
 const holds = (t, who) => normWho(t.who) === normWho(who);
-const did = (t, who) => holds(t, who) || t.workers.has(normWho(who));
+/** Whether this agent's own word went into the work, as its worker or, by a module's count, otherwise: then another grades it. */
+const did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
+/** The lines with the reader's own name where one is asked for. */
+export const filled = (rows, who) => rows.map(([when, type]) => [when, who ? type.replaceAll('<you>', shellWord(who)) : type]);
 
-/** What can be typed now: the moves of one task for each state the work is in, then the ones that always fit. Nobody has to know a command by heart.
- *  With a name, that agent's own work in hand comes first, and work it may grade comes before its own that waits. */
+/** What the agent holding a task may type: read it, close a step, finish, ask, or leave a note. A module may know what the work still lacks
+ *  (a recon with something left to propose), which stands where finishing would. After a check-in, which already says how to close a step
+ *  and how to ask, those two are left out. `work` may be cut on a full screen; `asking` and `stopping` are always shown. */
+export function handMoves(st, t, who, checkedIn) {
+  const id = t.id;
+  const step = !checkedIn && t.step < t.steps.length ? [['step closed', `ldgr step ${id} ${t.step + 1} --who <you>${alsoOnStep(st)}`]] : [];
+  const works = st.on.map((m) => m.lacks?.(st, t)).find((x) => x?.length) ?? [['it works', `ldgr done ${id} --who <you> ${EV}`]];
+  const choice = checkedIn ? [] : [['a choice that touches a goal, the stack or another package', ask(st, id)]];
+  return {
+    work: filled([['what must be true', `ldgr brief ${id}`], ...step, ...works], who),
+    asking: filled(choice, who),
+    stopping: filled([['any other choice, or stopping', `ldgr note ${id} "what you chose, what is next" --who <you>`]], who),
+  };
+}
+
+/** The lines that file new work and save a lesson. They are shown only when nothing is open: until then there is work to get on with. */
+function newWork(st) {
+  if (Object.values(st.tasks).some((t) => !['passed', 'dropped'].includes(t.status))) return [];
+  const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
+  // A module may add to the lines that file work what such a task should name.
+  const also = st.on.map((m) => m.filed?.(st)).filter(Boolean).map((x) => ` ${x}`).join('');
+  return [[last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
+    ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []),
+    ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : [])];
+}
+
+/** What fits whatever any one task stands at: a wave to close, what the modules add, and, with nothing open, new work. */
+export function otherMoves(st, who) {
+  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
+  return filled([...(wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : []),
+    ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st)], who);
+}
+
+/** What an agent with nothing in hand can type: the moves of one task for each state the work is in, then the ones that always fit. Nobody
+ *  has to know a command by heart. With a name, work it may grade comes before its own that waits. */
 export function moves(st, first, who) {
   const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t));
-  const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
+  const best = { in_progress: (t) => holds(t, who), completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   // A question that has its answer comes before one that still waits.
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));
   const one = ['in_progress', 'completed', 'failed', 'blocked', 'retry', 'ready'].flatMap((s) => { const of = open.filter((t) => shown(st, t) === s).sort(answeredFirst); return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first) ?? of[0] ?? []; });
   // Work somebody else holds is offered only when nothing is free.
   // An answer to one's own question is work waiting too.
   const free = one.some((t) => ['ready', 'retry'].includes(shown(st, t)) || (who && holds(t, who) && answered(st, t))), mine = one.filter((t) => !(who && free && shown(st, t) === 'in_progress' && !holds(t, who)));
-  const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed');
-  const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
-  // A module may add to the lines that file work what such a task should name.
-  const also = st.on.map((m) => m.filed?.(st)).filter(Boolean).map((x) => ` ${x}`).join('');
-  return [...mine.flatMap((t) => movesFor(st, t, who)), ...(wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : []), ...st.on.flatMap((m) => m.moves?.(st, who) ?? []),
-    [last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach', `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
-    ...(last ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []),
-    ...(has('lesson') ? [['Something every later agent should know', 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : [])]
-    .map(([when, type]) => [when, who ? type.replaceAll('<you>', shellWord(who)) : type]);
+  return [...filled(mine.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
 export const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`);
 
@@ -109,8 +136,7 @@ export function nextAfter(st, line) {
   const go = goOf(st);
   for (const m of st.on) { const said = m.next?.(st, line); if (said) return said; }
   const id = line.task, t = id ? st.tasks[id] : null;
-  // A module may add to the line that closes a step.
-  const also = st.on.map((m) => m.stepped?.(st)).filter(Boolean).join('');
+  const also = alsoOnStep(st);
   switch (line.kind) {
     case 'task': return shown(st, t) === 'ready' ? `Learn. ldgr brief ${id}, then ldgr start ${id} --who <you>` : null;
     case 'start': return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>${also}), then` : 'When it works,'} ldgr done ${id} --who <you> --evidence test:<file>${endings(st, id).slice(1).map(([when, type]) => `\n      ${when}: ${type}`).join('')}`;

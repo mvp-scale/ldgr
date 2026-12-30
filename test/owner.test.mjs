@@ -575,7 +575,7 @@ test('go puts the command that answers beside the question, for the owner', (t) 
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana');
   p.ok('block', 'T1', 'Which shop first?', '--type', 'decision', '--who', 'ana');
-  assert.match(p.ok('go', '--who', 'ben'), /^ {2}- T1 is blocked \(decision\): Which shop first\?\n {4}the owner answers: node \.ledger\/ldgr\.mjs answer T1 "your answer" --who owner$/m);
+  assert.match(p.ok('go', '--who', 'ben'), /^ {2}T1 ana asks \(decision\): Which shop first\?\n {4}the owner answers: node \.ledger\/ldgr\.mjs answer T1 "your answer" --who owner$/m);
   p.ok('answer', 'T1', 'the near one', '--who', 'owner');
   assert.doesNotMatch(p.ok('go', '--who', 'ben'), /the owner answers/);
 });

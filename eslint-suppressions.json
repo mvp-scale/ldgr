@@ -71,7 +71,7 @@
   },
   "core/flow.mjs": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "core/setup.mjs": {
@@ -113,11 +113,6 @@
       "count": 1
     },
     "max-statements": {
-      "count": 2
-    }
-  },
-  "modules/sessions.mjs": {
-    "complexity": {
       "count": 2
     }
   },

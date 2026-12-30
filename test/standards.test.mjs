@@ -21,7 +21,7 @@ test('a goal needs a measure and a target; its figure moves only with evidence, 
   assert.ok(view(openProject(p.dir)).attention.some((a) => /G1 has never been measured/.test(a.why)));
   p.ok('goal', 'G1', '--now', '3 of 200', '--evidence', 'test:a');
   assert.equal(see(p).goals[0].now, '3 of 200');
-  assert.match(flat(p.ok('go')), /Goals - G1 Customers never lose a cent\. wrong balances: 3 of 200, target 0 of 200/);
+  assert.match(flat(p.ok('go', 'all')), /Goals G1 Customers never lose a cent\. wrong balances: 3 of 200, target 0 of 200/);
   p.ok('goal', 'Customers never lose anything', '--measure', 'losses', '--target', '0', '--supersedes', 'G1');
   assert.deepEqual(see(p).goals.map((g) => g.superseded), [true, false]);
 });

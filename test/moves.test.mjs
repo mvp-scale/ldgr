@@ -5,32 +5,39 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { project } from './helpers.mjs';
 
-const said = (p) => p.ok('go').split('What to type\n')[1] ?? '';
+const go = (p, who) => p.ok('go', ...(who ? ['--who', who] : []));
+const next = (p, who) => go(p, who).split('Next\n')[1] ?? '';
 const verbs = (s) => [...s.matchAll(/ldgr ([a-z]+)/g)].map((m) => m[1]);
 
 test('go prints the moves for each state the work is in, then the two that always fit', (t) => {
   const p = project(t);
-  assert.deepEqual(verbs(said(p)), ['task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['task', 'lesson']);
   p.task();
-  assert.deepEqual(verbs(said(p)), ['brief', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['brief']);
   p.ok('start', 'T1', '--who', 'ana');
-  assert.deepEqual(verbs(said(p)), ['done', 'block', 'note', 'brief', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p, 'ana')), ['brief', 'step', 'done', 'block', 'note']);
+  assert.deepEqual(verbs(go(p, 'zed')), ['brief']);
   p.ok('block', 'T1', 'which?', '--who', 'ana');
-  assert.deepEqual(verbs(said(p)), ['start', 'answer', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p, 'ana')), ['start']);
+  assert.deepEqual(verbs(go(p)), ['answer']);
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
-  assert.deepEqual(verbs(said(p)), ['brief', 'verdict', 'task', 'task', 'lesson']);
-  assert.match(said(p), /T1 is your own work: nothing to type: tell the owner it waits for a grade/);
+  assert.deepEqual(verbs(go(p)), ['brief']);
+  assert.deepEqual(verbs(go(p, 'ben')), ['brief', 'verdict']);
+  assert.match(go(p, 'ana'), /T1 is your own work: nothing to type: tell the owner it waits for a grade/);
   p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
-  assert.deepEqual(verbs(said(p)), ['postmortem', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['postmortem']);
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');
-  assert.deepEqual(verbs(said(p)), ['brief', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['brief']);
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b');
+  assert.deepEqual(verbs(go(p)), ['goal', 'task', 'task', 'lesson']);
 });
 
 test('go stays short: one task for each state, however many there are', (t) => {
   const p = project(t);
   for (let i = 0; i < 9; i++) p.task(`Piece ${i}`);
   p.ok('start', 'T1', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ben');
-  assert.deepEqual(verbs(said(p)), ['done', 'block', 'note', 'brief', 'brief', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p, 'ana')), ['brief', 'step', 'done', 'block', 'note']);
+  assert.deepEqual(verbs(next(p, 'zed')), ['brief']);
 });
 
 test('starting work prints the ways it can end', (t) => {
@@ -53,29 +60,32 @@ test('AGENTS.md asks nobody to remember a command', (t) => {
 test('go shows no command twice in one state, and every one it shows carries what it needs', (t) => {
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana');
-  const all = p.ok('go');
-  assert.doesNotMatch(all.split('What to type')[0], /ldgr [a-z]/, 'commands are only in the list');
-  for (const l of said(p).split('\n').filter((x) => /ldgr (start|done|block|note|verdict|postmortem|lesson)/.test(x))) assert.match(l, /--who <you>/, l);
+  assert.doesNotMatch(go(p, 'ana').split('Next\n')[0], /ldgr [a-z]/, 'commands are only in the list');
+  for (const who of [undefined, 'ana', 'zed']) {
+    const shown = go(p, who).split('\n').filter((l) => /ldgr [a-z]/.test(l));
+    assert.equal(new Set(shown).size, shown.length, shown.join('\n'));
+    for (const l of shown.filter((x) => /ldgr (start|done|block|note|verdict|postmortem|lesson)/.test(x))) assert.match(l, /--who /, l);
+  }
 });
 
 test('go knows who asks: your own work comes first, and lines meant for others are left out', (t) => {
-  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('What to type\n')[1];
+  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('Next\n')[1];
   p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana'); p.ok('start', 'T2', '--who', 'ben');
-  assert.match(mine('ben'), /T2 works: ldgr done T2 --who ben /);
-  assert.doesNotMatch(mine('ben'), /You take|T1 works|<you>/, 'no line about work ana holds while ben has his own');
+  assert.match(mine('ben'), /it works: ldgr done T2 --who ben /);
+  assert.doesNotMatch(mine('ben'), /You take|T1|<you>/, 'no line about work ana holds while ben has his own');
   assert.match(mine('cy'), /You take T1 over from ana: ldgr brief T1 --who cy/);
   assert.doesNotMatch(mine('cy'), /ldgr (done|block|note)/);
   p.ok('done', 'T2', '--who', 'ben', '--evidence', 'test:b');
   assert.match(mine('ben'), /T2 is your own work: nothing to type/);
   assert.doesNotMatch(mine('ben'), /ldgr verdict/);
+  p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.match(mine('Ana'), /You have checked T2: ldgr verdict T2 .*--who Ana /);
   assert.doesNotMatch(mine('Ana'), /your own work/);
-  p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   assert.match(mine('ana'), /You have checked T2/); assert.match(mine('ben'), /You have checked T1/);
 });
 
 test('taking over what somebody else holds is offered only when nothing is free', (t) => {
-  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('What to type\n')[1];
+  const p = project(t), mine = (who) => p.ok('go', '--who', who).split('Next\n')[1];
   p.task('One'); p.task('Two'); p.ok('start', 'T1', '--who', 'ana');
   assert.match(mine('cy'), /You take T2: /); assert.doesNotMatch(mine('cy'), /over from/);
   p.ok('start', 'T2', '--who', 'ben');
@@ -87,7 +97,7 @@ test('a finished wave is closed from the list, like everything else', (t) => {
   p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 1'); p.ok('standards', '--start', 'base'); p.ok('wave', '--title', 'A', '--goal', 'b');
   p.task('One', '--wave', 'W1'); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b');
   const out = p.ok('go', '--who', 'ana');
-  assert.doesNotMatch(out.split('What to type')[0], /ldgr [a-z]/);
+  assert.doesNotMatch(out.split('Next\n')[0], /ldgr [a-z]/);
   assert.match(out, /All the work of W1 has passed, and you close it: ldgr ceremony --closes W1 --who ana "what was learned"/);
   p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'what was learned');
 });

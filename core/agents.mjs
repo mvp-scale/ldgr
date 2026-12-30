@@ -19,14 +19,18 @@ const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a3
 export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
-const WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
-- Write what changes what the next agent does. Skip progress reports and anything git shows.
-- Several agents may write at once. Each uses its own name and works its own task.`;
+const WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
+- Write only what changes what the next agent does, never what git shows.
+- Use your own name; work your own task.`;
+
+/** Which `go` is whose. Said only where there is a `go`. */
+const LEVELS = '`go` shows where things stand: `ldgr go --who <you>` for your own work, `ldgr go` to lead, `ldgr go all` or `ldgr go W1` to plan. Its first line says whether it is safe to clear.';
 
 /** The way of working, in the same words for every agent. */
-const WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then block it with the question.
+const WORKING = `- A choice that touches a goal, the stack or another package's files, or no clear pass rule? Start the task and \`block\` it with the question. Any other choice: one \`note\`.
+- Before you stop: \`note\` what is done and what is next. What was never written cannot be listed.
 - After a fail, change the idea, not the pass rule.
-- Checking? Run it yourself on cases the author did not use. Fail it if the proof does not answer the question.
+- Checking? Run it yourself on cases the author did not use. Fail a proof that does not answer the question.
 - Paid work: record what it cost, or say you do not know.`;
 
 export const AGENTS = 'AGENTS.md';
@@ -37,9 +41,9 @@ export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-You do not need to know any command by heart. \`ldgr go\` says where things stand and lists what to type for each thing that can happen: pick the line that fits. After every command, do what \`next:\` says. Unsure? \`ldgr go\` again.
+${LEVELS} Pick a line it prints, then do what \`next:\` says.
 
-LDGR is the way of working: Learn, Do, Grade, Repeat. One agent does the work and shows proof; a different one grades it.
+One agent does the work, another grades its proof.
 
 ## How to work
 ${WORKING}
@@ -70,7 +74,7 @@ Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledge
 ${flow.map((f) => [`# ${f.head}: ${f.say}`, ...f.verbs.map((v) => `ldgr ${shortOf(v)[0]}`)].join('\n')).join('\n')}
 \`\`\`
 After each command the tool prints what comes next.
-${rest.length ? `
+${added.includes('go') ? `\n${LEVELS}\n` : ''}${rest.length ? `
 Also on in this project, for when the work calls for it: ${rest.map((v) => `\`${v}\``).join(', ')}. \`ldgr help all\` shows how to type them.
 ` : ''}
 ## How to work

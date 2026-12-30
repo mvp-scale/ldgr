@@ -89,7 +89,8 @@ test('a brief ends with the one thing to type next, whatever state the task is i
 test('go sends a grader to the brief before the verdict', (t) => {
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
-  assert.match(p.ok('go'), /T1 waits for a grade from another agent\n[\s\S]*You are about to check T1: ldgr brief T1\n.*You have checked T1: ldgr verdict T1 --result pass\|fail --who <you> /);
+  assert.match(p.ok('go'), /^To grade\n {2}T1 Do it \(ana did it\): ldgr brief T1$/m);
+  assert.match(p.ok('go', '--who', 'ben'), /You are about to check T1: ldgr brief T1\n.*You have checked T1: ldgr verdict T1 --result pass\|fail --who ben /);
 });
 
 test('a failure already explained and set aside is not asked for its reason again', (t) => {
@@ -109,7 +110,8 @@ test('a failure explained and set aside asks for nobody', (t) => {
   assert.deepEqual(now(), ['failed', 'needs', 'stop', 'Failed', '', 'Fix']);
   p.ok('postmortem', 'T1', '--cause', 'task-definition', '--resolution', 'pooled', '--who', 'ana', '--evidence', 'test:b', 'The price list is not agreed');
   assert.deepEqual(now(), ['failed', 'open', 'quiet', 'Failed, set aside', 'The price list is not agreed (task-definition)', undefined]);
-  assert.match(p.ok('go').split('What to type\n')[1], /^ {2}- You take T1: ldgr brief T1\n/);
+  assert.match(p.ok('go'), /^Hand out next\n {2}T1 Do it: ldgr brief T1$/m);
+  assert.match(p.ok('go', '--who', 'zed').split('Next\n')[1], /^ {2}You take T1: ldgr brief T1\n/);
   // A failure that will be tried again asks for nobody either.
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');

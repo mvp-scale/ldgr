@@ -74,8 +74,9 @@ export default {
         .flatMap((r) => wrapped(label, `${r.id} ${r.text}`));
     });
   },
-  go: (st) => {
-    const top = patterns(st).slice(0, 3);
+  go: (st, { level }) => {
+    // Which lessons repeat is read when work is planned.
+    const top = level === 'planner' ? patterns(st).slice(0, 3) : [];
     return top.length ? [`Lesson patterns: ${top.map((p) => `${p.pattern} x${p.count}`).join(', ')}`] : [];
   },
   view(st) {

@@ -102,7 +102,7 @@ reports:
 
 | Module | What it adds |
 |---|---|
-| sessions | `handoff`, and `go`: one screen to restart from |
+| sessions | `handoff`, and `go`: the screens to restart from |
 | recheck | `task --rerun "<command>"`; `done` runs it and keeps the output; `verify-all` shows what changed |
 | spend | `cost`, `plan` and `budget`; a project guard, wave and task budgets; a plan over budget is refused |
 | runs | `run`: what is running where, when it is due, how to collect it |

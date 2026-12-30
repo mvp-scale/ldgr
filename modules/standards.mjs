@@ -191,6 +191,8 @@ function waiting(st, w) {
 const unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !['passed', 'dropped'].includes(t.status));
 const waits = (st) => Object.keys(S(st).waves).map((w) => [w, waiting(st, w)]).filter(([, held]) => held);
 const excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === 'wave-not-ready');
+/** Whether this agent proposed some of what a task brings. */
+const putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
 /** Work in hand that was last started on a pick since replaced: the task, its area, what it was started on and what stands now. */
 const moved = (st, only = ['in_progress', 'blocked', 'completed']) => Object.values(st.tasks).filter((t) => only.includes(t.status)).flatMap((t) => areasOf(st, t.id).flatMap((a, i) => {
   const was = pickOf(st, S(st).built[t.id]?.[i]), now = answer(st, a);
@@ -235,6 +237,23 @@ function list(st) {
   if (graded.length) out.push('', 'Proposed, waiting for a grade', ...graded.map(([text, task]) => `  ${text} (${task})`));
   return out.join('\n');
 }
+
+/** What `go` says of goals, by level: a lead reads the figures; a worker, what its work moves; a planner also what the project is built on
+ *  and which practices it is held to. */
+const GO = {
+  lead: (st) => active(S(st).goals).map((g) => `Goal   ${g.id} ${g.text}: ${g.now ?? 'not measured'}, target ${g.target}`),
+  worker(st, { who }) {
+    const t = Object.values(st.tasks).find((x) => x.status === 'in_progress' && normWho(x.who) === normWho(who));
+    const moved = t ? movesOf(st, t.id).slice(0, 2).map((id) => `${id} ${S(st).goals.find((g) => g.id === id).text}`) : [];
+    return moved.length ? [`moves ${moved.join(', ')}`] : [];
+  },
+  planner(st) {
+    const goals = active(S(st).goals).map((g) => `  ${g.id} ${g.text}. ${figure(g)}`), built = parts(st).map(builtRow), held = active(S(st).practices);
+    const areas = [...new Set(held.map((p) => p.area))].map((a) => `  ${a}: ${held.filter((p) => p.area === a).map((p) => p.id).join(' ')}`);
+    return [...(goals.length ? ['Goals', ...goals] : []), ...(built.length ? ['Built on', ...built] : []), ...(areas.length ? ['Practices', ...areas] : [])];
+  },
+};
+const builtRow = (x) => `  ${x.area}: ${x.state === 'open' ? 'not chosen yet' : `${x.pick ?? 'no tool needed'} (${x.id})`}`;
 
 export default {
   id: 'standards',
@@ -352,7 +371,7 @@ export default {
       if (!Object.hasOwn(CONFIDENCE, l.confidence ?? '')) wrong(`confidence "${l.confidence ?? ''}"`, `use one of: ${Object.keys(CONFIDENCE).join(', ')}`);
       if ((l.principles ?? []).length > 3 && !replay) wrong('an approach has at most three principles', 'keep the three that settle arguments; one that can be checked is a practice: ldgr practice "..." --check "..." --area all');
     }
-    if (l.kind === 'verdict' && !replay && (S(st).proposers[l.task] ?? []).includes(normWho(l.who))) bad('self-verdict', `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, 'have a different agent give the verdict');
+    if (l.kind === 'verdict' && !replay && putForward(st, l.task, l.who)) bad('self-verdict', `${l.who} proposed some of what ${l.task} brings, so cannot grade it`, 'have a different agent give the verdict');
     if (l.kind === 'wave' && !replay) for (const id of l.moves ?? []) if (!active(goals).some((g) => g.id === id)) wrong(`no goal "${id}"`, 'see ldgr standards');
     if (l.kind === 'start' && !replay && !l.imported) {
       // Judged once for a wave, at its first work: after that the wave is under way.
@@ -590,7 +609,8 @@ export default {
   },
   step: (st) => { const g = due(st)[0]; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
   stage,
-  go: (st) => (active(S(st).goals).length ? ['Goals', ...active(S(st).goals).map((g) => `  - ${g.id} ${g.text}. ${figure(g)}`)] : []),
+  go: (st, ctx) => GO[ctx.level](st, ctx),
+  cannotGrade: (st, t, who) => putForward(st, t.id, who),
   /** On a task: its areas, the goals it moves, the practices it started with (before it starts, those that apply now) and, for each area,
    *  the answer it was last started on, or else the one in force. */
   task(st, t) {

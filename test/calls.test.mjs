@@ -148,14 +148,17 @@ const STEPS = {
     p.ok(words('start T1 --who ana'));
     assert.doesNotMatch(p.ok(['ready']), /T1|silent|frees/);
   },
-  '+ ldgr brief W1 -> a captain\'s shared read; then its crew: ldgr brief T1 --after W1 (shared rules by ID)': (s) => {
-    s.p.no(words('brief W1'), /no task "W1"/);
-    s.p.no(words('brief T1 --after W1'), /does not take --after/, { code: 2 });
+  'ldgr go W1 -> a captain\'s shared read of one wave; then its crew: ldgr brief T1': (s, line) => {
+    assert.match(s.p.ok(typed(line)), /· planner W1 · safe to clear: [\s\S]*\nWaves\n {2}W1 [\s\S]*\n {2}T1 /);
   },
-  'ldgr go --who ana -> where things stand, what to type': (s, line) => {
-    const said = s.p.ok(typed(line));
-    assert.match(said, /Where we stopped/);
-    assert.match(said, /What to type[\s\S]*ldgr brief T1/);
+  'ldgr go -> the lead\'s screen: what needs the owner, who runs, what to hand out': (s, line) => {
+    assert.match(s.p.ok(typed(line)), /· lead · safe to clear: [\s\S]*\nHand out next\n {2}T1 .*: ldgr brief T1/);
+  },
+  'ldgr go --who ana -> the worker\'s screen: its own work, what to type': (s, line) => {
+    assert.match(s.p.ok(typed(line)), /^ana · worker · safe to clear: yes[\s\S]*\nNext\n {2}You take T1: ldgr brief T1/);
+  },
+  'ldgr go all -> to plan: goals, waves, decisions, every open task': (s, line) => {
+    assert.match(s.p.ok(typed(line)), /· planner · safe to clear: [\s\S]*\nOpen tasks\n {2}T1 /);
   },
   'ldgr brief T1 --who ana -> everything for one task': (s, line) => {
     const said = s.p.ok(typed(line));

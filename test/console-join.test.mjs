@@ -195,7 +195,7 @@ test('a rule changed in its one place moves every page with it: what needs someo
     const go = said.mock.calls.map((c) => c.arguments[0]).join('\n');
     said.mock.restore();
     return {
-      go: go.split('\nBlocked\n')[1].split('\n\n')[0].split('\n').filter((l) => l.startsWith('  - ')).length,      // the command under one is not another
+      go: go.split(/^(?=\S)/m).filter((s) => /^(Needs the owner|Stuck|To grade)\n/.test(s)).join('').split('\n').filter((l) => /^ {2}\S/.test(l)).length,      // the command under one is not another
       card: found(page(S, 'overview'), /Needs you (\d+) /), listed: S.attention.filter((a) => a.you).length,
       progress: found(page(S, 'overview'), /Progress (\d+ \/\d+) tasks passed/), loop: found(page(S, 'how'), /Proven work (\d+ of \d+) tasks passed/),
       wave: found(page(S, 'timeline', { view: 'list' }), /(\d+\/\d+)/), line: found(page(S, 'timeline'), /(\d+ of \d+)/), goal: found(page(S, 'goals'), /Tasks (\d+ of \d+) passed/),

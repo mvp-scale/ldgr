@@ -80,7 +80,7 @@ export default {
   brief: (st, t) => all(st).filter((r) => r.task === t.id && !ended(r)).map((r) => `running  ${r.id} ${r.what}${r.collect ? `; collect: ${r.collect}` : ''}`),
   go: (st, { now }) => {
     const live = all(st).filter((r) => !ended(r));
-    return live.length ? ['Running now', ...live.map((r) => `  - ${r.id} ${late(r, now) ? '(late) ' : ''}${r.what}${r.collect ? `; collect: ${r.collect}` : ''}`)] : [];
+    return live.length ? ['Running now', ...live.map((r) => `  ${r.id} ${late(r, now) ? '(late) ' : ''}${r.what}${r.collect ? `; collect: ${r.collect}` : ''}`)] : [];
   },
   view(st, { now }) {
     const running = all(st).filter((r) => !ended(r)).map((r) => ({ id: r.id, what: r.what, where: r.where, task: r.task, started: r.started, est_end: r.est_end, late: late(r, now), collect: r.collect }));

@@ -17,7 +17,7 @@ const pick = (p, tool, area, ...more) => p.ok('decision', `Why ${tool}`, '--pick
 const yes = (p, areas, ...more) => p.owner('decision', 'The owner said yes', '--approves', areas, ...N, '--who', 'owner', ...more);
 const recon = (p, area, ...more) => p.ok('task', `Recon: ${area}`, '--recon', area, '--accept', 'what it is built on', '--step', 'look', ...more);
 const finish = (p, id, result = 'pass', ...more) => { p.ok('done', id, '--who', 'ana', ...N); return p.ok('verdict', id, '--result', result, '--who', 'ben', ...N, ...more); };
-const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('What to type\n')[1];
+const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('Next\n')[1] ?? '';
 const base = (t, opts) => { const p = project(t, opts); p.ok('goal', 'Never lose a cent', '--measure', 'wrong balances', '--target', '0 of 200'); p.ok('standards', '--start', 'base,database'); return p; };
 /** What `ldgr standards` says one area is built on. */
 const standards = (p, area) => p.ok('standards').split('\n').find((l) => l.trim().startsWith(`${area} `))?.trim().slice(area.length).trim();
@@ -26,6 +26,10 @@ test('1: work that names no goal moves every goal in force, as its brief says, a
   const p = base(t);
   p.ok('wave', '--title', 'One truth', '--goal', 'Both shops agree', '--area', 'database');
   assert.doesNotMatch(p.task('Merge', '--wave', 'W1') + p.task('Book', '--area', 'booking') + typed(p), /no-aim|--moves/, 'with one goal there is nothing to name');
+  // The lines that file work come when nothing is open, so they are read on a second project: its one task is dropped.
+  const q = base(t); q.task('Once'); q.ok('drop', 'T1', 'not wanted');
+  assert.match(typed(q), /ldgr task "title/);
+  assert.doesNotMatch(typed(q), /--moves/, 'with one goal there is nothing to name');
   const moves = () => { const S = see(p); return [...S.tasks.map((x) => x.moves), ...S.waves.map((x) => x.moves), ...S.modules.standards.parts.map((x) => x.goals)]; };
   assert.deepEqual(moves(), [['G1'], ['G1'], ['G1'], ['G1'], ['G1']], 'the first link of the chain: goal to task, wave and part');
   assert.match(p.ok('brief', 'T2'), /^aim {6}G1 Never lose a cent/m);
@@ -33,7 +37,8 @@ test('1: work that names no goal moves every goal in force, as its brief says, a
   p.task('Text', '--moves', 'G2');
   assert.deepEqual(see(p).tasks.map((x) => x.moves), [['G1', 'G2'], ['G1', 'G2'], ['G2']], 'named: only those; not named: all in force');
   // With more than one goal the lines that file work say where to name it, before the warning rather than after.
-  assert.ok(typed(p).includes('ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words" --moves <goal>\n') && typed(p).includes('--needs T3 --moves <goal>\n'), typed(p));
+  q.ok('goal', 'Nobody waits', '--measure', 'riders kept waiting', '--target', '0 of 50');
+  assert.ok(typed(q).includes('ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words" --moves <goal>\n') && typed(q).includes('--needs T1 --moves <goal>\n'), typed(q));
   assert.match(p.task('No aim'), /warned: no-aim \(a task names the goal it moves; fix: add --moves G1 or --moves G2, or ask why the task is here\)/);
   p.ok('drop', 'T4', 'only to show the warning');
   // G2 is replaced: the work that named it now moves what replaced it, in the view and in its brief.
@@ -48,11 +53,11 @@ test('1: work that names no goal moves every goal in force, as its brief says, a
 });
 
 test('2: another tool is one line in go, there for a tool the owner already approved, and never when locked', (t) => {
-  const p = base(t), other = (where, area, id) => `  - The owner wants another tool for ${where}: ldgr decision "why" --pick "<tool>" --area ${area} --supersedes ${id} --evidence file:<notes> --who <you>\n`;
+  const p = base(t), other = (where, area, id) => `  The owner wants another tool for ${where}: ldgr decision "why" --pick "<tool>" --area ${area} --supersedes ${id} --evidence file:<notes> --who <you>\n`;
   pick(p, 'Postgres', 'database'); yes(p, 'database');
   p.ok('wave', '--title', 'One truth', '--goal', 'g', '--area', 'database'); p.task('Merge', '--wave', 'W1'); p.ok('start', 'T1', '--who', 'ana');
   // Its one tool is approved, so another in its place is the owner's to type.
-  assert.ok(typed(p, 'ana').includes('  - The owner wants another tool for database: nothing to type: the owner does this in their own terminal\n'), typed(p, 'ana'));
+  assert.ok(typed(p, 'ana').includes('  The owner wants another tool for database: nothing to type: the owner does this in their own terminal\n'), typed(p, 'ana'));
   pick(p, 'Hono', 'api'); pick(p, 'none', 'ui'); pick(p, 'Kafka', 'queue');
   const list = typed(p);
   assert.ok(list.includes(other('one of api (D3), queue (D5)', '<area>', '<its decision>')), list);
@@ -77,8 +82,8 @@ test('4: go says what a decision picked, and does not list the owner\'s yes as a
   const p = base(t);
   pick(p, 'Postgres', 'database'); yes(p, 'database'); p.ok('decision', 'plain lines; nothing to install', '--pick', 'none', '--area', 'reports', ...N);
   p.ok('decision', 'The newest version wins', '--area', 'database', ...N);
-  const active = p.ok('go').split('Active decisions\n')[1].split('\n\n')[0];
-  assert.equal(active, '  - D4 The newest version wins\n  - D3 reports: no tool needed, because plain lines; nothing to install\n  - D1 database: Postgres, because Why Postgres');
+  const active = p.ok('go', 'all').split('Active decisions\n')[1].split(/\n(?! )/)[0];
+  assert.equal(active, '  D4 The newest version wins\n  D3 reports: no tool needed, because plain lines; nothing to install\n  D1 database: Postgres, because Why Postgres');
 });
 
 test('5: the yes is the owner\'s, and whoever typed it only recorded it', (t) => {
@@ -88,7 +93,7 @@ test('5: the yes is the owner\'s, and whoever typed it only recorded it', (t) =>
 });
 
 test('6: when a wave waits only for the owner\'s yes, go says there is nothing to type', (t) => {
-  const p = base(t), told = /- The owner has not said yes yet: nothing to type: tell the owner W1 waits for it\n/;
+  const p = base(t), told = / {2}The owner has not said yes yet: nothing to type: tell the owner W1 waits for it\n/;
   pick(p, 'Postgres', 'database');
   assert.doesNotMatch(typed(p), told, 'no wave waits, so nobody is held');
   p.ok('wave', '--title', 'One truth', '--goal', 'g', '--area', 'database'); p.task('Merge', '--wave', 'W1');
@@ -104,7 +109,7 @@ test('7: before the lock, go asks once for an area nothing was chosen for; an ar
   p.task('Book a slot', '--area', 'booking'); p.task('Text the rider', '--area', 'sms'); p.ok('drop', 'T2', 'not wanted');
   assert.deepEqual(std(p).parts.map((x) => [x.area, x.tasks]), [['booking', ['T1']]], 'sms was only ever named by dropped work');
   assert.doesNotMatch(p.ok('standards'), /sms/);
-  const ask = '  - The owner says what booking is built on: ldgr decision "why, max 15 words" --pick "<tool or none>" --area booking --evidence file:<notes> --who <you>\n';
+  const ask = '  The owner says what booking is built on: ldgr decision "why, max 15 words" --pick "<tool or none>" --area booking --evidence file:<notes> --who <you>\n';
   assert.ok(!typed(p).includes('is built on'), 'not while work is open');
   p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('goal', 'G1', '--now', '0 of 1000', ...N);
   assert.match(p.ok('go'), /Stage\n {2}proving: nothing is chosen for booking/);
@@ -124,7 +129,7 @@ test('9: the words for a wave that waits for many yeses name three and count the
   p.ok('wave', '--title', 'All of it', '--goal', 'g', '--area', areas.join(',')); p.task('Build', '--wave', 'W1');
   const go = p.ok('go');
   assert.match(go, /Next step\n {2}W1 waits for the owner's yes to Postgres for database, Hono for api, Kafka for queue and 2 more\n/);
-  assert.match(go, /- The owner says yes to Postgres for database, Hono for api, Kafka for queue, Twilio for sms and Stripe for payments: /, 'the yes itself names every one');
+  assert.match(go, / {2}The owner says yes to Postgres for database, Hono for api, Kafka for queue, Twilio for sms and Stripe for payments: /, 'the yes itself names every one');
 });
 
 test('10: a locked project keeps the module that holds the lock', (t) => {
@@ -191,7 +196,7 @@ test('16: in a locked project a recon is not told to choose what the lock would 
   assert.doesNotMatch(first, /--pick/);
   assert.match(first, /T2 has found a practice for payments: /);
   p.ok('practice', 'One refund for one booking', '--check', 'ask twice', '--area', 'payments', '--from', 'T2', '--who', 'ana');
-  assert.match(typed(p, 'ana'), /- T2 works: ldgr done T2 --who ana/);
+  assert.match(typed(p, 'ana'), /it works: ldgr done T2 --who ana/);
 });
 
 test('18: the reply to a yes names the tool it landed on', (t) => {
@@ -219,9 +224,9 @@ test('20: a second wave on an area already being researched waits for that recon
 test('21: go does not ask why a failure failed once the reason is on record', (t) => {
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1', 'fail');
-  assert.match(p.ok('go'), /Next step\n {2}T1 is failed: say why, then decide\n/);
+  assert.match(p.ok('go'), /^Stuck\n {2}T1 failed and has no post-mortem: ldgr postmortem T1 /m);
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'pooled', ...N, 'tried one case only');
-  assert.match(p.ok('go', '--who', 'cy'), /Next step\n {2}T1: Do it\n/);
+  assert.match(p.ok('go', '--who', 'cy'), /^ {2}You take T1: ldgr brief T1$/m);
 });
 
 test('22: a yes that names no area is refused', (t) => {

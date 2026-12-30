@@ -22,7 +22,7 @@ const recon = (p, area, ...more) => p.ok('task', `Recon: ${area}`, '--recon', ar
 /** A goal, and practices for every task and for `database`: S1 to S5, then S6 and S7. */
 const base = (t, opts) => { const p = project(t, opts); p.ok('goal', 'Never lose a cent', '--measure', 'wrong balances', '--target', '0 of 200'); p.ok('standards', '--start', 'base,database'); return p; };
 const finish = (p, id, result = 'pass', grader = 'ben') => { p.ok('done', id, '--who', 'ana', '--evidence', 'file:n'); return p.ok('verdict', id, '--result', result, '--who', grader, '--evidence', 'file:n'); };
-const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('What to type\n')[1];
+const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('Next\n')[1];
 /** Types a command exactly as the tool printed it. */
 const type = (p, command) => p.ok(...words(command).slice(1));
 const RECON = '--accept "one goal, then for each area a tool, its source and at most 7 practices" --step "ask, look, propose"';
@@ -130,7 +130,7 @@ test('a pick from a task holds only when a different agent passes it, and is str
   assert.match(propose('Postgres', 'database', 'T1', 'cy'), /^D1 decision recorded.*\nnext: Do\. It holds once a different agent passes T1\. What is still missing: ldgr go --who <you>\s*$/);
   assert.deepEqual((({ state, id, proposed }) => ({ state, id, proposed }))(part(p, 'database')), { state: 'open', id: null, proposed: ['D1'] });
   assert.deepEqual((({ from, proposed, superseded }) => ({ from, proposed, superseded }))(row('D1')), { from: 'T1', proposed: 'T1', superseded: false });
-  assert.match(p.ok('go'), /Active decisions\n {2}none\n/, 'a proposal is not a decision yet');
+  assert.match(p.ok('go', 'all'), /Active decisions\n {2}none\n/, 'a proposal is not a decision yet');
   assert.match(flat(p.ok('brief', 'T1')), /proposes D1 database: Postgres, because Two shops write at once; not SQLite: one writer; source url:https:\/\/example\.org\/page/);
   assert.match(p.ok('standards'), /waiting for a grade\n {2}D1 database: Postgres, because .* \(T1\)/);
   assert.match(p.no('module', 'off', 'standards'), /T1/);
@@ -190,11 +190,11 @@ test('go never offers work its wave holds back: it prints one line for the wave,
   const p = base(t), cmd = `ldgr task "Recon: database" --recon database --wave W1 ${RECON}`;
   p.ok('wave', 'W1', '--title', 'One truth', '--goal', 'Both shops agree after any outage', '--area', 'database');
   p.task('Read events', '--wave', 'W1'); p.task('Merge events', '--wave', 'W1'); p.task('Loose');
-  const go = p.ok('go', '--who', 'ana'), list = go.split('What to type\n')[1];
-  assert.match(go, /Open tasks\n {2}- T1 \[waiting\] Read events\n {2}- T2 \[waiting\] Merge events\n {2}- T3 \[ready\] Loose\n/);
-  assert.match(go, /Next step\n {2}T3: Loose\n/);
-  assert.match(list, /^ {2}- You take T3: ldgr brief T3\n {2}- W1 waits for research on database: /);
-  assert.ok(list.includes(`  - W1 waits for research on database: ${cmd}\n`), list);
+  const go = p.ok('go', '--who', 'ana'), list = go.split('Next\n')[1];
+  assert.match(go, /Open tasks\n {2}T1 \[waiting\] Read events\n {2}T2 \[waiting\] Merge events\n {2}T3 \[ready\] Loose\n/);
+  assert.match(go, /^ {2}You take T3: ldgr brief T3$/m);
+  assert.match(list, /^ {2}You take T3: ldgr brief T3\n {2}W1 waits for research on database: /);
+  assert.ok(list.includes(`  W1 waits for research on database: ${cmd}\n`), list);
   assert.doesNotMatch(list, /You take T[12]/);
   assert.match(p.ok('brief', 'T1'), /\nnext: Learn\. W1 waits for research on database: ldgr go\s*$/);
   const [t1] = see(p).tasks;
@@ -206,8 +206,8 @@ test('go never offers work its wave holds back: it prints one line for the wave,
   // Once its recon is filed the wave waits for that, and the recon is the work to take.
   assert.match(type(p, cmd), /^T4 task recorded.*\nnext: Learn\. ldgr brief T4, then ldgr start T4 --who <you>\s*$/);
   const then = p.ok('go');
-  assert.match(then, /Next step\n {2}T4: Recon: database\n/);
-  assert.match(then.split('What to type\n')[1], /^ {2}- You take T4: ldgr brief T4\n/);
+  assert.match(then, /^Hand out next\n {2}T4 Recon: database: ldgr brief T4$/m);
+  assert.match(typed(p, 'zed'), /^ {2}You take T4: ldgr brief T4\n/);
   assert.doesNotMatch(then, /waits for research/);
   assert.match(p.ok('brief', 'T1'), /\nnext: Learn\. W1 waits for T4, its recon: ldgr go\s*$/);
   assert.match(p.no('start', 'T1', '--who', 'ana'), /W1 is paused: nothing chosen for database\n {2}fix: T4 is its recon: ldgr brief T4; to go anyway, the owner says so: ldgr exception T1 /);
@@ -223,7 +223,7 @@ test('a recon in hand is told what is still missing, one thing at a time, and on
   assert.match(f, /recon Find what database, ui should aim for, be built on and hold to\. Do not start the work itself\. ask /);
   assert.match(f, /choose For each of database, ui: up to three options, one recommended, and the page that says so\. The owner picks the tool; you recommend\. Already in the code\? Record what is there, with the file as evidence\. propose ldgr decision "why this one, max 15 words" --pick "<tool>" --area <area> --over "<other>: why not, max 12 words" --evidence url:<page> --from T2 No tool needed: --pick none, and say why\. ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200" --from T2 ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area <area> --from T2, at most 7 To argue with one already held, add --supersedes and its id\. unknown /);
   for (const l of b.split('\n')) assert.ok(l.length <= 80 || l.startsWith('next:'), l);
-  const only = (...lines) => { const said = mine(); assert.ok(said.startsWith(`${lines.map((l) => `  - ${l}\n`).join('')}  - Only the owner can answer something: `), said); };
+  const only = (...lines) => { const said = mine(); assert.ok(said.startsWith(`  what must be true: ldgr brief T2\n  step closed: ldgr step T2 1 --who ana --sure <high|medium|low>\n${lines.map((l) => `  ${l}\n`).join('')}  a choice that touches a goal, the stack or another package: `), said); };
   only(`T2 has found the goal: ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200" ${from}`);
   assert.match(p.ok('goal', 'Never lose a cent', '--measure', 'wrong balances', '--target', '0 of 200', '--from', 'T2', '--who', 'ana'), /next: Do\. It holds once a different agent passes T2\. What is still missing: ldgr go --who <you>\s*$/);
   for (const area of ['database', 'ui']) {
@@ -233,7 +233,7 @@ test('a recon in hand is told what is still missing, one thing at a time, and on
     only(`T2 has found a practice for ${area}: ldgr practice "a rule an agent can follow, max 15 words" --check "how someone else tests it, max 12 words" --area ${area} ${from}`);
     assert.match(practice(p, area, '--from', 'T2', '--who', 'ana'), /next: Do\. It holds once a different agent passes T2\./);
   }
-  only('T2 works: ldgr done T2 --who ana --evidence test:<file>');
+  only('it works: ldgr done T2 --who ana --evidence test:<file>');
   assert.match(finish(p, 'T2'), new RegExp(`next: Learn\\. What T2 proposed is now held\\. It waits for the owner's yes to Postgres for database, given in their own terminal\\. Carry on: ldgr go\\s*$`));
   assert.doesNotMatch(flat(p.ok('brief', 'T2')), /choose|--pick/, 'nothing is left to choose');
   // A recon of one area, with its steps closed.
@@ -243,18 +243,18 @@ test('a recon in hand is told what is still missing, one thing at a time, and on
 });
 
 test('the owner\'s yes and another tool are each one line in go, and one yes line names every part', (t) => {
-  const p = base(t), other = '  - The owner wants another tool for one of database (D1), api (D2): ldgr decision "why" --pick "<tool>" --area <area> --supersedes <its decision> --evidence file:<notes> --who <you>\n';
+  const p = base(t), other = '  The owner wants another tool for one of database (D1), api (D2): ldgr decision "why" --pick "<tool>" --area <area> --supersedes <its decision> --evidence file:<notes> --who <you>\n';
   const stack = () => see(p).attention.filter((a) => /^The stack/.test(a.why));
   pick(p, 'Postgres', 'database'); pick(p, 'Hono', 'api'); pick(p, 'none', 'ui');
   const BY_OWNER = 'nothing to type: the owner does this in their own terminal';
-  assert.ok(typed(p).includes(`  - The owner says yes to Postgres for database and Hono for api: ${BY_OWNER}\n${other}  - New work`), typed(p));
+  assert.ok(typed(p).includes(`  The owner says yes to Postgres for database and Hono for api: ${BY_OWNER}\n${other}  New work`), typed(p));
   pick(p, 'Kafka', 'queue');
   const list = typed(p, 'pam');
-  assert.ok(list.includes(`  - The owner says yes to Postgres for database, Hono for api and Kafka for queue: ${BY_OWNER}\n`), list);
+  assert.ok(list.includes(`  The owner says yes to Postgres for database, Hono for api and Kafka for queue: ${BY_OWNER}\n`), list);
   assert.equal(list.match(/The owner says yes/g).length, 1);
   assert.equal(list.match(/another tool/g).length, 1);
   assert.deepEqual(stack(), [{ type: 'Approve', tone: 'warn', why: 'The stack waits for the owner\'s yes: Postgres for database, Hono for api and Kafka for queue', href: '#/built', id: '', you: true }]);
-  assert.match(p.ok('go'), /Blocked\n {2}- The stack waits for the owner's yes: Postgres for database, Hono for api and Kafka for queue\n/);
+  assert.match(p.ok('go'), /Needs the owner\n {2}The stack waits for the owner's yes: Postgres for database, Hono for api and Kafka for queue\n/);
   pick(p, 'Twilio', 'sms'); pick(p, 'Stripe', 'payments');
   assert.equal(stack()[0].why, 'The stack waits for the owner\'s yes: Postgres for database, Hono for api, Kafka for queue and 2 more');
   yes(p, 'database,api,queue,sms,payments');
@@ -431,8 +431,8 @@ test('a ledger written before picks replays unchanged, and its unstarted wave is
   assert.match(p.ok('brief', 'T1'), /decided {2}D1 The newest clock time wins/);
   // The wave that was under way goes on; the one not yet started is asked, and go says so before anyone meets the refusal.
   p.task('More', '--wave', 'W1'); p.ok('start', 'T3', '--who', 'ana');
-  const go = p.ok('go');
-  assert.match(go, /- T2 \[waiting\] Merge events/);
+  const go = p.ok('go', 'all');
+  assert.match(go, /^ {2}T2 \[waiting\] Merge events/m);
   assert.match(go, /W2 waits for research on database: ldgr task "Recon: database" --recon database --wave W2 /);
   assert.match(p.no('start', 'T2', '--who', 'ana'), /W2 is paused: nothing chosen for database/);
   pick(p, 'none', 'database'); p.ok('start', 'T2', '--who', 'cy');

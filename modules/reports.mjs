@@ -3,7 +3,7 @@
 // What an agent's own program can add between steps comes through an adapter. An answer is what its writer typed, never an approval.
 import { createHash } from 'node:crypto';
 import claude from '../adapters/claude-code.mjs';
-import { ANSWERED, LIMITS, answerMark, bad as refuse, blockTypes, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, LIMITS, answerMark, bad as refuse, blockTypes, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
 import { goOf, shellWord } from '../core/flow.mjs';
 
 const FILE = 'now.json';
@@ -26,6 +26,8 @@ const rulesOf = (st) => st.contract?.rules.ledger;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const same = (a, b) => normWho(a) === normWho(b);
 const minutes = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 60000);
+/** Minutes since a moment, never less than none. */
+const since = (at, now) => Math.max(0, minutes(at, now));
 const print = (s) => createHash('sha256').update(String(s)).digest('hex').slice(0, 16);
 
 /** The ldgr commands in a shell command, each as its verb and the words after it. Only the tool in a command's own place counts, so
@@ -198,22 +200,108 @@ export function hear(tools, adapter, input, env) {
 
 // ---------- what is read back ----------
 
+/** Whether an agent's program has ended, as far as it was seen. */
+const gone = (m) => Boolean(m.ended || (m.pid && !alive(m.pid)));
+/** How whoever has work in hand is. 'left': it said where it stopped, and its program ended. */
+const inHand = (m, quiet, limit) => (gone(m) ? (m.left ? 'left' : 'ended') : quiet >= limit ? 'silent' : m.sure === 'low' ? 'unsure' : 'working');
+
 /** Each agent's line as it stands now: what the ledger says of its task, with what the file says of the agent. */
 export function agentsNow(st, now = new Date().toISOString()) {
   const quiet = numbers(rulesOf(st)).silent_minutes;
   return Object.values(parse(st.files?.[FILE])).flatMap((e) => {
     const m = facts(e), t = st.tasks[m.task];
     if (!t || !['in_progress', 'blocked', 'completed'].includes(t.status) || (t.status === 'in_progress' && !same(t.who, m.who))) return [];
-    const silent = Math.max(0, minutes(e.status.timestamp, now)), q = st.mod.reports.asked[t.id];
-    const gone = m.ended || (m.pid && !alive(m.pid));
+    const silent = since(e.status.timestamp, now), q = st.mod.reports.asked[t.id];
+    const state = t.status === 'blocked' ? (q?.answer ? 'answered' : 'asking') : t.status === 'completed' ? 'done' : inHand(m, silent, quiet);
     // It said where it stopped and then ended: it reported, and it is not running.
-    if (t.status === 'in_progress' && gone && m.left) return [];
-    const state = t.status === 'blocked' ? (q?.answer ? 'answered' : 'asking') : t.status === 'completed' ? 'done'
-      : gone ? 'ended' : silent >= quiet ? 'silent' : m.sure === 'low' ? 'unsure' : 'working';
-    if (state === 'done' && silent >= quiet) return [];
+    if (state === 'left' || (state === 'done' && silent >= quiet)) return [];
     return [{ who: m.who, task: m.task, state, silent, busy: Boolean(m.busy), step: t.step, steps: t.steps.length, sure: m.sure ?? null, stepAt: m.stepAt,
       question: state === 'asking' ? t.blockedBy : null, answer: state === 'answered' ? { ...q.answer, ...(answerMark(st, t.blockType) ? { signed: false } : {}) } : null, program: m.program ?? null, started: m.started, heard: e.status.timestamp,
       toolCalls: m.toolCalls ?? null, turns: m.turns ?? null, tokens: m.tokens ?? null, model: m.model ?? null, facts: m.facts ?? {} }];
+  });
+}
+
+// ---------- who has what, and what is unsaid ----------
+
+/** One line on a task, kept under its writer: the last one, the newest note, and how sure the last step was. */
+function tell(tasks, l, n) {
+  const task = tasks.get(l.task) ?? { by: new Map() }, who = normWho(l.who), own = task.by.get(who) ?? {};
+  tasks.set(l.task, task);
+  task.by.set(who, own);
+  own.last = { l, n };
+  if (l.kind === 'note') own.note = l.text;
+  if (l.kind === 'step' || l.kind === 'start') own.sure = l.sure;
+  if (l.kind === 'block') task.asked = l.ts;
+  if (l.kind === 'done') task.done = l;
+}
+
+/** The ledger read once, however many tasks ask: each task's lines by writer, and each writer's last handoff that names no task. */
+function onRecord(st) {
+  const tasks = new Map(), handoffs = new Map();
+  let n = 0;
+  for (const l of st.lines.values()) {
+    n += 1;
+    // A warning is the tool's own line, not something its writer said.
+    if (l.kind === 'warning') continue;
+    if (l.task) tell(tasks, l, n);
+    else if (l.kind === 'handoff') handoffs.set(normWho(l.who), { l, n });
+  }
+  return { tasks, handoffs };
+}
+
+/** One task in hand: its holder's last line, and what the file adds where the holder's program is heard. */
+function hand(record, t, e, now) {
+  const own = record.tasks.get(t.id)?.by.get(normWho(t.who)), over = record.handoffs.get(normWho(t.who));
+  // A handoff that names no task speaks for whatever its writer holds.
+  const last = over && over.n > (own?.last.n ?? 0) ? over : own?.last;
+  const unsaid = since(last?.l.ts ?? t.lastTs, now);
+  return { t, m: e ? facts(e) : { sure: own?.sure }, last: last?.l, note: own?.note ?? null, unsaid,
+    // A tool call that was heard is a word too.
+    quiet: e ? Math.min(unsaid, since(e.status.timestamp, now)) : unsaid };
+}
+
+/** Every task in hand, by id: the ledger says who has it, so it is there with no file and no program. */
+function hands(st, record, now) {
+  const heard = new Map(Object.values(parse(st.files?.[FILE])).filter((e) => same(facts(e).who, st.tasks[facts(e).task]?.who)).map((e) => [facts(e).task, e]));
+  return new Map(Object.values(st.tasks).filter((t) => t.status === 'in_progress').map((t) => [t.id, hand(record, t, heard.get(t.id), now)]));
+}
+
+/** The `running` hook: each task in hand, and how its agent is. */
+function running(st, { now }) {
+  const limit = numbers(rulesOf(st)).silent_minutes;
+  return [...hands(st, onRecord(st), now).values()].map(({ t, m, note, quiet }) => ({ task: t.id, title: t.title, who: t.who, state: inHand(m, quiet, limit),
+    step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note }));
+}
+
+/** What a line was, in a word or two, to say what has happened since anything was last written down. */
+const wasLine = (l) => (l?.kind === 'step' ? `step ${l.step}` : l?.kind === 'block' ? 'question' : l?.kind ?? 'start');
+
+/** Work in hand whose holder's last line says nothing about where it stopped. */
+function unsaidOf({ t, m, last, unsaid }, limit) {
+  if (LEAVING.includes(last?.kind)) return [];
+  // A program that ended without a report has nothing more to say, however lately it spoke.
+  return [{ kind: 'unsaid', task: t.id, title: t.title, who: t.who, quiet: unsaid, after: wasLine(last), late: unsaid >= limit || (gone(m) && !m.left) }];
+}
+
+function asksOf(st, record, t, now) {
+  const q = st.mod.reports.asked[t.id];
+  if (q?.answer) return [];
+  return [{ kind: 'asks', task: t.id, title: t.title, who: q?.who ?? t.who, quiet: since(record.tasks.get(t.id)?.asked ?? t.lastTs, now),
+    type: t.blockType, question: t.blockedBy, owner: !AGENTS_CLEAR.includes(t.blockType) }];
+}
+
+function ungradedOf(record, t, now) {
+  const done = record.tasks.get(t.id)?.done;
+  return [{ kind: 'ungraded', task: t.id, title: t.title, who: done?.who ?? t.who, quiet: since(done?.ts ?? t.lastTs, now) }];
+}
+
+/** The `loose` hook: what would be lost, or left hanging, if the reader were cleared now. In the order the tasks were filed. */
+function loose(st, { now }) {
+  const record = onRecord(st), held = hands(st, record, now), limit = numbers(rulesOf(st)).silent_minutes;
+  return Object.values(st.tasks).flatMap((t) => {
+    if (t.status === 'in_progress') return unsaidOf(held.get(t.id), limit);
+    if (t.status === 'blocked') return asksOf(st, record, t, now);
+    return t.status === 'completed' ? ungradedOf(record, t, now) : [];
   });
 }
 
@@ -361,4 +449,6 @@ export default {
       : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task }] : []))];
   },
   view: (st, { now }) => ({ agents: agentsNow(st, now) }),
+  running,
+  loose,
 };

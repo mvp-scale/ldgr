@@ -7,7 +7,7 @@ import { project } from './helpers.mjs';
 
 const see = (p) => view(openProject(p.dir));
 const N = ['--evidence', 'file:n'];
-const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('What to type\n')[1];
+const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('Next\n')[1];
 const goal = (p, text = 'Never lose a cent', target = '0 of 200') => p.ok('goal', text, '--measure', 'wrong balances', '--target', target);
 const grade = (p, id, result = 'pass', why = 'same') => { p.ok('start', id, '--who', 'ana'); p.ok('done', id, '--who', 'ana', ...N); return p.ok('verdict', id, '--result', result, '--who', 'ben', ...N, why); };
 const pass = (p, id) => grade(p, id);
@@ -31,7 +31,8 @@ test('1: every line the ledger prints says how long its parts may be, and fits i
   const recon = /: (ldgr task "Recon.*)$/m.exec(typed(p, 'ana'))[1];
   const words = [...recon.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
   p.ok(...words);
-  const lines = typed(p, 'ana');
+  // The lines that file work and save a lesson come when nothing is open: read on a second project.
+  const lines = typed(project(t), 'ana');
   assert.match(lines, /ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"/);
   assert.match(lines, /ldgr lesson "one sentence, max 15 words"/);
 });

@@ -204,10 +204,10 @@ test('an answer waiting for an agent that took other work is on the Overview, an
   p.ok('block', 'T1', 'Which colour?', '--type', 'access', '--who', 'dee');
   p.ok('start', 'T2', '--who', 'bo');
   p.ok('answer', 'T1', 'blue', '--who', 'ben');
-  assert.doesNotMatch(p.ok('go', '--who', 'bo'), /Next step\n {2}T1 is answered, ready to carry on: go on/);
+  assert.doesNotMatch(p.ok('go', '--who', 'bo'), /T1 is answered, ready to carry on: go on/);
   const out = p.ok('go', '--who', 'dee');
-  assert.match(out, /Next step\n {2}T1 is answered, ready to carry on: go on with it/);
-  const list = out.split('What to type\n')[1];
+  assert.match(out, /^ {2}T1 is answered, ready to carry on: go on with it/m);
+  const list = out.split('Next\n')[1];
   assert.ok(list.indexOf('T1 is answered, ready to carry on') >= 0 && !/You take T2 over/.test(list), list);
   p.ok('start', 'T3', '--who', 'dee');
   assert.ok(see(p).attention.some((a) => a.type === 'Note' && a.id === 'T1' && /is answered, ready to carry on: dee goes on/.test(a.why)));
@@ -237,7 +237,7 @@ test('the Spend page stays readable with thirty waves: closed waves and a long l
 // ---------- a missing cost is unknown in the headline figures too ----------
 
 const cardOf = (html, title) => text(html.split('<div class="card">').find((c) => c.startsWith(`<h3>${title}</h3>`)) ?? '');
-const shown = (p) => { const S = see(p); return { S, spend: renderPage(S, 'spend', still()), overview: renderPage(S, 'overview', still()), foot: text(footer(S)), go: p.ok('go', '--who', 'ben') }; };
+const shown = (p) => { const S = see(p); return { S, spend: renderPage(S, 'spend', still()), overview: renderPage(S, 'overview', still()), foot: text(footer(S)), go: p.ok('go') }; };
 
 test('work finished with no cost recorded reads unknown in every headline figure, never $0', (t) => {
   const p = paid(t, ['--budget', '10']);

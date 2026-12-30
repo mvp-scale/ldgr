@@ -30,10 +30,12 @@ LEARN  hand out the work: the lead or the owner
 + ldgr ready   -> T1 · build · haiku passed 4 of 5 first time · hand over: ldgr brief T1
 +              -> T4 · waits for a grade · hand over: ldgr brief T4
 +              -> T5 · a7 silent 31 minutes · when it frees
-+ ldgr brief W1                                   -> a captain's shared read; then its crew: ldgr brief T1 --after W1 (shared rules by ID)
+  ldgr go W1                                      -> a captain's shared read of one wave; then its crew: ldgr brief T1
 
 LEARN  an agent arrives
-  ldgr go --who ana                               -> where things stand, what to type
+  ldgr go                                         -> the lead's screen: what needs the owner, who runs, what to hand out
+  ldgr go --who ana                               -> the worker's screen: its own work, what to type
+  ldgr go all                                     -> to plan: goals, waves, decisions, every open task
   ldgr brief T1 --who ana                         -> everything for one task
 
 DO

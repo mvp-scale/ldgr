@@ -23,7 +23,7 @@ for (const type of TYPES) {
     taken(p);
     assert.doesNotMatch(block(p, 'T1', '--type', type), /warned/);
     assert.match(p.ok('brief', 'T1'), new RegExp(`^blocker  ${type}$`, 'm'));
-    assert.match(p.ok('go'), new RegExp(`T1 is blocked \\(${type}\\): which payment provider\\?`));
+    assert.match(p.ok('go'), new RegExp(`T1 ana asks \\(${type}\\): which payment provider\\?`));
     const S = see(p);
     assert.equal(S.tasks[0].blocker, type);
     for (const [where, html] of [['Board', page(S, 'board')], ['task panel', panel(S, 'T1')], ['Overview', page(S, 'overview')]]) {
@@ -199,7 +199,7 @@ test('what only a person can settle needs the owner; the rest is for the agents'
   const S = see(p), you = S.attention.filter((a) => a.you).map((a) => a.id).sort();
   assert.deepEqual(you, ['T1', 'T2', 'T3']);
   assert.equal(S.counts.needs_you, 3);
-  assert.match(p.ok('go', '--who', 'ben'), /T5 is blocked/, 'an agent is still told of all of it');
+  assert.match(p.ok('go', '--who', 'ben'), /T5 ana asks/, 'an agent is still told of all of it');
   appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
   assert.ok(see(p).attention.find((a) => /^Contract altered/.test(a.why)).you, 'a changed contract is for the owner to know');
 });

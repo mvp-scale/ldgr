@@ -242,7 +242,8 @@ export default {
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
   holds: exhausted,
   brief: (st, t) => (t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? 'unknown' : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
-  go(st) {
+  go(st, { level }) {
+    if (level === 'worker') return [];
     const sum = knownSpend(st), guard = guardOf(st), none = uncosted(st);
     const paid = sum === null ? `unknown${guard != null ? `, guard ${usd(guard)}` : ''}` : `${usd(sum)}${guard != null ? ` of ${usd(guard)} guard` : ''}`;
     return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`];

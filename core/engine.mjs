@@ -41,7 +41,7 @@ export const ATTENTION_TYPES = ['Blocked', 'Approve', 'Grade', 'Fix', 'Late', 'N
 /** Which attention items need someone, an agent or the owner: everything but a note. */
 export const needsSomeone = (a) => a.type !== 'Note';
 /** What a block can be stuck on that agents clear themselves. Anything else waits for a person, and so does what nobody named. */
-const AGENTS_CLEAR = ['dependency', 'defect'];
+export const AGENTS_CLEAR = ['dependency', 'defect'];
 /** Which of them need the owner, and so are counted as "Needs you": a yes, and a question. An item may say so itself, as `owner`. */
 export const NEEDS_YOU = { id: 'needs_you', says: 'What only the owner can settle: a yes, an answer, or money and records at risk.', of: (a) => a.owner ?? ['Approve', 'Blocked'].includes(a.type) };
 

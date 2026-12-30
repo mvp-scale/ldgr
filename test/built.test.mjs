@@ -37,7 +37,7 @@ test('init leaves a project that runs by itself: the folder holds the tool, the 
   const p = installed(t);
   assert.deepEqual(readdirSync(join(p.dir, '.ledger')).sort(), ['.gitattributes', '.gitignore', 'config.yaml', 'contract', 'ldgr.mjs', 'ledger.jsonl', 'ledger.jsonl.head']);
   ok(p.own('task', 'First', '--accept', 'it works', '--step', 'a', '--step', 'b'));
-  assert.match(ok(p.own('go')), /T1: First/);
+  assert.match(ok(p.own('go')), /T1 \[ready\] First/);
   assert.match(ok(p.own('check')), /contract intact/);
   assert.match(readFileSync(join(p.dir, 'AGENTS.md'), 'utf8'), /run `node \.ledger\/ldgr\.mjs`/);
 });

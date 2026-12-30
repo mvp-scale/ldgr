@@ -289,12 +289,13 @@ test('go is one screen: next step, blocked, where we stopped, open tasks, decisi
   p.ok('step', 'T1', '1', '--who', 'ana');
   p.ok('handoff', 'T1', '--did', 'the skeleton', '--next', 'wire the button', '--why', 'demo', '--blocked', 'need the api key owner');
   const out = p.ok('go');
-  for (const re of [/Next step\n {2}T1: wire the button/, /Blocked\n {2}- Waiting: need the api key owner/, /handoff by agent.*did the skeleton; next wire the button/, /- T2 \[ready\]/, /D1 ship on Fridays never/]) assert.match(out, re);
+  for (const re of [/^Needs the owner\n {2}Waiting: need the api key owner$/m, /handoff by agent.*did the skeleton; next wire the button/, /^Hand out next\n {2}T2 Then the other: ldgr brief T2$/m]) assert.match(out, re);
+  assert.match(p.ok('go', 'all'), /D1 ship on Fridays never/);
   assert.ok(out.split('\n').length <= 45);
   p.ok('step', 'T1', '2', '--who', 'ana');
   const later = p.ok('go');
   assert.doesNotMatch(later, /Waiting: need/, 'work moved past the handoff');
-  assert.match(later, /Next step\n {2}T1: finish it/);
+  assert.match(later, /^ {2}ana {2}T1 Build the thing · step 2 of 2/m);
   assert.match(p.no('handoff', '--did', 'x'), /"next" is missing/);
 });
 

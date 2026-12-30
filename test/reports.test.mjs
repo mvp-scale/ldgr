@@ -508,15 +508,15 @@ test('an answered task reads "answered, ready to carry on" everywhere, never "bl
   const SAID = /answered, ready to carry on/i;
   // What an agent reads.
   const go = p.ok('go', '--who', 'ana');
-  assert.match(go, /^ {2}- T1 \[answered, ready to carry on\] Slots$/m);
-  assert.match(go, /Next step\n {2}T1 is answered, ready to carry on/);
-  assert.match(go, /^ {2}- T1 is answered, ready to carry on: ldgr start T1 --who ana$/m);
+  assert.match(go, /^ {2}T1 \[answered, ready to carry on\] Slots$/m);
+  assert.match(go, /^ {2}T1 is answered, ready to carry on: go on with it/m);
+  assert.match(go, /^ {2}T1 is answered, ready to carry on: ldgr start T1 --who ana$/m);
   const brief = p.ok('brief', 'T1');
   assert.match(brief, /^state {4}answered, ready to carry on · attempt 1$/m);
   assert.match(brief, /^asked {4}Which shop first\?$/m);
   assert.match(p.ok('ready'), /^T1 {2}answered, ready to carry on {2}Slots$/m, 'what can be started lists it');
-  assert.match(go, /^Blocked\n {2}nothing$/m);
-  for (const [what, text] of [['go', go.replace(/^Blocked\n {2}nothing$/m, '')], ['brief', brief], ['ready', p.ok('ready')]]) assert.doesNotMatch(text, /\bblocked\b|\bblocker\b/i, what);
+  assert.doesNotMatch(go, /^(Needs the owner|Stuck)$/m);
+  for (const [what, text] of [['go', go], ['brief', brief], ['ready', p.ok('ready')]]) assert.doesNotMatch(text, /\bblocked\b|\bblocker\b/i, what);
   // The pages.
   const S = view(openProject(p.dir)), task = S.tasks.find((x) => x.id === 'T1');
   assert.deepEqual([task.status, task.lane, task.label, task.blocker], ['answered', 'open', 'Answered, ready to carry on', null]);

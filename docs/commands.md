@@ -40,7 +40,7 @@ Any agent, before starting. These only read.
 
 | Command | What it does | Example |
 |---|---|---|
-| **go** | Shows what comes next, what is stuck and where we stopped | `ldgr go` |
+| **go** | Says where things stand, in the size you need: `ldgr go --who ana` is one worker's task and step, `ldgr go` is the lead's, `ldgr go all` or `ldgr go W1` is for planning. The first line says whether it is safe to clear | `ldgr go` |
 | **brief** | Shows everything about one task, with the decisions, lessons and assumptions that apply, and why the last try failed | `ldgr brief T7` |
 | ready | Lists the tasks that can be started, in order | `ldgr ready` |
 | lessons | Finds what was learned before | `ldgr lessons money` |
@@ -57,9 +57,9 @@ One agent per task.
 |---|---|---|
 | **start** | Takes the task, so nobody else does | `ldgr start T7` |
 | **done** | Says it is finished, with proof. Refused without it. Takes what the work used, once: `--tokens`, `--model`, and with the spend module `--cost`, `--price batch\|realtime`, `--vendor`. An agent's program fills in tokens and model where it can. What is not said is shown as unknown | `ldgr done T7 --evidence test:search.test.js` |
-| **block** | Stops, and asks the exact question. `--type` says what it is stuck on: decision, access, dependency, defect or unknown. `--wait` returns when it is answered | `ldgr block T7 "Which payment provider do we use?" --type decision` |
+| **block** | Stops, and asks the exact question. `--type` says what it is stuck on: decision, access, dependency, defect or unknown. `--wait` returns when it is answered. Use it for a choice that touches a goal, the stack or another package's files; write any other choice as a note | `ldgr block T7 "Which payment provider do we use?" --type decision` |
 | step | Closes one step of the task. `--sure high\|medium\|low` says how it is going; low means ask and wait | `ldgr step T7 1 --sure medium` |
-| note | Tells the next agent on this task something | `ldgr note T7 "The slow part is the date filter"` |
+| note | Tells the next agent on this task something: a choice you made, or where you are. Write one before you stop: what was never written cannot be listed | `ldgr note T7 "The slow part is the date filter"` |
 | answer | Answers the question a blocked task waits on. Never typed by whoever asked, and never an approval | `ldgr answer T7 "The one we already use" --who sam` |
 | handoff | Says where you stopped, for the next session | `ldgr handoff T7 --did "Found the slow part" --next "Fix the date filter"` |
 | drop | Gives up on a task, and says why | `ldgr drop T7 "No longer wanted"` |

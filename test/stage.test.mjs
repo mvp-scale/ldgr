@@ -107,9 +107,9 @@ test('a locked project refuses a pick, a swap and a yes', (t) => {
   const LATER = 'W1 waits for the owner to unlock, in their own terminal. Carry on: ldgr go';
   assert.ok(p.ok('wave', '--title', 'Late', '--goal', 'Riders are told', '--area', 'sms').includes(`next: Learn. ${LATER}`));
   p.task('Text the rider', '--wave', 'W1');
-  const go = p.ok('go');
-  assert.ok(go.includes('  - The owner says to unlock it, so W1 can choose what it is built on: nothing to type: the owner does this in their own terminal\n'), go);
-  assert.match(go, /- T3 \[waiting\] Text the rider/); assert.doesNotMatch(go, /owner says yes|waits for research/);
+  const go = p.ok('go', 'all');
+  assert.ok(go.includes('  The owner says to unlock it, so W1 can choose what it is built on: nothing to type: the owner does this in their own terminal\n'), go);
+  assert.match(go, /^ {2}T3 \[waiting\] Text the rider/m); assert.doesNotMatch(go, /owner says yes|waits for research/);
   assert.match(p.ok('brief', 'T3'), /\nnext: Learn\. W1 waits for the owner to unlock: ldgr go\s*$/);
   assert.ok(p.no('start', 'T3', '--who', 'ana').includes('\n  fix: ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command\n'));
   // A recon may still look, but what it finds waits for the same unlock.

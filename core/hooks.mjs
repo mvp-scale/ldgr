@@ -2,7 +2,7 @@
 // while LDGR runs: a hook is optional and called as m.<name>?.(), so a misspelled one is silently never called. test/rings.test.mjs holds
 // the modules and their callers to these names. A new hook is named here first.
 
-/** What a module may offer. The core calls it; the four said to be called by sessions are called by that module, for its go screen. */
+/** What a module may offer. The core calls it; the ones said to be called by sessions are called by that module, for its go screens. */
 export const HOOKS = [
   // Lines and rules
   'kinds', // the line kinds it owns
@@ -27,6 +27,7 @@ export const HOOKS = [
   'used', // what to ask for once, when work is finished
   'moves', // more of what can be typed now
   'lacks', // what work in hand still needs
+  'cannotGrade', // who else may not grade a task, so that they are not offered it
   'filed', // what a new task should name
   'step', // called by sessions: the next step when no task gives one
   // Screens
@@ -36,6 +37,8 @@ export const HOOKS = [
   'toAnswer', // called by sessions: what stands beside a question that waits
   'stage', // called by sessions: where the project stands
   'attention', // what needs someone
+  'running', // called by sessions: each work in hand, and how its agent is
+  'loose', // called by sessions: what would be lost or left hanging if the reader were cleared now
   // Order and waiting
   'rank', // the order work is taken in
   'holds', // keeps a task out of the ready work
