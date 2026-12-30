@@ -343,13 +343,23 @@ function split(buf) {
 
 const RESTORE = 'restore .ledger/ from version control (a person runs that, in their own terminal)';
 
+/** What follows the last line the pin covers, when all before it is as the pin says: a write that never finished, so nobody was told it
+ *  was recorded. Null when a line that was recorded is itself cut or changed. */
+function halfLine(buf, pin) {
+  const size = Number(pin?.split(' ')[2]), good = Number.isInteger(size) && size < buf.length ? buf.subarray(0, size) : null;
+  return good && !buf.subarray(size).includes(10) && judgePin(good, pin).ok ? buf.subarray(size).toString('utf8') : null;
+}
+
 /**
  * Whether the pin agrees with the file: line count, last line's hash and byte size. `intent` is what the writer recorded before writing
  * its last line: a file one line ahead of its pin is a crash only when it is exactly the line the writer meant to write.
  */
 export function judgePin(buf, pin, intent = null) {
   const { lines, torn } = split(buf);
-  if (torn) return { ok: false, torn: true, why: 'the last line is cut off (a write did not finish, or the file was truncated)', fix: `${RESTORE}, or remove the partial last line after reading it` };
+  if (torn) {
+    const half = halfLine(buf, pin);
+    return { ok: false, torn: true, half, why: 'the last line is cut off (a write did not finish, or the file was truncated)', fix: half ? 'take the half line off, and keep every whole one: ldgr pin-head' : RESTORE };
+  }
   if (pin === null) {
     return { ok: false, why: 'the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)', fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
   }
@@ -658,6 +668,18 @@ const committed = (project) => {
   try { return execFileSync('git', ['-C', project.dir, 'show', 'HEAD:./ledger.jsonl'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return null; }
 };
 
+/** Puts right a write that was cut off. Where only its line ending is missing, and it is the line the writer meant, it is finished;
+ *  otherwise the half line is taken off. */
+function mend(project, half, size, pin) {
+  const want = pinText(Number(pin.slice(1).split(' ')[0]) + 1, hashOf(half), size + 1);
+  if (readIntent(project) === want) {
+    durable(project.ledger, 'a', '\n'); writeAtomic(project.head, `${want}\n`); remove(project.next);
+    return 'finished the last line: only its ending was missing';
+  }
+  truncateSync(project.ledger, size - Buffer.byteLength(half)); remove(project.next);
+  return `took off a half line that was never recorded; every whole line is kept. If it was yours, type it again: ${half.slice(0, 80)}`;
+}
+
 /** Moves the pin up by the one line a crash left unpinned, or (with adopt) creates a missing pin. Anything else is refused. */
 export function pinHead(project, { adopt = false } = {}) {
   return withLock(project.lock, () => {
@@ -665,14 +687,15 @@ export function pinHead(project, { adopt = false } = {}) {
     const buf = readLedger(project);
     const pin = readPin(project);
     const s = judgePin(buf, pin, readIntent(project));
-    if (s.torn) throw new Refused(`not pinning: ${s.why}`, s.fix);
+    if (s.torn && !s.half) throw new Refused(`not pinning: ${s.why}`, s.fix);
     let st;
     try {
-      st = replay(buf.toString('utf8'), { modules: MODULES, enabled: config.modules, config, contract: contract(project) });
+      st = replay(buf.subarray(0, buf.length - Buffer.byteLength(s.half ?? '')).toString('utf8'), { modules: MODULES, enabled: config.modules, config, contract: contract(project) });
     } catch (e) {
       if (!(e instanceof Violation)) throw e;
       throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
     }
+    if (s.half) return mend(project, s.half, buf.length, pin);
     const want = pinText(st.n, st.last, buf.length);
     const write = () => { writeAtomic(project.head, `${want}\n`); remove(project.next); };
     if (pin === want) return `pin already current: ${st.n} lines`;

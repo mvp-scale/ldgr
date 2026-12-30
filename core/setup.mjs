@@ -154,7 +154,8 @@ export function upgrade(project) {
     if (now !== null && !have) throw new Refused('.ledger/ldgr.mjs is not a copy of this tool; nothing was changed', 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
     const { chain } = load(project);
-    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
+    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`,
+      chain.fix.replace(/ldgr pin-head$/, () => `node ${shellQuote(TOOL)} pin-head --project ${shellQuote(project.root)}`));
     writeAtomic(file, text);
     if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), ATTRIBUTES);
     return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts];

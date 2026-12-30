@@ -362,7 +362,12 @@ function holdOf(st, t, now2) {
   const minutes3 = Math.ceil((Date.parse(last.ts) - Date.parse(now2)) / 6e4) + quietLimit(st.contract, last, t);
   return minutes3 > 0 ? { who, minutes: minutes3, handoff: st.on.some((m) => m.kinds?.includes("handoff")) } : { who, free: true };
 }
-var handedOver = (st, t, now2) => Boolean(holdOf(st, t, now2)?.free) && handedOff(st.said.get(normWho(t.who)), t);
+var DAY = 864e5;
+function leftBehind(st, t, now2) {
+  if (!holdOf(st, t, now2)?.free) return false;
+  const last = st.said.get(normWho(t.who));
+  return handedOff(last, t) || Date.parse(now2) - Date.parse(last.ts) >= DAY;
+}
 var whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ""}`;
 var WRITERS = /* @__PURE__ */ new Set(["id", "ts", "prev", "sig"]);
 function alike(line, on) {
@@ -467,7 +472,7 @@ function checkEnvelope(st, l, mod, replay2) {
   if (typeof l.who !== "string" || !normWho(l.who)) bad("no-who", "every line names who wrote it", "name the writer with --who");
   if (!l.text && !l.title) bad("no-text", "every line carries one plain sentence", "add the sentence");
   if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad("no-ts", "every line carries a UTC timestamp", 'add "ts"');
-  if (l.prev !== void 0 && l.prev !== st.last) bad("chain-broken", `line ${l.id} does not follow the line before it`, "a line is never edited, removed or moved; restore the file, then append a correcting line");
+  if (l.prev !== void 0 && l.prev !== st.last) bad("chain-broken", `line ${l.id} does not follow the line before it`, "a line is never edited, removed or moved; restore the file from version control, then append a correcting line");
 }
 function checkWave({ st, l, idOk, short, soft }) {
   idOk("wave", l.wave);
@@ -10783,7 +10788,7 @@ function otherMoves(st, who) {
 }
 function moves(st, first2, who) {
   const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t));
-  const passedOn = who && !open2.some((t) => t.status === "in_progress" && holds(t, who)) ? open2.find((t) => t.status === "in_progress" && !holds(t, who) && handedOver(st, t, (/* @__PURE__ */ new Date()).toISOString())) : null;
+  const passedOn = who && !open2.some((t) => t.status === "in_progress" && holds(t, who)) ? open2.find((t) => t.status === "in_progress" && !holds(t, who) && leftBehind(st, t, (/* @__PURE__ */ new Date()).toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));
   const one2 = ["in_progress", "completed", "failed", "blocked", "retry", "ready"].flatMap((s) => {
@@ -14430,9 +14435,16 @@ function split(buf) {
   return { lines, torn: tail !== "" };
 }
 var RESTORE = "restore .ledger/ from version control (a person runs that, in their own terminal)";
+function halfLine(buf, pin) {
+  const size3 = Number(pin?.split(" ")[2]), good = Number.isInteger(size3) && size3 < buf.length ? buf.subarray(0, size3) : null;
+  return good && !buf.subarray(size3).includes(10) && judgePin(good, pin).ok ? buf.subarray(size3).toString("utf8") : null;
+}
 function judgePin(buf, pin, intent = null) {
   const { lines, torn } = split(buf);
-  if (torn) return { ok: false, torn: true, why: "the last line is cut off (a write did not finish, or the file was truncated)", fix: `${RESTORE}, or remove the partial last line after reading it` };
+  if (torn) {
+    const half = halfLine(buf, pin);
+    return { ok: false, torn: true, half, why: "the last line is cut off (a write did not finish, or the file was truncated)", fix: half ? "take the half line off, and keep every whole one: ldgr pin-head" : RESTORE };
+  }
   if (pin === null) {
     return { ok: false, why: "the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)", fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
   }
@@ -14746,20 +14758,34 @@ var committed = (project) => {
     return null;
   }
 };
+function mend(project, half, size3, pin) {
+  const want = pinText(Number(pin.slice(1).split(" ")[0]) + 1, hashOf(half), size3 + 1);
+  if (readIntent(project) === want) {
+    durable(project.ledger, "a", "\n");
+    writeAtomic(project.head, `${want}
+`);
+    remove(project.next);
+    return "finished the last line: only its ending was missing";
+  }
+  truncateSync(project.ledger, size3 - Buffer.byteLength(half));
+  remove(project.next);
+  return `took off a half line that was never recorded; every whole line is kept. If it was yours, type it again: ${half.slice(0, 80)}`;
+}
 function pinHead(project, { adopt = false } = {}) {
   return withLock(project.lock, () => {
     const config = readConfig(project);
     const buf = readLedger(project);
     const pin = readPin(project);
     const s = judgePin(buf, pin, readIntent(project));
-    if (s.torn) throw new Refused(`not pinning: ${s.why}`, s.fix);
+    if (s.torn && !s.half) throw new Refused(`not pinning: ${s.why}`, s.fix);
     let st;
     try {
-      st = replay(buf.toString("utf8"), { modules: modules_default, enabled: config.modules, config, contract: contract(project) });
+      st = replay(buf.subarray(0, buf.length - Buffer.byteLength(s.half ?? "")).toString("utf8"), { modules: modules_default, enabled: config.modules, config, contract: contract(project) });
     } catch (e) {
       if (!(e instanceof Violation)) throw e;
       throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
     }
+    if (s.half) return mend(project, s.half, buf.length, pin);
     const want = pinText(st.n, st.last, buf.length);
     const write3 = () => {
       writeAtomic(project.head, `${want}
@@ -14825,7 +14851,7 @@ function secretAsker() {
 
 // core/view.mjs
 var FEED_MAX = 200;
-var DAY = 864e5;
+var DAY2 = 864e5;
 var textOf = (l) => `${l.pick ? `${l.areas?.[0]}: ${l.pick === "none" ? "no tool needed" : l.pick}. ` : l.approves?.length ? `yes to ${l.approves.join(", ")}. ` : ""}${l.text ?? l.title ?? ""}`;
 function lookup(st, id) {
   const said2 = st.decisionLog.filter((x) => x.id === id), d = said2.at(-1), w = Object.hasOwn(st.waves, id ?? "") ? st.waves[id] : null;
@@ -14996,7 +15022,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ""), positioning: String(star.positioning ?? "") },
     modules_on: st.on.map((m) => m.id),
     counts: { ...counted2(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
-    velocity: { last7: passedIn(t - 7 * DAY, t), prev7: passedIn(t - 14 * DAY, t - 7 * DAY), says: "Tasks a different agent passed in the last seven days." },
+    velocity: { last7: passedIn(t - 7 * DAY2, t), prev7: passedIn(t - 14 * DAY2, t - 7 * DAY2), says: "Tasks a different agent passed in the last seven days." },
     // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
     attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? "", ...NEEDS_YOU.of(a) ? { you: true } : needsSomeone(a) ? {} : { note: true } })),
     next,
@@ -15506,7 +15532,10 @@ function upgrade(project) {
     if (now2 !== null && !have) throw new Refused(".ledger/ldgr.mjs is not a copy of this tool; nothing was changed", "move it away first");
     if (have && older(versionIn(text2), have)) throw new Refused(`the project has ${have.join(".")}, which is newer than this ${VERSION}; nothing was changed`, "upgrade with the newer tool");
     const { chain } = load(project);
-    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, chain.fix);
+    if (!chain.ok) throw new Refused(
+      `this version cannot read the ledger, so nothing was changed: ${chain.error}`,
+      chain.fix.replace(/ldgr pin-head$/, () => `node ${shellQuote(TOOL)} pin-head --project ${shellQuote(project.root)}`)
+    );
     writeAtomic(file, text2);
     if (!existsSync7(join7(project.dir, ".gitattributes"))) writeFileSync2(join7(project.dir, ".gitattributes"), ATTRIBUTES);
     return [`${have ? `${have.join(".")} -> ` : ""}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts3];

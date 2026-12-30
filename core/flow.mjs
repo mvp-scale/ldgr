@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { ANSWERED, BLOCK_TYPES, answered, blockTypes, handedOver, heldBy, holdOf, normWho, shown, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
+import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, shown, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -126,8 +126,8 @@ export function otherMoves(st, who) {
  *  has to know a command by heart. With a name, work it may grade comes before its own that waits. */
 export function moves(st, first, who) {
   const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t));
-  // Work its holder handed over is begun and waits for somebody: it comes before work nobody has begun.
-  const passedOn = who && !open.some((t) => t.status === 'in_progress' && holds(t, who)) ? open.find((t) => t.status === 'in_progress' && !holds(t, who) && handedOver(st, t, new Date().toISOString())) : null;
+  // Work its holder left is begun and waits for somebody: it comes before work nobody has begun.
+  const passedOn = who && !open.some((t) => t.status === 'in_progress' && holds(t, who)) ? open.find((t) => t.status === 'in_progress' && !holds(t, who) && leftBehind(st, t, new Date().toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   // A question that has its answer comes before one that still waits.
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));

@@ -212,8 +212,14 @@ export function holdOf(st, t, now) {
   const minutes = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 60000) + quietLimit(st.contract, last, t);
   return minutes > 0 ? { who, minutes, handoff: st.on.some((m) => m.kinds?.includes('handoff')) } : { who, free: true };
 }
-/** Whether the agent holding this work has handed it over and another may take it now. One whose program still runs keeps it. */
-export const handedOver = (st, t, now) => Boolean(holdOf(st, t, now)?.free) && handedOff(st.said.get(normWho(t.who)), t);
+const DAY = 864e5;
+/** Whether the agent holding this work has left it, by a handoff or a day of silence, and another may take it now. One whose program still
+ *  runs keeps it; a shorter silence may be long work, so it only frees it. */
+export function leftBehind(st, t, now) {
+  if (!holdOf(st, t, now)?.free) return false;
+  const last = st.said.get(normWho(t.who));
+  return handedOff(last, t) || Date.parse(now) - Date.parse(last.ts) >= DAY;
+}
 /** When held work frees, in the one form every refusal and screen says it. */
 export const whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ''}`;
 
@@ -357,7 +363,7 @@ function checkEnvelope(st, l, mod, replay) {
   if (typeof l.who !== 'string' || !normWho(l.who)) bad('no-who', 'every line names who wrote it', 'name the writer with --who');
   if (!l.text && !l.title) bad('no-text', 'every line carries one plain sentence', 'add the sentence');
   if (!l.ts || Number.isNaN(Date.parse(l.ts))) bad('no-ts', 'every line carries a UTC timestamp', 'add "ts"');
-  if (l.prev !== undefined && l.prev !== st.last) bad('chain-broken', `line ${l.id} does not follow the line before it`, 'a line is never edited, removed or moved; restore the file, then append a correcting line');
+  if (l.prev !== undefined && l.prev !== st.last) bad('chain-broken', `line ${l.id} does not follow the line before it`, 'a line is never edited, removed or moved; restore the file from version control, then append a correcting line');
 }
 
 function checkWave({ st, l, idOk, short, soft }) {

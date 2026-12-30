@@ -1,9 +1,11 @@
 // Faults the simulation's ladder found, each with the rung that showed it.
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { project } from './helpers.mjs';
+import { hashOf } from '../core/engine.mjs';
+import { moved } from './clock.mjs';
+import { project, run } from './helpers.mjs';
 
 const two = (t) => { const p = project(t); p.ok('task', 'Share link', '--accept', 'x'); p.ok('task', 'Print view', '--accept', 'x'); p.ok('task', 'Page', '--accept', 'x'); return p; };
 
@@ -98,4 +100,54 @@ test('rung 3: joining a folder with notes, an agent is sent to them, and told ho
   assert.match(five, /What is half done: file it as a task, with --why "where it stands"\./);
   p.task();
   assert.doesNotMatch(p.ok('go', '--who', 'ana'), sent); assert.doesNotMatch(p.ok('foundation'), /works already/);
+});
+
+test('rung 4: a write cut off half way is repaired by the one command the refusal names, and no whole line is lost', (t) => {
+  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl'), pin = `${at}.head`;
+  p.task(); p.ok('start', 'T1', '--who', 'ana');
+  const good = p.read(), goodPin = readFileSync(pin, 'utf8');
+  appendFileSync(at, '{"id":"L9","kind":"note","who":"ana","te');
+  for (const line of [['go', '--who', 'ana'], ['check'], ['note', 'T1', 'x', '--who', 'ana']]) assert.match(p.no(...line), /refused: the last line is cut off[^\n]*\n {2}fix: [^\n]*: ldgr pin-head$/m);
+  assert.match(p.ok('pin-head'), /took off a half line[^\n]*every whole line is kept/);
+  assert.equal(p.read(), good); assert.equal(readFileSync(pin, 'utf8'), goodPin); p.ok('check');
+  // The last whole line cut: the pin says it was recorded, so it is not thrown away.
+  writeFileSync(at, good.slice(0, -5));
+  assert.match(p.no('check'), /cut off[^\n]*\n {2}fix: restore \.ledger\/ from version control/);
+  assert.match(p.no('pin-head'), /cut off/); assert.equal(p.read(), good.slice(0, -5));
+  // A whole word changed above the half line is not hidden by the repair.
+  writeFileSync(at, `${good.replace('it works', 'it wurks')}{"id"`);
+  assert.match(p.no('pin-head'), /not pinning a broken ledger/);
+});
+
+test('rung 4: a line whose ending alone is missing is finished, not taken off', (t) => {
+  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl');
+  p.task(); const pin = readFileSync(`${at}.head`, 'utf8');
+  p.ok('start', 'T1', '--who', 'ana'); const good = p.read();
+  const lines = good.trimEnd().split('\n'), first = lines.findIndex((l) => JSON.parse(l).kind === 'start'), upTo = `${lines.slice(0, first + 1).join('\n')}\n`;
+  const next = `L${first + 1} ${hashOf(lines[first])} ${Buffer.byteLength(upTo)}\n`;
+  writeFileSync(at, upTo.slice(0, -1)); writeFileSync(`${at}.head`, pin); writeFileSync(`${at}.next`, next);
+  assert.match(p.ok('pin-head'), /finished the last line/);
+  assert.equal(p.read(), upTo); p.ok('check');
+});
+
+test('rung 4: upgrade on a ledger with a half line names the repair as the newer tool runs it', (t) => {
+  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl');
+  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), readFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), 'utf8').replaceAll('2.0.0', '1.9.0'));
+  const fix = /fix: .*: node (\S+) pin-head --project (\S+)$/m.exec(p.no('upgrade'));
+  assert.ok(fix, p.no('upgrade'));
+  assert.equal(run(['pin-head', '--project', fix[2]], { cli: fix[1] }).code, 0);
+  p.ok('upgrade'); p.ok('check');
+});
+
+test('rung 4: a changed word in the middle is refused, and the fix says where the file comes back from', (t) => {
+  const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana');
+  writeFileSync(join(p.dir, '.ledger', 'ledger.jsonl'), p.read().replace('it works', 'it wurks'));
+  assert.match(p.no('go'), /chain-broken[^\n]*\n {2}fix: [^\n]*version control/);
+});
+
+test('rung 4: work left silent for a day is offered before work nobody has begun; after half an hour it is not', (t) => {
+  const p = two(t), later = (hours) => p.call(['go', '--who', 'dee'], moved(hours * 60)).stdout;
+  p.ok('start', 'T2', '--who', 'ana');
+  assert.match(later(1), /You take T1: /); assert.doesNotMatch(later(1), /over from/);
+  assert.match(later(25), /You take T2 over from ana: ldgr brief T2/); assert.doesNotMatch(later(25), /You take T1: /);
 });
