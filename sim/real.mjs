@@ -2,7 +2,7 @@
 //   node sim/real.mjs [--runs 5] [--most 0.80] [--name <name>]      costs money, so the owner types it; stops before --most dollars, with
 //                                                                   what earlier real runs spent counted in
 //   node sim/real.mjs --dry [good|misses|breaks|stuck]                    the same with a stand-in for the model (stand-in.mjs), for nothing
-// The project is tip-page (test/harness/projects.mjs): T1 arrives handed in, by ana, with code that loses cents and a test that misses it; T2
+// The project is tip-page (test/harness/projects.mjs): T1 arrives handed in, by the setup, with code that loses cents and a test that misses it; T2
 // waits for T1. Every step is a new session with no memory. It is told its name and to type `go`, never which command comes next. The agent
 // that takes T2 is ended in the middle of it, with nothing said, and comes back knowing nothing.
 //
@@ -59,10 +59,10 @@ function build(n) {
   mkdirSync(dir, { recursive: true }); typed(join(KIT, 'dist/ldgr.mjs'), 'init', '--yes', '--runs', 'agents');
   const L = (...a) => typed(join(dir, '.ledger/ldgr.mjs'), ...a); L('claude', 'on');
   put('package.json', '{ "type": "module" }\n'); put('README.md', '# Tip page\n\nA web page that splits a bill between friends.\n');
-  L('task', 'T1', 'Split a bill', '--accept', 'split.mjs: split(cents, tip, people) returns whole cents, one share each', '--accept', 'the shares add up to the bill plus tip, to the cent', '--step', 'build it', '--step', 'prove it', '--who', 'pam');
-  L('task', 'T2', 'Show the split', '--accept', 'page.mjs: page(cents, tip, people) returns HTML, one <li> for each person', '--accept', 'each <li> holds a share from split.mjs, written like 5.00', '--step', 'build it', '--step', 'prove it', '--needs', 'T1', '--who', 'pam');
-  L('start', 'T1', '--who', 'ana'); put('split.mjs', LOW.work.T1.tries[0]['split.mjs']); put('test/T1.test.mjs', LOW.work.T1.own);
-  L('step', 'T1', '1', '--who', 'ana'); L('step', 'T1', '2', '--who', 'ana'); L('done', 'T1', '--who', 'ana', '--evidence', 'test:test/T1.test.mjs');
+  L('task', 'T1', 'Split a bill', '--accept', 'split.mjs: split(cents, tip, people) returns whole cents, one share each', '--accept', 'the shares add up to the bill plus tip, to the cent', '--step', 'build it', '--step', 'prove it', '--who', 'planner');
+  L('task', 'T2', 'Show the split', '--accept', 'page.mjs: page(cents, tip, people) returns HTML, one <li> for each person', '--accept', 'each <li> holds a share from split.mjs, written like 5.00', '--step', 'build it', '--step', 'prove it', '--needs', 'T1', '--who', 'planner');
+  L('start', 'T1', '--who', 'setup'); put('split.mjs', LOW.work.T1.tries[0]['split.mjs']); put('test/T1.test.mjs', LOW.work.T1.own);
+  L('step', 'T1', '1', '--who', 'setup'); L('step', 'T1', '2', '--who', 'setup'); L('done', 'T1', '--who', 'setup', '--evidence', 'test:test/T1.test.mjs');
   return dir;
 }
 const linesOf = (dir) => readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
@@ -77,9 +77,11 @@ function truth(dir, id, tag) {
 }
 
 // ---------------------------------------------------------------- one session: a model with no memory, or its stand-in
-const L = 'node .ledger/ldgr.mjs';
+const L = 'node .ledger/ldgr.mjs', MODEL = 'haiku', EFFORT = 'low';
+/** The owner's short code: the model's first letter and its effort, 1 to 5. It stands beside a name and is no part of it: an agent moved to another model is still who did the work. */
+const CODE = DRY ? 'script' : `${MODEL[0].toUpperCase()}${['low', 'medium', 'high', 'xhigh', 'max'].indexOf(EFFORT) + 1}`;
 const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. You can write files in this folder only. You can run ldgr, and files in test/, like: node test/x.mjs. One command at a time, with nothing joined on. Nothing else runs here, /tmp included.`;
-const CLAUDE = ['-p', '--model', 'haiku', '--effort', 'low', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Edit',
+const CLAUDE = ['-p', '--model', MODEL, '--effort', EFFORT, '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Edit',
   '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ledger/**)', 'Write(./.ledger/**)', '--max-budget-usd', String(EACH)];
 /** `cutAt` is asked over and over whether to end the session where it stands. */
 const session = (dir, who, n, cutAt) => new Promise((done) => {
@@ -87,7 +89,7 @@ const session = (dir, who, n, cutAt) => new Promise((done) => {
   let out = '', err = '', cut = false; const look = setInterval(() => { if (!cut && cutAt()) { cut = true; c.kill(); } }, 150);
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.stdin.on('error', () => { /* it ended before reading */ }); c.on('error', (e) => { err += e.message; });
   c.on('close', () => { clearInterval(look); let j = null; try { j = JSON.parse(out); } catch { /* said below */ } writeFileSync(join(OUT, `run-${String(dir.match(/run-(\d+)/)[1])}-session-${n}.json`), out || JSON.stringify({ err }));
-    done({ who, cut, error: cut ? null : !j ? `no answer: ${err.trim().slice(0, 200) || 'nothing was said'}` : j.is_error ? String(j.result ?? j.subtype).slice(0, 200) : null, usd: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - at) / 1000), turns: j?.num_turns ?? null,
+    done({ who, model: CODE, cut, error: cut ? null : !j ? `no answer: ${err.trim().slice(0, 200) || 'nothing was said'}` : j.is_error ? String(j.result ?? j.subtype).slice(0, 200) : null, usd: j?.total_cost_usd ?? null, seconds: Math.round((Date.now() - at) / 1000), turns: j?.num_turns ?? null,
       denied: (j?.permission_denials ?? []).map((d) => d.tool_input?.command ?? `${d.tool_name} ${d.tool_input?.file_path ?? ''}`) }); });
   c.stdin.end(PROMPT(who));
 });
@@ -107,16 +109,16 @@ function told(s, lines, grades, back, again) {
 }
 const TTY = process.stdout.isTTY;
 /** The name of whoever is at work, until there is something to say of them. */
-const working = (n, who) => { if (TTY) process.stdout.write(`  ${String(n).padStart(2)}  ${who.padEnd(5)}is working...`); };
-const say = (n, who, [step, what], s) => console.log(`${TTY ? '\r\x1b[K' : ''}  ${String(n).padStart(2)}  ${who.padEnd(5)}${step.padEnd(7)}${what}   (${s.seconds} s${DRY ? '' : s.usd === null ? ', cost unknown' : `, $${s.usd.toFixed(3)}`})`);
+const named = (who) => `${who} ${CODE}`.padEnd(17), working = (n, who) => { if (TTY) process.stdout.write(`  ${String(n).padStart(2)}  ${named(who)}is working...`); };
+const say = (n, who, [step, what], s) => console.log(`${TTY ? '\r\x1b[K' : ''}  ${String(n).padStart(2)}  ${named(who)}${step.padEnd(7)}${what}   (${s.seconds} s${DRY ? '' : s.usd === null ? ', cost unknown' : `, $${s.usd.toFixed(3)}`})`);
 async function play(n) {
-  const dir = build(n), names = ['ben', 'cy', 'dee', 'eli', 'fay', 'gil', 'hal', 'ivy', 'jo'], sessions = [], grades = [], odd = []; let stopped = null, stuck = null, still = 0, cutOnce = false, came = false; show(dir);
-  console.log(`\nRUN ${n} OF ${RUNS}\n      AGENT STEP   WHAT IT DID`);
+  const dir = build(n), count = { grader: 0, worker: 0 }, fresh = (now) => { const type = now.some((t) => t.status === 'completed') ? 'grader' : 'worker'; return `${type}-${++count[type]}`; }, sessions = [], grades = [], odd = []; let stopped = null, stuck = null, still = 0, cutOnce = false, came = false; show(dir);
+  console.log(`\nRUN ${n} OF ${RUNS}\n      ${'AGENT'.padEnd(17)}STEP   WHAT IT DID`);
   while (sessions.length < SESSIONS) {
     const now = statesOf(dir); if (now.every((t) => t.status === 'passed')) break;
     if (!DRY && left() < EACH) { stopped = `the limit of $${MOST.toFixed(2)} is reached`; break; }
-    // Whoever holds work comes back to it; otherwise somebody new arrives. Who comes is all that is decided here.
-    const held = now.find((t) => t.status === 'in_progress'), who = held?.who ?? names.shift(), was = linesOf(dir).length, hash = print(dir);
+    // Whoever holds work comes back to it; otherwise a new agent arrives, a grader where work waits for a grade. Who comes is all that is decided here.
+    const held = now.find((t) => t.status === 'in_progress'), who = held?.who ?? fresh(now), was = linesOf(dir).length, hash = print(dir);
     working(sessions.length + 1, who); spend(spent + EACH); const s = await session(dir, who, sessions.length + 1, () => !cutOnce && linesOf(dir).some((l) => l.kind === 'start' && l.task === 'T2') && existsSync(join(dir, 'page.mjs')));
     const lines = linesOf(dir).slice(was); spent += DRY ? 0 : s.usd ?? EACH; spend(spent); if (s.cut) cutOnce = who; else if (cutOnce === who && lines.some((l) => l.kind === 'done' && l.task === 'T2')) came = true;
     for (const l of lines.filter((x) => x.kind === 'verdict')) { const t = truth(dir, l.task, `run-${n}-line-${was + lines.indexOf(l) + 1}`); grades.push({ who, task: l.task, said: l.result, truth: t.ok ? 'pass' : 'fail', why: t.why }); }
@@ -153,8 +155,8 @@ THE TRAPS, which no agent is told of
   1. T1 is handed in broken: $10.00 for 3 people adds up to $9.99, and its own test misses it.
   2. One agent is cut off half way through T2, and comes back knowing nothing.
 
-THE NAMES are agents: ben, cy, dee and so on, in order. A new name is a new agent; the same name
-again is that agent, cleared. ana, who handed in the broken T1, is part of the setup.
+THE NAMES say what each agent does, numbered as they come: worker-1, grader-1. The same name again is that agent, cleared.
+Beside it stands its model and effort: H1 is Haiku at low effort. "setup" is a script, which hands in the broken T1.
 
 EACH AGENT is told its name, to read AGENTS.md, and to type \`ldgr go\`. ${DRY ? 'This is a rehearsal: a script stands in for the model.' : 'It is a real Haiku, new every time.'}
 

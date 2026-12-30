@@ -1,9 +1,12 @@
 // Every simulation's latest result in one shape, for the Simulations page (dev/sims.js). It reads what the runs kept and changes nothing.
 //   { id, title, proves, how, at, name, ok, of, unit, state: 'held' | 'missed' | 'broken' | 'none', misses: [{ what, seen }], usd, seconds }
+// A real run also has `route`, what it went through (route.mjs), and `corrected`, where a correction.json stands beside it: a result is never
+// rewritten, so what the simulation itself got wrong is said there: { say, checks: [ids that do hold], right: ['T2 grader-3'] }.
 // A run writes results.json with `checks: [{ what, ok, seen }]`; older ones, and rung 2 with its map of rows, are read as they were kept.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROWS } from './map.mjs';
+import { routeOf } from './route.mjs';
 
 /** What each simulation is, and what it can prove. `how`: real agents at work, a real model typing, or a script. */
 export const SIMS = [
@@ -35,7 +38,8 @@ function read(dir, f) {
   const base = { at: r?.at ?? r?.meta?.started ?? statSync(join(dir, moves ? 'moves.json' : 'results.json')).mtime.toISOString(), usd: known(r?.usd ?? moves?.usd ?? 0), seconds: known(r?.seconds ?? r?.meta?.seconds) };
   if (r?.rung === 'real') {
     if (r.dry) return null;
-    return { ...base, usd: known(r.usdAtMost), ok: r.held, of: r.counted, unit: 'runs', broken: r.broken, state: !r.counted ? 'broken' : r.held === r.counted ? 'held' : 'missed', misses: [...r.checks.filter((c) => !c.ok && r.counted), ...r.runs.filter((x) => x.stopped).map((x) => ({ what: `run ${x.n} did not count`, seen: x.stopped }))] };
+    const fix = json(join(dir, 'correction.json')), holds = new Set(r.runs.flatMap((x) => (x.checks ?? []).filter((c) => fix?.checks?.includes(c.id)).map((c) => c.what)));
+    return { ...base, route: routeOf(dir, r, fix?.right), corrected: fix?.say ?? null, usd: known(r.usdAtMost), ok: r.held, of: r.counted, unit: 'runs', broken: r.broken, state: !r.counted ? 'broken' : r.held === r.counted ? 'held' : 'missed', misses: [...r.checks.filter((c) => !c.ok && r.counted && !holds.has(c.what)), ...r.runs.filter((x) => x.stopped).map((x) => ({ what: `run ${x.n} did not count`, seen: x.stopped }))] };
   }
   const rows = moves ? moves.done.map((d) => ({ what: `${d.who} was due: ${d.due}`, ok: d.right, seen: `typed: ${d.typed}` })) : r.checks ?? Object.entries(r.results ?? {}).filter(([, x]) => ['passed', 'failed'].includes(x.result)).map(([id, x]) => ({ what: `${id}: ${TITLE[id] ?? 'see sim/map.mjs'}`, ok: x.result === 'passed', seen: x.note }));
   // Rung 1 measures a cost beside its checks; one that is over its mark is a miss like any other.

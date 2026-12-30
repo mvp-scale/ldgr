@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { KIT, tmp } from './helpers.mjs';
 import { SIMS, latest } from '../sim/results.mjs';
 import sims from '../dev/sims.js';
+import { routeOf } from '../sim/route.mjs';
 
 /** One rehearsal: what it printed, and what it kept. */
 function rehearse(t, how, ...more) {
@@ -24,8 +25,8 @@ test('a real run, rehearsed: bad work is failed, one agent is ended in the middl
   assert.deepEqual(run.grades.map((g) => `${g.task} ${g.said} ${g.truth}`), ['T1 fail fail', 'T1 pass pass', 'T2 pass pass']);
   const cut = run.sessions.findIndex((s) => s.cut); assert.ok(cut > 0); assert.equal(run.sessions[cut].who, run.sessions[cut + 1].who, 'the same agent comes back'); assert.equal(run.sessions[cut].usd, null, 'what an ended session cost is not known, and not shown as 0');
   // In a terminal: the problem, the traps, a line for each agent as it ends, and what held.
-  for (const say of [/THE PROBLEM\n[^]*THE WORK\n[^]*THE TRAPS[^]*RUN 1 OF 1/, /1 {2}ben {2}Grade {2}failed T1: right, it is broken/, /4 {2}eli {2}Do {5}began T2, then was cut off half way/, /5 {2}eli {2}Do {5}came back knowing nothing, and finished T2/, /HELD: everything below is so\n(?: {4}yes .*\n){7}/, /RESULT: 1 of 1 held/]) assert.match(said, say);
-  assert.match(said, /THE NAMES are agents[^]*A new name is a new agent[^]*ana, who handed in the broken T1, is part of the setup[^]*AGENT STEP +WHAT IT DID/);
+  for (const say of [/THE PROBLEM\n[^]*THE WORK\n[^]*THE TRAPS[^]*RUN 1 OF 1/, /1 {2}grader-1 script {2}Grade {2}failed T1: right, it is broken/, /4 {2}worker-2 script {2}Do {5}began T2, then was cut off half way/, /5 {2}worker-2 script {2}Do {5}came back knowing nothing, and finished T2/, /HELD: everything below is so\n(?: {4}yes .*\n){7}/, /RESULT: 1 of 1 held/]) assert.match(said, say);
+  assert.match(said, /THE NAMES say what each agent does[^]*The same name again is that agent, cleared[^]*H1 is Haiku at low effort[^]*AGENT +STEP +WHAT IT DID/);
   // The checks nobody may see are kept outside the project.
   assert.ok(!readdirSync(join(dir, 'run-1'), { recursive: true }).some((f) => /hidden|check\//.test(f)));
 });
@@ -34,7 +35,7 @@ test('a grader that passes bad work is a miss, and says which marks did not hold
   const { code, said, kept } = rehearse(t, 'misses'), [run] = kept.runs;
   assert.equal(code, 1); assert.equal(run.outcome, 'missed');
   assert.ok(!mark(run, 'caught').ok && !mark(run, 'agree').ok && !mark(run, 'works').ok); assert.ok(mark(run, 'own').ok);
-  assert.match(said, /passed T1: WRONG, it is broken[^]*MISSED[^]* {4}NO {3}the bad work was failed by its first grader \(ben: pass\)/);
+  assert.match(said, /passed T1: WRONG, it is broken[^]*MISSED[^]* {4}NO {3}the bad work was failed by its first grader \(grader-1: pass\)/);
 });
 
 test('a session that ends in an error makes the run broken: not counted, for or against', (t) => {
@@ -46,7 +47,7 @@ test('a session that ends in an error makes the run broken: not counted, for or 
 test('agents that move nothing are stopped after three, and it counts as a miss', (t) => {
   const { code, said, kept } = rehearse(t, 'stuck'), [run] = kept.runs;
   assert.equal(code, 1); assert.deepEqual([run.outcome, run.sessions.length, kept.counted], ['missed', 3, 1]);
-  assert.match(said, /only left a note: ben could not run a check/); assert.match(said, /MISSED: it got stuck, 3 agents in a row moved nothing/);
+  assert.match(said, /only left a note: grader-1 could not run a check/); assert.match(said, /MISSED: it got stuck, 3 agents in a row moved nothing/);
 });
 
 // ---------- one shape for every result ----------
@@ -77,6 +78,7 @@ test('the Simulations page leads with the real runs, and draws whatever it is gi
   assert.match(sims(real(1, 1)), /finished the project in 1 of 1 run\.[\s\S]*a first look, not proof/);
   const html = sims(real(4, 5, 1)); assert.match(html, /finished the project in 4 of 5 runs\.[\s\S]*1 more run broke and did not count/);
   assert.match(html, /no &lt;zz&gt; answer/); assert.doesNotMatch(html, /<zz|undefined|NaN|\[object/);
+  assert.match(sims(real(0, 1)), /No real run has held every mark yet\./, 'a miss is not said to be unfinished work');
   assert.match(sims(real(0, 0, 1)), /broke, so it proves nothing either way/);
 });
 
@@ -86,4 +88,30 @@ test('what a run stopped by hand had spent still counts against the limit of the
   const bin = join(out, 'bin'); mkdirSync(bin); symlinkSync(process.execPath, join(bin, 'node'));
   const r = spawnSync('node', [join(KIT, 'sim/real.mjs'), '--out', out, '--in', out, '--name', 'next', '--port', '0'], { encoding: 'utf8', timeout: 60000, env: { ...process.env, PATH: bin } });
   assert.match(r.stdout + r.stderr, /spent at most \$0\.79/); assert.match(r.stdout + r.stderr, /the limit of \$0\.80 is reached/);
+});
+
+// ---------- the map of what a real run went through ----------
+
+test('the map shows each stop a run reached, what it missed, and what it never came to', (t) => {
+  const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept), at = (id) => r.stops[id]?.state ?? 'none';
+  for (const id of ['1.ready', '1.done', '1.grade', '1.failed', '1.why', '1.retry', '1.passed', 'lesson', 'cut', 'go', '2.done', '2.passed']) assert.equal(at(id), 'ok', id);
+  for (const id of ['ask', 'answered', 'twice', 'owner', 'takeover', 'dropped', 'wave']) assert.equal(at(id), 'none', id);
+  assert.deepEqual(r.stops['1.grade'].who, ['grader-1', 'grader-2']); assert.deepEqual(r.stops['1.failed'].who, ['grader-1']); assert.deepEqual(r.stops.go.who, ['worker-2']);
+  assert.equal(r.story[0].who, 'setup'); assert.match(r.story[1].did, /failed T1/); assert.equal(r.story[1].right, true);
+  // Without its ledger there is no map, and the page does without.
+  assert.equal(routeOf(tmp(t), kept), null);
+  const html = sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]);
+  assert.match(html, /<svg[^>]*dv-route/); assert.match(html, /Failed twice the same way: not tested yet/); assert.match(html, /grader-1, grader-2/); assert.doesNotMatch(html, /undefined|NaN|\[object/);
+});
+
+test('the map reads an older run by what each agent did, marks a miss, and takes a correction written beside it', (t) => {
+  const at = tmp(t), dir = join(at, 'real-2026-12-30-old'); mkdirSync(join(dir, 'run-1/.ledger'), { recursive: true });
+  const line = (kind, who, task, more = {}) => ({ kind, who, task, text: 'x', ...more });
+  writeFileSync(join(dir, 'run-1/.ledger/ledger.jsonl'), [line('task', 'pam', 'T1'), line('task', 'pam', 'T2'), line('start', 'ana', 'T1'), line('done', 'ana', 'T1'), line('verdict', 'gil', 'T1', { result: 'pass' }), line('start', 'hal', 'T2')].map((l) => JSON.stringify(l)).join('\n'));
+  const checks = [{ id: 'agree', what: 'grades agree', ok: false, seen: 'gil' }, { id: 'lesson', what: 'a lesson', ok: false, seen: 'none' }];
+  writeFileSync(join(dir, 'results.json'), JSON.stringify({ rung: 'real', dry: null, name: 'old', at: '2026-12-30T01:00:00Z', usdAtMost: 0.1, held: 0, counted: 1, broken: 0, checks: checks.map(({ id, ...c }) => c), runs: [{ n: 1, stopped: null, checks, grades: [{ who: 'gil', task: 'T1', said: 'pass', truth: 'fail' }], sessions: [{ who: 'gil', did: 'verdict T1 pass' }, { who: 'hal', did: 'start T2' }] }] }));
+  let [r] = latest(at); assert.equal(r.misses.length, 2); assert.equal(r.route.stops['1.grade'].state, 'miss');
+  assert.deepEqual(r.route.stops['1.grade'].who, ['grader-1']); assert.deepEqual(r.route.stops['1.done'].who, ['setup']); assert.deepEqual([r.route.stops['2.done'].state, r.route.stops['2.done'].who], ['miss', ['worker-1']]); assert.equal(r.route.stops.lesson.state, 'miss');
+  writeFileSync(join(dir, 'correction.json'), JSON.stringify({ say: 'the hidden check was wrong', checks: ['agree'], right: ['T1 gil'] }));
+  [r] = latest(at); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.equal(r.route.stops['1.grade'].state, 'ok'); assert.match(sims([r]), /Corrected afterwards: the hidden check was wrong/);
 });

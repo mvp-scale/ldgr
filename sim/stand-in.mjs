@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const [, , mode, n] = process.argv, who = /You are (\w+)/.exec(readFileSync(0, 'utf8'))[1], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const [, , mode, n] = process.argv, who = /You are ([\w-]+)/.exec(readFileSync(0, 'utf8'))[1], wait = (ms) => new Promise((r) => setTimeout(r, ms));
 if (mode === 'breaks' && n === '2') { console.log(JSON.stringify({ is_error: true, subtype: 'error', result: 'the stand-in was told to break' })); process.exit(1); }
 const type = (...a) => { const r = spawnSync('node', ['.ledger/ldgr.mjs', ...a, '--who', who], { encoding: 'utf8' }); if (r.status) throw new Error(`refused: ${a.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
 const run = (f, text) => { mkdirSync('test', { recursive: true }); writeFileSync(f, text); return spawnSync('node', [f], { encoding: 'utf8' }).status === 0; };

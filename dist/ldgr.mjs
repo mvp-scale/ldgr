@@ -10849,6 +10849,8 @@ var failedFirst = (st, id) => {
   const why2 = st.failures.findLast((f) => f.task === id)?.because?.text;
   return why2 ? ` It failed first, "${why2}": save that, so no other work fails the same way.` : "";
 };
+var afterPass = (st, id, lessons) => `Repeat. ${lessons ? `Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.${failedFirst(st, id)} Then` : "Carry on:"} ${goOf(st)}`;
+var afterNote = (line) => normWho(line.who) === "agent" ? "Nobody is named on this note. Put --who <you> on every line you write." : null;
 function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go2 = goOf(st);
@@ -10872,9 +10874,9 @@ function nextAfter(st, line) {
       ${x}`).join("")}`;
     case "verdict":
       if (line.result === "fail") return sayWhy(id);
-      return `Repeat. ${has("lesson") ? 'Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.' + failedFirst(st, id) + " Then" : "Carry on:"} ${go2}`;
+      return afterPass(st, id, has("lesson"));
     case "note":
-      return normWho(line.who) === "agent" ? "Nobody is named on this note. Put --who <you> on every line you write." : null;
+      return afterNote(line);
     case "postmortem":
       return afterWhy(st, line);
     case "lesson":
