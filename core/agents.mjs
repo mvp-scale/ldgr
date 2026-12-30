@@ -1,12 +1,12 @@
-// What agents are told: AGENTS.md for any of them, and for Claude Code a short skill and a guard, merged into its settings without
-// disturbing anything already there.
+// What agents are told: AGENTS.md for any of them, and for Claude Code a short skill, a guard and the hooks a module reports through,
+// merged into its settings without disturbing anything already there.
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { TEMPLATE } from './assets.mjs';
-import { LIMITS } from './engine.mjs';
+import { LIMITS, RUN } from './engine.mjs';
 import { few, shortOf } from './flow.mjs';
-import { MODULES, Refused, isObject, linkTarget, reconfigure, shellQuote, writeAtomic } from './store.mjs';
+import { MODULES, Refused, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic } from './store.mjs';
 
 export const SKILL = '.claude/skills/ldgr/SKILL.md';
 const GUARD = '.claude/skills/ldgr/guard.mjs';
@@ -19,33 +19,31 @@ const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a3
 export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
-const WRITING = `- One fact per line, at most ${LIMITS.text} characters; longer is refused. Put detail in a file and name it.
-- Write what changes what the next agent does. Skip progress reports, pasted output and anything git already shows.
-- About one task: \`note\` (${LIMITS.notes} per agent, then it warns). True beyond it: \`lesson\`, when \`ldgr help\` shows it.
-- Several agents may write at once; the tool queues them. Each uses its own name in \`--who\` (or LDGR_WHO), and works its own task.`;
+const WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
+- Write only what changes what the next agent does, never what git shows.
+- Use your own name; work your own task.`;
+
+/** Which `go` is whose. Said only where there is a `go`. */
+const LEVELS = '`go` shows where things stand: `ldgr go --who <you>` for your own work, `ldgr go` to lead, `ldgr go all` or `ldgr go W1` to plan. Its first line says whether it is safe to clear.';
 
 /** The way of working, in the same words for every agent. */
-const WORKING = `- No clear way to tell if it passed? Do not guess: start the task, then \`block\` it with the question.
-- Look at what failed before trying again, and change the idea, not the pass rule.
-- "It cannot be done" needs evidence too: say what you tried and where each try fell short.
-- Checking? Run it yourself on cases the author did not use. Fail it if the proof does not answer the question.
-- Paid work: record what it cost. If you do not know, say so; never write 0.`;
+const WORKING = `- A choice that touches a goal, the stack or another package's files, or no clear pass rule? Start the task and \`block\` it with the question. Any other choice: one \`note\`.
+- Before you stop: \`note\` what is done and what is next. What was never written cannot be listed.
+- After a fail, change the idea, not the pass rule.
+- Checking? Run it yourself on cases the author did not use. Fail a proof that does not answer the question.
+- Paid work: record what it cost, or say you do not know.`;
 
 export const AGENTS = 'AGENTS.md';
-/** How the tool is run inside a project. Everything else says `ldgr` for short. */
-export const RUN = 'node .ledger/ldgr.mjs';
-export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Start with \`ldgr go\` (or \`ldgr ready\`); \`ldgr help\` shows the few commands you need.`;
+export { RUN };
+export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
 ${POINTER}
 
-LDGR is the way of working: Learn, Do, Grade, Repeat. The tool prints what comes next after each command.
+${LEVELS} Pick a line it prints, then do what \`next:\` says.
 
-1. **Learn**: \`ldgr brief <id>\` says what is wanted, how it is judged and what others found out.
-2. **Do**: \`ldgr start <id> --who <you>\`, do the work, then \`ldgr done <id> --who <you> --evidence type:ref\`. Stuck: \`ldgr block <id> "the exact question" --who <you>\`.
-3. **Grade**: a different agent runs \`ldgr verdict <id> --result pass|fail --who <you> --evidence type:ref\`.
-4. **Repeat**: save what the next agent should know, then take the next task. After a fail, say why before trying again.
+One agent does the work, another grades its proof.
 
 ## How to work
 ${WORKING}
@@ -59,7 +57,8 @@ Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means n
 /** The skill an agent reads: only the verbs of the modules that are on. */
 export function skillText(ids) {
   const on = MODULES.filter((m) => ids.includes(m.id));
-  const added = on.flatMap((m) => Object.keys(m.verbs ?? {}));
+  // An unsaid verb is the lead's or the owner's to type, so agents are not told of it.
+  const added = on.flatMap((m) => Object.entries(m.verbs ?? {}).filter(([, v]) => !v.unsaid).map(([name]) => name));
   const flow = few((v) => added.includes(v) || !MODULES.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== 'Setup');
   const shownVerbs = new Set(flow.flatMap((f) => f.verbs));
   const rest = added.filter((v) => !shownVerbs.has(v));
@@ -76,7 +75,7 @@ Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledge
 ${flow.map((f) => [`# ${f.head}: ${f.say}`, ...f.verbs.map((v) => `ldgr ${shortOf(v)[0]}`)].join('\n')).join('\n')}
 \`\`\`
 After each command the tool prints what comes next.
-${rest.length ? `
+${added.includes('go') ? `\n${LEVELS}\n` : ''}${rest.length ? `
 Also on in this project, for when the work calls for it: ${rest.map((v) => `\`${v}\``).join(', ')}. \`ldgr help all\` shows how to type them.
 ` : ''}
 ## How to work
@@ -136,13 +135,19 @@ function insert(text, node, label, value) {
   return `${before}${comma}${eol}${outer}${unit}${label}${body}${eol}${outer}${text.slice(close)}`;
 }
 
-function withHook(text, entry) {
+function withHook(text, event, entry) {
   const root = scanJson(text);
   const hooks = root.entries.get('hooks');
-  if (!hooks) return insert(text, root, '"hooks": ', { PreToolUse: [entry] });
-  const list = hooks.entries.get('PreToolUse');
-  return list ? insert(text, list, '', entry) : insert(text, hooks, '"PreToolUse": ', [entry]);
+  if (!hooks) return insert(text, root, '"hooks": ', { [event]: [entry] });
+  const list = hooks.entries.get(event);
+  return list ? insert(text, list, '', entry) : insert(text, hooks, `${JSON.stringify(event)}: `, [entry]);
 }
+
+/** A module's hook as this project's settings hold it. It ends well whatever the tool says, so it never stops the agent's own work. */
+const reportHook = (h) => `node "$CLAUDE_PROJECT_DIR/.ledger/ldgr.mjs" ${h.run} --project "$CLAUDE_PROJECT_DIR" || true`;
+/** Every hook the settings should hold: each module's that is on, then the guard. */
+const wanted = (ids) => [...MODULES.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.('claude-code') ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h) })),
+  { event: 'PreToolUse', matcher: GUARD_MATCHER, command: GUARD_COMMAND }];
 
 /** Refuses a place that cannot be written, before anything anywhere has been. */
 export function mustBeWritable(root, rel) {
@@ -176,18 +181,23 @@ export function planClaude(root, ids, recorded = {}) {
     try { settings = JSON.parse(old); } catch (e) { refuse(`is not valid JSON (${e.message.split('\n')[0]})`); }
   }
   if (!isObject(settings) || (settings.hooks !== undefined && !isObject(settings.hooks))) refuse('does not hold settings as an object');
-  const before = settings.hooks?.PreToolUse;
-  if (before !== undefined && !Array.isArray(before)) refuse('has a PreToolUse that is not a list');
-  const present = (before ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((h) => h?.command === GUARD_COMMAND));
-  let merged = null;
-  if (!present) {
-    const entry = { matcher: GUARD_MATCHER, hooks: [{ type: 'command', command: GUARD_COMMAND }] };
-    merged = old?.trim() ? withHook(old, entry) : `${JSON.stringify({ hooks: { PreToolUse: [entry] } }, null, 2)}\n`;
-    // Proof before writing: the new text holds what the old one held, plus our entry, and nothing else differs.
-    const expected = structuredClone(settings);
-    (expected.hooks ??= {}).PreToolUse = [...(before ?? []), entry];
-    if (JSON.stringify(JSON.parse(merged)) !== JSON.stringify(expected)) refuse('cannot be changed in one place without altering something else; add the hook by hand');
+  // Each hook that is missing is put in one at a time, so every other byte stays.
+  const missing = [];
+  for (const h of wanted(ids)) {
+    const list = settings.hooks?.[h.event];
+    if (list !== undefined && !Array.isArray(list)) refuse(`has a ${h.event} that is not a list`);
+    if (!(list ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => x?.command === h.command))) missing.push(h);
   }
+  let merged = null;
+  if (missing.length) {
+    const entry = (h) => ({ ...(h.matcher ? { matcher: h.matcher } : {}), hooks: [{ type: 'command', command: h.command }] });
+    const expected = structuredClone(settings);
+    for (const h of missing) ((expected.hooks ??= {})[h.event] ??= []).push(entry(h));
+    merged = old?.trim() ? missing.reduce((text, h) => withHook(text, h.event, entry(h)), old) : `${JSON.stringify(expected, null, 2)}\n`;
+    // Proof before writing: the new text holds what the old one held, plus our entries, and nothing else differs.
+    if (JSON.stringify(JSON.parse(merged)) !== JSON.stringify(expected)) refuse('cannot be changed in one place without altering something else; add the hooks by hand');
+  }
+  const added = missing.length === 1 && missing[0].command === GUARD_COMMAND ? 'one guard hook' : `${missing.length} hooks`;
   const files = [['guard', GUARD, TEMPLATE.read('claude/guard.mjs')], ['skill', SKILL, skillText(ids)]].map(([key, path, text]) => {
     const current = readText(join(root, path));
     const write = current === null || (current !== text && (sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current)))));
@@ -195,7 +205,7 @@ export function planClaude(root, ids, recorded = {}) {
   });
   const record = { ...recorded };
   for (const f of files) if (f.write || f.current === f.text) record[f.key] = sha(f.text);
-  return { files, merged, existed: old !== null, record };
+  return { files, merged, added, existed: old !== null, record };
 }
 
 /** Writes through links and keeps each file's permissions. */
@@ -211,7 +221,7 @@ export function writeClaude(root, plan) {
   if (plan.merged) {
     mkdirSync(dirname(linkTarget(join(root, SETTINGS))), { recursive: true });
     writeAtomic(join(root, SETTINGS), plan.merged);
-    out.push(`${plan.existed ? 'added one guard hook to' : 'wrote'} ${SETTINGS}`);
+    out.push(`${plan.existed ? `added ${plan.added} to` : 'wrote'} ${SETTINGS}`);
   }
   return out;
 }
@@ -221,6 +231,7 @@ export function claudeOn(project) {
   return reconfigure(project, ({ config, commit }) => {
     const plan = planClaude(project.root, config.modules, config.claude ?? {});
     const out = writeClaude(project.root, plan);
+    ignoreKept(project);
     commit({ claude: plan.record });
     return out.length ? out : ['the skill and guard are already in place'];
   });

@@ -1,5 +1,6 @@
-// How it works: one task's story in four steps, how a large problem is broken down, and what this project shows right now.
-import { E, arr, obj, num, plural, money, isNum, on, mod, title, card, badge, cmd, HINT, tasksOf, str, short } from '../lib.js';
+// How it works: one task's story in four steps, then the whole system on one map.
+import { E, arr, obj, num, plural, mod, card, badge, str, short, aside, sentences } from '../lib.js';
+import { callMap } from '../callmap.js';
 
 /** The story, one screen for each letter. The commands in `type` each add a line, in order, in one project; those in `read` only look.
  *  `record` is what the command at `key` stores, without its time and its link to the line before; `checks` is what the tool does
@@ -16,7 +17,7 @@ export const STEPS = [
     type: ['ldgr start T1 --who ana', 'ldgr step T1 1 --who ana', 'ldgr step T1 2 --who ana', 'ldgr done T1 --who ana --evidence test:all-searches'], read: [],
     key: 3, checks: ['Is the task started? If not, it is refused', 'Is there proof? If not, it is refused'],
     record: { id: 'L6', kind: 'done', who: 'ana', task: 'T1', text: 'T1 completed', evidence: [{ type: 'test', ref: 'all-searches' }] },
-    tone: 'warn', label: 'Awaiting review', now: 'Ana says it is done. That is a claim, not yet a fact.' },
+    tone: 'warn', label: 'Awaiting verdict', now: 'Ana says it is done. That is a claim, not yet a fact.' },
   { id: 'Grade', who: 'A different agent, Ben', say: 'Someone else says pass or fail.',
     why: 'Ben runs the test himself. If it fails, the reason goes on record and the task goes round again.',
     type: ['ldgr verdict T1 --result pass --who ben --evidence test:all-searches "97 of 100"'], read: [],
@@ -35,16 +36,16 @@ export const STEPS = [
  *  view is lit; the goal and the count are this project's own. */
 function loop(S, at) {
   const x = 190, w = 118, h = 58, band = 27, top = 78, mid = 176, low = 336;
-  const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), kept = tasksOf(S).filter((t) => t.lane !== 'dropped'), passed = kept.filter((t) => t.lane === 'passed').length;
+  const goal = arr(mod(S, 'standards').goals).find((g) => !g.superseded && !g.proposed), c = obj(S.counts), total = num(c.total), passed = num(c.passed), says = sentences(c.says, 'passed', 'total');
   const words = str(goal?.text).split(/\s+/), fits = words.findIndex((_, i) => words.slice(0, i + 1).join(' ').length > 28), one = fits < 0 ? words.join(' ') : words.slice(0, Math.max(1, fits)).join(' '), two = fits < 0 ? '' : short(words.slice(Math.max(1, fits)).join(' '), 30);
   const v = (y) => `M${x - w} ${y}L${x} ${y + h}L${x + w} ${y}`;
   const slab = (y, tall, cls) => `<g class="${cls}"><path class="face" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}V${y + tall}L${x} ${y + tall + h}L${x - w} ${y + tall}Z"/><path class="lid" d="M${x - w} ${y}L${x} ${y - h}L${x + w} ${y}L${x} ${y + h}Z"/>${Array.from({ length: Math.round(tall / 5.4) }, (_, i) => `<path class="leaf" d="${v(y + (i + 1) * 5.4)}"/>`).join('')}</g>`;
-  const label = (y, big, small, cls = '') => `<path class="wire ${cls}" d="M${x + w + 10} ${y - 5}h20"/><text x="${x + w + 38}" y="${y}" class="lb ${cls}">${E(big)}</text>${small ? `<text x="${x + w + 38}" y="${y + 17}" class="ls">${E(small)}</text>` : ''}`;
+  const label = (y, big, small, cls = '', tip = '') => `<path class="wire ${cls}" d="M${x + w + 10} ${y - 5}h20"/><text x="${x + w + 38}" y="${y}" class="lb ${cls}">${E(big)}</text>${small ? `<text x="${x + w + 38}" y="${y + 17}" class="ls">${E(small)}${tip ? `<title>${E(tip)}</title>` : ''}</text>` : ''}`;
   const steps = STEPS.map((s, i) => { const y = mid + band * (3 - i); return `<g class="${i === at ? 'lit' : ''}"><path class="band" d="M${x - w} ${y}L${x} ${y + h}L${x + w} ${y}v${band}L${x} ${y + h + band}L${x - w} ${y + band}Z"/>${label(y + 19, s.id, '', i === at ? 'now' : '')}</g>`; }).join('');
   return `<svg class="hloop" viewBox="0 0 560 440" role="img" aria-label="${E(`The goal goes in at the bottom, the task goes round Learn, Do, Grade and Repeat, and proven work comes out at the top. Now showing ${STEPS[at].id}.`)}">
 ${slab(low, 26, 'plain')}${slab(mid, band * 4, 'core')}${steps}${slab(top, 26, passed ? 'plain done' : 'plain')}
 <path class="back" d="M${x - 74} ${mid - 24}H48q-18 0-18 18V${mid + band * 4 + 2}q0 18 18 18H${x - w + 22}"/><path class="back" d="M${x - w + 13} ${mid + band * 4 + 11}l10 9-10 9"/>
-${label(top + 18, 'Proven work', kept.length ? `${passed} of ${plural(kept.length, 'task')} passed` : 'nothing yet')}${label(low + 18, 'Goal', goal ? one : 'you set it')}${two ? `<text x="${x + w + 38}" y="${low + 51}" class="ls">${E(two)}</text>` : ''}</svg>`;
+${label(top + 18, 'Proven work', total ? `${passed} of ${plural(total, 'task')} passed` : 'nothing yet', '', total ? says : '')}${label(low + 18, 'Goal', goal ? one : 'you set it')}${two ? `<text x="${x + w + 38}" y="${low + 51}" class="ls">${E(two)}</text>` : ''}</svg>${total ? aside(says) : ''}`;
 }
 
 function story(S, at) {
@@ -66,33 +67,10 @@ function flow(s) {
 <div class="small foot-note">${s.type.length + s.read.length > 1 ? `The record of the highlighted command is shown. ` : ''}${s.read.length ? `<b>${s.read.map((c) => E(c)).join('</b> and <b>')}</b> only ${s.read.length > 1 ? 'read' : 'reads'} the ledger. ` : ''}ldgr adds the time and a link to the line before, then writes the record as one line at the end of <b>ledger.jsonl</b>. Agents never write JSON, and lines are never edited.</div>`;
 }
 
-const mark = (t, text) => `<div class="hbit"><i class="sdot t-${t}" aria-hidden="true"></i><span>${E(text)}</span></div>`;
-function large() {
-  const wave = (n, name, note, bits) => `<div class="hwave"><div class="small">Wave ${n}</div><b>${name}</b><div class="small hnote">${note}</div>${bits}</div>`;
-  return card('A large problem is many small ones', `<p class="hwhy">Split the goal into waves, and each wave into tasks that one agent can finish and one check can prove. The example below is made up.</p>
-<div class="hgoal"><span class="small">Goal</span> <b>Customers find what they need in one search</b></div>
-<div class="hwaves">${wave(1, 'Can it work at all?', 'The biggest unknown goes first, while changing course is cheap.', mark('good', 'Try two search engines: passed') + mark('stop', 'Try a third: failed, and we know why'))}${wave(2, 'Build it', 'Starts from what wave 1 proved.', mark('live', 'Connect the winner: in progress') + mark('ready', 'Handle spelling mistakes: ready'))}${wave(3, 'Roll it out', 'Waits until there is something worth rolling out.', mark('quiet', 'One region first: waiting') + mark('quiet', 'Everyone: waiting'))}</div>
-<div class="small foot-note">A wave closes with a short review: what was learned, and what changes next. A failed idea that is understood still counts as progress.</div>`);
-}
-
-const fact = (big, text) => `<div class="big">${big}</div><div class="small">${text}</div>`;
-function today(S) {
-  const tasks = tasksOf(S), count = (...lanes) => tasks.filter((t) => lanes.includes(t.lane)).length;
-  const kept = tasks.filter((t) => t.lane !== 'dropped');
-  const needs = count('needs'), awaiting = count('awaiting');
-  const next = tasks.find((t) => t.id === arr(S.next)[0]);
-  const spend = obj(mod(S, 'spend')), top = arr(mod(S, 'knowledge').patterns)[0];
-  const clarity = tasks.length ? fact(`${count('passed')} <span class="unit">of ${plural(kept.length, 'task')} passed</span>`, next ? `Next: <a href="#/board">${E(short(next.title, 60))}</a>` : 'See it all on the <a href="#/board">board</a>')
-    : fact('0 <span class="unit">tasks yet</span>', `Start with ${cmd(HINT.task)}`);
-  const control = fact(`${needs} <span class="unit">${needs === 1 ? 'needs' : 'need'} a decision</span>`, `${awaiting} waiting for a second pair of eyes. Nobody can pass their own work.`);
-  const cost = on(S, 'spend') ? fact(`${money(num(spend.total))}${isNum(spend.guard) ? ` <span class="unit">of ${money(spend.guard)}</span>` : ' <span class="unit">recorded</span>'}`, `${isNum(spend.guard) ? 'Planned spending over the limit is refused. ' : 'No limit is set. '}Only recorded costs are counted.`)
-    : fact('Not tracked', `Turn it on with ${cmd('ldgr module on spend')}`);
-  const learning = on(S, 'knowledge') ? (top ? fact(`${num(top.count)} <span class="unit">${num(top.count) === 1 ? 'lesson' : 'lessons'} on one theme</span>`, `“${E(str(top.pattern))}” comes up most. Fix its cause first.`) : fact('0 <span class="unit">lessons yet</span>', 'They collect here as work is checked.'))
-    : fact('Not tracked', `Turn it on with ${cmd('ldgr module on knowledge')}`);
-  return `<h3 class="sech">This project, right now</h3><div class="grid tiles">${card('Clarity', clarity)}${card('Control', control)}${card('Cost', cost)}${card('Learning', learning)}</div>`;
-}
+/** How the Rules page is read: what a warning leads to, and what an exception lets through. */
+const bend = (S) => card('Rules warn first', `<p>A rule in warn mode lets the work through and records why. After it warns on ${plural(num(obj(S.rules).ready_after, 3), 'separate task')} it is ready to enforce, and the owner decides.</p><p>An exception lets one task past one rule, once. Past wave-not-ready, that one start opens its areas for the rest of the wave.</p>`);
 
 export default function how(S, ui = {}) {
   const at = Math.min(STEPS.length - 1, Math.max(0, Math.trunc(num(obj(ui).how))));
-  return `<div class="hero"><h2>How ${E(str(S.name) || 'this project')} gets built</h2><p>A goal goes in and proven work comes out. In between, LDGR takes every task round the same four steps until someone else passes it.</p></div>` + title('How it works') + `<div class="stack">${story(S, at)}${large()}${today(S)}</div>`;
+  return `<div class="stack">${story(S, at)}${card('The whole system, on one map', callMap(S, obj(ui)))}${bend(S)}</div>`;
 }

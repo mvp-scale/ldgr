@@ -132,7 +132,7 @@ test('a line typed onto the end by hand is never adopted, even correctly chained
 
 test('a write with warnings is pinned line by line, so a crash between its lines leaves it one behind', (t) => {
   const p = project(t);
-  crash(p, ['task', 'x'.repeat(61), '--accept', 'ok'], 2);              // the line, its pin, the warning, then the crash
+  crash(p, ['task', 'No pass mark'], 2);              // the line, its pin, the warning, then the crash
   assert.deepEqual(p.lines().map((l) => l.kind), ['release', 'task', 'warning']);
   assert.match(p.ok('pin-head'), /adopted L3 \(warning/);
   p.ok('check');
@@ -308,7 +308,7 @@ test('a released contract is locked: an edit is refused by name, and a change is
   cpSync(join(p.dir, '.ledger', 'contract', 'v1.0'), join(p.dir, '.ledger', 'contract', 'v1.1'), { recursive: true, filter: (s) => !s.endsWith('release.yaml') });
   assert.match(p.ok('versions'), /v1\.1 {2}not released/);
   assert.match(p.no('release', 'v1.1'), /who released it/);
-  assert.match(p.ok('release', '--by', 'me'), /released v1\.1/);
+  assert.match(p.owner('release', '--by', 'me'), /released v1\.1/);
   assert.match(p.ok('verify'), /contract intact: v1\.0, v1\.1/);
   assert.match(p.ok('rules'), /contract v1\.1[\s\S]*One line per fact/);
 });

@@ -1,0 +1,27 @@
+/* The architecture view: the console's cards and colours, with a diagram, a breadcrumb and numbered steps. */
+.dv-crumb{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:12.5px;margin-bottom:10px;min-width:0}
+.dv-crumb>span{color:var(--ink3)}.dv-crumb b{overflow-wrap:anywhere}.dv-gap{flex:1}
+.dv-go{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 12px;font-weight:600;white-space:nowrap}.dv-go:hover{border-color:var(--accent)}
+.dv-head{margin:0 0 10px}.dv-head h2{margin:0;font-size:22px;letter-spacing:-.02em;overflow-wrap:anywhere}.dv-head p{margin:4px 0 0;font-size:14px;color:var(--ink2)}
+.dv-meta{margin:-4px 0 6px}
+.dv-share{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:0 0 10px;font-size:13px}.dv-share>span:last-child{flex:1;min-width:200px}
+.dv .fold h4:first-child{margin-top:0}
+.dv-map{display:block;width:100%;height:auto}.dv-map.dv-narrow{max-width:420px;margin:0 auto}
+.dv-map text{fill:var(--ink2);font-size:11.5px}.dv-map .dv-name{fill:var(--ink);font-size:13.5px;font-weight:700}
+.dv-map.dv-narrow .dv-name{font-size:12px}
+.dv-map rect{fill:var(--panel2);stroke:var(--accent);stroke-width:1.4}
+.dv-map a:hover rect,.dv-map a:focus-visible rect{stroke-width:3}.dv-map a:focus-visible{outline:none}
+.dv-map .dv-wire{fill:none;stroke:var(--ink3);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.dv-path{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+.dv-path li{border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:10px;padding:8px 10px;min-width:0;overflow-wrap:anywhere}
+.dv-path b{margin-left:6px;font-size:13.5px}.dv-path p{margin:6px 0;color:var(--ink2);font-size:12px}
+.dv-num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--btn);color:#fff;font-size:11px;font-weight:700}
+.dv-file{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.dv-at{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink3);white-space:nowrap}
+.dv-arrow{color:var(--ink3);font-size:11.5px}
+.dv-list{list-style:none;margin:0;padding:0}.dv-list li{padding:6px 0;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:anywhere}.dv-list li:last-child{border-bottom:0}
+.dv-list .small{margin-top:2px}.dv-how{font-weight:700;color:var(--ink3);margin-right:2px}.dv-how.dv-unseen{color:var(--accent)}
+.dv-tests{display:flex;flex-wrap:wrap;gap:2px}
+.dv-say{margin:0;font-size:13.5px;line-height:1.5}
+.dv-steps{margin:0;padding-left:22px}.dv-steps li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.dv-steps li:last-child{border-bottom:0}
+.dv .halves{align-items:start}

@@ -79,7 +79,7 @@ test('the finished example is served with every module on, and the console\'s fi
   const port = await serving(t, { dir: join(KIT, 'examples', 'fixit') });
   const v = JSON.parse((await get(port, '/api/state')).body);
   assert.equal(v.chain.ok, true, v.chain.error);
-  assert.equal(v.modules_on.length, 8);
+  assert.equal(v.modules_on.length, 12);
   assert.deepEqual(Object.keys(v.modules).sort(), v.modules_on);
   const seen = ['/console/app.js'];
   for (let i = 0; i < seen.length; i++) {

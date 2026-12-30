@@ -24,7 +24,7 @@ Stuck? `ldgr block` records the question. Want to watch? `ldgr serve` opens the 
 
 Goals, practices and lessons sit in one pool, the ledger. A wave names its focus, such as money, and its tasks draw only what applies to it.
 
-**Nothing in the pool for that focus?** The wave pauses, and a short recon goes first. It asks the owner up to three questions, looks at what is already known, and proposes a goal and a few practices. A different agent grades them. A pass puts them in the pool; a fail strikes them. Arguing with a practice already held works the same way.
+**Nothing in the pool for that focus?** The wave pauses, and a short recon goes first. It asks the owner up to three questions, looks at what is already known, and proposes a goal, what each area is built on and a few practices. The owner says yes to the tools once. A different agent grades them. A pass puts them in the pool; a fail strikes them. Arguing with a practice already held works the same way.
 
 ## One task, all the way round
 

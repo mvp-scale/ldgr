@@ -1,8 +1,9 @@
 // Spend: what was paid and what is committed. A cost line records money spent; a plan line reserves an estimate before it is spent and
 // is refused when it would not fit the project guard, its wave's budget or its task's budget. Which task and wave money belongs to
-// follows from the plan it settles, the run it names or the task itself, never from what is convenient to type. A cost is never refused
-// for being too high: the money is gone, so it is recorded, warned about and shown. The guard is a decision on the record.
-import { Violation, bare, isAmount, nextId, toNumber } from '../core/engine.mjs';
+// follows from the plan it settles, the run it names or the task itself, never from what is convenient to type. A cost is asked for when
+// a task finishes, and is never refused for being too high: the money is gone, so it is recorded, warned about and shown. What was not
+// said is unknown, never zero. The guard is a decision on the record.
+import { PRICES, Violation, bare, isAmount, nextId, toNumber, RUN } from '../core/engine.mjs';
 
 const MONEY = ['usd', 'est_usd', 'budget', 'cost'];
 const EPS = 1e-9;
@@ -12,17 +13,57 @@ const usd = (x) => `$${x !== 0 && Math.abs(x) < 0.001 ? Number(x.toPrecision(3))
 const orNone = (x) => (x == null ? 'none' : usd(x));
 const day = (ts) => new Date(ts).toISOString().slice(0, 10);
 const total = (rows, key = 'usd') => round(rows.reduce((a, r) => a + r[key], 0));
+/** A sum of what was recorded; null when nothing was. */
+const sumOrNull = (rows, key) => { const known = rows.filter((r) => r[key] !== null); return known.length ? total(known, key) : null; };
 
 const S = (st) => st.mod.spend;
-const spent = (st, keep = () => true) => total(S(st).entries.filter(keep));
+/** The rows that record money. A row may hold tokens alone: its cost is unknown, and it adds nothing to a sum. */
+const entries = (st) => S(st).rows.filter((r) => r.usd !== null);
+const spent = (st, keep = () => true) => total(entries(st).filter(keep));
+const paidFor = (st, id) => entries(st).some((e) => e.task === id);
 const reserved = (st, keep = () => true) => total(Object.values(S(st).plans).filter((p) => p.open && keep(p)), 'est');
 const taskSpent = (st, id) => spent(st, (e) => e.task === id);
 const exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
 /** The guard in force: what the ledger records, or the settings file of a ledger that never recorded one. */
 const guardOf = (st) => (S(st).guard !== undefined ? S(st).guard : st.config.budget ?? null);
 
-/** The plans a cost releases: the one it names, or else every open plan of the run it names (of its task, when it names one). */
-const settled = (st, l) => (l.kind !== 'cost' ? [] : Object.values(S(st).plans).filter((p) => p.open && (p.id === l.plan || (!l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)))));
+/** Work that is finished and has no recorded cost. */
+const unpaid = (st, t) => ['completed', 'passed', 'failed'].includes(t.status) && !paidFor(st, t.id);
+const unpaidTasks = (st, keep = () => true) => Object.values(st.tasks).filter((t) => keep(t) && unpaid(st, t));
+const uncosted = (st, keep) => unpaidTasks(st, keep).length;
+/** The costs that `rows` picks, added up; null, so shown as unknown and never as $0, where work that `tasks` picks finished and no cost
+ *  was recorded at all. */
+const knownSpend = (st, rows = () => true, tasks = () => true) => (entries(st).some(rows) || !uncosted(st, tasks) ? spent(st, rows) : null);
+
+/** A wave's spend against its budget: the share used in whole percent, and whether it is over. */
+const share = (spentOn, budget) => ({ used: budget ? Math.round((100 * spentOn) / budget) : null, over: budget != null && spentOn > budget + EPS });
+/** What is left of the guard once what is spent and what open plans hold back are taken off; below zero is over it. */
+const left = (st) => {
+  const guard = guardOf(st);
+  if (guard == null) return null;
+  const x = round(guard - spent(st) - reserved(st));
+  return Math.abs(x) < EPS ? 0 : x;
+};
+/** Every money figure the pages show, worked out here and nowhere else, each with the sentence that says what it counts. One more
+ *  figure is one entry. */
+export const FIGURES = [
+  { id: 'total', says: 'Costs recorded so far.', of: (st) => knownSpend(st) },
+  { id: 'reserved', says: 'What open plans hold back and has not been paid yet.', of: (st) => reserved(st) },
+  { id: 'guard', says: 'The most the owner allows to be spent.', of: (st) => guardOf(st) },
+  { id: 'left', says: 'The spending limit less what is spent and what open plans hold back.', of: left },
+  { id: 'day', says: 'Costs recorded today.', of: (st, now) => spent(st, (e) => e.date === day(now)) },
+  { id: 'tokens', says: 'Tokens recorded on costs and finished tasks.', of: (st) => sumOrNull(S(st).rows, 'tokens') },
+  { id: 'uncosted', says: 'Finished tasks with no recorded cost.', of: (st) => uncosted(st) },
+];
+const SHARE = { id: 'used', says: "What a wave has spent, as a share of its budget." };
+
+/** The plans a cost releases: the one it names, or else every open plan of the run it names (of its task, when it names one). A task
+ *  finished with its cost releases what was held for it; a run's own plan waits for the run's cost. */
+const settled = (st, l) => {
+  const open = () => Object.values(S(st).plans).filter((p) => p.open);
+  if (l.kind === 'cost') return open().filter((p) => p.id === l.plan || (!l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task)));
+  return l.kind === 'done' && l.usd !== undefined ? open().filter((p) => p.task === l.task && !p.run) : [];
+};
 
 /** Whose money a line is: the task and wave it follows from. */
 function origin(st, l) {
@@ -84,9 +125,24 @@ export default {
   id: 'spend',
   on: { runs: ['paid-models'] },
   kinds: ['cost', 'plan'],
+  // Money already spent is never refused, so no decision can enforce these.
+  advice: ['cost-over-guard', 'cost-over-wave', 'cost-over-task', 'over-estimate', 'cost-added'],
   dayOne: ['bad-amount', 'bad-tokens', 'bad-plan', 'wave-mismatch', 'guard-unrecorded', 'plan-over-guard', 'plan-over-wave', 'plan-over-task'],
-  rules: ['budget-exhausted', 'over-budget', 'cost-over-guard', 'cost-over-wave', 'cost-over-task', 'over-estimate'],
-  init: () => ({ entries: [], plans: bare(), runTasks: bare(), guard: undefined }),
+  rules: ['budget-exhausted', 'over-budget', 'cost-over-guard', 'cost-over-wave', 'cost-over-task', 'over-estimate', 'cost-added'],
+  init: () => ({ rows: [], plans: bare(), runTasks: bare(), guard: undefined }),
+  /** Raising the limit, or taking it away, is the owner's. Judged on the limit on record, not on today's settings. */
+  approvalForms: { guard: (v, l) => l.kind === 'decision' && (v === null || isAmount(v)) },
+  needsOwner(st, l) {
+    if (l.kind !== 'decision' || l.guard === undefined) return null;
+    const was = S(st).guard ?? null;
+    if (was === null || (l.guard !== null && l.guard <= was)) return null;
+    return l.guard === null ? `remove the spending limit of ${usd(was)}` : `raise the spending limit from ${usd(was)} to ${usd(l.guard)}`;
+  },
+  /** Off, nothing would hold the limit on record, and taking it away is the owner's. */
+  busy(st) {
+    const guard = guardOf(st);
+    return guard == null ? null : [`a spending limit of ${usd(guard)} is recorded`, `the owner removes it first, in their own terminal: ${RUN} budget none`];
+  },
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
   assignId(st, l) {
@@ -115,7 +171,8 @@ export default {
     if (replay) return;
     if (l.kind === 'cost' || l.kind === 'plan') checkOrigin(st, l, bad);
     if (l.kind === 'plan') checkPlan(st, l, bad);
-    if (l.kind === 'cost') warnCost(st, l, soft);
+    if (l.kind === 'cost' || (l.kind === 'done' && l.usd !== undefined)) warnCost(st, l, soft);
+    if (l.kind === 'done' && l.usd !== undefined && paidFor(st, l.task)) soft('cost-added', `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, 'give done only what was not recorded with ldgr cost');
     const t = st.tasks[l.task];
     if (l.kind === 'start' && t && exhausted(st, t)) soft('budget-exhausted', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, 'block it with the cause and write a post-mortem; do not keep spending');
     if (l.kind === 'verdict' && l.result === 'pass' && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft('over-budget', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, 'fail a budget criterion, or record a decision that raises the budget');
@@ -133,19 +190,29 @@ export default {
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
     const releases = settled(st, l);
-    if (isAmount(paid)) m.entries.push({ usd: paid, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task });
+    const tokens = (l.kind === 'cost' || l.kind === 'done') && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
+    if (isAmount(paid) || tokens !== null) {
+      m.rows.push({ usd: isAmount(paid) ? paid : null, tokens, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task, model: l.model ?? null, price: l.price ?? null });
+    }
     for (const p of releases) p.open = false;
   },
   extend: {
     task: { flags: ['--budget'], usage: '[--budget <usd>]', line: ({ flag }) => ({ budget: toNumber(flag.one('--budget')) }) },
     wave: { flags: ['--budget'], usage: '[--budget <usd>]', line: ({ flag }) => ({ budget: toNumber(flag.one('--budget')) }) },
+    // A finish that is refused over something else still spent its money.
+    done: {
+      flags: ['--cost', '--price', '--vendor'], usage: `[--cost <usd>] [--price <${PRICES.join('|')}>] [--vendor name]`,
+      line: ({ flag }) => ({ usd: toNumber(flag.one('--cost')), ...(flag.one('--price') === undefined ? {} : { price: flag.one('--price') }), vendor: flag.one('--vendor') }),
+      refused: ({ id, flag, st }) => { const x = flag.one('--cost'), had = st ? taskSpent(st, id) : 0; return !isAmount(toNumber(x)) ? null : had > 0 ? `${usd(had)} is recorded for ${id} already. Only if this is more money: ldgr cost --usd ${x} --task ${id}` : `the money was spent all the same, and can be recorded now: ldgr cost --usd ${x} --task ${id}`; },
+    },
   },
+  used: (st, l) => (paidFor(st, l.task) ? null : `Cost of ${l.task} is unknown. If money was spent and you know how much: ldgr cost --usd <n> --task ${l.task}`),
   verbs: {
     cost: {
-      usage: 'cost --usd <n> [--task T1] [--wave W1] [--vendor name] [--tokens n] [--plan P1] [--run R1] ["what"]',
-      flags: ['--usd', '--task', '--wave', '--vendor', '--tokens', '--plan', '--run'],
+      usage: `cost --usd <n> [--task T1] [--wave W1] [--vendor name] [--tokens n] [--model name] [--price <${PRICES.join('|')}>] [--plan P1] [--run R1] ["what"]`,
+      flags: ['--usd', '--task', '--wave', '--vendor', '--tokens', '--model', '--price', '--plan', '--run'],
       line: ({ who, text, flag }) => ({ kind: 'cost', who, usd: toNumber(flag.one('--usd')), task: flag.one('--task'), wave: flag.one('--wave'), vendor: flag.one('--vendor'),
-        tokens: toNumber(flag.one('--tokens')), plan: flag.one('--plan'), run: flag.one('--run'), text: text || `cost ${flag.one('--usd') ?? ''}` }),
+        tokens: toNumber(flag.one('--tokens')), model: flag.one('--model'), price: flag.one('--price'), plan: flag.one('--plan'), run: flag.one('--run'), text: text || `cost ${flag.one('--usd') ?? ''}` }),
     },
     plan: {
       usage: 'plan --est <usd> [--task T1] [--wave W1] [--run R1] ["what"]    reserve before spending',
@@ -171,39 +238,51 @@ export default {
       },
     },
   },
-  task: (st, t) => ({ usd: S(st).entries.some((e) => e.task === t.id) ? taskSpent(st, t.id) : null }),
+  task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
   holds: exhausted,
-  brief: (st, t) => (t.budget != null || S(st).entries.some((e) => e.task === t.id) ? [`spend    ${usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
-  go: (st) => [`Spend: ${usd(spent(st))}${guardOf(st) != null ? ` of ${usd(guardOf(st))} guard` : ''}, ${usd(reserved(st))} reserved`],
+  brief: (st, t) => (t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? 'unknown' : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
+  go(st, { level }) {
+    if (level === 'worker') return [];
+    const sum = knownSpend(st), guard = guardOf(st), none = uncosted(st);
+    const paid = sum === null ? `unknown${guard != null ? `, guard ${usd(guard)}` : ''}` : `${usd(sum)}${guard != null ? ` of ${usd(guard)} guard` : ''}`;
+    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`];
+  },
   view(st, { now }) {
-    const { entries } = S(st);
+    const money = entries(st);
+    // Spend by what it was: what was not said is grouped as unknown.
+    const by = (key) => [...S(st).rows.reduce((m, r) => m.set(r[key] ?? 'unknown', [...(m.get(r[key] ?? 'unknown') ?? []), r]), new Map())]
+      .map(([name, rows]) => ({ name, usd: sumOrNull(rows, 'usd'), tokens: sumOrNull(rows, 'tokens') }))
+      .sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || (b.tokens ?? -1) - (a.tokens ?? -1));
     const waves = [...Object.values(st.waves), { id: null, budget: null }]
-      .map((w) => ({ wave: w.id ?? 'no wave', usd: spent(st, (e) => e.wave === w.id), budget: w.budget ?? null }))
+      .map((w) => {
+        const sum = knownSpend(st, (e) => e.wave === w.id, (t) => (t.wave ?? null) === w.id), budget = w.budget ?? null;
+        return { wave: w.id ?? 'no wave', usd: sum, budget, ...(sum === null ? { used: null, over: false } : share(sum, budget)) };
+      })
       .filter((w) => w.usd > 0 || w.budget != null);
-    const sumBy = (key) => entries.reduce((m, e) => m.set(key(e), round((m.get(key(e)) ?? 0) + e.usd)), new Map());
+    const sumBy = (key) => money.reduce((m, e) => m.set(key(e), round((m.get(key(e)) ?? 0) + e.usd)), new Map());
     let cum = 0;
     const series = [...sumBy((e) => e.date)].sort((a, b) => a[0].localeCompare(b[0])).map(([date, x]) => ({ date, usd: x, cum: (cum = round(cum + x)) }));
     return {
-      total: spent(st), guard: guardOf(st), reserved: reserved(st), day: spent(st, (e) => e.date === day(now)),
-      by_wave: waves, by_vendor: [...sumBy((e) => e.vendor ?? 'unspecified')].map(([vendor, x]) => ({ vendor, usd: x })).sort((a, b) => b.usd - a.usd), series,
+      ...Object.fromEntries(FIGURES.map((f) => [f.id, f.of(st, now)])), says: Object.fromEntries([...FIGURES, SHARE].map((f) => [f.id, f.says])),
+      uncosted_tasks: unpaidTasks(st).map((t) => t.id), by_wave: waves, by_model: by('model'), by_price: by('price'), by_task: by('task'), by_vendor: [...sumBy((e) => e.vendor ?? 'unspecified')].map(([vendor, x]) => ({ vendor, usd: x })).sort((a, b) => b.usd - a.usd), series,
     };
   },
   attention(st) {
     const out = [];
     const guard = guardOf(st);
     const set = st.config.budget ?? null;
-    if ((S(st).guard ?? null) !== set) out.push({ tone: 'stop', why: `The spending limit in config.yaml (${orNone(set)}) is not the recorded one (${orNone(S(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: '#/spend' });
+    if ((S(st).guard ?? null) !== set) out.push({ type: 'Approve', tone: 'stop', why: `The spending limit in config.yaml (${orNone(set)}) is not the recorded one (${orNone(S(st).guard ?? null)}): plans are refused until ldgr budget records it`, href: '#/spend' });
     const committed = round(spent(st) + reserved(st));
-    if (guard != null && committed > guard + EPS) out.push({ tone: 'stop', why: `Spend and reservations are over the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
-    else if (guard > 0 && committed >= guard * 0.9) out.push({ tone: 'warn', why: `Spend and reservations are near the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
+    if (guard != null && left(st) < 0) out.push({ type: 'Fix', owner: true, tone: 'stop', why: `Spend and reservations are over the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
+    else if (guard > 0 && committed >= guard * 0.9) out.push({ type: 'Approve', tone: 'warn', why: `Spend and reservations are near the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
     for (const w of Object.values(st.waves)) {
       const x = spent(st, (e) => e.wave === w.id);
-      if (w.budget != null && x > w.budget + EPS) out.push({ tone: 'warn', why: `Wave ${w.id} is over budget: ${usd(x)} of ${usd(w.budget)}`, href: '#/spend', id: w.id });
+      if (share(x, w.budget).over) out.push({ type: 'Fix', tone: 'warn', why: `Wave ${w.id} is over budget: ${usd(x)} of ${usd(w.budget)}`, href: '#/spend', id: w.id });
     }
     for (const t of Object.values(st.tasks)) {
       const x = taskSpent(st, t.id);
-      if (t.budget != null && x > t.budget + EPS) out.push({ tone: 'warn', why: `${t.id} is over budget: ${usd(x)} of ${usd(t.budget)}`, href: `#/task/${t.id}`, id: t.id });
+      if (t.budget != null && x > t.budget + EPS) out.push({ type: 'Fix', tone: 'warn', why: `${t.id} is over budget: ${usd(x)} of ${usd(t.budget)}`, href: `#/task/${t.id}`, id: t.id });
     }
     return out;
   },

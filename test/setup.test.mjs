@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { QUESTIONS, collect, modulesFor } from '../core/setup.mjs';
 import { view } from '../core/view.mjs';
 import { openProject } from '../core/store.mjs';
-import { project, run, tmp } from './helpers.mjs';
+import { project, run, tmp, PASS, atTerminal } from './helpers.mjs';
 
 const config = (dir) => readFileSync(join(dir, '.ledger', 'config.yaml'), 'utf8');
 const modulesOf = (dir) => view(openProject(dir)).modules_on;
-const ALL = ['journey', 'knowledge', 'recheck', 'runs', 'sessions', 'sources', 'spend', 'standards'];
+const ALL = ['journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'watch'];
 
 test('there are at most seven questions, each one plain line', () => {
   assert.ok(QUESTIONS.length <= 7);
@@ -22,7 +22,7 @@ test('there are at most seven questions, each one plain line', () => {
 const SETS = [
   ['people only', ['--runs', 'people', '--recheck', 'no'], []],
   ['people with the default recheck', ['--runs', 'people'], ['recheck']],
-  ['agents', ['--runs', 'agents', '--recheck', 'no'], ['knowledge', 'sessions', 'standards']],
+  ['agents', ['--runs', 'agents', '--recheck', 'no'], ['knowledge', 'reports', 'sessions', 'standards', 'watch']],
   ['jobs and paid models', ['--runs', 'jobs,paid-models', '--recheck', 'no'], ['runs', 'spend']],
   ['everything', ['--runs', 'people,agents,jobs,paid-models', '--budget', '25', '--recheck', 'yes', '--research', 'yes', '--journey', 'yes'], ALL],
 ];
@@ -52,7 +52,7 @@ test('the terminal questions: defaults on enter, the budget and Claude questions
   const plain = await collect({}, { root: '/x/my-proj', hasClaude: false }, typed([]));
   assert.deepEqual(plain, { name: 'my-proj', runs: ['agents'], recheck: 'yes', research: 'no', journey: 'no' });
   assert.equal(asked.length, 5);
-  assert.deepEqual(modulesFor(plain).map((m) => m.id), ['knowledge', 'recheck', 'sessions', 'standards']);
+  assert.deepEqual(modulesFor(plain).map((m) => m.id), ['knowledge', 'recheck', 'reports', 'sessions', 'standards', 'watch']);
 
   asked.length = 0;
   const full = await collect({}, { root: '/x/y', hasClaude: true }, typed(['Named', 'robots', 'paid models', 'lots', '40', 'n', 'y', 'y', 'yes']));
@@ -129,10 +129,13 @@ test('the Claude answer writes a short skill and merges one guard, keeping every
   const r = run(['init', '--project', dir, '--yes', '--runs', 'agents', '--recheck', 'no', '--claude', 'yes']);
   assert.equal(r.code, 0, r.out);
   const after = settingsOf(dir);
-  assert.deepEqual({ model: after.model, permissions: after.permissions, Stop: after.hooks.Stop }, { model: SETTINGS.model, permissions: SETTINGS.permissions, Stop: SETTINGS.hooks.Stop });
+  assert.deepEqual({ model: after.model, permissions: after.permissions, Stop: after.hooks.Stop[0] }, { model: SETTINGS.model, permissions: SETTINGS.permissions, Stop: SETTINGS.hooks.Stop[0] });
+  assert.equal(after.hooks.Stop.length, 2, 'theirs, then the report hook');
+  assert.match(after.hooks.Stop[1].hooks[0].command, /report claude-code/);
   assert.deepEqual(after.hooks.PreToolUse[0], SETTINGS.hooks.PreToolUse[0]);
-  assert.equal(after.hooks.PreToolUse.length, 2);
-  assert.equal(after.hooks.PreToolUse[1].hooks[0].command, 'node "$CLAUDE_PROJECT_DIR/.claude/skills/ldgr/guard.mjs"');
+  assert.equal(after.hooks.PreToolUse.length, 3);
+  assert.match(after.hooks.PreToolUse[1].hooks[0].command, /report claude-code/);
+  assert.equal(after.hooks.PreToolUse[2].hooks[0].command, 'node "$CLAUDE_PROJECT_DIR/.claude/skills/ldgr/guard.mjs"');
   assert.match(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8'), /\n {4}"model"/, 'the file keeps its indentation');
   const skill = readFileSync(join(dir, '.claude', 'skills', 'ldgr', 'SKILL.md'), 'utf8');
   assert.match(skill, /^---\nname: ldgr\n/);
@@ -152,7 +155,7 @@ test('a settings file that is not valid JSON refuses the whole init; no settings
   }
   const fresh = claudeDir(t);
   assert.equal(run(['init', '--project', fresh, '--yes', '--claude', 'yes']).code, 0);
-  assert.equal(settingsOf(fresh).hooks.PreToolUse.length, 1);
+  assert.equal(settingsOf(fresh).hooks.PreToolUse.length, 2);
 });
 
 test('a skill file of your own is kept; without .claude the question is skipped', (t) => {
@@ -182,11 +185,13 @@ test('module on and off is recorded as a decision, updates an untouched skill an
   assert.match(readFileSync(skill, 'utf8'), /`cost`/);
   assert.match(run(['module', 'on', 'spend', '--project', dir]).out, /already on/);
   writeFileSync(skill, `${readFileSync(skill, 'utf8')}\nmy note\n`);
+  // A limit keeps the module on, so the owner takes it away first.
+  for (const [words, ...args] of [[[PASS, PASS], 'key'], [[PASS], 'budget', 'none']]) assert.equal(run([...args, '--project', dir], { env: atTerminal(words) }).code, 0, args.join(' '));
   const off = run(['module', 'off', 'spend', '--project', dir]);
   assert.match(off.out, /kept your/);
   assert.match(readFileSync(skill, 'utf8'), /my note/);
   const v = view(openProject(dir));
-  assert.deepEqual(v.decisions.map((d) => d.text), ['module spend off', 'module spend on, budget 12']);
+  assert.deepEqual(v.decisions.map((d) => d.text), ['module spend off', 'spending guard removed', 'module spend on, budget 12']);
   assert.deepEqual(v.modules_on, []);
   assert.equal(run(['module', 'on', 'nonsense', '--project', dir]).code, 1);
   assert.equal(run(['module', 'on', 'spend', '--budget', '-1', '--project', dir]).code, 1);

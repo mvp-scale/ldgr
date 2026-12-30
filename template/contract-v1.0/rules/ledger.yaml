@@ -29,7 +29,8 @@ enforcement:
   ready_after: 3
   day_one:
     why: letting these through costs more to undo than stopping now
-    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule]
+    rules: [bad-kind, module-off, no-who, no-text, no-ts, bad-id, duplicate-wave, duplicate-task, duplicate-opportunity, duplicate-ceremony, unknown-task, unknown-wave, unknown-need, unknown-decision, bad-transition, chain-broken, no-evidence, self-verdict, bad-result, no-criteria, verdict-inconsistent, no-validation, settled, no-new-evidence, bad-mode, bad-block-type, no-order, no-rule, too-long, duplicate-note, bad-release, duplicate-release, unknown-rule, unproven-rule, bad-used]
+  advice: a warning about money already spent is never enforced; what was spent is recorded
   imported: a line imported from an older ledger records history; it never warns and is not refused for missing evidence
 limits:
   why: a line is read by every agent after it; detail lives in a file the line names
@@ -38,8 +39,19 @@ limits:
   evidence: 10
   notes: 5
   over: text, a field or evidence over its limit is refused and nothing is written; an agent's notes past the limit, counted per task since it was last started, warn
+hold:
+  rule: work in hand is its holder's; it frees when its agent is known to have ended or its holder hands it off; else when it has been silent too long, sooner after a note; never while its agent is known to run; the owner's exception always frees it
+  free_minutes: 30
+watch:
+  rule: the early signs of an agent in trouble, told in go and on the console's first page; a sign says what the ledger and a program's hooks show and never more, and refuses nothing
+  going_dark: 30          # minutes with no line, and no tool call, from the holder
+  in_isolation: 30        # minutes in hand with nothing written since it was taken
+  drifting: 30            # minutes with no step closed
+  deciding_alone: 80      # tool calls since the holder's last note or question
+  claiming_done: 60       # minutes done and not graded
+  repeating: 2            # tasks of one wave failed from one cause
 stale:
-  rule: a task in progress with no new line past the window is flagged, so another agent may take it over; a ceremony decides whether it still matters
+  rule: a task in progress with no new line past the window is flagged; a ceremony decides whether it still matters
   window_hours: 48
 five_rules:
   - One line per fact, appended, never edited.

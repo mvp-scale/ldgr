@@ -17,6 +17,8 @@ git clone https://github.com/mvp-scale/ldgr
 node ldgr/dist/ldgr.mjs init --project ~/my-project
 ```
 
+Before any agent starts, set your key: in your own terminal, in that folder, type `node .ledger/ldgr.mjs key`. It signs your approvals, so no agent can approve as you.
+
 Now open your agent in that project and say what you want:
 
 > Use LDGR. I want search to feel fast: 95 of 100 searches should finish within 1 second.
@@ -44,13 +46,15 @@ The commands and replies are real, shortened to fit. The search project is made 
 
 ## It finds out before it starts
 
-When a group of tasks has no goal to measure and no best practices to hold to, LDGR stops it and sends an agent to find out first. **Best practices go through the same loop as the work.**
+When a group of tasks has no goal to measure, no best practices to hold to, or nothing chosen to build on, LDGR stops it and sends an agent to find out first. The agent recommends a tool; you say yes once. **Best practices go through the same loop as the work.**
 
 ![Work with nothing to aim for pauses, gets a short recon, is graded, and then starts](docs/assets/recon.png)
 
 ## See where it stands
 
-`ldgr serve` opens a live console: what needs you, what is next, and what it has cost.
+`ldgr serve` opens a live console: what is running, what needs you, what is left, the stack, and what it has cost, by model and by task.
+
+An agent that is not sure stops and asks. You answer with one line, and it carries on.
 
 ![The LDGR console for an example project](docs/assets/console.png)
 
@@ -71,15 +75,15 @@ ldgr task "First piece of work" --accept "what must be true" --step "build it" -
 ldgr start T1 --who ana
 ldgr step T1 1 --who ana
 ldgr step T1 2 --who ana
-ldgr done T1 --who ana --evidence test:first.test.js
-ldgr verdict T1 --result pass --who ben --evidence test:first.test.js
+ldgr done T1 --who ana --evidence command:"npm test"
+ldgr verdict T1 --result pass --who ben --evidence command:"npm test"
 ldgr serve
 ```
 
 ## What it cannot do
 
 - **Judge a proof.** LDGR makes sure there is one. Whether it is any good is the second agent's job.
-- **Stop someone set on rewriting history.** Lines are chained, so accidents and careless edits show. It is not a signature.
+- **Stop someone set on rewriting history.** Lines are chained, so accidents and careless edits show. Your key signs approvals, not every line.
 - **Show a long track record.** It is well tested, but early: no large project has run on it yet.
 
 ## More

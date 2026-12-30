@@ -129,6 +129,9 @@ async function verifyAll({ project, st, config, who, append }) {
   return changed.length ? 1 : 0;
 }
 
+/** The tasks whose claim the last verify-all found changed, and that have not been done again since. */
+const changed = (st) => { const { last, doneAt } = st.mod.recheck; return last ? last.changed.filter((id) => (doneAt[id] ?? 0) < last.n) : []; };
+
 export default {
   id: 'recheck',
   on: { recheck: ['yes'] },
@@ -168,16 +171,13 @@ export default {
   verbs: {
     'verify-all': { usage: 'verify-all    run every rerun command again and list the claims that changed', run: verifyAll },
   },
-  task: (st, t) => ({ rerun: st.mod.recheck.commands[t.id] ?? null, claim: st.mod.recheck.claims[t.id] ?? null }),
+  task: (st, t) => ({ rerun: st.mod.recheck.commands[t.id] ?? null, claim: st.mod.recheck.claims[t.id] ?? null, claim_changed: changed(st).includes(t.id) }),
   brief: (st, t) => (st.mod.recheck.commands[t.id] ? [`rerun    ${st.mod.recheck.commands[t.id]}`] : []),
   view(st) {
     const l = st.mod.recheck.last;
-    return { total: l?.total ?? 0, matched: l?.matched ?? 0, changed: l?.changed ?? [], checked: l?.checked ?? null };
+    return { total: l?.total ?? 0, matched: l?.matched ?? 0, changed: l?.changed ?? [], checked: l?.checked ?? null, says: 'Finished tasks whose own check still gives the same answer.' };
   },
   attention(st) {
-    const { last, doneAt } = st.mod.recheck;
-    if (!last) return [];
-    return last.changed.filter((id) => (doneAt[id] ?? 0) < last.n)
-      .map((id) => ({ tone: 'stop', why: `${id}: its claim no longer holds (last verify-all)`, href: `#/task/${id}`, id }));
+    return changed(st).map((id) => ({ type: 'Fix', tone: 'stop', why: `${id}: its claim no longer holds (last verify-all)`, href: `#/task/${id}`, id, stands: 'claim' }));
   },
 };

@@ -3,10 +3,14 @@ name: Fixit
 modules:
   - journey
   - knowledge
+  - patterns
   - recheck
+  - reports
   - runs
   - sessions
   - sources
   - spend
   - standards
+  - tryout
+  - watch
 budget: 60

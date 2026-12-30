@@ -1,0 +1,21 @@
+A. close a wave with nothing done:
+C1 ceremony recorded (L6)
+warned: wave-not-complete (wave W1 is open; fix: every member must be passed, dropped, or failed with a post-mortem and no retry pending)
+
+B. what T2 needs was dropped, then go:
+Next step
+  nothing is open: file the next piece of work
+
+Blocked
+  nothing
+
+Where we stopped
+nothing is ready
+
+C. ben drops what ana is working on:
+T1 drop recorded (L5)
+
+D. ana starts again with no answer:
+T1 start recorded (L6)
+next: Do. Close each step (ldgr step T1 1 --who <you> --sure <high|medium|low>), then ldgr done T1 --who <you> --evidence test:<file>
+      Only the owner can answer something: ldgr block T1 "the exact question, max 15 words" --who <you> --type <decision|access|dependency|defect|unknown>

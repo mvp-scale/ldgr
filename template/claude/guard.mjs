@@ -276,6 +276,29 @@ function writes(script, cwd, depth = 0) {
   return null;
 }
 
+// ---------- what a person confirms ----------
+
+/** Whether a script holds a command that changes the rules rather than does the work: a lock, the owner's yes to what it is built on, a pick
+ *  filed outright. A pick a task proposes is graded by another agent instead. The nine an agent works with are never asked about.
+ *  Read word by word, so what a sentence, a comment or a heredoc says is never taken for the command. */
+function changesRules(script, depth = 0) {
+  if (depth > 6) return true;
+  const { commands, inner } = parse(script);
+  return inner.some((x) => changesRules(x, depth + 1)) || commands.some(({ words, bodies }) => {
+    const [name, args] = program(words), c = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
+    if (name === 'eval') return changesRules(args.join(' '), depth + 1);
+    if (SHELLS.has(name)) return (c >= 0 ? [args[c + 1] ?? ''] : bodies).some((x) => changesRules(x, depth + 1));
+    const tool = (w) => /^ldgr(\.mjs)?$/.test(basename(w)), at = words.findIndex(tool);
+    if (at < 0) return false;
+    const [verb, ...rest] = words.slice(tool(words[at + 1] ?? '') ? at + 2 : at + 1), flag = (f) => rest.some((a) => a === f || a.startsWith(`${f}=`));
+    if (verb === 'module') return ['on', 'off'].includes(rest[0]);
+    if (verb === 'key') return true;
+    if (verb === 'budget' || verb === 'exception') return rest.length > 0;
+    return verb === 'release' || (verb === 'decision' && (flag('--lock') || flag('--approves') || (flag('--pick') && !flag('--from'))));
+  });
+}
+const ask = (why) => { console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `ldgr guard: ${why}` } })); process.exit(0); };
+
 // ---------- the hook ----------
 
 const deny = (why) => {
@@ -294,6 +317,7 @@ try {
   } else if (input.tool_name === 'Bash') {
     const why = writes(String(given.command ?? ''), cwd);
     if (why) deny(why);
+    if (changesRules(String(given.command ?? ''))) ask('this changes the rules of the project, not its work, so the owner decides');
   }
   process.exit(0);
 } catch (e) {

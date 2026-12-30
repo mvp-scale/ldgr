@@ -21,7 +21,7 @@ test('a goal needs a measure and a target; its figure moves only with evidence, 
   assert.ok(view(openProject(p.dir)).attention.some((a) => /G1 has never been measured/.test(a.why)));
   p.ok('goal', 'G1', '--now', '3 of 200', '--evidence', 'test:a');
   assert.equal(see(p).goals[0].now, '3 of 200');
-  assert.match(flat(p.ok('go')), /Goals - G1 Customers never lose a cent\. wrong balances: 3 of 200, target 0 of 200/);
+  assert.match(flat(p.ok('go', 'all')), /Goals G1 Customers never lose a cent\. wrong balances: 3 of 200, target 0 of 200/);
   p.ok('goal', 'Customers never lose anything', '--measure', 'losses', '--target', '0', '--supersedes', 'G1');
   assert.deepEqual(see(p).goals.map((g) => g.superseded), [true, false]);
 });
@@ -42,9 +42,9 @@ test('a brief carries the goal the task moves, the approach, what is undecided, 
   assert.match(p.no('task', 'x', '--accept', 'y', '--moves', 'G9'), /no goal "G9"/);
 });
 
-test('a pass mark is shown whole, however long', (t) => {
+test('a pass mark is shown whole, however it wraps', (t) => {
   const p = project(t);
-  const mark = 'signed in as clinic A, every page and every job is asked for the records of clinic B, and 100 percent of them answer with nothing at all';
+  const mark = 'every page and job is asked for the records of clinic B, and 100 percent answer nothing';
   p.ok('task', 'Keep clinics apart', '--accept', mark, '--step', 'a', '--step', 'b');
   const b = p.ok('brief', 'T1');
   assert.ok(flat(b).includes(mark), b);
@@ -73,7 +73,7 @@ test('a practice is scored on the first verdict of the tasks that started with i
   p.task('Fails first', '--area', 'money');
   p.task('Passes', '--area', 'money');
   p.task('Elsewhere', '--area', 'ui');
-  const finish = (id, ...results) => { for (const r of results) { if (id !== 'T1') p.ok('start', id, '--who', 'ana'); p.ok('done', id, '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', id, '--result', r, '--who', 'ben', '--evidence', 'test:a'); } };
+  const finish = (id, ...results) => { for (const r of results) { if (id !== 'T1') p.ok('start', id, '--who', 'ana'); p.ok('done', id, '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', id, '--result', r, '--who', 'ben', '--evidence', 'test:a'); if (r === 'fail') p.ok('postmortem', id, '--cause', 'skill', '--resolution', 'retry', '--who', 'ben', '--evidence', 'test:a', 'the first try missed'); } };
   finish('T1', 'pass'); finish('T2', 'fail', 'pass'); finish('T3', 'pass'); finish('T4', 'pass');
   assert.deepEqual([see(p).practices[0].judged, see(p).practices[0].first], [2, 1]);
   assert.match(p.ok('standards'), /held on 2 checked tasks, 1 passed first time/);

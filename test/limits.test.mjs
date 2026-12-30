@@ -26,7 +26,7 @@ test('text at the limit is written; one character more is refused and nothing is
 test('the same note twice is refused, however it is spaced or cased; another task may have it', (t) => {
   const p = project(t);
   p.task();
-  p.task();
+  p.task('Do it again');
   p.ok('note', 'T1', 'The cache is per user');
   assert.match(p.no('note', 'T1', 'the cache  is per USER', '--who', 'bo'), /duplicate-note/);
   p.ok('note', 'T2', 'The cache is per user');
@@ -62,7 +62,7 @@ test('a ledger written before the limits still replays, and its long task can st
 test('what was learned reaches the next agent whole: brief wraps it, lessons finds it', (t) => {
   const p = project(t);
   p.task();
-  const words = 'the export drops rows when a name holds a comma so quote every field before joining and check the count at the end';
+  const words = 'the export drops rows when a name holds a comma so quote every field before joining and check the count';
   p.ok('note', 'T1', words);
   p.ok('lesson', words, '--pattern', 'csv');
   p.ok('lesson', 'Other thing', '--pattern', 'dates');

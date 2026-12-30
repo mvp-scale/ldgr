@@ -1,0 +1,7 @@
+# Contract v1.0 release record (written by ldgr; never edited).
+version: "1.0"
+released_on: 2026-12-29
+released_by: ldgr init
+open: []
+files:
+  rules/ledger.yaml: 434737157120e302ee68235b80aa3e4376d2eba2f195078293a7ab79da7fb50e

@@ -101,3 +101,21 @@ test('a call that cannot be read is blocked', async (t) => {
   child.stdin.end('not json');
   assert.equal(await new Promise((done) => child.on('close', done)), 2);
 });
+
+test('the guard has a person confirm what changes the rules, and nothing else', async (t) => {
+  const { dir } = guarded(t);
+  const hook = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).hooks.PreToolUse.at(-1).hooks[0].command;
+  const ask = (command) => new Promise((done) => { const c = spawn('sh', ['-c', hook], { env: { ...process.env, CLAUDE_PROJECT_DIR: dir } }); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', (code) => done({ code, says: o ? JSON.parse(o).hookSpecificOutput : null })); c.stdin.end(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: dir })); });
+  for (const c of ['node .ledger/ldgr.mjs decision "x" --lock off --evidence file:n', 'ldgr decision x --lock=on', 'cd . && ldgr module off spend', 'ldgr budget 90 "more"', 'ldgr exception T1 --rule no-steps "why"', 'node .ledger/ldgr.mjs release v1.1 --by owner',
+    'ldgr decision "x" --approves database', 'ldgr decision "x" --pick Postgres --area database',
+    // The sentence is the owner's words: what it holds never hides the flag after it, or stands in for one.
+    'ldgr decision "the owner said yes; go on" --approves database --evidence file:n', 'ldgr decision "yes & go" --approves database', 'ldgr decision "ours, not from a recon; quick" --pick Postgres --area database',
+    'ldgr decision "never came --from a task" --pick Postgres --area database', "ldgr decision 'done; lock' --lock on --evidence file:n", 'node "/my projects/shop/.ledger/ldgr.mjs" decision "x | y" --lock on',
+    // An apostrophe in a comment or a heredoc is no quote, a script given to a shell is read, and the last standing pick is not dropped quietly.
+    '# the owner\'s word\nldgr decision "the owner\'s words" --lock off --evidence file:n', "# don't forget\nldgr decision 'ours' --lock off", 'cat > n.md <<EOF\nthe owner\'s yes\nEOF\nnode .ledger/ldgr.mjs decision "the owner\'s words" --approves database',
+    'sh -c \'ldgr decision "x" --lock off\'', 'out=$(ldgr budget 90 "more")', 'node .ledger/ldgr.mjs key', 'ldgr ldgr module off spend']) {
+    const r = await ask(c);
+    assert.equal(r.code, 0, c); assert.equal(r.says?.permissionDecision, 'ask', c); assert.equal(r.says.hookEventName, 'PreToolUse');
+  }
+  for (const c of ['ldgr go --who ana', 'ldgr done T1 --who ana --evidence test:x', 'ldgr decision "Blue" --area ui --evidence file:n', 'ldgr decision "x" --pick Postgres --area database --from T1', 'ldgr module', 'ldgr note T1 "budget 90 is tight"', 'ldgr note T1 "then: ldgr decision x --lock on"', 'npm test']) assert.equal((await ask(c)).says, null, c);
+});

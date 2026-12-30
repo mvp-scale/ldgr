@@ -1,0 +1,10 @@
+use_when: a hard choice that one opinion should not settle
+not_when: a test can settle it
+roles:
+  holder: {model: strong, effort: high}
+  member: {model: standard, effort: medium, count: 2-3}
+flow:
+  - member: read task
+  - member: tell task
+  - holder: read task
+  - holder: do task

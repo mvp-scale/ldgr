@@ -32,6 +32,7 @@ npm install           # once
 npm test              # the source
 npm run bundle        # after changing the source: rebuilds dist/ldgr.mjs
 npm run test:built    # the same tests on the built file
+npm run check         # everything, before you call it done: tests, five practice projects, every page
 node dist/ldgr.mjs serve --project examples/fixit    # the console
 ```
 
@@ -44,7 +45,10 @@ node dist/ldgr.mjs serve --project examples/fixit    # the console
 | `console/` | the live view |
 | `core/flow.mjs` | the four steps, the short help and what comes next after each command |
 | `core/agents.mjs` | what agents are told in projects that use LDGR |
+| `sim/` | a pretend project run through every stage: `sim/README.md` |
 | `docs/acceptance-criteria.md` | how to write a pass rule |
+| `docs/extend.md` | how to add your own patterns, modules and adapters |
+| `dev/` | how the source fits together: `node dev/ask.mjs`, or `node bin/ldgr.mjs serve --dev --project examples/fixit` |
 
 ## Never
 

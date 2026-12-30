@@ -30,14 +30,15 @@ test('2: a recon that leaves a gap says so, and does not say the work can start'
   p.ok('wave', '--title', 'A', '--goal', 'b', '--area', 'money'); recon(p, 'money', '--wave', 'W1');
   p.ok('start', 'T1', '--who', 'ana'); done(p, 'T1');
   const out = p.ok(...pass(p, 'T1'));
-  assert.doesNotMatch(out, /can start/); assert.match(out, /still no goal that can be measured, and no practices for money/);
+  assert.doesNotMatch(out, /can start/); assert.match(out, /still paused: no goal that can be measured, and no practices for money/);
 });
 
 test('3: the way round a recon that the pause prints really opens the wave', (t) => {
   const p = project(t);
+  p.ok('decision', 'Whole cents need no tool', '--pick', 'none', '--area', 'money', '--evidence', 'file:n');
   p.ok('wave', '--title', 'A', '--goal', 'b', '--area', 'money'); p.task('One', '--wave', 'W1');
   const out = p.no('start', 'T1', '--who', 'ana');
-  assert.match(out, /ldgr standards --start base,money/); assert.match(out, /ldgr goal "what must be true" --measure/);
+  assert.match(out, /ldgr standards --start base,money/); assert.match(out, /ldgr goal "what must be true, max 15 words" --measure/);
   p.ok('standards', '--start', 'base,money'); p.ok('goal', 'what must be true', '--measure', 'what is counted', '--target', '0 of 200');
   p.ok('start', 'T1', '--who', 'ana');
 });
@@ -55,7 +56,7 @@ test('4: an area is a plain word in every command printed, however it was typed,
 test('5: two recons that propose the same thing leave one of it', (t) => {
   const p = project(t);
   p.ok('practice', 'Round often', '--check', 'c', '--area', 'money');
-  for (const id of ['T1', 'T2']) { recon(p); p.ok('start', id, '--who', 'ana'); practice(p, 'Round once', id, '--supersedes', 'S1'); p.ok('goal', 'Never lose a cent', '--measure', 'm', '--target', '0', '--from', id); done(p, id); }
+  for (const id of ['T1', 'T2']) { recon(p, 'money', '--why', `the look of ${id}`); p.ok('start', id, '--who', 'ana'); practice(p, 'Round once', id, '--supersedes', 'S1'); p.ok('goal', 'Never lose a cent', '--measure', 'm', '--target', '0', '--from', id); done(p, id); }
   p.ok(...pass(p, 'T1')); p.ok(...pass(p, 'T2'));
   assert.deepEqual(held(p), ['Round once']);
   assert.equal(see(p).goals.filter((g) => !g.superseded && !g.proposed).length, 1);

@@ -6,8 +6,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, apply, empty, hashOf, isAmount, replay, serialise } from './engine.mjs';
+import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
+import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
+import { missingProof } from './proof.mjs';
 import MODULES from '../modules/index.mjs';
 
 
@@ -17,6 +19,19 @@ export class Refused extends Error {
     this.fix = fix;
   }
 }
+
+/** A line that only the owner may write, and nobody has signed it: what it is, and the key that must sign, or null when none is set. */
+export class NeedsOwner extends Refused {
+  constructor(said, key) {
+    super(`this needs the owner: ${said}`, 'the owner runs it in their own terminal');
+    this.said = said;
+    this.key = key;
+  }
+}
+/** What the owner typed their passphrase for in this process: `said`, the words they were shown (null: the key line, or a script signing
+ *  its own project), and how to sign. Nothing is signed unless this is set. */
+let owner = null;
+export function signWith(next) { owner = next; }
 
 /** A path or word as it is typed in a shell. */
 export const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? String(s) : `'${String(s).replace(/'/g, `'\\''`)}'`);
@@ -40,7 +55,7 @@ export const isObject = (x) => x !== null && typeof x === 'object' && !Array.isA
 export function linkTarget(file) {
   let p = file;
   for (let i = 0; i < 40; i++) {
-    let s = null;
+    let s;
     try { s = lstatSync(p); } catch { return p; }
     if (!s.isSymbolicLink()) return p;
     p = resolve(dirname(p), readlinkSync(p));
@@ -198,9 +213,17 @@ export function verify(project, releases = null) {
   return problems;
 }
 
+/** Every problem the modules that are on find in their own files of one contract version. */
+export const draftProblems = (on, dir) => MODULES.filter((m) => on.includes(m.id)).flatMap((m) => m.problems?.(dir) ?? []);
+
+const counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? 's' : ''} in its files\n  ${wrong.join('\n').replaceAll('\n', '\n  ')}`;
+
 /** Refuses to lock a version that cannot be read back, is the wrong shape, or still holds the template's placeholders. */
-function checkDraft(v, files) {
+function checkDraft(v, files, on) {
   const refuse = (why, fix = `fix .ledger/contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
+  // A module's own files come first: it says which line of one is wrong, and how to put it right.
+  const wrong = draftProblems(on, v.dir);
+  if (wrong.length) refuse(counted(wrong));
   const read = new Map(files.filter((f) => f.endsWith('.yaml')).map((f) => [f, parseYaml(join(v.dir, f))]));
   const journey = read.get('journey.yaml');
   if (read.has('journey.yaml')) {
@@ -221,7 +244,7 @@ function checkDraft(v, files) {
 
 /** Releases a version and records it in the ledger. The caller holds the ledger lock. */
 function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().toISOString()).slice(0, 10) }) {
-  const { st, chain } = load(project);
+  const { st, chain, config } = load(project);
   if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
   const all = versions(project);
   const drafts = all.filter((v) => !v.release && !st.releases[v.name]);
@@ -240,13 +263,12 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     files = v.release.files ?? {};
   } else {
     const names = filesOf(v.dir);
-    checkDraft(v, names);
+    checkDraft(v, names, config.modules);
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
     writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
   }
-  let r = null;
   try {
-    r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
+    const r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
     if (!r.ok) throw new Refused(r.why, r.fix);
   } catch (e) {
     if (!adopted) rmSync(join(v.dir, RELEASE), { force: true });
@@ -259,8 +281,19 @@ export const release = (project, name, options) => withLock(project.lock, () => 
 const objects = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
 const object = (x) => (isObject(x) ? x : {});
 
-/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. */
-export function contract(project) {
+/** Puts on the contract what each module that is on reads from its folder of the version, under the module's name. A folder is read when
+ *  it is first asked for, once: most commands never ask, and so take no longer for it. */
+function readByModules(terms, on, dir) {
+  for (const m of MODULES.filter((x) => x.reads && on.includes(x.id))) {
+    let read;
+    Object.defineProperty(terms, m.id, { get: () => (read === undefined ? (read = m.reads(dir)) : read) });
+  }
+  return terms;
+}
+
+/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. `on` names the modules
+ *  whose own files are wanted: a module that is off has nothing read. */
+export function contract(project, on = []) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
   const rd = (rel) => (existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
@@ -280,10 +313,10 @@ export function contract(project) {
   const experience = object(rd('experience.yaml'));
   const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
   const rules = rd('rules/ledger.yaml');
-  return {
+  return readByModules({
     version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')),
     rules: { ledger: isObject(rules) ? rules : null },
-  };
+  }, on, v.dir);
 }
 
 // ---------- the ledger file and its head pin ----------
@@ -355,7 +388,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   const opts = { modules: MODULES, enabled: config.modules, config };
   let terms = null;
   let failure = null;
-  try { terms = contract(project); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
+  try { terms = contract(project, config.modules); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
   opts.contract = terms;
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
@@ -370,9 +403,56 @@ export function load(project, { config = readConfig(project) } = {}) {
     }
   }
   if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
+  const state = failure ? empty(opts) : st;
+  state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
+  state.root = project.root;                                        // where a cited proof is looked for
   const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : '', error: failure?.error ?? null, fix: failure?.fix ?? null };
-  return { st: failure ? empty(opts) : st, chain, config, contract: terms, buf: snap.buf };
+  return { st: state, chain, config, contract: terms, buf: snap.buf };
 }
+
+// ---------- what modules keep beside the ledger ----------
+
+/** Small files a module keeps in the ledger's folder, each replaced whole and never part of the record. */
+export const kept = () => MODULES.flatMap((m) => m.files ?? []);
+const lockFor = (name) => name.replace(/\.\w+$/, '.lock');
+export const readKept = (project, name) => { try { return readFileSync(join(project.dir, name), 'utf8'); } catch { return null; } };
+
+/**
+ * Changes a kept file, one writer at a time: `change` gets its text (null when there is none) and returns the new text, or null to
+ * leave it. Never fails: a report that cannot be written is skipped, so it stops nobody's work.
+ */
+export function keep(project, name, change, { waitMs = 500 } = {}) {
+  const file = join(project.dir, name);
+  try {
+    return withLock(join(project.dir, lockFor(name)), () => {
+      // A writer that was killed leaves its temporary file behind.
+      for (const n of readdirSync(project.dir)) if (n.startsWith(`${name}.tmp-`) && !alive(Number(n.slice(name.length + 5)))) rmSync(join(project.dir, n), { force: true });
+      const text = change(readKept(project, name));
+      if (text != null) writeAtomic(file, text);
+      return true;
+    }, { waitMs });
+  } catch (e) {
+    if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
+    return false;
+  }
+}
+
+/** Git ignores what is kept, in a new project and in one set up before there was anything to keep. */
+export const ignoredKept = () => kept().flatMap((n) => [n, `${lockFor(n)}*`]);
+export function ignoreKept(project) {
+  const file = join(project.dir, '.gitignore'), now = readKept(project, '.gitignore') ?? '';
+  const missing = ignoredKept().filter((l) => !now.split(/\r?\n/).includes(l));
+  if (missing.length) writeAtomic(file, `${now}${now && !now.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
+}
+
+/** What a module is handed to work with a project's files. */
+export const tools = (project) => ({
+  root: project.root,
+  load: () => load(project),
+  rules: () => { try { return contract(project)?.rules.ledger; } catch { return undefined; } },
+  kept: (name) => readKept(project, name),
+  keep: (name, change, opts) => keep(project, name, change, opts),
+});
 
 // ---------- the lock ----------
 
@@ -432,22 +512,77 @@ export function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_
 
 // ---------- writing ----------
 
+/** With a key, the contract in use is one the ledger records the release of, unchanged since; else why not and how to put it right. */
+function unsignedContract(project, st) {
+  const v = versions(project).filter((x) => x.release).at(-1);
+  if (!v || !Object.keys(st.releases).length) return null;        // a ledger that never recorded a release is read as before
+  const record = st.releases[v.name];
+  if (!record) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove .ledger/contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
+  const [changed] = differences(v, record.files);
+  return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
+}
+
+/** A test or a file cited as proof is there when its line is written. Only the writer refuses: a file that goes later changes no history. */
+function checkProof(project, l) {
+  const lost = l.imported ? undefined : missingProof(project.root, l.evidence);
+  if (lost) throw new Violation('proof-missing', `${lost.type}:${lost.ref} is not there: looked for ${lost.looked}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
+}
+
+/** Puts one line to the engine's rules, then to what only the disk can tell. In that order a line wrong in a more telling way is refused for
+ *  that, and the owner is never asked to sign a line that would be refused for its proof. */
+function judged(project, st, raw, said) {
+  const l = JSON.parse(raw);
+  let r = null, unsigned = null;
+  try { r = apply(st, l); } catch (e) {
+    if (!(e instanceof Violation && ['needs-owner', 'no-key'].includes(e.rule))) throw e;
+    unsigned = new NeedsOwner(said, st.owner?.key ?? null);
+  }
+  checkProof(project, l);
+  if (unsigned) throw unsigned;
+  return r;
+}
+
+/** A typed line that is on record already is not written again: under which id it stands, and the line to speak of. What the tool
+ *  records for itself, such as a setting changed back, is never asked about, and is written each time. */
+function alreadyThere(st, l, ts) {
+  const had = repeatOf(st, l);
+  return had && { id: had.id, line: had.line ?? { ...l, ts } };
+}
+
+/** A typed line with its time, and with what a module takes from the released contract for it. Only the writer does this: a line read
+ *  back is what it was when written. */
+function completed(st, typed) {
+  const line = { ...typed, ts: typed.ts ?? new Date().toISOString() };
+  for (const m of st.on) m.fill?.(st, line);
+  return line;
+}
+
 /** The writer itself. The caller holds the ledger lock. */
-function appendHeld(project, lines, { who }) {
+function appendHeld(project, lines, { who, once }) {
   const { st, chain, buf } = load(project);
   if (!chain.ok) return { ok: false, why: `${chain.error}`, fix: chain.fix, broken: true };
   const raws = [], done = [], warnings = [];
   const add = (line) => {
-    const raw = serialise(st, line);
-    const r = apply(st, JSON.parse(raw));
+    const l = JSON.parse(serialise(st, line));
+    const said = l.kind === 'key' ? null : needsOwner(st, l);
+    if (owner && (l.kind === 'key' || (said && st.owner))) {
+      // What is written is what was shown, or nothing is.
+      if (said && owner.said !== null && owner.said !== said) throw new Refused('what you signed changed while you typed, so nothing was written', 'run the command again and read it once more');
+      l.sig = { key: l.kind === 'key' ? st.owner?.key.key ?? l.key : st.owner.key.key, value: owner.sign(signedBytes(st.owner?.project ?? l.project, l)) };
+    }
+    const raw = JSON.stringify(l);
+    const r = judged(project, st, raw, said);
     raws.push(raw);
     return r;
   };
+  const repeated = [];
   try {
     const made = typeof lines === 'function' ? lines(st) : lines;
-    for (const l of [made].flat()) {
-      const ts = l.ts ?? new Date().toISOString();
-      const r = add({ ...l, ts });
+    for (const typed of [made].flat()) {
+      const l = completed(st, typed), { ts } = l;
+      const had = once && alreadyThere(st, l, ts);
+      if (had) { repeated.push(had); continue; }
+      const r = add(l);
       done.push(r.line);
       for (const w of r.warnings) {
         add({ kind: 'warning', who, ts, rule: w.rule, text: w.text, fix: w.fix, about: r.line.id, ...(r.line.task ? { task: r.line.task } : {}) });
@@ -458,9 +593,16 @@ function appendHeld(project, lines, { who }) {
     if (e instanceof Violation) return { ok: false, why: `${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule };
     throw e;
   }
+  const unreleased = st.owner && raws.length ? unsignedContract(project, st) : null;
+  if (unreleased) return { ok: false, ...unreleased };
+  writeLines(project, st, raws, buf.length);
+  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, repeated, st };
+}
+
+/** Puts checked lines on disk, after the `size` bytes there are. */
+function writeLines(project, st, raws, size) {
   // For each line: what the pin will be, then the line, then the pin. Whenever the writer is cut off the pin is at most one line behind,
   // and pin-head can tell its line from one somebody typed. A write that fails is cut back off the file.
-  let size = buf.length;
   raws.forEach((raw, i) => {
     const after = size + Buffer.byteLength(raw) + 1;
     const pin = `${pinText(st.n - raws.length + i + 1, hashOf(raw), after)}\n`;
@@ -475,15 +617,15 @@ function appendHeld(project, lines, { who }) {
     size = after;
   });
   if (raws.length) remove(project.next);
-  return { ok: true, ids: done.map((l) => l.id), lines: done, warnings, st };
 }
 
 /**
  * Appends lines: each checked, chained and followed by a warning line per rule it bent; nothing is written when any line is refused.
  * `lines` is a line, a list, or a function of the state that returns them (run while the lock is held, so ids and criteria are current).
+ * With `once`, for a line somebody typed, one that only says again what is on record is left out.
  */
-export function append(project, lines, { who = 'ldgr' } = {}) {
-  return withLock(project.lock, () => appendHeld(project, lines, { who }));
+export function append(project, lines, { who = 'ldgr', once = false } = {}) {
+  return withLock(project.lock, () => appendHeld(project, lines, { who, once }));
 }
 
 /**

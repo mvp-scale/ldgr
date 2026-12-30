@@ -1,0 +1,3 @@
+share: fork
+share_minutes: 5
+models: {light: haiku, standard: sonnet, strong: opus, top: fable}

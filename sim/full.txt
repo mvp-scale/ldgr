@@ -1,0 +1,47 @@
+1. Every order of moves: 17424 different situations, 223080 allowed moves of 557568 tried, up to 16 moves deep, all of them (40s); 0 have nothing left to do
+2. Random projects: 400, 24657 ledger lines, 0 read back differently (1s)
+
+PROBLEMS
+- A blocked task is started again though nobody answered: 11616 times. LDGR: nothing said
+    shortest: start T1 ana > block T1 ana > start T1 ana
+- Work that is handed in is dropped before anyone grades it: 9504 times. LDGR: nothing said
+    shortest: start T1 ana > done T1 ana > drop T1 ana
+- A wave counts as complete or closed and nothing in it passed: 8059 times. LDGR: closed
+    shortest: ceremony W1 lead
+- One agent takes over work in hand: 6336 times. LDGR: nothing said
+    shortest: start T1 ana > start T1 ben
+- One agent drops work another agent has in hand: 6336 times. LDGR: nothing said
+    shortest: start T1 ana > drop T1 ben
+- A task is filed in a wave that is closed: 4356 times. LDGR: wave-closed
+    shortest: ceremony W1 lead > task T3 lead
+- A failed task is started again with no reason given: 1056 times. LDGR: nothing said
+    shortest: start T1 ana > done T1 ana > fail T1 ben > start T1 ana
+- A task passes and an earlier failure never gets its reason: 1056 times. LDGR: nothing said
+    shortest: start T1 ana > done T1 ana > fail T1 ben > start T1 ana > done T1 ana > pass T1 ben
+- A task is started while what it needs is not passed: 1008 times. LDGR: needs-unmet
+    shortest: start T2 ana
+- Work is offered before what it needs has passed: 504 times. LDGR: -
+    shortest: start T2 ana > done T2 ana > fail T2 ben > why:retry T2 ana
+- A task waits for ever: what it needs was dropped: 112 times. LDGR: nothing says so
+    shortest: drop T1 ana
+- A task waits on one that failed and was set aside: 8 times. LDGR: nothing says so
+    shortest: start T1 ana > done T1 ana > fail T1 ben > why:pooled T1 ana
+
+SITUATIONS a task was found in, and what may be done there
+- ready (9264): start, drop, postmortem
+- waiting (504): start, drop, postmortem
+- in_progress (6336): done, block, drop, start, postmortem
+- dropped (7392): postmortem
+- completed (4752): drop, verdict, postmortem
+- blocked (5808): start, drop, reply, postmortem
+- passed (1584): postmortem
+- failed, no reason yet (528): start, drop, postmortem
+- answered (5808): start, drop, postmortem
+- failed, to try again (1056): start, block, drop, postmortem
+- failed, set aside (528): start, block, drop, postmortem
+
+LANGUAGES
+- Today: 11 words for 11 situations. One word for several: none
+- Google only: 6 words for 11 situations. One word for several: New = ready + waiting + failed, no reason yet + failed, to try again + failed, set aside; Blocked = blocked + answered
+- Fable: 8 words for 11 situations. One word for several: Ready = ready + answered + failed, to try again; Failed = failed, no reason yet + failed, set aside
+- Fable, failure kept: 9 words for 11 situations. One word for several: Ready = ready + answered; Failed = failed, no reason yet + failed, set aside

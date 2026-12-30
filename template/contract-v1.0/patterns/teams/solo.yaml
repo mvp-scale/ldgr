@@ -1,0 +1,6 @@
+use_when: one agent can do the task on its own
+roles:
+  agent: {model: standard, effort: medium}
+flow:
+  - agent: read task
+  - agent: do task

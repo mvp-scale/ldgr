@@ -2,17 +2,18 @@
 // can reach it through a name that resolves here); the console's files are found by exact name, never by path; and nothing recorded is ever run.
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { CONSOLE } from './assets.mjs';
-import { Refused } from './store.mjs';
+import { pathToFileURL } from 'node:url';
+import { CONSOLE, DEV } from './assets.mjs';
+import { Refused, kept } from './store.mjs';
 import { view } from './view.mjs';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const LOCAL = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
 
-/** A short mark of the files behind the view; it moves when the ledger, the settings or the contract change. */
+/** A short mark of the files behind the view; it moves when the ledger, the settings, the contract or what a module keeps changes. */
 function signature(project) {
   const seen = [];
   const add = (file) => {
@@ -22,11 +23,11 @@ function signature(project) {
       else seen.push(`${file}:${s.size}:${s.mtimeMs}`);
     } catch { seen.push(`${file}:none`); }
   };
-  [project.config, project.ledger, project.head, join(project.dir, 'contract')].forEach(add);
+  [project.config, project.ledger, project.head, join(project.dir, 'contract'), ...kept().map((n) => join(project.dir, n))].forEach(add);
   return createHash('sha256').update(seen.join('\n')).digest('hex').slice(0, 16);
 }
 
-export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000, files = CONSOLE } = {}) {
+export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000, files = CONSOLE, dev = null } = {}) {
   function send(req, res, code, body = '', headers = {}) {
     res.writeHead(code, { 'content-type': TYPES['.txt'], 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
       ...(body ? { 'content-length': Buffer.byteLength(body) } : {}), ...headers });
@@ -67,6 +68,9 @@ export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000
     let path;
     try { path = decodeURIComponent((req.url ?? '/').split('?')[0]); } catch { return send(req, res, 400, 'bad path'); }
     if (path.includes('\0')) return send(req, res, 400, 'bad path');
+    // Only with --dev: what dev/answers.mjs adds. Without it none of these addresses exist.
+    const added = dev?.(path, files);
+    if (added) return send(req, res, 200, added.body, { 'content-type': TYPES[added.ext] });
     if (path === '/') return file(req, res, 'index.html');
     if (path === '/api/state') return state(req, res);
     if (path === '/api/events') return events(req, res);
@@ -75,12 +79,19 @@ export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000
   });
 }
 
-export function serve(project, { port = 18766 } = {}) {
-  const server = createLedgerServer(project);
+/** Loaded by a path worked out here, so the build leaves it out of the one-file tool. */
+async function devAnswers() {
+  if (!DEV || !existsSync(DEV)) throw new Refused('--dev shows how LDGR itself is built, so it works only from its source', 'in the LDGR source folder: node bin/ldgr.mjs serve --dev --project <a project>');
+  return (await import(pathToFileURL(join(DEV, 'answers.mjs')).href)).default;
+}
+
+export async function serve(project, { port = 18766, dev = false } = {}) {
+  const server = createLedgerServer(project, { dev: dev ? await devAnswers() : null });
   return new Promise((done, fail) => {
     server.once('error', (e) => fail(e.code === 'EADDRINUSE' ? new Refused(`port ${port} is in use`, 'choose another with --port') : new Refused(`cannot listen on port ${port}: ${e.code}`, 'choose another with --port')));
     server.listen(port, '127.0.0.1', () => {
-      console.log(`console: http://127.0.0.1:${server.address().port}/   project ${project.root}   (Ctrl-C to stop)`);
+      const at = `http://127.0.0.1:${server.address().port}/`;
+      console.log(`console: ${at}   project ${project.root}   (Ctrl-C to stop)${dev ? `\narchitecture: ${at}#/dev` : ''}`);
       done(server);
     });
   });

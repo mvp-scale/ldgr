@@ -34,8 +34,8 @@ const S = [
   ['4 acceptance criteria missed -> post-mortem -> retry -> pass (no new task)', [...setup(), ...work(), fail(), pm('skill', 'retry'), ...work(), pass(), close], 'ok', (st) => Object.keys(st.tasks).length === 1 && st.tasks.T1.attempts === 2],
   ['5 ceremony cannot close a wave with an unexplained failure', [...setup(), ...work(), fail(), close], 'wave-not-complete'],
   ['6 ceremony cannot close while a retry is pending', [...setup(), ...work(), fail(), pm('skill', 'retry'), close], 'wave-not-complete'],
-  ['7 solved in place first, post-mortem written after (fixed)', [...setup(), ...work(), fail(), ...work(), pass(), pm('task-definition', 'fixed'), close], 'ok', (st) => st.tasks.T1.status === 'passed' && st.tasks.T1.fails === 1],
-  ['8 solved in place, ceremony before the post-mortem is refused', [...setup(), ...work(), fail(), ...work(), pass(), close], 'wave-not-complete'],
+  ['7 solved in place: a failed task is not started again before why it failed is written', [...setup(), ...work(), fail(), L('start', 'a', { task: 'T1' })], 'unexplained'],
+  ['8 the reason written first, the retry passes and the wave closes', [...setup(), ...work(), fail(), pm('task-definition', 'retry'), ...work(), pass(), close], 'ok', (st) => st.tasks.T1.status === 'passed' && st.tasks.T1.fails === 1],
   ['9 MM3 validation failed: a failed criterion with the MM3 run as evidence', [...setup(), ...work(), fail('mm3 validation')], 'ok', (st) => st.tasks.T1.status === 'failed'],
   ['10 verdict that says pass over a failed criterion is refused', [...setup(), ...work(), L('verdict', 'ev', { task: 'T1', result: 'pass', criteria: [{ criterion: ACC[0], result: 'pass' }, { criterion: 'mm3', result: 'fail' }], evidence: E() })], 'verdict-inconsistent'],
   ['11 budget was wrong: overspent work cannot be passed', [...setup(5), ...work('a', 8), pass()], 'over-budget'],
@@ -60,7 +60,7 @@ const S = [
   ['30 reopening a decision with new evidence is allowed', [L('decision', 'op', { decision: 'D1', evidence: E('a') }), L('decision', 'op', { decision: 'D1', for: 'L1', evidence: E('b') })], 'ok'],
   ['31 a post-mortem without evidence is refused', [...setup(), ...work(), fail(), L('postmortem', 'a', { task: 'T1', cause: 'skill', resolution: 'pooled' })], 'no-evidence'],
   ['32 "fixed" on a task that is still failed is refused', [...setup(), ...work(), fail(), pm('skill', 'fixed')], 'resolution-mismatch'],
-  ['33 an agent that died mid-task: another blocks it, then takes over; the old owner can no longer report it', [...setup(), L('start', 'a', { task: 'T1' }), L('block', 'b', { task: 'T1' }), L('start', 'b', { task: 'T1' }), L('done', 'a', { task: 'T1', evidence: E() })], 'not-owner'],
+  ['33 work its holder noted and left quiet is taken over, and the old owner can no longer report it', [...setup(), L('start', 'a', { task: 'T1' }), L('note', 'a', { task: 'T1' }), L('start', 'b', { task: 'T1', ts: '2026-10-23T11:30:00.000Z' }), L('done', 'a', { task: 'T1', evidence: E() })], 'not-owner'],
   // naming and short descriptions
   ['34 an id that does not follow the naming standard is refused', [wave(), task('X1')], 'bad-id'],
   ['35 a wave id must be W<number>', [wave({ wave: 'G1' })], 'bad-id'],
@@ -78,9 +78,9 @@ const S = [
 ];
 
 /** The guide's own rules: enforced here so each refusal it specified is still proven. Rules added later keep their warn mode. */
-export const GUIDE_RULES = ['no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'bad-skills', 'needs-unmet',
-  'not-owner', 'wave-closed', 'budget-exhausted', 'over-budget', 'verdict-missing-criteria', 'nothing-to-explain', 'bad-cause', 'bad-resolution',
-  'resolution-mismatch', 'no-source', 'wave-not-complete', 'pattern-count', 'pattern-mismatch', 'bad-retire', 'bad-source', 'no-severity', 'bug-no-evidence'];
+export const GUIDE_RULES = ['no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'bad-skills',
+  'wave-closed', 'budget-exhausted', 'over-budget', 'verdict-missing-criteria', 'nothing-to-explain', 'bad-cause', 'bad-resolution',
+  'resolution-mismatch', 'no-source', 'pattern-count', 'pattern-mismatch', 'bad-retire', 'bad-source', 'no-severity', 'bug-no-evidence'];
 
 /** Runs every guide scenario with the guide's rules enforced; returns the names that did not behave as specified. */
 export function runGuide() {

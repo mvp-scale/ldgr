@@ -1,0 +1,7 @@
+use_when: something new is wanted
+not_when: it worked once and is broken; use fix
+steps:
+  - a check of what it must do, failing
+  - it is built, and that check passes
+  - every other check still passes
+proof: the new check, kept as a test the grader can run

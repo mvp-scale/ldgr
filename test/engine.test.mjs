@@ -2,9 +2,10 @@
 // three runs, day-one rules refused, the hash chain, the shared space, steps, validators, bugs, focus and stale.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DAY_ONE, LIMITS, READY_AFTER, SEVERITIES, BLASTS, apply, empty as blank, replay as replayAll, serialise, readyToEnforce, ready, stale, brief, priorityOf, Violation } from '../core/engine.mjs';
+import { METHODS, signedBytes } from '../core/owner.mjs';
 import { MODULES, parseYaml } from '../core/store.mjs';
 import { KIT } from './helpers.mjs';
 import { runGuide } from './scenarios.mjs';
@@ -26,6 +27,13 @@ const E = [{ type: 'test', ref: 'x' }];
 const task = (id, extra = {}) => line('task', 'op', { task: id, title: `Do ${id}`, acceptance: ['it works'], steps: ['one', 'two'], ...extra });
 const refused = (st, l) => { try { apply(st, l); return null; } catch (e) { if (e instanceof Violation) return e.rule; throw e; } };
 const rules = (r) => r.warnings.map((w) => w.rule);
+const OWNER = METHODS[0].create('four plain words on a shelf');
+/** A line the owner signs; the first one on a state sets their key. */
+function signed(st, l) {
+  const write = (x) => { const y = JSON.parse(serialise(st, x)); y.sig = { key: 'K1', value: OWNER.sign(signedBytes('p', y)) }; return apply(st, y); };
+  if (!st.owner) write(line('key', 'op', { key: 'K1', project: 'p', method: METHODS[0].id, ...OWNER.fields }));
+  return write(l);
+}
 
 test('every guide scenario behaves as specified with the guide rules enforced', () => {
   const r = runGuide();
@@ -35,8 +43,8 @@ test('every guide scenario behaves as specified with the guide rules enforced', 
 
 test('a rule in warn mode lets the line through and returns the warning with its reason and fix', () => {
   const st = empty({ space: SPACE });
-  const r = apply(st, task('T1', { title: 'x'.repeat(61) }));
-  assert.deepEqual(rules(r), ['title-too-long']);
+  const r = apply(st, task('T1', { acceptance: [] }));
+  assert.deepEqual(rules(r), ['no-acceptance']);
   assert.ok(r.warnings[0].text && r.warnings[0].fix);
   assert.ok(st.tasks.T1, 'the line was accepted');
 });
@@ -56,7 +64,7 @@ test('an exception with a reason lets a done through without its validator, and 
   const st = empty();
   apply(st, task('T1', { validator: 'npm run validate' }));
   apply(st, line('start', 'a', { task: 'T1' }));
-  apply(st, line('exception', 'a', { task: 'T1', rule: 'no-validation', text: 'docs only', evidence: E }));
+  signed(st, line('exception', 'a', { task: 'T1', rule: 'no-validation', text: 'docs only', evidence: E }));
   apply(st, line('done', 'a', { task: 'T1', evidence: E }));
   assert.equal(st.tasks.T1.status, 'completed');
   assert.equal(st.exceptions.length, 1);
@@ -65,13 +73,13 @@ test('an exception with a reason lets a done through without its validator, and 
 test('three warnings on separate tasks make a rule ready to enforce; a decision citing them enforces it', () => {
   const st = empty();
   for (const id of ['T1', 'T2', 'T3']) {
-    const r = apply(st, task(id, { title: 'x'.repeat(61) }));
+    const r = apply(st, task(id, { acceptance: [] }));
     for (const w of r.warnings) apply(st, line('warning', 'engine', { rule: w.rule, task: id, text: w.text }));
   }
   const ready = readyToEnforce(st);
-  assert.deepEqual(ready.map((r) => [r.rule, r.runs]), [['title-too-long', 3]]);
-  apply(st, line('decision', 'op', { decision: 'D1', rule: 'title-too-long', mode: 'enforce', evidence: ready[0].warnings.map((ref) => ({ type: 'line', ref })) }));
-  assert.equal(refused(st, task('T4', { title: 'x'.repeat(61) })), 'title-too-long');
+  assert.deepEqual(ready.map((r) => [r.rule, r.runs]), [['no-acceptance', 3]]);
+  signed(st, line('decision', 'op', { decision: 'D1', rule: 'no-acceptance', mode: 'enforce', evidence: ready[0].warnings.map((ref) => ({ type: 'line', ref })) }));
+  assert.equal(refused(st, task('T4', { acceptance: [] })), 'no-acceptance');
   assert.deepEqual(readyToEnforce(st), [], 'an enforced rule is no longer waiting');
 });
 
@@ -174,25 +182,47 @@ test('the engine enforces exactly what the released rules say', () => {
 });
 
 test('the core names no module', () => {
-  const code = ['engine', 'view', 'serve'].map((f) => readFileSync(join(KIT, 'core', `${f}.mjs`), 'utf8')).join('\n');
-  for (const m of MODULES) assert.doesNotMatch(code, new RegExp(`['"\\.]${m.id}['"]|mod\\.${m.id}\\b|modules/${m.id}`), m.id);
+  // Two files hold a word that is also a module's name and means something else. Reading or importing a module is still refused there.
+  const sameWord = {
+    'setup.mjs': ['journey', 'recheck', 'runs'],   // setup questions of those names, which a module's `on` answers
+    'flow.mjs': ['runs', 'standards'],             // commands of those names
+  };
+  for (const file of readdirSync(join(KIT, 'core'))) {
+    const code = readFileSync(join(KIT, 'core', file), 'utf8');
+    for (const m of MODULES) {
+      const word = sameWord[file]?.includes(m.id) ? '' : `['"\\.]${m.id}['"]|`;
+      assert.doesNotMatch(code, new RegExp(`${word}mod\\.${m.id}\\b|modules/${m.id}`), `${file}: ${m.id}`);
+    }
+  }
 });
 
 test('a self-verdict is refused however the name is typed, and for anyone who worked since the last verdict', () => {
   const st = empty();
   apply(st, task('T1'));
   apply(st, line('start', 'Ana Smith', { task: 'T1' }));
+  apply(st, line('note', 'Ana Smith', { task: 'T1', text: 'over to Bo' }));
+  // A note frees the work only once its writer has been quiet for the silence limit: the clock is moved on.
+  clock += 16 * 60;
+  apply(st, line('start', 'Bo', { task: 'T1' }));
   apply(st, line('step', 'Bo', { task: 'T1', step: 1 }));
-  apply(st, line('block', 'Cy', { task: 'T1' }));
+  apply(st, line('note', 'Bo', { task: 'T1', text: 'over to Dee' }));
+  clock += 16 * 60;
   apply(st, line('start', 'Dee', { task: 'T1' }));
   apply(st, line('step', 'Dee', { task: 'T1', step: 2 }));
   apply(st, line('done', 'Dee', { task: 'T1', evidence: E }));
   const judge = (who) => line('verdict', who, { task: 'T1', result: 'fail', criteria: [{ criterion: 'it works', result: 'fail' }], evidence: E });
   for (const who of ['ana smith', ' ANASMITH ', 'A n a  S m i t h', 'bo', 'B O', 'dee', 'DEE\u200b']) assert.equal(refused(st, judge(who)), 'self-verdict', who);
-  apply(st, judge('Cy'));                      // blocking is not doing the work
-  apply(st, line('start', 'Eve', { task: 'T1' }));
-  apply(st, line('done', 'Eve', { task: 'T1', evidence: E }));
+  apply(st, judge('Cy'));
+  const again = (who) => {
+    apply(st, line('postmortem', 'Cy', { task: 'T1', cause: 'skill', resolution: 'retry', evidence: E }));
+    apply(st, line('block', 'Fay', { task: 'T1' }));
+    apply(st, line('start', who, { task: 'T1' }));
+    apply(st, line('done', who, { task: 'T1', evidence: E }));
+  };
+  again('Eve');
   apply(st, judge('ana smith'));               // the work since the last verdict was Eve's alone
+  again('Gil');
+  apply(st, judge('Fay'));                     // asking is not doing the work
   assert.equal(st.tasks.T1.status, 'failed');
 });
 

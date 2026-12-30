@@ -1,7 +1,7 @@
 // Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,6 +13,11 @@ export const CLI = process.env.LDGR_TEST_BUILT ? join(KIT, 'dist', 'ldgr.mjs') :
 /** The environment that makes one file operation fail in the child (see faults.mjs). */
 export const faulty = (fault) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test', 'faults.mjs')).href}`, LDGR_FAULT: fault });
 
+/** The passphrase of the made-up owner of a test project. */
+export const PASS = 'four plain words on a shelf';
+/** The owner at their own terminal: a stand-in terminal (tty.mjs) that types these when asked. A real project has neither. */
+export const atTerminal = (words = [PASS]) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test', 'tty.mjs')).href}`, LDGR_TYPE: JSON.stringify(words) });
+
 export function tmp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'ldgr-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -21,7 +26,7 @@ export function tmp(t) {
 
 export function run(args, { cwd = tmpdir(), env = {}, input, timeout = 60000, cli = CLI } = {}) {
   const r = spawnSync(process.execPath, [cli, ...args], { cwd, input, timeout, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '', ...env } });
-  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout };
 }
 
 export function start(args, { env = {} } = {}) {
@@ -43,11 +48,22 @@ export function fillDraft(dir, version = 'v1.1') {
   }
 }
 
+/** The files the tests' proofs name, which every project holds: the writer refuses a `test:` or `file:` proof that is not there. */
+const PROOFS = ['a', 'b', 'c', 'd', 'n', 'x', 'y', 'a.mjs', 'a.test.js', 'search.test.js', 'all-searches', 'mail', 'old.txt', 'other.txt', 'count', 'counts/calls.txt',
+  'notes.txt', 'notes/pages.md', 'notes/sandbox.md', 'spec/kestrel.md', 'T1.check.mjs'];
+function writeProofs(dir) {
+  for (const name of PROOFS) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), '');
+  }
+}
+
 /** A project set up by `ldgr init` in a temp folder, with the given modules answered for. */
 export function project(t, { runs = 'agents', recheck = 'no', research = 'no', journey = 'no', flags = [] } = {}) {
   const dir = join(tmp(t), 'proj');
   const made = run(['init', '--project', dir, '--yes', '--runs', runs, '--recheck', recheck, '--research', research, '--journey', journey, ...flags]);
   assert.equal(made.code, 0, made.out);
+  writeProofs(dir);
   const call = (args, opts) => run([...args, '--project', dir], opts);
   const ledger = join(dir, '.ledger', 'ledger.jsonl');
   return {
@@ -59,6 +75,16 @@ export function project(t, { runs = 'agents', recheck = 'no', research = 'no', j
     ok(...args) { const r = call(args); assert.equal(r.code, 0, `ldgr ${args.join(' ')}\n${r.out}`); return r.out; },
     /** Runs a command that must be refused (exit 1), or be a usage error (exit 2). */
     no(...args) { const r = call(args); assert.ok([1, 2].includes(r.code), `ldgr ${args.join(' ')} should be refused, got ${r.code}\n${r.out}`); return r.out; },
+    /** The owner sets their key, if the project has none. */
+    key() { if (!this.lines().some((l) => l.kind === 'key')) { const r = call(['key'], { env: atTerminal([PASS, PASS]) }); assert.equal(r.code, 0, r.out); } },
+    /** Runs a command as the owner, who sets their key first if the project has none. It must succeed; what it printed is returned,
+     *  without what was shown to the owner on the way. */
+    owner(...args) {
+      this.key();
+      const r = call(args, { env: atTerminal() });
+      assert.equal(r.code, 0, `ldgr ${args.join(' ')}\n${r.out}`);
+      return r.stdout;
+    },
     read: () => readFileSync(ledger, 'utf8'),
     lines: () => readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     file(name, text) { writeFileSync(join(dir, name), text); },

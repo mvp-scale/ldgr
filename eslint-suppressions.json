@@ -1,0 +1,135 @@
+{
+  "adapters/claude-code.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "bin/ldgr.mjs": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    }
+  },
+  "console/app.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "console/pages/board.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "console/pages/decisions.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "console/pages/drawer.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "console/pages/spend.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "console/pages/timeline.js": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    }
+  },
+  "console/pages/waves.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "core/agents.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "core/engine.mjs": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "core/flow.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "core/setup.mjs": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 1
+    }
+  },
+  "core/store.mjs": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "core/view.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "modules/journey.mjs": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "modules/recheck.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "modules/reports.mjs": {
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    }
+  },
+  "modules/spend.mjs": {
+    "complexity": {
+      "count": 4
+    }
+  },
+  "modules/standards.mjs": {
+    "complexity": {
+      "count": 7
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-statements": {
+      "count": 2
+    }
+  }
+}
