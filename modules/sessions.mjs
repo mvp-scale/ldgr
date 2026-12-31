@@ -1,6 +1,6 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, ready, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, onlyLooked, ready, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -162,7 +162,8 @@ function waveRow(st) {
   return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere ? ` · ${elsewhere} open elsewhere` : ''}`];
 }
 
-const closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => `wave ${w} is complete: close it`)[0];
+const closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed')
+  .map((w) => (onlyLooked(st, w) ? `${w} has its research, and no work yet: file it` : `wave ${w} is complete: close it`))[0];
 /** The next step when no task gives one: why the work is held, a wave to close, or what a module says. */
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ['in_progress', 'blocked', 'completed'].includes(t.status) || (t.status === 'failed' && t.unexplained > 0)) || toHandOut(st).length;
@@ -349,7 +350,7 @@ function plannerParts(st, ctx) {
     ...stagePart(st, 1), ...sections(1, standards), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
     ...sections(4, knowledge), ...under(6, 'Where we stopped', stoppedRows(st)),
     ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}`)),
-    ...sections(7, runs), ...sections(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who)),
+    ...sections(7, runs), ...sections(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave)),
   ];
 }
 

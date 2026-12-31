@@ -312,6 +312,7 @@ function waveStatus(st, w) {
   const members2 = membersOf(st, w);
   return members2.length > 0 && members2.every(settled) ? "completed" : "open";
 }
+var onlyLooked = (st, w) => st.on.some((m) => m.onlyLooked?.(st, w));
 var membersOf = (st, w) => Object.values(st.tasks).filter((t) => t.wave === w);
 var settled = (t) => (t.status === "passed" || t.status === "dropped" || t.status === "failed" && !t.pendingRetry) && t.unexplained === 0;
 function notDone(st, w) {
@@ -1060,7 +1061,7 @@ function attention(st, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     ...tasks.filter((t) => t.status === "completed").map((t) => task(t, "Grade", "warn", `${t.id} is done, waiting for another agent's verdict`, "grade")),
     ...tasks.filter((t) => late2.includes(t.id)).map((t) => task(t, "Late", "warn", `${t.id} has had no update since ${String(t.lastTs).slice(0, 10)}`, "stalled")),
     ...readyToEnforce(st).map((r) => item2("Approve", "warn", `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, "#/rules", r.rule)),
-    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => item2("Note", "info", `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed" && !onlyLooked(st, w)).map((w) => item2("Note", "info", `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now: now2 }) ?? []).map((a) => ({ id: "", type: "Untyped", ...a }))
   ];
   const rank = { stop: 0, warn: 1, info: 2 };
@@ -10778,23 +10779,32 @@ function handMoves(st, t, who, checkedIn) {
     stopping: filled([["any other choice, or stopping", `ldgr note ${id} "what you chose, what is next" --who <you>`]], who)
   };
 }
-function newWork(st, who) {
-  if (Object.values(st.tasks).some((t) => !["passed", "dropped"].includes(t.status))) return [];
-  const has = (verb) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, verb)), last = Object.keys(st.tasks).at(-1);
-  const also = st.on.map((m) => m.filed?.(st)).filter(Boolean).map((x) => ` ${x}`).join("");
+function newWork(st, who, plans) {
+  const open2 = Object.values(st.tasks).some((t) => !["passed", "dropped"].includes(t.status)), wave = plans ?? (who ? null : openWave(st));
+  if (st.waves[plans]?.closed || open2 && !plans) return [];
+  const round2 = wave || who || !roundDue(st) ? [] : [["A round of work toward a goal", 'ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>']];
+  return [...filing(st, who, open2 ? `More work for ${wave}` : null, wave), ...round2, ...open2 ? [] : learnt(st)];
+}
+function filing(st, who, label, wave) {
+  const last = Object.keys(st.tasks).at(-1), also = [...st.on.map((m) => m.filed?.(st)).filter(Boolean), ...wave ? [`--wave ${wave}`] : []].map((x) => ` ${x}`).join("");
   return [
-    [last ? "New work, or a change to work that passed" : "New work, or a goal to reach", `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
-    ...last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : [],
-    ...has("lesson") ? [["Something every later agent should know", 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : []
+    [label ?? (last ? "New work, or a change to work that passed" : "New work, or a goal to reach"), `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
+    ...last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []
   ];
 }
-function otherMoves(st, who) {
+var learnt = (st) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "lesson")) ? [["Something every later agent should know", 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>']] : [];
+var openWave = (st) => Object.keys(st.waves).findLast((w) => !st.waves[w].closed);
+var roundDue = (st) => {
+  const said2 = st.on.map((m) => m.toward?.(st)).filter((x) => x !== void 0);
+  return said2.length ? said2.some(Boolean) : Object.keys(st.waves).length > 0;
+};
+function closing(st) {
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed");
-  return filled([
-    ...wave ? [[`All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : [],
-    ...st.on.flatMap((m) => m.moves?.(st, who) ?? []),
-    ...newWork(st, who)
-  ], who);
+  return wave ? [[onlyLooked(st, wave) ? `${wave} was for research only, and you close it` : `All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : [];
+}
+function otherMoves(st, who, plans) {
+  const close = closing(st), first2 = close.length && !onlyLooked(st, Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed"));
+  return filled([...first2 ? close : [], ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans), ...first2 ? [] : close], who);
 }
 function moves(st, first2, who) {
   const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t));
@@ -11096,6 +11106,7 @@ function begin(st, id) {
   wave.begun = [.../* @__PURE__ */ new Set([...wave.begun ?? [], ...areasOf(st, id), ...complete])];
 }
 var unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !["passed", "dropped"].includes(t.status));
+var unbegun = (st, w) => !st.waves[w].closed && !Object.values(st.tasks).some((t) => t.wave === w);
 var waits = (st) => Object.keys(S(st).waves).map((w) => [w, waveWaits(st, w)]).filter(([, held]) => held);
 var putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
 var moved = (st, only = ["in_progress", "blocked", "completed"]) => Object.values(st.tasks).filter((t) => only.includes(t.status)).flatMap((t) => areasOf(st, t.id).flatMap((a, i) => {
@@ -11564,7 +11575,7 @@ var standards_default = {
     const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
     const swap = free.length ? free : tooled, one2 = swap.length === 1 ? swap[0] : null;
     const stack2 = [
-      ...held.filter(([w, h]) => h.state === 4 && unfinished(st, w)).map(([, h]) => [h.says, h.command]),
+      ...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
       ...shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : [],
       ...tools2.length ? [[`The owner says yes to ${listed3(tools2.map(toolFor))}`, BY_OWNER]] : [],
       ...away ? [["The owner has not said yes yet", `nothing to type: tell the owner ${away[0]} waits for it`]] : [],
@@ -11581,8 +11592,15 @@ var standards_default = {
     return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => {
-    const g = due(st)[0];
+    const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && unbegun(st, w)) ?? [];
+    if (held) return held.says;
     return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null;
+  },
+  /** A round of work goes toward a goal; locked, none begins. */
+  toward: (st) => !S(st).locked && (active(S(st).goals).length > 0 || Object.keys(st.waves).length > 0),
+  onlyLooked: (st, w) => {
+    const did2 = Object.values(st.tasks).filter((t) => t.wave === w && t.status !== "dropped");
+    return did2.length > 0 && did2.every((t) => S(st).tasks[t.id]?.recon);
   },
   stage,
   go: (st, ctx) => GO[ctx.level](st, ctx),
@@ -13199,7 +13217,7 @@ function waveRow(st) {
   const elsewhere = tasks.filter((t) => t.wave !== w && isOpen2(t)).length;
   return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere ? ` · ${elsewhere} open elsewhere` : ""}`];
 }
-var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => `wave ${w} is complete: close it`)[0];
+var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => onlyLooked(st, w) ? `${w} has its research, and no work yet: file it` : `wave ${w} is complete: close it`)[0];
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ["in_progress", "blocked", "completed"].includes(t.status) || t.status === "failed" && t.unexplained > 0) || toHandOut(st).length;
   if (busy) return [];
@@ -13373,7 +13391,7 @@ function plannerParts(st, ctx) {
     ...sections(7, runs),
     ...sections(8, spend),
     ...sections(9, Object.values(others).flat()),
-    ...commands(9, otherMoves(st, ctx.who))
+    ...commands(9, otherMoves(st, ctx.who, ctx.wave))
   ];
 }
 var PARTS = { lead: leadParts, worker: workerParts, planner: plannerParts };

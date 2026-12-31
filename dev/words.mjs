@@ -107,6 +107,8 @@ const hooks = [
   { hook: 'alive', in: 'core/engine.mjs', holds: 'm.alive?.(st, t)', say: 'whether the holder of a task is still running' },
   { hook: 'repeats', in: 'core/engine.mjs', holds: 'm.repeats?.(st, l)', say: 'whether one of its lines is already recorded' },
   { hook: 'answered', in: 'core/engine.mjs', holds: 'm.answered?.(st, t)', say: 'the answer a blocked task has been given' },
+  { hook: 'toward', in: 'core/flow.mjs', holds: 'm.toward?.(st)', say: 'whether another round of work can begin' },
+  { hook: 'onlyLooked', in: 'core/engine.mjs', holds: 'm.onlyLooked?.(st, w)', say: 'whether a wave has done only its research' },
   { hook: 'stepped', in: 'core/flow.mjs', holds: 'm.stepped?.(st)', say: 'what closing a step also says' },
   { hook: 'written', in: 'bin/ldgr.mjs', holds: 'm.written?.(tools(project), r.st, told)', say: 'told the lines just written' },
   { hook: 'files', in: 'core/store.mjs', holds: 'm.files ?? []', say: 'the small files it keeps beside the ledger' },

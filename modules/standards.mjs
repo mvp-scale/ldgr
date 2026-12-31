@@ -257,6 +257,8 @@ function begin(st, id) {
 }
 /** Whether a wave still has work to do. */
 const unfinished = (st, w) => Object.values(st.tasks).some((t) => t.wave === w && !['passed', 'dropped'].includes(t.status));
+/** A wave with nothing filed in it yet: what it waits for is said all the same, or a cleared planner would not know. */
+const unbegun = (st, w) => !st.waves[w].closed && !Object.values(st.tasks).some((t) => t.wave === w);
 const waits = (st) => Object.keys(S(st).waves).map((w) => [w, waveWaits(st, w)]).filter(([, held]) => held);
 /** Whether this agent proposed some of what a task brings. */
 const putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
@@ -669,7 +671,7 @@ export default {
     // An approved one is the owner's to replace, so the command names the others; with all approved there is none to type.
     const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
     const swap = free.length ? free : tooled, one = swap.length === 1 ? swap[0] : null;
-    const stack = [...held.filter(([w, h]) => h.state === 4 && unfinished(st, w)).map(([, h]) => [h.says, h.command]),
+    const stack = [...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
       ...(shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : []),
       ...(tools.length ? [[`The owner says yes to ${listed(tools.map(toolFor))}`, BY_OWNER]] : []),
       ...(away ? [['The owner has not said yes yet', `nothing to type: tell the owner ${away[0]} waits for it`]] : []),
@@ -683,7 +685,10 @@ export default {
     if (passed && idle && !active(S(st).goals).length) return [...stack, ['The owner can say what number shows it worked', `${GOAL} --who <you>`]];
     return [...stack, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
-  step: (st) => { const g = due(st)[0]; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
+  step: (st) => { const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && unbegun(st, w)) ?? []; if (held) return held.says; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
+  /** A round of work goes toward a goal; locked, none begins. */
+  toward: (st) => !S(st).locked && (active(S(st).goals).length > 0 || Object.keys(st.waves).length > 0),
+  onlyLooked: (st, w) => { const did = Object.values(st.tasks).filter((t) => t.wave === w && t.status !== 'dropped'); return did.length > 0 && did.every((t) => S(st).tasks[t.id]?.recon); },
   stage,
   go: (st, ctx) => GO[ctx.level](st, ctx),
   cannotGrade: (st, t, who) => putForward(st, t.id, who),

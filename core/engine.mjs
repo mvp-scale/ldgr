@@ -147,6 +147,8 @@ export function waveStatus(st, w) {
   const members = membersOf(st, w);
   return members.length > 0 && members.every(settled) ? 'completed' : 'open';
 }
+/** Whether all that has passed in a wave is the looking before the work: a module knows which tasks those are. */
+export const onlyLooked = (st, w) => st.on.some((m) => m.onlyLooked?.(st, w));
 const membersOf = (st, w) => Object.values(st.tasks).filter((t) => t.wave === w);
 const settled = (t) => (t.status === 'passed' || t.status === 'dropped' || (t.status === 'failed' && !t.pendingRetry)) && t.unexplained === 0;
 
@@ -970,7 +972,7 @@ export function attention(st, { now = new Date().toISOString() } = {}) {
     ...tasks.filter((t) => t.status === 'completed').map((t) => task(t, 'Grade', 'warn', `${t.id} is done, waiting for another agent's verdict`, 'grade')),
     ...tasks.filter((t) => late.includes(t.id)).map((t) => task(t, 'Late', 'warn', `${t.id} has had no update since ${String(t.lastTs).slice(0, 10)}`, 'stalled')),
     ...readyToEnforce(st).map((r) => item('Approve', 'warn', `${r.rule} has warned on ${r.runs} tasks: ready to enforce if the owner approves`, '#/rules', r.rule)),
-    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed').map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
+    ...Object.keys(st.waves).filter((w) => waveStatus(st, w) === 'completed' && !onlyLooked(st, w)).map((w) => item('Note', 'info', `Wave ${w} is complete: hold its ceremony`, `#/timeline/${w}`, w)),
     ...st.on.flatMap((m) => m.attention?.(st, { config: st.config, now }) ?? []).map((a) => ({ id: '', type: 'Untyped', ...a })),
   ];
   const rank = { stop: 0, warn: 1, info: 2 };
