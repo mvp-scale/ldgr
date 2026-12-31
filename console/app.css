@@ -130,7 +130,13 @@ td .chip{overflow-wrap:break-word}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink2);align-items:center}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.legend i.sdot{border-radius:50%;margin:0}
 
 /* board */
-.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
+.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));grid-template-rows:auto repeat(var(--rows,1),auto);gap:0 12px;overflow-x:auto;padding-bottom:6px}
+/* a lane runs down the whole board and shares its rows, so that the band of a wave runs straight across every lane */
+.col{grid-column:var(--at);grid-row:1/-1;display:grid;grid-template-rows:subgrid;align-content:start}.col .sr{grid-row:1}.cell{padding-top:8px;min-width:0}.bandname{display:none}
+.band{grid-column:1/-1;z-index:1;display:flex;align-items:center;gap:10px;margin-top:8px;padding:7px 12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;min-width:0}
+a.band:hover{border-color:var(--accent)}.band b{white-space:nowrap}.bandbar{width:90px}.bandbar .bar{margin:0}.band>.num:last-child{margin-left:auto}.bandtool{color:var(--ink3)}
+.ctop{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}.col .tcard{padding:7px 10px;margin-bottom:6px}
+.cend{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
 .col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
 .col .empty{padding:12px 0 6px;color:var(--ink3)}
@@ -259,7 +265,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
   header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
-  .kan{grid-template-columns:minmax(0,1fr)}
+  .kan{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:12px}.col{grid-area:auto;display:block}.band{display:none}.bandname{display:block;margin:4px 4px 6px;font-weight:600}.cell.none{display:none}
   /* a table of runs is stacked, so nothing is off to the side */
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked table,.stacked tbody,.stacked tr,.stacked td{display:block}

@@ -1,25 +1,50 @@
-import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
+import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
   return s.length ? `<span class="pips" role="img" aria-label="${s.filter((x) => x.done).length} of ${s.length} steps done">${s.map((x) => `<b class="${x.done ? 'd' : ''}" title="${E(x.text)}"></b>`).join('')}</span>` : '<span></span>';
 }
 
-function taskCard(S, t) {
-  const meta = [t.id, t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : '')].filter(Boolean).map(str);
-  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready'
-    ? `<div class="small cline t-${tone(t.tone)} txt">${E(short([stateWords(t), t.detail].filter(Boolean).join(' · '), 90))}</div>` : '';
-  const runs = runsOn(S, t.id).map((r) => `<div class="small cline txt t-${r.late ? 'stop' : 'live'}">${r.late ? '✕ late' : '●'} ${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>`).join('');
-  const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
-  // the tool of each of its parts that has one, the first two by name; an area with no tool, or none chosen, is left for the drawer
+/** The tools a task is built on: the first two by name; an area with no tool, or none chosen, is left for the drawer. */
+function toolsOf(t) {
   const named = arr(t.parts).filter((p) => p?.pick).map((p) => `${str(p.pick)}${p.current === false ? ', since replaced' : ''}`);
-  const tools = [...named.slice(0, 2), ...(named.length > 2 ? [`+${named.length - 2} more`] : [])];
-  const foot = arr(t.steps).length || usd || t.priority ? `<div class="cfoot">${pips(t.steps)}<span class="small num">${t.priority ? `<span class="badge t-${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">${E(t.priority)}</span> ` : ''}${E(usd)}</span></div>` : '';
-  const card = `<a class="tcard" href="${E(taskHref(t.id))}"><div class="small">${E(meta.join(' · '))}</div><b>${E(t.title)}</b>${tools.length ? `<div class="small cline">${E(tools.join(' · '))}</div>` : ''}${status}${runs}${foot}</a>`;
+  return [...named.slice(0, 2), ...(named.length > 2 ? [`+${named.length - 2} more`] : [])].join(' · ');
+}
+
+/** What stands at the end of a card: a bug's priority, how far work in hand has come, and what it cost. */
+function footOf(S, t) {
+  const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
+  const badge = t.priority ? `<span class="badge t-${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">${E(t.priority)}</span>` : '';
+  const steps = ['in_progress', 'needs'].includes(t.lane) && arr(t.steps).length ? pips(t.steps) : '';
+  return badge || steps || usd ? `<span class="cend num">${badge}${steps}${usd ? `<span>${E(usd)}</span>` : ''}</span>` : '';
+}
+
+/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the band it stands in, and a tool all of the band is
+ *  built on is said there. */
+function taskCard(S, t, { shared = '', banded = true } = {}) {
+  const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
+  // Under Open a task that waits needs no more than what it waits for: the word is the colour's to say.
+  const loud = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready';
+  const says = !loud ? '' : t.label === 'Waiting' && t.detail ? str(t.detail).replace(/^on /, 'waits for ') : [stateWords(t), t.detail].filter(Boolean).join(' · ');
+  const runs = runsOn(S, t.id).map((r) => `<div class="small cline txt t-${r.late ? 'stop' : 'live'}">${r.late ? '✕ late' : '●'} ${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>`).join('');
+  // A few words stand beside the id; a sentence, such as why it failed, takes a line of its own.
+  const brief = says.length <= 24, state = says ? `<span class="t-${tone(t.label === 'Waiting' ? 'warn' : t.tone)} txt">${E(short(says, 90))}</span>` : '';
+  const card = `<a class="tcard" href="${E(taskHref(t.id))}"><div class="small ctop"><span>${E(meta.join(' · '))}</span>${brief ? state : ''}${footOf(S, t)}</div><b>${E(t.title)}</b>${brief ? '' : `<div class="small cline">${state}</div>`}${runs}</a>`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);
   return answer ? `<div>${card}${answer}</div>` : card;
 }
+
+/** The band of a wave, across every lane: its name, how much of it has passed, what it spent, and the tool all of it is built on. */
+function bandHead(S, band, row) {
+  const { wave: w, shared } = band;
+  if (!w) return `<div class="band" style="grid-row:${row}"><b>Not in a wave</b></div>`;
+  const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
+  const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? `<span class="num${over ? ' t-stop txt' : ''}">${E(money(num(w.usd)))}${isNum(w.budget) ? ` of ${E(money(w.budget))}` : ''}</span>` : '';
+  return `<a class="band" href="#/timeline/list" style="grid-row:${row}" title="${E(w.goal)}"><span class="small">${E(w.id)}</span><b>${E(w.title)}</b><span class="bandbar"${tells(says)}>${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">${passed} of ${total} passed</span>${shared ? `<span class="small bandtool">${E(shared)}</span>` : ''}${cost}</a>`;
+}
+/** The tool every task of a band is built on, where it is one and the same. */
+const sharedBy = (tasks) => { const all = [...new Set(tasks.map(toolsOf))]; return tasks.length > 1 && all.length === 1 ? all[0] : ''; };
 
 export default function board(S, ui) {
   const lanes = arr(S.lanes);
@@ -32,13 +57,22 @@ export default function board(S, ui) {
   const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
   const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : `<div class="card note">${empty('No tasks yet. File the first with', HINT.task)}</div>`;
-  return head + first + `<div class="kan" style="--lanes:${lanes.length || 1}">${lanes.map((lane) => {
-    let ts = live.filter((t) => t.lane === lane.id);
-    const n = ts.length;
-    let hidden = 0;
-    if (lane.id === 'passed') { ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - 5); ts = ts.slice(0, 5); }
-    if (lane.id === 'open') { const order = arr(S.next); const at = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length); ts = [...ts].sort((a, b) => at(a) - at(b)); }
+  // One band for each wave that has work here, then what is in none. A project with no waves has no bands.
+  const known = arr(S.waves), of = (id) => live.filter((t) => (known.some((w) => w.id === t.wave) ? t.wave : null) === id);
+  const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length).map((b) => ({ ...b, shared: sharedBy(b.tasks) }));
+  const banded = bands.some((b) => b.wave), rows = banded ? 2 : 1;
+  const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
+  const cell = (lane, band, k) => {
+    let ts = band.tasks.filter((t) => t.lane === lane.id), hidden = 0;
+    if (lane.id === 'passed') { const most = bands.length > 1 ? 3 : 5; ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - most); ts = ts.slice(0, most); }
+    if (lane.id === 'open') ts = [...ts].sort((a, b) => next(a) - next(b));
+    const name = banded ? `<div class="small bandname">${band.wave ? `${E(band.wave.id)} ${E(band.wave.title)}` : 'Not in a wave'}</div>` : '';
+    return `<div class="cell${ts.length ? '' : ' none'}" style="grid-row:${2 + k * rows + (rows - 1)}">${ts.length ? name : ''}${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}${hidden ? `<a class="small" href="#/timeline/list">${hidden} older passed →</a>` : ''}</div>`;
+  };
+  const heads = banded ? bands.map((b, k) => bandHead(S, b, 2 + k * rows)).join('') : '';
+  return head + first + `<div class="kan" style="--lanes:${lanes.length || 1};--rows:${Math.max(1, bands.length * rows)}">${lanes.map((lane, i) => {
+    const n = live.filter((t) => t.lane === lane.id).length;
     const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return `<section class="col" aria-label="${E(lane.title)}"><h4${tells(says)}>${E(lane.title)}<span>${n}</span></h4>${aside(says)}${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}${hidden ? `<a class="small" href="#/timeline/list">${hidden} older passed →</a>` : ''}</section>`;
-  }).join('')}</div>`;
+    return `<section class="col" aria-label="${E(lane.title)}" style="--at:${i + 1}"><h4${tells(says)}>${E(lane.title)}<span>${n}</span></h4>${aside(says)}${n ? bands.map((b, k) => cell(lane, b, k)).join('') : '<div class="empty">—</div>'}</section>`;
+  }).join('')}${heads}</div>`;
 }

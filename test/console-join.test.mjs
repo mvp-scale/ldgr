@@ -275,3 +275,16 @@ test('a wave keeps only the counts a page reads', (t) => {
   const S = view(openProject(mixed(t).dir));
   for (const [id, counts] of Object.entries(S.counts.waves)) assert.deepEqual(Object.keys(counts), ['passed', 'total'], id);
 });
+
+test('the Board shows each open wave as a band across the lanes, and a card does not repeat what its band says', (t) => {
+  const p = project(t); p.ok('module', 'off', 'standards');
+  for (const w of ['W1', 'W2']) p.ok('wave', w, '--title', `Round ${w}`, '--goal', 'it works');
+  for (const [id, w] of [['T1', 'W1'], ['T2', 'W2'], ['T3', 'W1'], ['T4', null]]) p.ok('task', id, `Task ${id}`, '--accept', 'ok', '--step', 'a', ...(w ? ['--wave', w] : []), ...(id === 'T3' ? ['--needs', 'T1'] : []));
+  const S = view(openProject(p.dir)), html = renderPage(S, 'board', still()), bands = [...html.matchAll(/<(a|div) class="band"[^>]*?grid-row:(\d+)[^>]*>(.*?)<\/\1>/gs)].map((m) => [m[0], m[2], m[3]]);
+  assert.deepEqual(bands.map((b) => /W1|W2|Not in a wave/.exec(b[2])[0]), ['W1', 'W2', 'Not in a wave']);
+  assert.match(text(bands[0][2]), /W1 Round W1 .*0 of 2 passed/);
+  // Each card stands in the row under its own band.
+  for (const [id, k] of [['T1', 0], ['T3', 0], ['T2', 1], ['T4', 2]]) { const cell = html.split('<div class="cell').find((c) => c.includes(`#/task/${id}"`)); assert.match(cell, new RegExp(`grid-row:${Number(bands[k][1]) + 1}"`), id); }
+  const card = text(html.split('<a class="tcard"').find((c) => c.includes('#/task/T3"')).split('</a>')[0]); assert.match(card, /T3 waits for T1 Task T3\s*$/, 'two lines: the id with what it waits for, and the title'); assert.doesNotMatch(card, /W1/);
+  assert.doesNotMatch(renderPage(view(openProject(project(t).dir)), 'board', still()), /class="band/, 'no waves, no bands');
+});

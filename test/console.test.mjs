@@ -460,7 +460,7 @@ test('a card names its part, and a failure set aside is not under Stuck', () => 
   assert.doesNotMatch(cardFor('T7') + cardFor('T13') + cardFor('T14'), /no tool|not chosen|Postgres|PayPal/, 'only a tool is named');
   assert.doesNotMatch(lanes[0], /T9/);
   assert.match(text(lanes[1]), /T9 .*Failed, set aside · The price list is not agreed/);
-  assert.match(text(lanes[1]), /T13 .*Waiting · W3 waits for T12, its recon/);
+  assert.match(text(lanes[1]), /T13 .*W3 waits for T12, its recon/);
   assert.doesNotMatch(page(without(S, 'standards'), 'board'), /Postgres|PayPal/);
 });
 
