@@ -62,5 +62,7 @@ test('the console says the same words, on the Timeline and on the Board', (t) =>
   const ui = { now: Date.now(), view: 'list', open: 'W1', waveOpen: ['W1'], tlOpen: [], actOpen: [], views: { timeline: 'list' } };
   assert.equal(S.waves[0].said, SAID);
   assert.ok(renderPage(S, 'timeline', ui).includes(`<b>Budget:</b> ${SAID}</div>`), 'Timeline list, the wave opened');
-  assert.ok(renderPage(S, 'board', ui).includes(`title="${SAID}"`), 'Board, on hover of the wave\'s money');
+  const hovers = [...renderPage(S, 'board', ui).matchAll(/<span class="wsum"[^>]* title="([^"]*)"/g)].map((m) => m[1]);
+  assert.equal(hovers.length, 1, 'Board: one label holds the wave\'s totals');
+  assert.ok(hovers[0].includes(SAID), 'Board, on hover of the wave\'s totals');
 });

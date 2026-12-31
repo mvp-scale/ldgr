@@ -34,6 +34,15 @@ const outOfMoney = (st, t) => (exhausted(st, t) ? `${t.id} has spent its budget:
 /** The guard in force: what the ledger records, or the settings file of a ledger that never recorded one. */
 const guardOf = (st) => (S(st).guard !== undefined ? S(st).guard : st.config.budget ?? null);
 
+/** A task's money: what was recorded on it, and what was planned for it. With no plan there is no field for one. */
+const taskMoney = (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null, ...(t.budget == null ? {} : { budget: t.budget }) });
+/** A task's sums, and which of them leave something out: one of its records gave the figure and another did not. */
+const withGaps = (st) => (row) => {
+  const rows = S(st).rows.filter((r) => r.task === row.name);
+  const partial = ['usd', 'tokens'].filter((k) => rows.some((r) => r[k] === null) && rows.some((r) => r[k] !== null));
+  return partial.length ? { ...row, partial } : row;
+};
+
 /** How a budget is moved: a wave's by the owner, a task's by whoever leads. */
 const toMove = (id) => `ldgr budget ${id} <usd> "why"`;
 const HAS_BUDGET = /^[WTB]\d+$/;
@@ -338,7 +347,7 @@ export default {
       },
     },
   },
-  task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
+  task: taskMoney,
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id), ...(w.budget == null ? {} : { said: waveSaid(st, w) }) }),
   /** Why work is offered to nobody new: the owner says whether a wave gets more, whoever leads whether a task does. */
   holds: outOfMoney,
@@ -366,7 +375,7 @@ export default {
     const series = [...sumBy((e) => e.date)].sort((a, b) => a[0].localeCompare(b[0])).map(([date, x]) => ({ date, usd: x, cum: (cum = round(cum + x)) }));
     return {
       ...Object.fromEntries(FIGURES.map((f) => [f.id, f.of(st, now)])), says: Object.fromEntries([...FIGURES, SHARE].map((f) => [f.id, f.says])),
-      uncosted_tasks: unpaidTasks(st).map((t) => t.id), by_wave: waves, by_model: by('model'), by_price: by('price'), by_task: by('task'), by_vendor: [...sumBy((e) => e.vendor ?? 'unspecified')].map(([vendor, x]) => ({ vendor, usd: x })).sort((a, b) => b.usd - a.usd), series,
+      uncosted_tasks: unpaidTasks(st).map((t) => t.id), by_wave: waves, by_model: by('model'), by_price: by('price'), by_task: by('task').map(withGaps(st)), by_vendor: [...sumBy((e) => e.vendor ?? 'unspecified')].map(([vendor, x]) => ({ vendor, usd: x })).sort((a, b) => b.usd - a.usd), series,
     };
   },
   attention(st) {

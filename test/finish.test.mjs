@@ -220,7 +220,9 @@ test('Activity shows how sure a step was', (t) => {
   p.ok('start', 'T1', '--who', 'ana');
   p.ok('step', 'T1', '1', '--who', 'ana', '--sure', 'medium');
   const S = see(p);
-  assert.match(text(renderPage(S, 'activity', still())), /T1 step 1, sure medium/);
+  // The page shows one row a task: its lines are inside the row, without the id again, and all of them are a filter away.
+  assert.match(text(renderPage(S, 'activity', { ...still(), actOpen: ['T1'] })), /step 1, sure medium/);
+  assert.match(text(renderPage(S, 'activity', { ...still(), filters: { activity: 'lines' } })), /T1 step 1, sure medium/);
 });
 
 test('the Spend page stays readable with thirty waves: closed waves and a long list of tasks are folded', () => {

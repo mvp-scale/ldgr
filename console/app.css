@@ -167,6 +167,24 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
 .newdiv{border-top:2px solid var(--accent);margin:12px 0 8px;position:relative}
 .newdiv::after{content:"new since your last look";position:absolute;right:0;top:-10px;background:var(--panel);color:var(--accent);font-size:11px;padding:0 6px}
 
+/* activity, one row a task: result, task, who, then its numbers */
+.arow{all:unset;box-sizing:border-box;display:grid;grid-template-columns:160px minmax(0,1fr) 84px 34px 80px 56px 92px 108px 76px;gap:10px;align-items:start;width:100%;padding:7px 4px;border-bottom:1px solid var(--line);overflow-wrap:break-word}
+button.arow{cursor:pointer}button.arow:hover{background:var(--panel2)}button.arow:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.arow .chev{width:15px;height:15px;flex:0 0 15px;color:var(--ink3);transition:transform .15s}
+.arow .an,.arow .atm,.arow .atk,.arow .acost,.arow .aplan,.arow .al{text-align:right}
+.ahead{font-size:12px;color:var(--ink3)}.ahead .ast{padding-left:22px}
+.aloose .ast{display:flex;align-items:baseline;gap:8px;padding-left:22px}.aloose .ast .k{font-size:11px;color:var(--ink3)}.aloose .at{grid-column:2/-2}.aloose .al{grid-column:-2}
+.abody{padding:6px 8px 8px 26px;background:var(--panel2);border-bottom:1px solid var(--line)}.abody .ev:last-child{border-bottom:0}
+.aline{display:flex;flex-wrap:wrap;gap:0 14px}.aline .aonly{display:none}
+@media (min-width:1280px) and (max-width:1439px){
+  .arow{grid-template-columns:150px minmax(0,1fr) 70px 30px 66px 48px 62px 92px 60px;gap:8px}
+}
+/* out of room for one line: the title takes the first, and the columns stand under it */
+@media (min-width:821px) and (max-width:1279px){
+  .arow{grid-template-columns:132px 30px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.5fr) minmax(0,1.2fr);gap:2px 8px}
+  .arow:not(.aloose) .at{grid-column:2/-1}.arow .aw{grid-column:1;padding-left:22px}
+}
+
 /* handoff, rules, lessons */
 .handoff{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow-wrap:anywhere}.handoff h4{margin:0 0 4px}
 .five{margin:0;padding-left:20px}.five li{margin:4px 0}
@@ -290,6 +308,13 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   .wvt{flex:1 0 100%;order:3;white-space:normal}.wvp{flex:1 1 120px;order:4}.wv>.num,.wv>.small:last-child{order:5}
   .wvb{padding-left:8px}
   .ev{grid-template-columns:18px minmax(0,1fr) fit-content(110px);gap:6px}.ev .k{display:none}
+  /* a task has two lines here: its title, then its result, time, cost and how that stands against plan */
+  .arow{display:flex;flex-wrap:wrap;gap:2px 12px}
+  .arow .atm .faint::before{content:"time "}.arow .acost .faint::before{content:"cost "}.arow .aplan .faint::before{content:"plan "}
+  .ahead,.arow .aw,.arow .an,.arow .atk,.arow:not(.aloose) .al{display:none}
+  .arow .at{order:-1;flex:1 0 100%}.arow .acost,.arow .aplan{text-align:left}
+  .aloose .ast{order:1}.aloose .al{order:2;margin-left:auto}
+  .abody{padding-left:8px}.aline .aonly{display:inline}
   .spark{display:none}
   .drawer{width:100%;right:-100%;padding:16px}.drawer.open{right:0}
 }
