@@ -180,6 +180,12 @@ const files = {
     breaks: 'Nothing that runs: test/rings.test.mjs goes red when a hook or an edge is not as named.',
     tests: ['test/rings.test.mjs'],
   }),
+  'core/home.mjs': f('engine', 'Where the shared install is, and when it may be written.', {
+    rules: [r('It is written only from a terminal, or where LDGR_HOME names another place', 'the shared install is changed only from a terminal')],
+    extend: 'Nothing here is meant to be added to.',
+    breaks: 'Where every version of the program is looked for.',
+    tests: ['test/home.test.mjs'],
+  }),
   'core/tokens.mjs': f('engine', 'What an agent used, in four kinds of token: adding, taking away, and what each line of a ledger says was used.', {
     rules: [r('Four counts that do not add up to the total are not kept', 'sum(counts) === tokens ? counts : null'), r('A finish or a grade that says nothing is kept as unknown', 'tokens: said ? l.tokens : null')],
     extend: 'A new kind of token is one name in KINDS and one field in the adapter. A new line that says what was used is one entry in PART.',

@@ -13344,7 +13344,9 @@ var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) ==
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ["in_progress", "blocked", "completed"].includes(t.status) || t.status === "failed" && t.unexplained > 0) || toHandOut(st).length;
   if (busy) return [];
-  return [`  ${tasksOf(st).map((t) => heldBy(st, t)).find(Boolean) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
+  const held = tasksOf(st).find((t) => ["ready", "retry"].includes(shown(st, t)) && st.on.some((m) => m.holds?.(st, t)));
+  const stuckRow = held ? `${held.id} has spent its budget: the captain decides` : null;
+  return [`  ${tasksOf(st).map((t) => heldBy(st, t)).find(Boolean) ?? stuckRow ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
 }
 var answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${goesOn} on with it (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
 function handoffRows(st, most) {
