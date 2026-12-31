@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { KIT, tmp } from './helpers.mjs';
 import { SIMS, latest } from '../sim/results.mjs';
 import sims from '../dev/sims.js';
-import { LOOKS, look } from '../dev/looks.js';
+import screen from '../dev/screen.js';
 import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
 import { typedIn } from '../sim/typed.mjs';
@@ -113,10 +113,13 @@ test('a run is told scene by scene from what was typed and written, and the map 
   assert.match(sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]), /id="replay"/);
 });
 
-test('each version of the replay draws every step, and a call the run never used says what it is for', (t) => {
+test('the Replay on one screen: Stack, Loop and Map show the same step, and a call the run never used says what it is for', (t) => {
   const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept);
-  for (const [id] of LOOKS.slice(1)) for (const [i, s] of r.scenes.entries()) { const html = look(r, { look: id, at: i }); assert.doesNotMatch(html, /undefined|NaN|\[object/, `${id}, ${i + 1}`); assert.ok(html.includes(s.title.split(' ')[0])); assert.match(html, /<svg/); }
-  assert.match(look(r, { look: '2', at: 3, picked: 'lock' }), /Not used in this run/); assert.doesNotMatch(look(r, { look: '2', tab: 'results' }), /<svg/);
+  for (const [i, s] of r.scenes.entries()) {
+    const html = screen(r, { at: i }); assert.doesNotMatch(html, /undefined|NaN|\[object/, String(i + 1)); assert.match(html, new RegExp(`now at ${s.phase}`)); if (s.phase !== 'Goal' && s.phase !== 'Next') assert.match(html, new RegExp(`Now showing ${s.phase}\\.`));
+    for (const id of s.calls) assert.match(html, new RegExp(`w-now[^>]*data-id="${id}"`), `${i + 1}: ${id}`); for (const name of ['The Map', 'The Record']) assert.ok(html.includes(`aria-label="${name}"`));
+  }
+  assert.match(screen(r, { at: 3, picked: 'lock' }), /Not used in this run/); assert.doesNotMatch(screen(r, { tab: 'results' }), /<svg/);
 });
 
 test('the commands of a transcript are read once each, the refused ones marked', () => {
@@ -135,5 +138,5 @@ test('an older run is read by what each agent did, and takes a correction writte
   assert.deepEqual([grade().title, grade().who], ['A wrong grade.', 'grader-1']); assert.equal(r.route.scenes.at(-1).title, 'It ended before the work did.');
   assert.ok(!r.route.scenes.some((s) => s.calls.includes('go')), 'nobody saw it typed, so it is not said');
   writeFileSync(join(dir, 'correction.json'), JSON.stringify({ say: 'the hidden check was wrong', checks: ['agree'], right: ['T1 gil'] }));
-  [r] = latest(box); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.match(grade().title, /T1 passes/); assert.match(sims([r]), /Corrected afterwards: the hidden check was wrong/);
+  [r] = latest(box); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.match(grade().title, /T1 passes/); for (const [ui, play] of [[{ narrow: true }, {}], [{}, { tab: 'results' }]]) assert.match(sims([r], { ui, play }), /Corrected afterwards: the hidden check was wrong/);
 });

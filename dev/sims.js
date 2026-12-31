@@ -1,10 +1,10 @@
 // The Simulations page, #/sims: what each simulation proves and how its latest run went. Only with `serve --dev`.
 import { E, arr, badge, card, costOf, day, empty, fold, plural, table } from '../console/lib.js';
 import replay from './replay.js';
-import { chooser, look } from './looks.js';
+import onOne from './screen.js';
 
-/** The replay in the version chosen; a phone always has the first, which scrolls. */
-export const played = (r, play, ui) => (ui.narrow || (play.look ?? '1') === '1' ? `${ui.narrow ? '' : chooser('1')}${replay(r, play, ui)}` : look(r, play));
+/** The replay: on one screen, or on a phone as the longer page. */
+export const played = (r, play, ui) => (ui.narrow ? replay(r, play, ui) : onOne(r, play));
 
 const STATE = { held: ['good', 'Held'], missed: ['warn', 'Missed'], broken: ['stop', 'Broken'], none: ['quiet', 'Not run'] };
 const score = (r) => (r.state === 'none' ? '—' : `${r.ok} of ${r.of} ${r.unit}`);
@@ -26,7 +26,7 @@ const missed = (r, ui) => fold(ui, `sims.${r.id}.${r.title}`, r.title, plural(r.
 /** `list` is null until it has been fetched. */
 export default function sims(list, { failed = '', ui = {}, play = {} } = {}) {
   if (!list) return failed ? empty(`The results could not be read: ${failed}`) : empty('Loading the results.');
-  const [say, more] = headline(arr(list)), misses = list.filter((r) => r.misses.length), real = list.find((r) => r.route), fits = real && !ui.narrow && (play.look ?? '1') !== '1';
+  const [say, more] = headline(arr(list)), misses = list.filter((r) => r.misses.length), real = list.find((r) => r.route), fits = real && !ui.narrow;
   const head = `<div class="dv-head"><h2>${E(say)}</h2><p>${E(more)}</p></div>`, run = real ? `<div id="replay" class="stack">${played(real.route, play, ui)}</div>` : '', fixed = real?.corrected ? `<p class="small">Corrected afterwards: ${E(real.corrected)}</p>` : '';
   const results = `${card('', table(['Simulation', 'Who does the work', 'Result', 'Score', 'Cost', 'Last run'], list.map(row)))}${misses.map((r) => missed(r, ui)).join('')}`;
   if (fits) return `<div class="dv dv-sims">${run}${play.tab === 'results' ? head + fixed + results : ''}</div>`;
