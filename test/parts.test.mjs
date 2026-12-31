@@ -501,3 +501,13 @@ test('every refusal of a pick or a yes names its fix', (t) => {
   p.ok(...D('--pick', 'Express', '--area', 'api', '--from', 'T1', '--supersedes', 'D3'), '--who', 'ana');
   assert.deepEqual([part(p, 'api').proposed, see(p).decisions.find((d) => d.id === 'D3').replaced_by], [['D4'], 'D4']);
 });
+
+test('a recon\'s brief stops offering a pick for an area it has proposed for: typed again as printed it would be refused', (t) => {
+  const p = base(t), offered = () => [...flat(p.ok('brief', 'T1')).matchAll(/--pick "<tool>" --area (\S+) --over .*? --from T1/g)].map((m) => m[1]);
+  recon(p, 'database,cache'); p.ok('start', 'T1', '--who', 'ana');
+  assert.deepEqual(offered(), ['<area>']);
+  pick(p, 'Postgres', 'database', '--from', 'T1', '--who', 'ana');
+  assert.deepEqual(offered(), ['cache'], 'the one area still open is named');
+  pick(p, 'Redis', 'cache', '--from', 'T1', '--who', 'ana');
+  assert.deepEqual(offered(), []);
+});

@@ -6,6 +6,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KIT, PASS, atTerminal, project } from './helpers.mjs';
 import { moved } from './clock.mjs';
+import { load, openProject } from '../core/store.mjs';
+import { hashOf, serialise } from '../core/engine.mjs';
 
 /** W1 with $1 for T1 ($0.30) and T2 (none of its own). */
 function made(t, { key = true } = {}) {
@@ -137,9 +139,52 @@ test('no reply and no refusal tells a new agent to start spent work', (t) => {
 
 test('whatever prints the command that takes work up asks first whether its money is spent', () => {
   // A new place that prints it goes through takeUp, or is named here with the reason it need not.
-  const known = { 'core/engine.mjs': 2, 'core/flow.mjs': 7, 'modules/tryout.mjs': 0 };
+  const known = { 'core/engine.mjs': 1, 'core/flow.mjs': 7, 'modules/tryout.mjs': 0 };
   for (const dir of ['core', 'modules']) for (const f of readdirSync(join(KIT, dir)).filter((x) => x.endsWith('.mjs'))) {
     const n = (readFileSync(join(KIT, dir, f), 'utf8').match(/ldgr start \$\{/g) ?? []).length;
     assert.equal(n, known[`${dir}/${f}`] ?? 0, `${dir}/${f} prints "ldgr start" in ${n} places: use takeUp, or hold it back by heldBy and test the state above`);
   }
+});
+
+/** A wave closed over its budget, and a task put into it by an older version, which took it: the line is written as that version did. */
+function stranded(t, { own = [] } = {}) {
+  const p = made(t); p.ok('drop', 'T2', 'no');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:a');
+  p.spend(2);
+  p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'learned');
+  const { st } = load(openProject(p.dir));
+  const row = serialise(st, { kind: 'task', who: 'cap', task: 'T3', title: 'Late', text: 'Late', acceptance: ['ok'], steps: ['a'], wave: 'W1', ts: new Date().toISOString(), ...(own.length ? { budget: own[0] } : {}) });
+  const text = `${p.read()}${row}\n`;
+  writeFileSync(p.ledger, text);
+  writeFileSync(p.head, `L${text.split('\n').length - 1} ${hashOf(row)} ${Buffer.byteLength(text)}\n`);
+  return p;
+}
+
+test('a task an older version put into a closed wave that is over its budget replays, and its screens print a line that works', (t) => {
+  const p = stranded(t);
+  assert.match(p.ok('check'), /ledger replays/);
+  assert.match(p.ok('brief', 'T3'), /^next: Do\. Before any work: ldgr start T3 --who <you>$/m);
+  assert.match(p.ok('go', '--who', 'cy'), /ldgr brief T3/);
+  assert.match(p.ok('go'), /^Hand out next\n {2}T3 /m);
+  assert.doesNotMatch(p.ok('go') + p.ok('go', 'all') + p.ok('brief', 'T3'), /the owner decides|ldgr budget W1/);
+  p.ok('start', 'T3', '--who', 'cy');
+  assert.match(p.ok('go', '--who', 'cy'), /ldgr done T3/);
+});
+
+test('in a closed wave only a task\'s own budget still holds it, and no line names the budget of the wave', (t) => {
+  const p = stranded(t, { own: [0.1] });
+  const said = p.ok('cost', '--usd', '0.2', '--task', 'T3');
+  assert.match(said, /^warned: cost-over-wave/m);
+  assert.doesNotMatch(said, /ldgr budget W1/);
+  assert.match(p.ok('brief', 'T3'), /T3 has spent its budget: the captain decides/);
+  p.ok('budget', 'T3', '0.5', 'one more try', '--who', 'cap');
+  p.ok('start', 'T3', '--who', 'cy');
+});
+
+test('work that passes over its budget is not told to raise it: nothing can once it has passed', (t) => {
+  const p = made(t); p.ok('start', 'T1', '--who', 'ana'); p.spend(0.5);
+  p.ok('step', 'T1', '1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  const out = p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:a');
+  assert.match(out, /^warned: over-budget \(T1 spent \$0\.500 of \$0\.300; fix: it has passed, so give the next task its own budget\)$/m);
+  assert.doesNotMatch(out, /ldgr budget T1/);
 });

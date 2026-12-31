@@ -151,3 +151,17 @@ A first; then B, C, D, E together; F after B and after worker-23's walk is in. T
 7. The walk checks each of these at all 22 stations.
 
 The owner agreed to the three rule changes on 31 Dec 2026.
+
+## A project already in flight (T54, seen by worker-26 and grader-31 on 3.0.0)
+
+What happens: `go` names the notes and leads to `foundation`; once one piece is filed, handed in and passed, `go` says "nothing is open" and never names the notes again. The other pieces are silently forgotten. `done` takes a proof whose test is red.
+
+Wanted, and said until it is done: "file every piece in notes.md first: done, with its test; half done, with why; wanted", and check the notes against the tests. The pointer to the notes goes only when somebody says they are all filed. A finished piece is filed in one call, with its test as proof, and still graded by another. Judged on the start `inflight` with real agents: match a done piece by its test file, not by its words, and call an unmatched one "unsure".
+
+## The commonest gaps, counted (T57, 1,087 real calls in this project; it answers "not known" above)
+
+28 were refused (2.6%): 9 text over its limit, 4 proof missing, 3 a verb or flag that is not there, 3 a task missing or filed twice, 2 only the owner's, 7 other. So the first answer to build after the name rule is **over-long text**: say the limit, the length, and print the call with the text cut at a word to be mended. These agents were mostly handed their commands: one run of an agent left alone is all we have, so Haiku decides.
+
+## The round without an end (found by the walk on `empty`, seed 4; typed by hand on 3.0.0 and 3.0.1)
+
+A recon that passes without leaving a goal is answered "W1 is still paused ... Another recon: ldgr task ...", every time; the line for a goal comes second. A walker that takes the first line went round more than 60 times. Wanted: after ONE recon that passed and left no goal, the goal line comes first, with what the recon found; a second recon is never offered for the same gap: it is put to the owner. The grader of a recon is told that a recon with no goal has not met its rule. The walk needs a cap on the finishing part, reported as a dead end, so that such a round is a finding and not a hang.

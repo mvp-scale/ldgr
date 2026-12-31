@@ -3,7 +3,7 @@
 // follows from the plan it settles, the run it names or the task itself, never from what is convenient to type. A cost is asked for when
 // a task finishes, and is never refused for being too high: the money is gone, so it is recorded, warned about and shown. What was not
 // said is unknown, never zero. The guard is a decision on the record.
-import { PRICES, Violation, bare, isAmount, nextId, toNumber, RUN } from '../core/engine.mjs';
+import { PRICES, Violation, bare, isAmount, modeOf, nextId, toNumber, RUN } from '../core/engine.mjs';
 import { added, kindsSaid, many, together } from '../core/tokens.mjs';
 
 const MONEY = ['usd', 'est_usd', 'budget', 'cost'];
@@ -27,8 +27,8 @@ const paidFor = (st, id) => entries(st).some((e) => e.task === id);
 const reserved = (st, keep = () => true) => total(Object.values(S(st).plans).filter((p) => p.open && keep(p)), 'est');
 const taskSpent = (st, id) => spent(st, (e) => e.task === id);
 const exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
-/** Whether a wave has a budget and has spent it all. */
-const waveOut = (st, w) => w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
+/** Whether an open wave has a budget and has spent it all. A closed wave's budget no longer counts: nobody can move it, so it holds nothing. */
+const waveOut = (st, w) => !w?.closed && w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
 /** Why work is offered to nobody new: its own budget is spent, or its wave's. */
 const outOfMoney = (st, t) => (exhausted(st, t) ? `${t.id} has spent its budget: the captain decides` : waveOut(st, st.waves[t.wave]) ? `${t.wave} has spent its budget: the owner decides` : null);
 /** The guard in force: what the ledger records, or the settings file of a ledger that never recorded one. */
@@ -50,7 +50,7 @@ const budgeted = (st, id) => (id[0] === 'W' ? st.waves[id] : st.tasks[id]);
 /** A task's budget grows only into what is left of its wave's, with what open plans hold back taken off. */
 function checkRoom(st, l, t, bad) {
   const w = st.waves[t.wave];
-  if (w?.budget == null || l.budget <= (t.budget ?? 0)) return;
+  if (w?.closed || w?.budget == null || l.budget <= (t.budget ?? 0)) return;
   const room = round(w.budget - spent(st, (e) => e.wave === w.id) - reserved(st, (p) => p.wave === w.id && p.task !== t.id)), asks = round(l.budget - taskSpent(st, t.id));
   if (asks > room + EPS) bad('plan-over-wave', `${t.id} would have ${usd(asks)} more to spend, and wave ${w.id} has ${usd(Math.max(room, 0))} left of ${usd(w.budget)}`, `give it less, or the owner raises the wave first: ${toMove(w.id)}`);
 }
@@ -77,7 +77,7 @@ function overBudget(st) {
   const out = [], fix = (why, more) => out.push({ type: 'Fix', tone: 'warn', why, ...more });
   for (const w of Object.values(st.waves)) {
     const x = spent(st, (e) => e.wave === w.id);
-    const over = share(x, w.budget).over, stops = !w.closed && waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !['passed', 'dropped'].includes(t.status));
+    const over = share(x, w.budget).over, stops = waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !['passed', 'dropped'].includes(t.status));
     if (over || stops) fix(`Wave ${w.id} ${over ? 'is over' : 'has spent its'} budget: ${usd(x)} of ${usd(w.budget)}`, { ...(w.closed ? {} : { see: `the owner raises it, ${toMove(w.id)}` }), href: '#/spend', id: w.id });
   }
   for (const t of Object.values(st.tasks).filter((x) => x.budget != null && x.status !== 'dropped')) {
@@ -165,7 +165,7 @@ function checkPlan(st, l, bad) {
     if (limit != null && committed + l.est_usd > limit + EPS) bad(rule, `${what}: ${usd(committed)} committed and ${usd(l.est_usd)} more is over ${usd(limit)}`, fix);
   };
   const o = origin(st, l);
-  fits('plan-over-guard', 'project guard', spent(st) + reserved(st), guardOf(st), 'plan less, settle an open plan with its real cost, or have the owner raise the guard (ldgr budget)');
+  fits('plan-over-guard', 'project guard', spent(st) + reserved(st), guardOf(st), 'plan less, settle an open plan with its real cost, or have the owner raise the guard: ldgr budget <usd|none>');
   fits('plan-over-wave', `wave ${o.wave} budget`, spent(st, (e) => e.wave === o.wave) + reserved(st, (p) => p.wave === o.wave), st.waves[o.wave]?.budget, 'plan less, or file the work in a wave with room');
   fits('plan-over-task', `task ${o.task} budget`, taskSpent(st, o.task) + reserved(st, (p) => p.task === o.task), st.tasks[o.task]?.budget, 'plan less, or file the rest as its own task');
 }
@@ -178,12 +178,15 @@ function warnCost(st, l, soft) {
     if (limit != null && after(keep) > limit + EPS) soft(rule, `${what}: ${usd(after(keep))} spent and reserved is over ${usd(limit)}`, fix);
   };
   over('cost-over-guard', 'project guard', () => true, guardOf(st), 'stop paid work until the owner raises the guard');
-  if (o.wave) over('cost-over-wave', `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
+  if (o.wave) over('cost-over-wave', `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, st.waves[o.wave]?.closed ? 'the wave is closed, so its budget no longer counts: nothing to type' : `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
   if (o.task) over('cost-over-task', `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, `stop paid work on it; whoever leads may raise it: ${toMove(o.task)}`);
   const plan = S(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft('over-estimate', `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, 'estimate the next plan from this real figure');
 }
 
+/** What can still be done about a pass over budget. Where the rule is enforced the pass is refused, so the budget can still move; where it
+ *  only warns, the task has passed by the time this is read, and its budget moves no more. */
+const passedOver = (st, id) => (modeOf(st, 'over-budget') === 'enforce' ? `fail a budget criterion, or whoever leads raises it: ${toMove(id)}` : 'it has passed, so give the next task its own budget');
 /** How many waves' budgets the lead's screen names. */
 const LEAD_WAVES = 3;
 /** A wave's money in one sentence: tokens, what was recorded as spent of its budget, what is left. A sum that misses something says so. */
@@ -212,9 +215,11 @@ function wholeCost(st, wave) {
   const all = together(parts.flatMap((p) => p.used ?? []));
   if (!all) return [`Whole cost of ${wave}: unknown`];
   const short = parts.some((p) => !p.used || p.unknown.length);
+  // Where a program counted the work, it counts the lead's read too; elsewhere the lead gives the figure.
+  const figure = uses.some((u) => u.counts) ? '' : ' --tokens <n>';
   const said = parts.map((p) => `${p.name} ${!p.used ? 'unknown' : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(', ')})` : ''}`}`).join(', ');
   return [`Whole cost of ${wave}: ${short ? 'at least ' : ''}${many(all.tokens)} tokens (${kindsSaid(all.counts)})`,
-    `  ${said}${parts.at(-1).used || st.waves[wave]?.closed ? '' : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`];
+    `  ${said}${parts.at(-1).used || st.waves[wave]?.closed ? '' : `; the lead types: ldgr cost --wave ${wave}${figure} "shared read"`}`];
 }
 
 export default {
@@ -274,7 +279,7 @@ export default {
     if (l.kind === 'done' && l.usd !== undefined && paidFor(st, l.task)) soft('cost-added', `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, 'give done only what was not recorded with ldgr cost');
     const t = st.tasks[l.task];
     if (l.kind === 'start' && t && exhausted(st, t)) soft('budget-exhausted', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `do not keep spending: whoever leads decides, ${toMove(l.task)}`);
-    if (l.kind === 'verdict' && l.result === 'pass' && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft('over-budget', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `fail a budget criterion, or whoever leads raises it: ${toMove(l.task)}`);
+    if (l.kind === 'verdict' && l.result === 'pass' && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft('over-budget', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, passedOver(st, l.task));
   },
   commit(st, l) {
     const m = S(st);

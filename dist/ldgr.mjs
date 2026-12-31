@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ldgr 3.0.0
+// ldgr 3.0.1
 // Ledger, in one file. Built by scripts/bundle.mjs: change the source, not this. Put a newer one in place with its "upgrade".
 var __defProp = Object.defineProperty;
 var __export = (target, all2) => {
@@ -207,7 +207,6 @@ var WARN_RULES = /* @__PURE__ */ new Set([
   "goal-too-long",
   "no-acceptance",
   "acceptance-too-long",
-  "wave-closed",
   "bad-steps",
   "shared-files",
   "no-severity",
@@ -491,9 +490,14 @@ function checkAcceptance({ l, soft }) {
     soft("no-acceptance", `a task lists 1 to ${LIMITS.criteria} acceptance criteria`, 'add --accept "what must be true", once per criterion');
   } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft("acceptance-too-long", `a criterion is over ${LIMITS.criterion} characters`, "split it into two criteria");
 }
-function checkTaskWave({ st, l, soft }) {
-  if (!st.waves[l.wave]) bad("unknown-wave", `no wave "${l.wave}"`, "open the wave first (ldgr wave)");
-  if (st.waves[l.wave].closed) soft("wave-closed", `wave ${l.wave} is closed by a ceremony`, "put the task in a new wave");
+function elsewhere(st) {
+  const open2 = Object.keys(st.waves).findLast((w) => !st.waves[w].closed);
+  return open2 ? `file it in the open wave: ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --wave ${open2}` : 'open a new wave first: ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>';
+}
+var openIt = (id) => `open it first: ldgr wave ${ID.wave.test(id) && id.length <= 8 ? `${id} ` : ""}--title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>`;
+function checkTaskWave({ st, l, replay: replay2 }) {
+  if (!st.waves[l.wave]) bad("unknown-wave", `no wave "${l.wave}"`, openIt(l.wave));
+  if (st.waves[l.wave].closed && !replay2 && !l.imported) bad("wave-closed", `wave ${l.wave} is closed by a ceremony`, elsewhere(st));
 }
 function checkSteps({ l, soft }) {
   if (l.steps != null && (!Array.isArray(l.steps) || l.steps.length < 1 || l.steps.length > LIMITS.steps || l.steps.some((s) => typeof s !== "string" || !s || s.length > LIMITS.step))) {
@@ -650,7 +654,7 @@ function checkDecision({ st, l, replay: replay2, evidenceRule, proven: proven2, 
   if (l.rule !== void 0 && !replay2) checkRule(st, l);
 }
 function checkRelease({ st, l }) {
-  if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release");
+  if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== "object" || Array.isArray(l.files)) bad("bad-release", "a release line names the version and the fingerprint of every file", "run ldgr release --by <who>");
   if (st.releases[l.version]) bad("duplicate-release", `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
 }
 function checkClosedWaves({ st, l, replay: replay2 }) {
@@ -1026,7 +1030,6 @@ var laneOf = (st, t) => {
   return LANES.find((l) => l.holds.includes(state))?.id ?? state;
 };
 var spentOut = (st, t) => st.on.map((m) => m.holds?.(st, t)).find(Boolean) ?? null;
-var takeUp = (st, t, who = "<you>", more = "") => spentOut(st, t) && t.status !== "in_progress" && !(t.status === "blocked" && !t.asked) ? `nothing to start: ${spentOut(st, t)}` : `ldgr start ${t.id} --who ${who}${more}`;
 function heldBy(st, t) {
   const state = shown(st, t), free = ["ready", "retry"].includes(state) || setAside(t);
   return (state === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) ?? failedOut(st, t) : null);
@@ -1165,7 +1168,7 @@ function brief(st, id, asked, who) {
     for (const m of st.on) out.push(...m.failed?.(st, t) ?? []);
     if (t.failed.because) out.push(...wrapped("because", t.failed.because, LIMITS.field));
   }
-  for (const m of st.on) out.push(...m.brief?.(st, t, asked) ?? []);
+  for (const m of st.on) out.push(...m.brief?.(st, t, asked, who) ?? []);
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? "steps  " : "       "}  ${i + 1}. ${s}${i < t.step ? "  done" : ""}`));
   if (!t.needs.length) out.push("needs    none");
@@ -7823,7 +7826,7 @@ import { dirname as dirname2, join as join2, resolve as resolve2 } from "node:pa
 import { fileURLToPath } from "node:url";
 
 // core/embedded.mjs
-var embedded_default = { version: "3.0.0", console: {
+var embedded_default = { version: "3.0.1", console: {
   "app.css": `/* Tokens, shell, cards, board and drawer. Black, lime and plain grey; on white the lime is darkened so it can be read. */
 :root{color-scheme:light;--bg:#f4f4f4;--panel:#ffffff;--panel2:#f5f5f5;--ink:#111111;--ink2:#4a4a4a;--ink3:#666666;--line:#e0e0e0;
 --side:#000000;--side2:#000000;--idle:#bdbdbd;--sidei:#e0e0e0;--accent:#3d7208;--btn:#3d7208;--focus:#4f930c;--brass:#4a7d12;--margin:#4f930c;--good:#4f930c;--amber:#d99400;--red:#d03b3b;
@@ -11069,6 +11072,23 @@ function nextFor(st, id, who) {
   if (state === "failed") return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
   return null;
 }
+function moneyFirst(st, t) {
+  const inHand2 = t.status === "in_progress" || t.status === "blocked" && !t.asked, owesWhy = t.status === "failed" && t.unexplained;
+  return inHand2 || owesWhy ? null : spentOut(st, t);
+}
+function withStart(said2, who, more) {
+  const start2 = /ldgr start \S+ --who \S+$/.exec(said2)?.[0];
+  if (!start2) return said2;
+  const before = /^(?:Before any work|Go on with it|Why it failed is on record\. To try again): /.test(said2) ? "" : said2.slice(0, -start2.length);
+  return `${before}${start2.replace("<you>", () => who ? shellWord(who) : "<you>")}${more}`;
+}
+function takeUp(st, t, who, more = "") {
+  const spent2 = moneyFirst(st, t);
+  if (spent2) return `nothing to start: ${spent2}: ${goOf(st)}`;
+  const name = who && normWho(who) === "agent" ? void 0 : who;
+  const said2 = nextFor(st, t.id, who)?.replace(/^\w+\. /, "");
+  return said2 ? withStart(said2, name, more) : null;
+}
 function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
   if (stuck(st, id) || heldBy(st, t)) return nextFor(st, id);
@@ -11313,7 +11333,7 @@ function checkYes(st, l, bad2) {
   if (odd || !ids.length) bad2("bad-foundation", odd ? `${odd} does not wait for a yes` : "nothing is proposed", "see what waits: ldgr foundation");
 }
 function checkProposal(st, l, { bad: bad2, replay: replay2 }) {
-  if (!OWN.includes(l.part)) bad2("bad-foundation", `"${l.part}" is not one of: ${OWN.join(", ")}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick');
+  if (!OWN.includes(l.part)) bad2("bad-foundation", `"${l.part}" is not one of: ${OWN.join(", ")}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200"; ldgr decision "why this one, max 15 words" --pick "<tool>" --area <area> --evidence url:<page>');
   if (!replay2 && l.part === "journey" && released(st, "journey")) bad2("bad-foundation", `the journey is in contract ${st.contract.version}`, "change it there: ldgr draft, then the owner releases it");
   if (!replay2 && !l.why && rowsOf(st, l.part).some((r) => r.signed && !r.replaced)) bad2("bad-foundation", `the owner signed a ${l.part}, so what replaces it says why`, 'add --why "what changed"');
   const wrong = l.part === "journey" ? wrongJourney(l.phases) : null;
@@ -11579,7 +11599,7 @@ var journey_default = {
       people: { personas: list3(x.personas), outcomes: list3(x.outcomes), moments: list3(x.moments) }
     };
   },
-  attention: (st) => st.mod.journey.space ? [] : [{ type: "Note", tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release", href: "#/journey" }]
+  attention: (st) => st.mod.journey.space ? [] : [{ type: "Note", tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release --by <who>", href: "#/journey" }]
 };
 
 // modules/standards.mjs
@@ -11900,6 +11920,7 @@ function signPick(st, id, l) {
   }
   if (isTool(d)) d.approved = { id: l.id, who: l.who, ts: l.ts, whole: true };
 }
+var hasOffered = (st, id, area2) => offered(st, id).some((d) => sameArea(d.areas[0], area2));
 var argueRows = (st, t, own2) => own2.map((a) => answer(st, a)).filter((d) => d?.approved).flatMap((d) => [
   ...wrapped("argue", `Better than ${toolFor(d)}, or asked about another? Compare them, and pick the one you advise:`),
   ...wrapped("", `ldgr decision "why, max 15 words" --pick "<tool>" --area ${d.areas[0]} --over "<other>: why not" --evidence url:<page> --supersedes ${d.id} --from ${t.id}`)
@@ -12004,7 +12025,7 @@ var standards_default = {
     if ((l.kind === "aim" || picks) && l.from && !isTask(l.from) && !replay2) wrong(`"${l.from}" is not a task`, "name the task that proposes it, such as --from T7, or none");
     if ((["aim", "practice"].includes(l.kind) || picks) && isTask(l.from) && !replay2 && st.tasks[l.from]?.status !== "in_progress") {
       const from = st.tasks[l.from], over = from && !["open", "failed", "blocked"].includes(from.status);
-      wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? takeUp(st, from) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
+      wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? takeUp(st, from, l.who) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
     }
     if (picks) {
       const replaced2 = l.supersedes ?? [], own2 = isTask(l.from) ? offered(st, l.from) : [], now2 = answer(st, spot);
@@ -12223,7 +12244,7 @@ var standards_default = {
     const m = S(st), out = [], moves2 = movesOf(st, t.id), own2 = areasOf(st, t.id);
     if (m.tasks[t.id]?.recon) {
       const say2 = (label, text2) => out.push(...wrapped(label, text2));
-      const open2 = m.locked ? [] : own2.filter((a) => !answer(st, a)), one2 = own2.length === 1 ? own2[0] : null;
+      const open2 = m.locked ? [] : own2.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one2 = own2.length === 1 ? own2[0] : null;
       say2("recon", `Find what ${own2.length > 1 ? own2.join(", ") : "this area"} should aim for${open2.length ? ", be built on" : ""} and hold to. Do not start the work itself.`);
       say2("ask", "The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?");
       const learned = st.on.some((x) => x.id === "knowledge") ? `${["ldgr lessons", own2[0]].filter(Boolean).join(" ")}, ` : "";
@@ -12231,10 +12252,10 @@ var standards_default = {
       if (open2.length) {
         say2("choose", `For ${open2.length > 1 ? `each of ${open2.join(", ")}` : one2 ? "this area" : open2[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
         say2("", "Already in the code? Record what is there, with the file as evidence.");
-        say2("propose", `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${one2 ?? "<area>"} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
+        say2("propose", `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open2.length === 1 ? open2[0] : "<area>"} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
         say2("", "No tool needed: --pick none, and say why.");
       }
-      out.push(...argueRows(st, t, m.locked ? [] : own2));
+      out.push(...argueRows(st, t, m.locked ? [] : own2.filter((a) => !hasOffered(st, t.id, a))));
       say2(open2.length ? "" : "propose", `${GOAL} --from ${t.id}`);
       say2("", `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one2 ?? (own2.length ? "<area>" : "all")} --from ${t.id}, at most ${MANY}`);
       say2("", "To argue with one already held, add --supersedes and its id.");
@@ -12270,7 +12291,7 @@ var standards_default = {
     if (!mine2(m.goals).length) return [[`${id} has found the goal`, `${GOAL} ${from}`]];
     const own2 = areasOf(st, id);
     for (const a of own2.length ? own2 : ["all"]) {
-      if (a !== "all" && !m.locked && !answer(st, a) && !offered(st, id).some((d) => sameArea(d.areas[0], a))) return [
+      if (a !== "all" && !m.locked && !answer(st, a) && !hasOffered(st, id, a)) return [
         [`${id} has found what ${a} is built on`, `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${a} --over "<other>: why not, max 12 words" --evidence url:<page> ${from}`],
         [`${id} has found that ${a} needs no tool`, `ldgr decision "why none is needed, max 15 words" --pick none --area ${a} --evidence file:<notes> ${from}`]
       ];
@@ -12721,9 +12742,14 @@ var CALLS = {
   "read wave": (t) => [`ldgr go ${t.wave ?? "all"}`],
   "read task": (t) => [`ldgr brief ${t.id}`],
   "tell task": (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
-  "do task": (t, team, st) => [takeUp(st, t, "<you>", ` --team ${team}`), `ldgr done ${t.id} --who <you> --evidence test:<file>`]
+  // The finish follows only where a start does.
+  "do task": (t, team, st, who) => {
+    const take3 = takeUp(st, t, who, ` --team ${team}`);
+    if (!take3) return [`nothing to do: ${t.id} is ${t.status}`];
+    return /ldgr start /.test(take3) ? [take3, `ldgr done ${t.id} --who <you> --evidence test:<file>`] : [take3];
+  }
 };
-function teamRows(st, t, name) {
+function teamRows(st, t, name, reader2) {
   if (!known(st, "team", name)) throw new Violation("unknown-team", ...nameless(st, "team", name));
   const p = here(st), team = p.teams[name], records2 = st.mod.patterns.teams;
   const solo = name !== "solo" && records2[name] && records2.solo ? ` (solo ${records2.solo.first} of ${records2.solo.judged})` : "";
@@ -12733,9 +12759,9 @@ function teamRows(st, t, name) {
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(p, r)}`)
   ];
   team.flow.forEach((s, i) => {
-    const [[who, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st) ?? [share(p, what.slice("share ".length))];
-    rows.push(...calls.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : who).padEnd(wide)}  ${c}`));
+    const [[role2, what]] = Object.entries(s);
+    const calls = CALLS[what]?.(t, name, st, reader2) ?? [share(p, what.slice("share ".length))];
+    rows.push(...calls.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : role2).padEnd(wide)}  ${c}`));
   });
   return rows;
 }
@@ -12783,10 +12809,10 @@ var patterns_default = {
     },
     brief: { flags: ["--team"], line: ({ flag }) => ({ team: teamAsked(flag) }) }
   },
-  brief(st, t, { team } = {}) {
+  brief(st, t, { team } = {}, who) {
     const skills = here(st)?.skills ?? {};
     const proofs = skillsOf(st, t).filter((s) => Object.hasOwn(skills, s)).flatMap((s) => wrapped("proof", skills[s].proof));
-    return [...proofs, ...team === void 0 ? [] : teamRows(st, t, team)];
+    return [...proofs, ...team === void 0 ? [] : teamRows(st, t, team, who)];
   },
   listed(st, id) {
     const skills = here(st)?.skills ?? {};
@@ -12961,7 +12987,7 @@ var recheck_default = {
     if (l.rerun !== void 0 && (typeof l.rerun !== "string" || !l.rerun.trim())) bad2("bad-rerun", "rerun is a command", 'add --rerun "<command printing one JSON line>"');
     if (l.rerun !== void 0 && !replay2) parts2(l.rerun);
     if (l.kind === "done" && !replay2 && !l.imported && st.mod.recheck.commands[l.task] && typeof l.claim !== "string") {
-      bad2("no-claim", `${l.task} has a rerun command and this done carries no claim`, "report it with ldgr done, which runs the command");
+      bad2("no-claim", `${l.task} has a rerun command and this done carries no claim`, `report it with ldgr done ${l.task} --who <you> --evidence test:<file>, which runs the command`);
     }
     if (l.kind === "recheck" && !(Number.isInteger(l.total) && Number.isInteger(l.matched) && Array.isArray(l.changed))) bad2("bad-recheck", "a recheck line holds total, matched and changed", "run ldgr verify-all");
   },
@@ -13529,7 +13555,7 @@ async function waitFor(tools2, { id, who }) {
       const t = st.tasks[id], q = st.mod.reports.asked[id];
       if (q?.answer) {
         console.log(`answered by ${q.answer.who}${unsigned2(st, t, q.answer)}: ${q.answer.text}
-next: Do. Go on with it: ${takeUp(st, t, name)}`);
+next: Do. Go on with it: ${takeUp(st, t, who)}`);
         return 0;
       }
       if (t.status !== "blocked") {
@@ -13567,7 +13593,7 @@ function checkStart2(st, l, bad2) {
 function checkOverrule(st, l, q, bad2) {
   const had = `${l.task} is already answered by ${q.answer.who}`;
   if (!st.owner) bad2("bad-answer", `${had}, and with no owner key nobody can overrule it`, `the owner sets one, once, in their own terminal: ${RUN} key`);
-  if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], shellWord(q.who))}`);
+  if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], q.who)}`);
 }
 function checkReply(st, l, bad2) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
@@ -13683,7 +13709,7 @@ var reports_default = {
     if (line.kind === "step" && line.sure === "low") return `Do. You are not sure, so ask one question and wait: ${ask2(id, blockTypes(st.contract), line.who)}`;
     if (line.kind === "block") return afterAsking(st, line);
     const q = line.kind === "reply" && st.mod.reports.asked[id];
-    return q ? `Do. ${q.who} goes on: ${takeUp(st, st.tasks[id], shellWord(q.who))}` : null;
+    return q ? `Do. ${q.who} goes on: ${takeUp(st, st.tasks[id], q.who)}` : null;
   },
   // Shown where a question waits, to anyone but the one who asked it.
   // A decision is the owner's to make, so an agent with a name is not offered it.
@@ -13976,8 +14002,8 @@ function waveRow(st) {
   if (!tasks.length) return [];
   const under2 = Object.keys(st.waves).filter((id) => !st.waves[id].closed && tasks.some((t) => t.wave === id)), w = under2.find((id) => tasks.some((t) => t.wave === id && isOpen2(t))) ?? under2[0];
   if (!w) return [`Work   ${countsOf(st, tasks)}`];
-  const elsewhere = tasks.filter((t) => t.wave !== w && isOpen2(t)).length;
-  return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere ? ` · ${elsewhere} open elsewhere` : ""}`];
+  const elsewhere2 = tasks.filter((t) => t.wave !== w && isOpen2(t)).length;
+  return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere2 ? ` · ${elsewhere2} open elsewhere` : ""}`];
 }
 var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === "completed").map((w) => onlyLooked(st, w) ? `${w} has its research, and no work yet: file it` : `wave ${w} is complete: close it`)[0];
 function idleStep(st) {
@@ -14251,6 +14277,7 @@ function plannerParts(st, ctx, f) {
   const all2 = !ctx.wave, own2 = all2 ? leadOwn(st, ctx, f, said2) : [];
   const told2 = sections(9, Object.values(others).flat()).map((p) => all2 && p.name === "Signs" ? { ...p, rank: 2 } : p);
   const open2 = tasksOf(st).filter((t) => isOpen2(t) && (!ctx.wave || t.wave === ctx.wave));
+  const why2 = ctx.wave ? open2.filter((t) => t.status === "failed" && t.unexplained).flatMap((t) => movesFor(st, t, ctx.who)) : [];
   return [
     ...stagePart(st, 1),
     ...own2,
@@ -14264,7 +14291,7 @@ function plannerParts(st, ctx, f) {
     ...sections(7, runs),
     ...spendParts(8, spend),
     ...told2,
-    ...commands(9, otherMoves(st, ctx.who, ctx.wave, true))
+    ...commands(9, [...filled(why2, ctx.who), ...otherMoves(st, ctx.who, ctx.wave, true)])
   ];
 }
 var PARTS = { lead: leadParts, worker: workerParts, planner: plannerParts };
@@ -14444,7 +14471,7 @@ var paidFor = (st, id) => entries(st).some((e) => e.task === id);
 var reserved = (st, keep2 = () => true) => total(Object.values(S2(st).plans).filter((p) => p.open && keep2(p)), "est");
 var taskSpent = (st, id) => spent(st, (e) => e.task === id);
 var exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
-var waveOut = (st, w) => w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
+var waveOut = (st, w) => !w?.closed && w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
 var outOfMoney = (st, t) => exhausted(st, t) ? `${t.id} has spent its budget: the captain decides` : waveOut(st, st.waves[t.wave]) ? `${t.wave} has spent its budget: the owner decides` : null;
 var guardOf = (st) => S2(st).guard !== void 0 ? S2(st).guard : st.config.budget ?? null;
 var taskMoney = (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null, ...t.budget == null ? {} : { budget: t.budget } });
@@ -14458,7 +14485,7 @@ var HAS_BUDGET = /^[WTB]\d+$/;
 var budgeted = (st, id) => id[0] === "W" ? st.waves[id] : st.tasks[id];
 function checkRoom(st, l, t, bad2) {
   const w = st.waves[t.wave];
-  if (w?.budget == null || l.budget <= (t.budget ?? 0)) return;
+  if (w?.closed || w?.budget == null || l.budget <= (t.budget ?? 0)) return;
   const room = round(w.budget - spent(st, (e) => e.wave === w.id) - reserved(st, (p) => p.wave === w.id && p.task !== t.id)), asks = round(l.budget - taskSpent(st, t.id));
   if (asks > room + EPS) bad2("plan-over-wave", `${t.id} would have ${usd(asks)} more to spend, and wave ${w.id} has ${usd(Math.max(room, 0))} left of ${usd(w.budget)}`, `give it less, or the owner raises the wave first: ${toMove(w.id)}`);
 }
@@ -14483,7 +14510,7 @@ function overBudget(st) {
   const out = [], fix = (why2, more) => out.push({ type: "Fix", tone: "warn", why: why2, ...more });
   for (const w of Object.values(st.waves)) {
     const x = spent(st, (e) => e.wave === w.id);
-    const over = share2(x, w.budget).over, stops = !w.closed && waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !["passed", "dropped"].includes(t.status));
+    const over = share2(x, w.budget).over, stops = waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !["passed", "dropped"].includes(t.status));
     if (over || stops) fix(`Wave ${w.id} ${over ? "is over" : "has spent its"} budget: ${usd(x)} of ${usd(w.budget)}`, { ...w.closed ? {} : { see: `the owner raises it, ${toMove(w.id)}` }, href: "#/spend", id: w.id });
   }
   for (const t of Object.values(st.tasks).filter((x) => x.budget != null && x.status !== "dropped")) {
@@ -14556,7 +14583,7 @@ function checkPlan(st, l, bad2) {
     if (limit != null && committed2 + l.est_usd > limit + EPS) bad2(rule, `${what}: ${usd(committed2)} committed and ${usd(l.est_usd)} more is over ${usd(limit)}`, fix);
   };
   const o = origin(st, l);
-  fits("plan-over-guard", "project guard", spent(st) + reserved(st), guardOf(st), "plan less, settle an open plan with its real cost, or have the owner raise the guard (ldgr budget)");
+  fits("plan-over-guard", "project guard", spent(st) + reserved(st), guardOf(st), "plan less, settle an open plan with its real cost, or have the owner raise the guard: ldgr budget <usd|none>");
   fits("plan-over-wave", `wave ${o.wave} budget`, spent(st, (e) => e.wave === o.wave) + reserved(st, (p) => p.wave === o.wave), st.waves[o.wave]?.budget, "plan less, or file the work in a wave with room");
   fits("plan-over-task", `task ${o.task} budget`, taskSpent(st, o.task) + reserved(st, (p) => p.task === o.task), st.tasks[o.task]?.budget, "plan less, or file the rest as its own task");
 }
@@ -14568,11 +14595,12 @@ function warnCost(st, l, soft) {
     if (limit != null && after2(keep2) > limit + EPS) soft(rule, `${what}: ${usd(after2(keep2))} spent and reserved is over ${usd(limit)}`, fix);
   };
   over("cost-over-guard", "project guard", () => true, guardOf(st), "stop paid work until the owner raises the guard");
-  if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
+  if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, st.waves[o.wave]?.closed ? "the wave is closed, so its budget no longer counts: nothing to type" : `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
   if (o.task) over("cost-over-task", `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, `stop paid work on it; whoever leads may raise it: ${toMove(o.task)}`);
   const plan = S2(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft("over-estimate", `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, "estimate the next plan from this real figure");
 }
+var passedOver = (st, id) => modeOf(st, "over-budget") === "enforce" ? `fail a budget criterion, or whoever leads raises it: ${toMove(id)}` : "it has passed, so give the next task its own budget";
 var LEAD_WAVES = 3;
 function waveSaid(st, w) {
   const rows = S2(st).rows.filter((r) => r.wave === w.id), paid = rows.filter((r) => r.usd !== null), tokens = sumOrNull(rows, "tokens");
@@ -14595,10 +14623,11 @@ function wholeCost(st, wave) {
   const all2 = together(parts3.flatMap((p) => p.used ?? []));
   if (!all2) return [`Whole cost of ${wave}: unknown`];
   const short = parts3.some((p) => !p.used || p.unknown.length);
+  const figure2 = uses.some((u) => u.counts) ? "" : " --tokens <n>";
   const said2 = parts3.map((p) => `${p.name} ${!p.used ? "unknown" : `${many(p.used.tokens)}${p.unknown.length ? ` (unknown for ${p.unknown.join(", ")})` : ""}`}`).join(", ");
   return [
     `Whole cost of ${wave}: ${short ? "at least " : ""}${many(all2.tokens)} tokens (${kindsSaid(all2.counts)})`,
-    `  ${said2}${parts3.at(-1).used || st.waves[wave]?.closed ? "" : `; the lead types: ldgr cost --wave ${wave} "shared read"`}`
+    `  ${said2}${parts3.at(-1).used || st.waves[wave]?.closed ? "" : `; the lead types: ldgr cost --wave ${wave}${figure2} "shared read"`}`
   ];
 }
 var spend_default = {
@@ -14658,7 +14687,7 @@ var spend_default = {
     if (l.kind === "done" && l.usd !== void 0 && paidFor(st, l.task)) soft("cost-added", `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, "give done only what was not recorded with ldgr cost");
     const t = st.tasks[l.task];
     if (l.kind === "start" && t && exhausted(st, t)) soft("budget-exhausted", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `do not keep spending: whoever leads decides, ${toMove(l.task)}`);
-    if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `fail a budget criterion, or whoever leads raises it: ${toMove(l.task)}`);
+    if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, passedOver(st, l.task));
   },
   commit(st, l) {
     const m = S2(st);
@@ -17583,6 +17612,13 @@ var some2 = (list3) => list3.length ? list3 : void 0;
 var whoIs = (flag) => flag.one("--who") ?? (process.env.LDGR_WHO || "agent");
 var needId = (id, verb) => id && !/\s/.test(id) ? id : usage(`which task? ${verb} names one first`, `ldgr ${verb} ${/^[TB]\d+\b/.exec(id ?? "")?.[0] ?? "<id>"} ${["note", "block", "drop"].includes(verb) ? '"..."' : "..."}`);
 var OWN_ID = /^[A-Za-z]{1,2}\d+$/;
+function inOpenWave({ why: why2, fix }) {
+  const open2 = why2.startsWith("wave-closed:") && / --wave (\S+)$/.exec(fix)?.[1];
+  if (!open2) return fix;
+  const typed4 = process.argv.slice(2).flatMap((a) => /^(--[^=]+)=(.*)$/s.exec(a)?.slice(1) ?? [a]).map((a, i, all2) => all2[i - 1] === "--wave" ? open2 : a);
+  const word = (a, i) => i === 0 || a.startsWith("--") || typed4[i - 1].startsWith("--") && /^[\w@%+=:,./-]+$/.test(a) ? a : /["$`\\!]/.test(a) ? shellQuote(a) : `"${a}"`;
+  return `file it in the open wave: ldgr ${typed4.map(word).join(" ")}`;
+}
 var sendOf = (raw) => {
   if (raw === void 0) return void 0;
   const at = raw.indexOf(":");
@@ -17876,7 +17912,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
     before = st;
     return typed3(def, extensions, { id, who, text: text2, ev, flag, st, config }, extra);
   }, { who, once: true });
-  if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
+  if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
   const { l, told: told2, head } = outcome(r, def);
   console.log(head);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
@@ -17892,7 +17928,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
 }
 function rulesText(c) {
   const r = c?.rules.ledger;
-  if (!r) return "no released contract holds the rules (ldgr release)";
+  if (!r) return "no released contract holds the rules (ldgr release --by <who>)";
   const title = (k) => k.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
   const flat = (x) => Array.isArray(x) ? x.join(", ") : x && typeof x === "object" ? Object.entries(x).map(([a, b]) => `${a}: ${flat(b)}`).join("; ") : String(x);
   const body = (v) => Array.isArray(v) ? v.map((x) => `- ${flat(x)}`) : v && typeof v === "object" ? Object.entries(v).map(([k, x]) => `- ${title(k)}: ${flat(x)}`) : [String(v)];

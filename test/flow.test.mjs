@@ -7,7 +7,7 @@ import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODULES, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
-import { KIT, project, run, tmp } from './helpers.mjs';
+import { KIT, atTerminal, project, run, tmp } from './helpers.mjs';
 
 const verbs = (out) => [...out.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]);
 const all = { runs: 'people,agents,jobs,paid-models', recheck: 'yes', research: 'yes', journey: 'yes' };
@@ -232,4 +232,160 @@ test('done says nothing of steps where none is open, and a step left open can be
   p.ok('postmortem', 'T3', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', ...PROOF, 'why');
   p.ok('start', 'T3', '--who', 'ana');
   p.ok('step', 'T3', '1', '--who', 'ana');
+});
+
+// A fix that names a task asks what go and brief ask of the same reader.
+
+/** Somebody proposes from a task that cannot be proposed from: the refusal, whose fix must never be a line that is refused. */
+const fromTask = (p, id, who) => p.no('goal', 'It is quick', '--measure', 'seconds', '--target', '1', '--from', id, '--who', who);
+const fixOf = (out) => /^ {2}fix: (.*)$/m.exec(out)?.[1];
+
+test('a fix for a task that waits names what it waits for, not a start', (t) => {
+  const p = project(t);
+  p.ok('task', 'One', '--accept', 'ok', '--step', 's'); p.ok('task', 'Two', '--accept', 'ok', '--step', 's', '--needs', 'T1');
+  const out = fromTask(p, 'T2', 'cy');
+  assert.equal(fixOf(out), 'It waits for T1: ldgr go');
+  accepted(t, p, out, 'cy');
+});
+
+test('a fix for a task somebody else holds names who, with a line this reader may type', (t) => {
+  const p = oneStep(t);
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('block', 'T1', 'which one?', '--type', 'unknown', '--who', 'ana'); p.ok('answer', 'T1', 'the first', '--who', 'dan');
+  const out = fromTask(p, 'T1', 'cy');
+  assert.match(fixOf(out), /^ana has T1: it frees in \d+ min.*\. Other work: ldgr go$/);
+  accepted(t, p, out, 'cy');
+  // Its holder is told to go on with it, and by name.
+  assert.equal(fixOf(fromTask(p, 'T1', 'ana')), 'ldgr start T1 --who ana');
+  p.ok('handoff', '--did', 'half', '--next', 'rest', '--who', 'ana');
+  const free = fromTask(p, 'T1', 'cy');
+  assert.equal(fixOf(free), 'ana has it, and it is free. To take it over: ldgr start T1 --who cy');
+  accepted(t, p, free, 'cy');
+});
+
+test('a fix for failed work with no reason written is the postmortem line', (t) => {
+  const p = oneStep(t);
+  failedTry(p);
+  const out = fromTask(p, 'T1', 'cy');
+  assert.match(fixOf(out), /^Say why it failed: ldgr postmortem T1 /);
+  accepted(t, p, out, 'cy');
+});
+
+test('a wave\'s own screen says how failed work with no reason goes on', (t) => {
+  const p = project(t);
+  p.ok('module', 'off', 'standards');
+  p.ok('wave', '--title', 'One', '--goal', 'it works'); p.ok('task', 'One', '--accept', 'ok', '--step', 's', '--wave', 'W1');
+  assert.doesNotMatch(p.ok('go', 'W1'), /ldgr postmortem/);
+  failedTry(p);
+  const out = p.ok('go', 'W1');
+  assert.match(out, /ldgr postmortem T1 /);
+  assert.doesNotMatch(out, /ldgr start T1/);
+  accepted(t, p, out, 'cy');
+});
+
+test('a team brief prints a start only where a start is taken', (t) => {
+  const p = project(t);
+  p.ok('module', 'on', 'patterns');
+  p.key(); assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
+  p.ok('task', 'One', '--accept', 'ok', '--step', 's'); p.ok('task', 'Two', '--accept', 'ok', '--step', 's', '--needs', 'T1');
+  const team = (id, who) => p.ok('brief', id, '--team', 'solo', ...(who ? ['--who', who] : [])).split('\nteam ')[1].split('\nsteps')[0];
+  assert.match(team('T1'), /ldgr start T1 --who <you> --team solo\n.*ldgr done T1 /);
+  assert.doesNotMatch(team('T2'), /ldgr (start|done) T2/);
+  assert.match(team('T2'), /It waits for T1: ldgr go/);
+  failedTry(p);
+  assert.doesNotMatch(team('T1'), /ldgr (start|done) T1/);
+  assert.match(team('T1'), /ldgr postmortem T1 /);
+  p.ok(...reason); p.ok('start', 'T1', '--who', 'ana');
+  assert.match(team('T1', 'cy'), /ana has T1.*ldgr go/);
+  assert.doesNotMatch(team('T1', 'cy'), /ldgr (start|done) T1/);
+  // Its holder is never sent away: held work shows how it ends, by name or read by nobody named, as `brief` itself does.
+  for (const who of ['ana', undefined]) {
+    assert.match(team('T1', who), /ldgr done T1 /);
+    assert.doesNotMatch(team('T1', who), /Other work|ldgr start T1/);
+  }
+  accepted(t, p, team('T1', 'ana').replace(/^ +/gm, ''), 'ana');
+  p.ok('block', 'T1', 'which one?', '--type', 'unknown', '--who', 'ana');
+  for (const who of ['ana', undefined]) assert.match(team('T1', who), /Once it is answered: ldgr start T1 --who ana --team solo\n.*ldgr done T1 /);
+  assert.doesNotMatch(team('T1', 'cy'), /ldgr (start|done) T1/);
+  p.ok('answer', 'T1', 'the first', '--who', 'dan');
+  for (const who of ['ana', undefined]) assert.match(team('T1', who), / {2}ldgr start T1 --who ana --team solo\n.*ldgr done T1 /);
+  assert.doesNotMatch(team('T1', 'cy'), /ldgr (start|done) T1/);
+  accepted(t, p, /ldgr start .*/.exec(team('T1', 'ana'))[0], 'ana');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', ...PROOF); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', ...PROOF);
+  assert.doesNotMatch(team('T1'), /ldgr (start|done) T1/);
+  assert.match(team('T1'), /nothing to do: T1 is passed/);
+});
+
+test('work taken with no name, asked about and answered, goes on: its holder is not sent away', (t) => {
+  const p = project(t);
+  p.ok('module', 'off', 'standards');
+  p.ok('task', 'One', '--accept', 'ok', '--step', 's'); p.ok('start', 'T1'); p.ok('block', 'T1', 'which one?', '--type', 'unknown');
+  for (const said of [p.ok('answer', 'T1', 'the first', '--who', 'captain-1'), p.ok('block', 'T1', '--wait')]) {
+    assert.doesNotMatch(said, /Other work/);
+    assert.match(said, /ldgr start T1/);
+  }
+});
+
+// A closed wave takes no new work: nothing there could be held, or raised, or closed again.
+
+/** W1 with its one task passed, and closed. */
+function closedWave(t) {
+  const p = project(t);
+  p.ok('module', 'off', 'standards');
+  p.ok('wave', '--title', 'One', '--goal', 'it works'); p.ok('task', 'One', '--accept', 'ok', '--step', 's', '--wave', 'W1');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', ...PROOF);
+  p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', ...PROOF);
+  p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'learned');
+  return p;
+}
+const late = (...more) => ['task', 'Late', '--accept', 'ok', '--step', 's', ...more];
+/** The line a fix ends in, filled and typed. */
+const typeFix = (p, out) => {
+  const [, line] = /^ {2}fix: .*?: ldgr (.*)$/m.exec(out);
+  return p.ok(...[...line.replace('<you>', 'cy').matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1]?.replace(/.*max \d+ words|2-\d words/, 'in my own words') ?? m[2]));
+};
+
+test('a closed wave refuses a new task, and the fix names a new wave, or the open one, and is accepted', (t) => {
+  const p = closedWave(t), before = p.read();
+  const none = p.no(...late('--wave', 'W1'));
+  assert.match(none, /^refused: wave-closed: wave W1 is closed by a ceremony\n {2}fix: open a new wave first: ldgr wave /);
+  assert.equal(p.read(), before, 'nothing is written');
+  typeFix(p, none);
+  const open = p.no(...late('--wave', 'W1'));
+  assert.match(open, /\n {2}fix: file it in the open wave: ldgr task .* --wave W2 --project \S+$/m);
+  typeFix(p, open);
+  assert.match(p.ok('check'), /ledger replays/);
+});
+
+test('the fix for a closed wave is what was typed with only the wave changed, so a bug stays a bug', (t) => {
+  const p = closedWave(t);
+  p.ok('wave', '--title', 'Two', '--goal', 'it works');
+  const bug = ['task', 'The total is off', '--accept', 'the sum is right', '--step', 's', '--needs', 'T1', '--severity', 'high', '--blast', 'component', '--evidence', 'test:a'];
+  const out = p.no(...bug, '--wave', 'W1');
+  assert.match(out, /\n {2}fix: file it in the open wave: ldgr task "The total is off" --accept "the sum is right" --step s --needs T1 --severity high --blast component --evidence test:a --wave W2 --project \S+$/m);
+  typeFix(p, out);
+  const [filed] = p.lines().filter((l) => l.kind === 'task').slice(-1);
+  assert.deepEqual([filed.wave, filed.needs, filed.severity, filed.blast], ['W2', ['T1'], 'high', 'component']);
+  assert.match(p.no('task', 'Late', '--accept=it "works"', '--wave=W1'), / ldgr task "Late" --accept 'it "works"' --wave W2 /);
+});
+
+test('a task for a wave that is not there is told the whole wave line, which is accepted once filled', (t) => {
+  const p = project(t);
+  p.ok('module', 'off', 'standards');
+  const out = p.no(...late('--wave', 'W1'));
+  assert.match(out, /\n {2}fix: open it first: ldgr wave W1 --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>$/m);
+  typeFix(p, out);
+  p.ok(...late('--wave', 'W1'));
+  // A name no wave can have is left out of the line, and the next id is given.
+  const odd = p.no('task', 'Other', '--accept', 'ok', '--step', 's', '--wave', 'sprint');
+  assert.match(odd, /fix: open it first: ldgr wave --title /);
+  typeFix(p, odd);
+});
+
+test('no fix names a command that is refused as it stands there', (t) => {
+  const p = project(t, { runs: 'agents,paid-models' });
+  p.ok('module', 'on', 'spend');
+  const goals = p.no('foundation', 'goal', 'x');
+  assert.match(goals, /ldgr goal "what must be true, max 15 words" --measure "[^"]+" --target "0 of 200"; ldgr decision "[^"]+" --pick "<tool>" --area <area> --evidence url:<page>$/m);
+  p.ok('budget', '1');
+  assert.match(p.no('plan', '--est', '2'), /raise the guard: ldgr budget <usd\|none>$/m);
 });

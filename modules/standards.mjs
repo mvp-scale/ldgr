@@ -5,8 +5,8 @@
 // What an area is built on is a decision with a pick: a tool, or none needed. One answer stands for each area; a tool needs the owner's yes
 // once, and a task also waits until each of its areas has its answer and every tool its yes. An area is judged once for a wave.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, normWho, onRecordAs, shown, takeUp, wrapped, listOfWords, RUN } from '../core/engine.mjs';
-import { goOf } from '../core/flow.mjs';
+import { LIMITS, nextId, normWho, onRecordAs, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
+import { goOf, takeUp } from '../core/flow.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
 const CONFIDENCE = { here: 'proven here', elsewhere: 'proven elsewhere', new: 'new: try it first' };
@@ -361,6 +361,8 @@ function signPick(st, id, l) {
   if (d.instead) { Object.assign(pickOf(st, d.instead), { superseded: true, replaced_by: id }); delete d.instead; }
   if (isTool(d)) d.approved = { id: l.id, who: l.who, ts: l.ts, whole: true };
 }
+/** Whether a task has a pick of its own waiting for this area: a second one is refused unless it takes the first one's place. */
+const hasOffered = (st, id, area) => offered(st, id).some((d) => sameArea(d.areas[0], area));
 /** How a recon argues with an approved tool, which stands until the owner signs the change. */
 const argueRows = (st, t, own) => own.map((a) => answer(st, a)).filter((d) => d?.approved).flatMap((d) => [
   ...wrapped('argue', `Better than ${toolFor(d)}, or asked about another? Compare them, and pick the one you advise:`),
@@ -463,7 +465,7 @@ export default {
     if ((l.kind === 'aim' || picks) && l.from && !isTask(l.from) && !replay) wrong(`"${l.from}" is not a task`, 'name the task that proposes it, such as --from T7, or none');
     if ((['aim', 'practice'].includes(l.kind) || picks) && isTask(l.from) && !replay && st.tasks[l.from]?.status !== 'in_progress') {
       const from = st.tasks[l.from], over = from && !['open', 'failed', 'blocked'].includes(from.status);
-      wrong(`${l.from} ${from ? 'is not in progress' : 'does not exist'}, so it cannot propose anything`, from && !over ? takeUp(st, from) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : 'all')])}`);
+      wrong(`${l.from} ${from ? 'is not in progress' : 'does not exist'}, so it cannot propose anything`, from && !over ? takeUp(st, from, l.who) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : 'all')])}`);
     }
     if (picks) {
       // One answer stands for each area. A task proposes where there is none, changes its own mind or argues with an approved one; only the owner swaps one in force.
@@ -638,8 +640,8 @@ export default {
     const m = S(st), out = [], moves = movesOf(st, t.id), own = areasOf(st, t.id);
     if (m.tasks[t.id]?.recon) {
       const say = (label, text) => out.push(...wrapped(label, text));
-      // The choosing shows only while an area of the recon has nothing chosen, and never under a lock, which would refuse the pick.
-      const open = m.locked ? [] : own.filter((a) => !answer(st, a)), one = own.length === 1 ? own[0] : null;
+      // The choosing shows only while an area of the recon has nothing chosen or proposed by it, and never under a lock: else the pick is refused.
+      const open = m.locked ? [] : own.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one = own.length === 1 ? own[0] : null;
       say('recon', `Find what ${own.length > 1 ? own.join(', ') : 'this area'} should aim for${open.length ? ', be built on' : ''} and hold to. Do not start the work itself.`);
       say('ask', 'The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?');
       const learned = st.on.some((x) => x.id === 'knowledge') ? `${['ldgr lessons', own[0]].filter(Boolean).join(' ')}, ` : '';
@@ -647,10 +649,10 @@ export default {
       if (open.length) {
         say('choose', `For ${open.length > 1 ? `each of ${open.join(', ')}` : one ? 'this area' : open[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
         say('', 'Already in the code? Record what is there, with the file as evidence.');
-        say('propose', `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${one ?? '<area>'} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
+        say('propose', `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open.length === 1 ? open[0] : '<area>'} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
         say('', 'No tool needed: --pick none, and say why.');
       }
-      out.push(...argueRows(st, t, m.locked ? [] : own));
+      out.push(...argueRows(st, t, m.locked ? [] : own.filter((a) => !hasOffered(st, t.id, a))));
       say(open.length ? '' : 'propose', `${GOAL} --from ${t.id}`);
       say('', `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one ?? (own.length ? '<area>' : 'all')} --from ${t.id}, at most ${MANY}`);
       say('', 'To argue with one already held, add --supersedes and its id.');
@@ -687,7 +689,7 @@ export default {
     if (!mine(m.goals).length) return [[`${id} has found the goal`, `${GOAL} ${from}`]];
     const own = areasOf(st, id);
     for (const a of own.length ? own : ['all']) {
-      if (a !== 'all' && !m.locked && !answer(st, a) && !offered(st, id).some((d) => sameArea(d.areas[0], a))) return [[`${id} has found what ${a} is built on`, `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${a} --over "<other>: why not, max 12 words" --evidence url:<page> ${from}`],
+      if (a !== 'all' && !m.locked && !answer(st, a) && !hasOffered(st, id, a)) return [[`${id} has found what ${a} is built on`, `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${a} --over "<other>: why not, max 12 words" --evidence url:<page> ${from}`],
         [`${id} has found that ${a} needs no tool`, `ldgr decision "why none is needed, max 15 words" --pick none --area ${a} --evidence file:<notes> ${from}`]];
       if (!mine(m.practices).some((p) => a === 'all' || sameArea(p.area, a))) return [[`${id} has found a practice for ${a}`, `ldgr practice "a rule an agent can follow, max 15 words" --check "how someone else tests it, max 12 words" --area ${a} ${from}`]];
     }

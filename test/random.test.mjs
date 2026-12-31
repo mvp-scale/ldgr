@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLI, KIT, tmp } from './helpers.mjs';
-import { drawer, printed, walk } from '../sim/random.mjs';
+import { drawer, fill, i2OnlyGrows, judged, printed, walk, wrong } from '../sim/random.mjs';
 import { routeOf } from '../sim/route.mjs';
 
 /** Two walks of one seed, side by side. */
@@ -55,4 +55,46 @@ async function caughtCutAndKept(t) {
 // The two are one test so that they run side by side: each spends most of its time waiting for the program.
 test('the same seed walks the same way; a planted fault is caught, cut down to its shortest commands, and kept for the Replay', async (t) => {
   await Promise.all([sameTwice(t), caughtCutAndKept(t)]);
+});
+
+const word = (t, q = false) => ({ t, q });
+const draw = (seed) => ({ who: 'ana', d: drawer(seed), usd: 3, fail: 0 });
+
+test('a blank is filled with what its place takes: tokens are a whole number, and a tool is not always the same one', () => {
+  for (let seed = 1; seed <= 20; seed++) assert.match(fill(['cost', '--wave', 'W1', '--tokens', '<n>'].map((w) => word(w)), draw(seed))[4], /^[1-9]\d*$/);
+  const tools = new Set(Array.from({ length: 40 }, (_, seed) => fill([word('decision'), word('--pick'), word('<tool>', true)], draw(seed + 1))[2]));
+  assert.ok(tools.size > 1, [...tools].join());
+});
+
+test('a command that is taken has written its line', () => {
+  const step = (more) => i2OnlyGrows({ a: ['done', 'T1', '--who', 'ana'], code: 0, was: '', now: '', out: 'T1 done recorded (L9)\n', ...more });
+  assert.equal(step({})[0]?.key, 'I2 lost done');
+  assert.deepEqual(step({ out: 'already recorded as T1\n' }), [], 'typed again, it is on record');
+  assert.deepEqual(step({ code: 1, out: 'refused: x: y\n' }), []);
+  assert.deepEqual(step({ a: ['go'] }), [], 'a read writes nothing');
+  for (const verb of ['upgrade', 'pin-head']) assert.deepEqual(step({ a: [verb], out: 'moved\n' }), [], `${verb} looks after the files, not the ledger`);
+});
+
+test('a fix that ends in "..." is a form: it is not judged as a line to type as it stands', () => {
+  const [form, whole] = printed('  fix: file the task first (ldgr task T1 ...)\n  fix: it starts once T1 has passed: ldgr brief T1');
+  assert.deepEqual([form.more, whole.more], [true, false]);
+  const model = { tasks: {}, waves: {} };
+  assert.equal(judged(form, ['task', 'T1'], 'ana', model, 'agent'), false);
+  assert.equal(judged(whole, ['brief', 'T1'], 'ana', model, 'agent'), true);
+});
+
+test('a grade nobody may give is tried with the name of somebody who had a hand in the work that waits', () => {
+  const model = { tasks: { T1: { id: 'T1', status: 'completed', hands: new Set(['ben']), who: 'ben' }, T2: { id: 'T2', status: 'open', needs: [], hands: new Set(), who: null } }, waves: {} };
+  const moves = Array.from({ length: 600 }, (_, seed) => wrong('ana', { d: drawer(seed + 1), model }).a);
+  const respelled = moves.filter((a) => a[0] === 'verdict' && a[3] === 'pass').map((a) => a[5]).filter((name) => name !== name.trim().toLowerCase());
+  assert.ok(respelled.length > 5);
+  assert.deepEqual([...new Set(respelled.map((name) => name.trim().toLowerCase()))], ['ben']);
+});
+
+test('more work is taken under the name of somebody who holds some, and only work whose needs are met', () => {
+  const task = (id, status, needs, who = null) => ({ id, status, needs, who, hands: new Set(who ? [who] : []) });
+  const model = { tasks: { T1: task('T1', 'in_progress', [], 'ben'), T2: task('T2', 'open', []), T3: task('T3', 'open', ['T1']) }, waves: {} };
+  const starts = Array.from({ length: 600 }, (_, seed) => wrong('ana', { d: drawer(seed + 1), model }).a).filter((a) => a[0] === 'start' && a[3] === 'ben');
+  assert.ok(starts.length > 5);
+  assert.deepEqual([...new Set(starts.map((a) => a[1]))], ['T2']);
 });

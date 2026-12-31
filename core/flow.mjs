@@ -204,6 +204,31 @@ export function nextFor(st, id, who) {
   return null;
 }
 
+/** Spent money is said in place of a start to anyone who does not have the work in hand; the reason for a fail is still asked for. */
+function moneyFirst(st, t) {
+  const inHand = t.status === 'in_progress' || (t.status === 'blocked' && !t.asked), owesWhy = t.status === 'failed' && t.unexplained;
+  return inHand || owesWhy ? null : spentOut(st, t);
+}
+/** A sentence of `brief` with the reader's name in its start and what goes after it. Where a start is all that comes next, it stands alone. */
+function withStart(said, who, more) {
+  const start = /ldgr start \S+ --who \S+$/.exec(said)?.[0];
+  if (!start) return said;
+  const before = /^(?:Before any work|Go on with it|Why it failed is on record\. To try again): /.test(said) ? '' : said.slice(0, -start.length);
+  return `${before}${start.replace('<you>', () => (who ? shellWord(who) : '<you>'))}${more}`;
+}
+/** The line that takes work up, as a refusal, a reply or a team's brief prints it. It asks what `brief` asks of the same reader, so a start
+ *  is printed only where a start would be taken: elsewhere it says what is true now, with a line that reader may type. `who` is the
+ *  reader's name: with none given it reads as `brief` does. `more` goes after the
+ *  start. Null once there is nothing left to do. */
+export function takeUp(st, t, who, more = '') {
+  const spent = moneyFirst(st, t);
+  if (spent) return `nothing to start: ${spent}: ${goOf(st)}`;
+  // `agent` is what a command is signed with when nobody gave a name.
+  const name = who && normWho(who) === 'agent' ? undefined : who;
+  const said = nextFor(st, t.id, who)?.replace(/^\w+\. /, '');
+  return said ? withStart(said, name, more) : null;
+}
+
 /** After the reason is written: another try where one may start, the owner where it failed the same way twice, else whatever is next. */
 function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];

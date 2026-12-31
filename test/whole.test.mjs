@@ -201,3 +201,13 @@ test('the lead sees what a passed task took, team beside solo, with how many wer
   assert.ok(go.length <= 1600, `${go.length} characters`);
   assert.ok(!readFileSync(p.ledger, 'utf8').includes('s1-'), 'the ledger holds counts, never what a transcript says');
 });
+
+test('where no program counts, the line for the shared read holds the blank it needs, and filled it is accepted', (t) => {
+  const p = paid(t);
+  p.task('Do 1', '--wave', 'W1');
+  p.ok('cost', '--tokens', '5000', '--task', 'T1', '--who', 'ana');
+  const [, line] = /the lead types: ldgr (cost .*)$/m.exec(p.ok('go', 'W1'));
+  assert.equal(line, 'cost --wave W1 --tokens <n> "shared read"');
+  p.ok('cost', '--wave', 'W1', '--tokens', '100', 'shared read');
+  assert.match(p.ok('go', 'W1'), /lead and shared read 100$/m);
+});

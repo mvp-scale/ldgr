@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { KIT } from './helpers.mjs';
 
 const OWN = join(KIT, 'test', 'own-home.mjs');
-const files = ['test', 'test/harness', 'sim', 'sim/team'].flatMap((d) => readdirSync(join(KIT, d)).filter((f) => f.endsWith('.mjs')).map((f) => join(KIT, d, f)));
+const files = ['test', 'test/harness', 'sim', 'sim/team', 'sim/planted'].flatMap((d) => readdirSync(join(KIT, d)).filter((f) => f.endsWith('.mjs')).map((f) => join(KIT, d, f)));
 const importsOf = (file) => [...readFileSync(file, 'utf8').matchAll(/(?:from|import) '(\.[^']+)'/g)].map((m) => resolve(dirname(file), m[1])).filter(existsSync);
 const reaches = (file, seen = new Set()) => file === OWN || (!seen.has(file) && seen.add(file) && importsOf(file).some((f) => reaches(f, seen)));
 

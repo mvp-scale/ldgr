@@ -142,7 +142,7 @@ export default {
     if (l.rerun !== undefined && (typeof l.rerun !== 'string' || !l.rerun.trim())) bad('bad-rerun', 'rerun is a command', 'add --rerun "<command printing one JSON line>"');
     if (l.rerun !== undefined && !replay) parts(l.rerun);
     if (l.kind === 'done' && !replay && !l.imported && st.mod.recheck.commands[l.task] && typeof l.claim !== 'string') {
-      bad('no-claim', `${l.task} has a rerun command and this done carries no claim`, 'report it with ldgr done, which runs the command');
+      bad('no-claim', `${l.task} has a rerun command and this done carries no claim`, `report it with ldgr done ${l.task} --who <you> --evidence test:<file>, which runs the command`);
     }
     if (l.kind === 'recheck' && !(Number.isInteger(l.total) && Number.isInteger(l.matched) && Array.isArray(l.changed))) bad('bad-recheck', 'a recheck line holds total, matched and changed', 'run ldgr verify-all');
   },

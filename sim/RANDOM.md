@@ -21,7 +21,7 @@ The stations and lines are read from `console/callmap.js` (`STOPS`, `LINES`), a 
 
 - **A move is a station.** One agent session, cleared first: `go --who <name>`, then, at a drawn rate, the brief, then one command. Sometimes it is not cleared and follows the answer's own `next:` line.
 - **A flow is a route.** The next station is drawn among those the screen just printed for this agent (blanks filled, wrapped lines joined).
-- **A mistake is a wrong turn:** a station the screen did not print (another's task, own work graded, a name in capitals, no proof, a step that is not there, a note with no task, a misspelt flag, the same command twice, a post-mortem before any fail, two starts at once).
+- **A mistake is a wrong turn:** a station the screen did not print (another's task, own work graded, a name in capitals, no proof, a step that is not there, a note with no task, a misspelt flag, the same command twice, a post-mortem before any fail, two starts at once, more work taken by one who holds some).
 - **A scenario** says which lines are open (Plan, Research, Stop, Ask, Failed, Finish), how likely each branch is, who is there, and where it starts.
 - Beside agents: the owner (answers, raises a budget, signs), the lead (files work, closes a wave), the clock (5 to 60 minutes pass), a cost line.
 
@@ -52,7 +52,7 @@ The stations and lines are read from `console/callmap.js` (`STOPS`, `LINES`), a 
 |---|---|---|
 | I0 | no crash text, an answer within 30 s | held |
 | I1 | `view` says the chain is whole and counts the file's lines; `check` passes every 25 steps | held |
-| I2 | the ledger only grows; a read writes nothing; a refusal writes nothing but a warning | held |
+| I2 | the ledger only grows; a taken command writes its line; a read writes nothing; a refusal writes nothing but a warning | held |
 | I3 | each task's state agrees in three places: the harness's own reading of the lines, `view` (and `/api/state` from one kept `serve`), `go all` | held, after 3 mistakes in my own reading |
 | I4 | a line printed for this reader, with no "when", is accepted when typed | **2 true faults** |
 | I5 | no verdict by a name that started or handed in that try, capitals and spaces ignored | held |

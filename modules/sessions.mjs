@@ -505,11 +505,13 @@ function plannerParts(st, ctx, f) {
   const all = !ctx.wave, own = all ? leadOwn(st, ctx, f, said) : [];
   const told = sections(9, Object.values(others).flat()).map((p) => (all && p.name === 'Signs' ? { ...p, rank: 2 } : p));
   const open = tasksOf(st).filter((t) => isOpen(t) && (!ctx.wave || t.wave === ctx.wave));
+  // A wave's own screen says how a fail gets its reason, since nothing goes on with that task until it has one; go all says it as a sign.
+  const why = ctx.wave ? open.filter((t) => t.status === 'failed' && t.unexplained).flatMap((t) => movesFor(st, t, ctx.who)) : [];
   return [
     ...stagePart(st, 1), ...own, ...sections(1, standards), ...agentParts(2.5, st, ctx, f), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
     ...sections(4, knowledge), ...under(6, 'Where we stopped', stoppedRows(st)),
     ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}${ctx.sends === false ? '' : sendRow(st, t)}`)),
-    ...sections(7, runs), ...spendParts(8, spend), ...told, ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
+    ...sections(7, runs), ...spendParts(8, spend), ...told, ...commands(9, [...filled(why, ctx.who), ...otherMoves(st, ctx.who, ctx.wave, true)]),
   ];
 }
 

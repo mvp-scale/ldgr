@@ -6,7 +6,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { Violation, bare, nextId, repeatOf, takeUp, wrapped } from '../core/engine.mjs';
+import { Violation, bare, nextId, repeatOf, wrapped } from '../core/engine.mjs';
+import { takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
 const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
@@ -236,11 +237,16 @@ const CALLS = {
   'read wave': (t) => [`ldgr go ${t.wave ?? 'all'}`],
   'read task': (t) => [`ldgr brief ${t.id}`],
   'tell task': (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
-  'do task': (t, team, st) => [takeUp(st, t, '<you>', ` --team ${team}`), `ldgr done ${t.id} --who <you> --evidence test:<file>`],
+  // The finish follows only where a start does.
+  'do task': (t, team, st, who) => {
+    const take = takeUp(st, t, who, ` --team ${team}`);
+    if (!take) return [`nothing to do: ${t.id} is ${t.status}`];
+    return /ldgr start /.test(take) ? [take, `ldgr done ${t.id} --who <you> --evidence test:<file>`] : [take];
+  },
 };
 
 /** A team for this task: its roles, then its flow as calls, each under the role that types it. */
-function teamRows(st, t, name) {
+function teamRows(st, t, name, reader) {
   if (!known(st, 'team', name)) throw new Violation('unknown-team', ...nameless(st, 'team', name));
   const p = here(st), team = p.teams[name], records = st.mod.patterns.teams;
   const solo = name !== 'solo' && records[name] && records.solo ? ` (solo ${records.solo.first} of ${records.solo.judged})` : '';
@@ -248,9 +254,9 @@ function teamRows(st, t, name) {
   const rows = [`team     ${name} (${st.contract.version})${after(records[name])}${solo}`,
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(p, r)}`)];
   team.flow.forEach((s, i) => {
-    const [[who, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st) ?? [share(p, what.slice('share '.length))];
-    rows.push(...calls.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : who).padEnd(wide)}  ${c}`));
+    const [[role, what]] = Object.entries(s);
+    const calls = CALLS[what]?.(t, name, st, reader) ?? [share(p, what.slice('share '.length))];
+    rows.push(...calls.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : role).padEnd(wide)}  ${c}`));
   });
   return rows;
 }
@@ -297,10 +303,10 @@ export default {
     },
     brief: { flags: ['--team'], line: ({ flag }) => ({ team: teamAsked(flag) }) },
   },
-  brief(st, t, { team } = {}) {
+  brief(st, t, { team } = {}, who) {
     const skills = here(st)?.skills ?? {};
     const proofs = skillsOf(st, t).filter((s) => Object.hasOwn(skills, s)).flatMap((s) => wrapped('proof', skills[s].proof));
-    return [...proofs, ...(team === undefined ? [] : teamRows(st, t, team))];
+    return [...proofs, ...(team === undefined ? [] : teamRows(st, t, team, who))];
   },
   listed(st, id) {
     const skills = here(st)?.skills ?? {};

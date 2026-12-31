@@ -7,6 +7,7 @@ import sessions from '../modules/sessions.mjs';
 import { append, load, openProject, readConfig } from '../core/store.mjs';
 import { apply, hashOf, serialise } from '../core/engine.mjs';
 import { RUN, project } from './helpers.mjs';
+import { moved } from './clock.mjs';
 
 const LIMITS = { lead: 400, worker: 250, planner: 1200 };
 const tokens = (text) => Math.ceil(text.length / 4);
@@ -285,4 +286,28 @@ test('a go all that is full keeps what is stuck and what needs the owner, and sa
   assert.ok(tokens(all) <= LIMITS.planner, `${tokens(all)}\n${all}`);
   for (let n = 1; n <= 8; n++) assert.match(all, new RegExp(`^ {2}T${n} agent-${n} asks`, 'm'), all);
   assert.match(all, /^ {2}and \d+ more$[\s\S]*\nCut to fit, all of it: ldgr view$/m);
+});
+
+test('a full worker screen still names the work that asked: it is held as much as the work in hand', (t) => {
+  const p = project(t);
+  p.ok('goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200'); p.ok('standards', '--start', 'base');
+  p.ok('task', 'Recon: money', '--recon', 'money', '--accept', 'a tool is proposed', '--step', 'look'); p.ok('start', 'T1', '--who', 'ana');
+  p.ok('task', 'Show the split', '--accept', 'ok', '--step', 's'); p.ok('start', 'T2', '--who', 'ana'); p.ok('block', 'T2', ASK, '--type', 'decision', '--who', 'ana');
+  p.ok('handoff', '--did', 'half of the split is drawn and tested by hand', '--next', 'prove it', '--who', 'ben');
+  const out = p.ok('go', '--who', 'ana');
+  assert.ok(tokens(out) <= LIMITS.worker, out);
+  assert.match(out, /^ {2}and \d+ more$|^Not shown:/m, 'the screen is full');
+  assert.match(out, /^ {2}T2 Show the split · waits for an answer/m, out);
+  assert.match(out, /^ {2}When T2 is answered: ldgr start T2 /m, out);
+});
+
+test('a full worker screen holding two tasks still says how to take up the one that asked', (t) => {
+  const p = project(t), ask = ASK.slice(0, 50);
+  for (const id of ['T1', 'T2']) { p.ok('task', `${TITLE.slice(0, 44)} ${id}`, '--accept', 'ok', '--step', 'b', '--step', 'prove it'); p.ok('start', id, '--who', 'ana'); }
+  p.ok('block', 'T2', ask, '--type', 'decision', '--who', 'ana');
+  p.ok('handoff', '--did', ask, '--next', ask, '--who', 'ben');
+  const out = p.call(['go', '--who', 'ana'], moved(45)).out;
+  assert.ok(tokens(out) <= LIMITS.worker, out);
+  assert.match(out, /^ {2}and \d+ more$|^Not shown:/m, 'the screen is full');
+  assert.match(out, /^ {2}When T2 is answered: ldgr start T2 /m, out);
 });

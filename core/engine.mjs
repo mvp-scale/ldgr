@@ -66,7 +66,7 @@ export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', '
 const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'unknown-skill': 'old ledgers hold skills that are free words', 'over-agents': 'the most agents of a wave is guidance' };
 
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
-export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
+export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'bad-steps',
   'shared-files', 'no-severity', 'no-blast', 'bug-no-evidence', 'bug-not-pooled', 'bad-source', 'step-order', 'no-steps', 'steps-unfinished',
   'verdict-missing-criteria', 'too-many-notes', 'nothing-to-explain', 'bad-cause', 'bad-resolution', 'resolution-mismatch', 'no-source',
   'pattern-mismatch', 'pattern-count', 'bad-retire', 'no-block-type']);
@@ -390,9 +390,20 @@ function checkAcceptance({ l, soft }) {
   } else if (l.acceptance.some((a) => a.length > LIMITS.criterion)) soft('acceptance-too-long', `a criterion is over ${LIMITS.criterion} characters`, 'split it into two criteria');
 }
 
-function checkTaskWave({ st, l, soft }) {
-  if (!st.waves[l.wave]) bad('unknown-wave', `no wave "${l.wave}"`, 'open the wave first (ldgr wave)');
-  if (st.waves[l.wave].closed) soft('wave-closed', `wave ${l.wave} is closed by a ceremony`, 'put the task in a new wave');
+/** Where work meant for a closed wave goes instead: the open wave, or a new one. */
+function elsewhere(st) {
+  const open = Object.keys(st.waves).findLast((w) => !st.waves[w].closed);
+  return open ? `file it in the open wave: ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --wave ${open}`
+    : 'open a new wave first: ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>';
+}
+
+/** The line that opens the wave a task names, by that name where a wave can have it. */
+const openIt = (id) => `open it first: ldgr wave ${ID.wave.test(id) && id.length <= 8 ? `${id} ` : ''}--title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>`;
+
+/** A closed wave takes no new task: nothing there could be held, raised or closed again. A ledger that holds one reads as before. */
+function checkTaskWave({ st, l, replay }) {
+  if (!st.waves[l.wave]) bad('unknown-wave', `no wave "${l.wave}"`, openIt(l.wave));
+  if (st.waves[l.wave].closed && !replay && !l.imported) bad('wave-closed', `wave ${l.wave} is closed by a ceremony`, elsewhere(st));
 }
 
 function checkSteps({ l, soft }) {
@@ -589,7 +600,7 @@ function checkDecision({ st, l, replay, evidenceRule, proven, idOk }) {
 }
 
 function checkRelease({ st, l }) {
-  if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== 'object' || Array.isArray(l.files)) bad('bad-release', 'a release line names the version and the fingerprint of every file', 'run ldgr release');
+  if (!/^v\d+\.\d+$/.test(l.version) || !l.files || typeof l.files !== 'object' || Array.isArray(l.files)) bad('bad-release', 'a release line names the version and the fingerprint of every file', 'run ldgr release --by <who>');
   if (st.releases[l.version]) bad('duplicate-release', `${l.version} was released on ${String(st.releases[l.version].ts).slice(0, 10)}; a change is a new version, never an edit`, 'run ldgr draft, change that, release it');
 }
 
@@ -928,8 +939,6 @@ export const laneOf = (st, t) => {
 };
 /** Why work is offered to nobody new, whatever state it is in, in a module's words: the money for it is spent. Whoever has it in hand goes on. */
 export const spentOut = (st, t) => st.on.map((m) => m.holds?.(st, t)).find(Boolean) ?? null;
-/** The command that takes work up, as a reply or a refusal prints it; or, where its money is spent and nobody has it in hand, why not. */
-export const takeUp = (st, t, who = '<you>', more = '') => (spentOut(st, t) && t.status !== 'in_progress' && !(t.status === 'blocked' && !t.asked) ? `nothing to start: ${spentOut(st, t)}` : `ldgr start ${t.id} --who ${who}${more}`);
 /** What holds back work that needs nothing more of its own, in a module's words: its wave may not start yet, or its budget is spent,
  *  which holds back another try as well. */
 export function heldBy(st, t) {
@@ -1098,7 +1107,7 @@ export function brief(st, id, asked, who) {
     for (const m of st.on) out.push(...(m.failed?.(st, t) ?? []));
     if (t.failed.because) out.push(...wrapped('because', t.failed.because, LIMITS.field));
   }
-  for (const m of st.on) out.push(...(m.brief?.(st, t, asked) ?? []));
+  for (const m of st.on) out.push(...(m.brief?.(st, t, asked, who) ?? []));
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? 'steps  ' : '       '}  ${i + 1}. ${s}${i < t.step ? '  done' : ''}`));
   if (!t.needs.length) out.push('needs    none');

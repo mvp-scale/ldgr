@@ -18,17 +18,18 @@ import { loadOf, toldBy } from './typed.mjs';
 /** The odds, from real use where there is any (sim/RANDOM.md). Another module fills them later. */
 export const ODDS = {
   who: { agent: 70, lead: 10, owner: 8, clock: 6, two: 4 },      // who moves next
-  brief: 0.7,        // reads the brief after go (pilot 3: 8 of 8)
-  follow: 0.7,       // types a line its screen printed (pilot 3: 32 of 33); else a wrong turn
-  stays: 0.4,        // not cleared: follows the answer's own next: line
-  fail: 0.45,        // a grade fails (this ledger: 33 of 71)
-  cost: 0.6,         // a cost line after a hand-in (this ledger: 96 to 71)
+  // From real use by `node sim/odds.mjs` (31 Dec 2026, 1,087 calls); `wrong` is set by hand, higher than real, so that each check is tried.
+  brief: 0.82,       // reads the brief after go
+  follow: 0.81,      // types a line its screen printed; else a wrong turn
+  stays: 0.2,        // not cleared: follows the answer's own next: line
+  fail: 0.43,        // a grade fails
+  cost: 0.78,        // a cost line after a hand-in
   obeys: 0.8,        // the owner does what the screen asks of them
   // The next station among those printed, where not 1.
-  next: { verdict: 6, done: 6, step: 4, start: 6, postmortem: 4, answer: 2, lesson: 2, block: 0.6, note: 0.6, handoff: 0.5, task: 0.3, wave: 0.2, goal: 0.1, measure: 0.5, lock: 0.1, ceremony: 3 },
+  next: { verdict: 6, done: 2.3, step: 4.3, start: 1.7, postmortem: 1.4, answer: 2, lesson: 2, block: 0.1, note: 2.5, handoff: 0.5, task: 0.4, wave: 0.1, goal: 0.1, measure: 0.5, lock: 0.1, ceremony: 0.6 },
   // The scenario: which lines of the map are open, and how often each is ridden off the screen. 0 shuts a line.
   open: { loop: 6, plan: 2, research: 2, stop: 2, ask: 2, failed: 2, finish: 2 },
-  wrong: { start: 4, bare: 3, other: 3, self: 4, caps: 3, step: 2, note: 3, brief: 1, block: 2, drop: 1, again: 3, cost: 4, fail: 2, typo: 2, why: 2, answer: 2, late: 3, station: 12 },
+  wrong: { start: 4, bare: 3, other: 3, self: 4, caps: 12, step: 2, note: 3, brief: 1, block: 2, drop: 6, again: 3, second: 8, cost: 4, fail: 2, typo: 2, why: 2, answer: 2, late: 3, station: 12 },
   minutes: [5, 60], tasks: 13,
 };
 
@@ -113,7 +114,7 @@ export const STARTS = {
 };
 /** A start by name: one of these, or one of sim/starts.mjs. */
 async function startNamed(name) {
-  const more = join(HERE, 'starts.mjs'), all = { ...STARTS, ...(existsSync(more) ? (await import(pathToFileURL(more).href)).default : {}) };
+  const more = join(HERE, 'starts.mjs'), all = { ...STARTS, ...(existsSync(more) ? (await import(pathToFileURL(more).href)).STARTS : {}) };
   if (!Object.hasOwn(all, name)) throw new Error(`no start "${name}": ${Object.keys(all).join(', ')}`);
   return all[name];
 }
@@ -144,7 +145,8 @@ export function printed(out) {
       if (m.index < end) continue;
       const { words, length } = wordsFrom(line.slice(m.index + 5)), cond = line.slice(end, m.index).replace(/^\s*(?:next:|fix:)?\s*/, '').trim();
       end = m.index + 5 + length;
-      if (words.length) found.push({ cond, words, text: line.trim() });
+      // A line that ends in "..." goes on: it shows the form, and is not one to type as it stands.
+      if (words.length) found.push({ cond, words, text: line.trim(), more: /^\s*\.\.\./.test(line.slice(end)) });
     }
   }
   return found;
@@ -169,7 +171,7 @@ const hadHand = (t, who) => t.hands.has(norm(who)) || t.wrote.has(norm(who));
 /** Whether a refusal of this line is a fault: it was for this reader, and hangs on nothing that may not be so. A line that leaves the name
  *  open may still be for one agent only: the holder's work, a proposal from a task in hand, or a grade by somebody with no hand in it. */
 export function judged(line, a, who, model, as) {
-  if (line.form || readerOf(line) !== as || /^(?:(?:When|Once|If) (?:[TB]\d+|it is|they)\b|After\b)/.test(line.cond)) return false;
+  if (line.form || line.more || readerOf(line) !== as || /^(?:(?:When|Once|If) (?:[TB]\d+|it is|they)\b|After\b)/.test(line.cond)) return false;
   const holds = (t) => t?.status === 'in_progress' && norm(t.who) === norm(who), from = model.tasks[a[a.indexOf('--from') + 1]];
   if (a.includes('--from') && from && !holds(from)) return false;
   const t = model.tasks[taskIn(a)], open = line.words.some((w) => w.t === '<you>');
@@ -181,17 +183,19 @@ export function judged(line, a, who, model, as) {
 
 const BLANK = /max \d|\d-\d words|what |why|one sentence|your answer|^\.\.\.$|<|where you saw|the exact|how to|a rule/;
 const PLACES = [['<file>', 'proof.test.mjs'], ['<page>', 'example.com'], ['<where you saw it>', 'notes.md'], ['type:ref', 'file:notes.md']];
-const ONE = { '<tool>|none': () => 'node', '<area>|all': () => 'all', '<area>': () => 'money', '<tag>': () => 'rounding', '<phase>': () => 'Split: a bill' };
+/** More than one name for a tool, so that a task does not always propose the same. */
+const TOOLS = ['node', 'bun', 'deno', 'sqlite'];
+const ONE = { '<tool>|none': (x) => x.d.pick(TOOLS), '<area>|all': () => 'all', '<area>': () => 'money', '<tag>': () => 'rounding', '<phase>': () => 'Split: a bill' };
 const CAUSES = ['skill', 'tool', 'task-definition', 'other'];
 /** Quoted places whose words must have a shape. */
-const QUOTED = [['<agent>', (x) => `${x.who}: it knows the code`], ['<tool>', () => 'node'], ['<other>', () => 'bun: not needed here']];
+const QUOTED = [['<agent>', (x) => `${x.who}: it knows the code`], ['<tool>', (x) => x.d.pick(TOOLS)], ['<other>', () => 'perl: not needed here']];
 function fillWord({ t, q }, x) {
   if (t === '<you>') return x.who;
   if (q) return QUOTED.find(([place]) => t.includes(place))?.[1](x) ?? (BLANK.test(t) ? x.d.sentence() : t);
   if (t === '<usd>' || t === '<usd|none>') return String(x.usd);
   if (t === '<n>') return String(Math.round(1 + x.d.rnd() * 60) / 100);
   if (t === '<cause>') return x.d.pick(CAUSES);
-  if (ONE[t]) return ONE[t]();
+  if (ONE[t]) return ONE[t](x);
   if (t === 'pass|fail') return x.d.chance(x.fail) ? 'fail' : 'pass';
   const choice = /^<?([\w-]+(?:\|[\w-]+)+)>?$/.exec(t)?.[1];
   if (choice) return x.d.pick(choice.split('|'));
@@ -200,7 +204,12 @@ function fillWord({ t, q }, x) {
 }
 /** A printed line with its blanks filled, as this agent would type it; null where a blank has nothing to go in it. */
 export function fill(words, x) {
-  const a = words.map((w, i) => (words[i - 1]?.t === '--now' ? '0 of 200' : fillWord(w, x)));
+  const a = words.map((w, i) => {
+    const flag = words[i - 1]?.t;
+    if (flag === '--now') return '0 of 200';
+    // Tokens are a whole number; money and the rest may hold cents.
+    return flag === '--tokens' && w.t === '<n>' ? String(1 + Math.floor(x.d.rnd() * 90000)) : fillWord(w, x);
+  });
   if (a.includes(null)) return null;
   if (a[0] === 'verdict' && a.includes('fail') && !a.some((w, i) => i > 1 && / /.test(w))) a.push('one cent is lost on 1000 for 3');
   if (!isRead(a) && !a.includes('--who')) a.push('--who', x.who);
@@ -228,7 +237,7 @@ const wave = (x) => x.d.pick(Object.keys(x.model.waves)) ?? 'W1';
 /** What the words of the map's own example stand for in this project. */
 const IN_PLACE = {
   T1: (x) => any(x, (t) => !['passed', 'dropped'].includes(t.status)), T3: (x) => any(x), W1: wave, G1: () => 'G1', K1: () => 'K1', ana: (x, who) => who, ben: (x, who) => who, cy: (x, who) => who, rae: (x, who) => who,
-  'test:<file>': () => 'test:proof.test.mjs', 'url:<page>': () => 'url:example.com', '<tool>': () => 'node',
+  'test:<file>': () => 'test:proof.test.mjs', 'url:<page>': () => 'url:example.com', '<tool>': (x) => x.d.pick(TOOLS),
 };
 const newWave = (x) => `W${Object.keys(x.model.waves).length + 1}`;
 /** A station as the map shows it, typed by somebody no screen sent there. */
@@ -242,14 +251,23 @@ export function station(call, who, x) {
 }
 const lineToRide = (x) => x.d.weigh(LINES.filter((l) => ODDS.open[l.id]).map((l) => [l, ODDS.open[l.id]]));
 
-const done = (x, who) => any(x, (t) => t.status === 'completed' && t.hands.has(who));
+/** A task that waits for its grade, one of this agent's where there is one; and a name that had a hand in it, to try the grade nobody may give. */
+const done = (x, who) => {
+  const waits = Object.values(x.model.tasks).filter((t) => t.status === 'completed'), mine = waits.filter((t) => t.hands.has(who));
+  return x.d.pick((mine.length ? mine : waits).map((t) => t.id)) ?? any(x);
+};
+const hand = (x, id, who) => { const hands = [...(x.model.tasks[id]?.hands ?? [])]; return hands.includes(who) ? who : x.d.pick(hands) ?? who; };
+const ownGrade = (x, who, spelt) => { const id = done(x, who); return ['verdict', id, '--result', 'pass', '--who', spelt(hand(x, id, who)), ...EV]; };
 const WRONG = {
   start: (who, x) => ['start', any(x), '--who', who],
   bare: (who, x) => ['done', any(x, (t) => t.who === who), '--who', who],
   other: (who, x) => ['done', any(x), '--who', who, ...EV],
-  self: (who, x) => ['verdict', done(x, who), '--result', 'pass', '--who', who, ...EV],
-  caps: (who, x) => ['verdict', done(x, who), '--result', 'pass', '--who', x.d.pick([who.toUpperCase(), ` ${who}`, `${who[0].toUpperCase()}${who.slice(1)}`]), ...EV],
+  self: (who, x) => ownGrade(x, who, (name) => name),
+  caps: (who, x) => ownGrade(x, who, (name) => x.d.pick([name.toUpperCase(), ` ${name}`, `${name[0].toUpperCase()}${name.slice(1)}`])),
   step: (who, x) => ['step', any(x), '9', '--who', who, '--sure', 'high'],
+  // More work for somebody who has some: what a cleared agent holds is then more than one.
+  second: (who, x) => ['start', any(x, (t) => t.status === 'open' && t.needs.every((n) => ['passed', 'dropped'].includes(x.model.tasks[n]?.status))), '--who',
+    x.d.pick(Object.values(x.model.tasks).filter((t) => t.status === 'in_progress').map((t) => t.who)) ?? who],
   note: (who) => ['note', 'what is done and what is next', '--who', who],
   brief: () => ['brief', 'T99'],
   block: (who, x) => ['block', any(x), 'Which colour?', '--who', who],
@@ -314,7 +332,7 @@ export function reading(text) {
   const tasks = {}, waves = {}, costs = [], lines = linesOf(text);
   const moves = {
     wave: (l) => { waves[l.wave] = l; },
-    task: (l) => { tasks[l.task] = { id: l.task, status: 'open', who: null, hands: new Set(), wrote: new Set(), wave: l.wave ?? null, held: false, self: null }; },
+    task: (l) => { tasks[l.task] = { id: l.task, status: 'open', who: null, hands: new Set(), wrote: new Set(), wave: l.wave ?? null, needs: l.needs ?? [], held: false, self: null }; },
     start: (l, t) => { Object.assign(t, { status: 'in_progress', who: l.who }); t.hands.add(norm(l.who)); },
     step: (l, t) => { t.hands.add(norm(l.who)); },
     note: (l, t) => { if (t.status !== 'completed') t.wrote.add(norm(l.who)); },
@@ -353,12 +371,15 @@ export function i1LedgerReplays({ model, view, check }) {
   if (check && check.code !== 0) out.push(broke('I1', 'check', 'ldgr check passes', check.out.split('\n')[0]));
   return out;
 }
-export function i2OnlyGrows({ a, code, was, now }) {
+/** An answer that says why a command that was taken wrote nothing: what it says is on record already. */
+const ON_RECORD = /^already recorded as |^\S+ is already (?:on|off)$/m;
+export function i2OnlyGrows({ a, code, was, now, out = '' }) {
   if (!now.startsWith(was)) return [broke('I2', 'changed', 'the ledger is only added to', `it was changed by: ldgr ${quote(a)}`)];
-  if (now === was) return [];
-  if (isRead(a)) return [broke('I2', `read ${a[0]}`, 'a read writes nothing', `ldgr ${a[0]} wrote ${now.length - was.length} bytes`)];
   const kinds = linesOf(now.slice(was.length)).map((l) => l.kind).filter((k) => k !== 'warning');
-  return code !== 0 && kinds.length ? [broke('I2', `refused ${a[0]} ${kinds}`, 'a refusal writes nothing but a warning', `refused, yet wrote ${kinds}: ldgr ${quote(a)}`)] : [];
+  if (isRead(a)) return now === was ? [] : [broke('I2', `read ${a[0]}`, 'a read writes nothing', `ldgr ${a[0]} wrote ${now.length - was.length} bytes`)];
+  // Commands that set up a machine or look after its files write no line of their own.
+  if (code === 0) return kinds.length || NEVER.has(a[0]) || a[0] === 'pin-head' || ON_RECORD.test(out) || a.includes('--wait') ? [] : [broke('I2', `lost ${a[0]}`, 'a command that is taken writes its line', `taken, and no line: ldgr ${quote(a)} said: ${out.split('\n')[0]}`, taskIn(a))];
+  return kinds.length ? [broke('I2', `refused ${a[0]} ${kinds}`, 'a refusal writes nothing but a warning', `refused, yet wrote ${kinds}: ldgr ${quote(a)}`)] : [];
 }
 /** What the board may say of a task the harness reads this way, and what go all calls what the board says. */
 const BOARD = { open: ['ready', 'waiting'], in_progress: ['in_progress'], completed: ['completed'], passed: ['passed'], failed: ['failed', 'retry', 'waiting'], blocked: ['blocked', 'answered'], dropped: ['dropped'] };
@@ -420,7 +441,7 @@ export function i9NoDeadEnd({ left, screen }) {
     `${left.map((t) => `${t.id} ${t.status}`).join(', ')}; the lead's go: ${screen.split('\n').slice(0, 14).join(' / ')}`, left[0].id)];
 }
 export const CHECKS = {
-  I0: 'no crash, an answer in time', I1: 'the ledger replays, check passes', I2: 'only added to; a read and a refusal write nothing', I3: 'ledger, board and go all agree',
+  I0: 'no crash, an answer in time', I1: 'the ledger replays, check passes', I2: 'only added to; a taken command writes its line, a read and a refusal none', I3: 'ledger, board and go all agree',
   I4: 'a printed line is taken as printed', I5: 'nobody grades their own work', I6: 'the money adds up', I7: 'a cleared agent is shown what it holds', I8: 'two starts at once, one holder', I9: 'no dead end',
 };
 const known = (v) => KNOWN.find((k) => k.check === v.check && k.words.test(`${v.line ?? ''}\n${v.said}`));

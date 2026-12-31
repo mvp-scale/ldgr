@@ -189,7 +189,7 @@ function checkYes(st, l, bad) {
 }
 
 function checkProposal(st, l, { bad, replay }) {
-  if (!OWN.includes(l.part)) bad('bad-foundation', `"${l.part}" is not one of: ${OWN.join(', ')}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick');
+  if (!OWN.includes(l.part)) bad('bad-foundation', `"${l.part}" is not one of: ${OWN.join(', ')}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200"; ldgr decision "why this one, max 15 words" --pick "<tool>" --area <area> --evidence url:<page>');
   // One home for one fact: a journey in the contract is changed there.
   if (!replay && l.part === 'journey' && released(st, 'journey')) bad('bad-foundation', `the journey is in contract ${st.contract.version}`, 'change it there: ldgr draft, then the owner releases it');
   if (!replay && !l.why && rowsOf(st, l.part).some((r) => r.signed && !r.replaced)) bad('bad-foundation', `the owner signed a ${l.part}, so what replaces it says why`, 'add --why "what changed"');

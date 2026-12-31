@@ -123,5 +123,5 @@ export default {
       people: { personas: list(x.personas), outcomes: list(x.outcomes), moments: list(x.moments) },
     };
   },
-  attention: (st) => (st.mod.journey.space ? [] : [{ type: 'Note', tone: 'info', why: 'The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release', href: '#/journey' }]),
+  attention: (st) => (st.mod.journey.space ? [] : [{ type: 'Note', tone: 'info', why: 'The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release --by <who>', href: '#/journey' }]),
 };

@@ -71,6 +71,16 @@ const whoIs = (flag) => flag.one('--who') ?? (process.env.LDGR_WHO || 'agent');
 const needId = (id, verb) => (id && !/\s/.test(id) ? id : usage(`which task? ${verb} names one first`, `ldgr ${verb} ${/^[TB]\d+\b/.exec(id ?? '')?.[0] ?? '<id>'} ${['note', 'block', 'drop'].includes(verb) ? '"..."' : '...'}`));
 const OWN_ID = /^[A-Za-z]{1,2}\d+$/;
 
+/** A closed wave's fix names the open one: the command is printed as it was typed, with only the wave changed, so nothing is lost in it. */
+function inOpenWave({ why, fix }) {
+  const open = why.startsWith('wave-closed:') && / --wave (\S+)$/.exec(fix)?.[1];
+  if (!open) return fix;
+  const typed = process.argv.slice(2).flatMap((a) => /^(--[^=]+)=(.*)$/s.exec(a)?.slice(1) ?? [a]).map((a, i, all) => (all[i - 1] === '--wave' ? open : a));
+  // The command, its flags and a plain value of a flag stand bare; every other word is in quotes, as printed lines are read.
+  const word = (a, i) => (i === 0 || a.startsWith('--') || (typed[i - 1].startsWith('--') && /^[\w@%+=:,./-]+$/.test(a)) ? a : /["$`\\!]/.test(a) ? shellQuote(a) : `"${a}"`);
+  return `file it in the open wave: ldgr ${typed.map(word).join(' ')}`;
+}
+
 /** The core's writing verbs: each makes one line, which the writer checks, chains and warns on. */
 /** `--send "who: why"` as the line keeps it: who before the first colon, why after. Nothing typed is nothing kept. */
 const sendOf = (raw) => {
@@ -289,7 +299,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
     return typed(def, extensions, { id, who, text, ev, flag, st, config }, extra);
   }, { who, once: true });
   // A module may have something to save from a refused line: what it says follows the fix.
-  if (!r.ok) return refusal(r.why, [r.fix, ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
+  if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
   const { l, told, head } = outcome(r, def);
   console.log(head);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
@@ -303,7 +313,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
 
 function rulesText(c) {
   const r = c?.rules.ledger;
-  if (!r) return 'no released contract holds the rules (ldgr release)';
+  if (!r) return 'no released contract holds the rules (ldgr release --by <who>)';
   const title = (k) => k.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
   const flat = (x) => (Array.isArray(x) ? x.join(', ') : x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${a}: ${flat(b)}`).join('; ') : String(x));
   const body = (v) => (Array.isArray(v) ? v.map((x) => `- ${flat(x)}`) : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `- ${title(k)}: ${flat(x)}`) : [String(v)]);
