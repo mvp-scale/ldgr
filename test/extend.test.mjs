@@ -1,4 +1,5 @@
 // docs/extend.md is true: every command in it is typed, every file in it is written where it says, and what it promises is looked at.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -38,7 +39,7 @@ test('the guide says what a newcomer cannot guess: how to type ldgr, the key bef
 
 test('every command and pattern file in the guide, in the order it gives them', (t) => {
   const p = underWay(t), out = new Map();
-  const contract = () => join(p.dir, '.ledger', 'contract');
+  const contract = () => join(ledgerIn(p.dir), 'contract');
   let draft = null;
   const type = (line) => {
     if (line.startsWith('ldgr release')) return p.owner(...words(line));

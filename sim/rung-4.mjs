@@ -7,6 +7,7 @@
 //   L9  a write cut off half way: every command refuses and names one command that repairs it; after it, and the upgrade, no whole line is lost
 //   A6  a word changed in the middle is refused, and only version control puts it back; a lost head pin is put back by the command named
 //   A month later an agent with no memory is offered the work that was left in hand, and all 20 tasks finish.
+import { ledgerIn } from '../test/folder.mjs';
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -14,7 +15,7 @@ import { KIT, TOOL, exec, tok } from './lib.mjs';
 import { rung } from './rung.mjs';
 
 const R = rung(4, 'old-shop'), { DIR, put, init, check, who, type, follow, arrive, look, run, holds, read, calls, end } = R;
-const LEDGER = join(DIR, '.ledger/ledger.jsonl'), PIN = `${LEDGER}.head`, bytes = () => readFileSync(LEDGER, 'utf8');
+const LEDGER = join(ledgerIn(DIR), 'ledger.jsonl'), PIN = `${LEDGER}.head`, bytes = () => readFileSync(LEDGER, 'utf8');
 const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=shop', '-c', 'user.email=shop@example.com', ...a], { cwd: DIR, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout; };
 /** A build taken from this repo's history, as one file. */
 const build = (ref) => { const r = spawnSync('git', ['-C', KIT, 'show', `${ref}:dist/ldgr.mjs`], { encoding: 'utf8', maxBuffer: 1e8 }); if (r.status) throw new Error(`no build at ${ref}`); const at = `/dev/shm/ldgr-build-${ref}.mjs`; writeFileSync(at, r.stdout); return at; };
@@ -52,7 +53,7 @@ upgrade(TOOL, 'this LDGR');
 const good = bytes(); writeFileSync(LEDGER, good.replace('order 3 is read back', 'order 3 is not read back'));
 const forged = look(['go']); check('A6: a word changed in the middle is refused, and version control is named', !forged.ok && /version control/.test(forged.out) && !look(['pin-head']).ok, forged.out.replaceAll('\n', ' '));
 writeFileSync(LEDGER, good); check('A6: with the file put back all is well', look(['check']).ok);
-const pin = readFileSync(PIN, 'utf8'); rmSync(join(DIR, '.ledger/ledger.jsonl.head'));
+const pin = readFileSync(PIN, 'utf8'); rmSync(join(ledgerIn(DIR), 'ledger.jsonl.head'));
 const lost = look(['go']), back = look(['pin-head', '--adopt']); check('A6: a lost head pin is put back by the command the refusal names', !lost.ok && /pin-head --adopt/.test(lost.out) && back.ok && readFileSync(PIN, 'utf8') === pin && look(['check']).ok, back.out);
 
 // ---------------------------------------------------------------- the work goes on, then stops for a month with T5 still in hand

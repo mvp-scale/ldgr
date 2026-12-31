@@ -3,6 +3,7 @@
 // The chain (chain.mjs) says of each stop itself what it is, and is played one scene to a stop.
 //   { name, renamed, scenes: [{ phase, task, pass, who, model, title, say, state: [tone, label], rule, typed: [{ command, call, refused, wrong, said, line, tokens, told, knows }], calls, lines, turn, passed, total }] }
 //   phase   'Goal', 'Learn', 'Do', 'Grade', 'Repeat' or 'Next'      turn   'fail', 'cut', 'pass' or null: where the line leaves the straight one
+import { ledgerIn } from '../test/folder.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mostOf } from './typed.mjs';
@@ -62,7 +63,7 @@ function stopsOf(sessions, lines) {
 
 /** `right` names the grades a correction says were right: 'T2 grader-3'. */
 export function routeOf(dir, r, right = []) {
-  const run = r.runs?.at(-1), file = run ? join(dir, `run-${run.n}`, '.ledger/ledger.jsonl') : '';
+  const run = r.runs?.at(-1), file = run ? join(ledgerIn(join(dir, `run-${run.n}`)), 'ledger.jsonl') : '';
   if (!run?.sessions || !existsSync(file)) return null;
   const lines = readFileSync(file, 'utf8').split('\n').flatMap((l, i) => { try { return l ? [{ id: `L${i + 1}`, ...JSON.parse(l) }] : []; } catch { return []; } });
   const beside = join(dir, 'typed.json'), kept = existsSync(beside) ? JSON.parse(readFileSync(beside, 'utf8')) : [];

@@ -1,6 +1,7 @@
 // The owner's signature: an agent cannot approve as the owner through the command, by typing a name, reusing a signature or swapping the
 // key. With no key nothing is approved, and ordinary work goes on. Every entry that can be corrected shows the one command that replaces
 // it. Out of scope: somebody who edits the ledger file by hand, beyond the one rule about the form of an approval's fields.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -25,13 +26,13 @@ const pick = (p, area = 'database', tool = 'Postgres', ...more) => p.ok('decisio
 
 /** Nothing is written, the reason is that it needs the owner, and the fix is the very command for the owner to run. */
 function needsOwner(p, ...args) {
-  const before = p.read(), config = readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8');
+  const before = p.read(), config = readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8');
   const r = p.call(args);
   assert.equal(r.code, 1, `ldgr ${args.join(' ')} went through without the owner\n${r.out}`);
   assert.match(r.out, /refused: this needs the owner: /, r.out);
   assert.match(r.out, /fix: the owner runs in their own terminal: node \.ledger\/ldgr\.mjs /, r.out);
   assert.equal(p.read(), before, 'nothing was written');
-  assert.equal(readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8'), config, 'the settings are as they were');
+  assert.equal(readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8'), config, 'the settings are as they were');
   return r.out;
 }
 /** The ledger rewritten by hand the way a determined agent would: the chain and the pin redone, so only a signature can tell. */
@@ -58,14 +59,14 @@ test('with no key nothing is approved, one line says how the owner sets one, and
   p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:x');
   p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:x');
   p.ok('draft');
-  const before = p.read(), config = readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8');
+  const before = p.read(), config = readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8');
   for (const args of [['decision', 'The owner said yes', '--approves', 'database', ...EV, '--who', 'owner'], ['decision', 'steps matter', '--rule', 'no-steps', '--mode', 'warn', ...EV],
     ['budget', '60'], ['module', 'on', 'spend', '--budget', '90'], ['exception', 'T1', '--rule', 'no-steps', ...EV, 'a trial'], ['release', '--by', 'owner']]) {
     const said = p.no(...args);
     assert.match(said, /^refused: this needs the owner, and no owner key is set: .*\n  fix: the owner sets one, once, in their own terminal: node \.ledger\/ldgr\.mjs key\n$/, args.join(' '));
     assert.equal(p.read(), before, args.join(' '));
   }
-  assert.equal(readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8'), config);
+  assert.equal(readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8'), config);
   // Refused at a terminal too: there is no key to sign with.
   assert.match(typed(p, [PASS], 'budget', '60').out, /no owner key is set/);
   assert.equal(p.read(), before);
@@ -225,7 +226,7 @@ test('every approval asks for the owner, and ordinary work does not', (t) => {
   signs(p, 'release', '--by', 'owner');
   signs(p, 'budget', '60');
   signs(p, 'module', 'on', 'spend', '--budget', '90');
-  assert.match(readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8'), /^budget: 90$/m);
+  assert.match(readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8'), /^budget: 90$/m);
   assert.match(p.ok('check'), /contract intact/);
 });
 
@@ -413,7 +414,7 @@ test('with a key, nothing is written under a contract the owner did not release'
   const p = project(t);
   p.task();
   setKey(p);
-  cpSync(join(p.dir, '.ledger', 'contract', 'v1.0'), join(p.dir, '.ledger', 'contract', 'v9.9'), { recursive: true });
+  cpSync(join(ledgerIn(p.dir), 'contract', 'v1.0'), join(ledgerIn(p.dir), 'contract', 'v9.9'), { recursive: true });
   const before = p.read(), said = p.no('note', 'T1', 'under a contract nobody released');
   assert.match(said, /v9\.9 has no release on record/);
   assert.equal(p.read(), before);
@@ -422,7 +423,7 @@ test('with a key, nothing is written under a contract the owner did not release'
 test('with no key a contract folder is read as before', (t) => {
   const p = project(t);
   p.task();
-  cpSync(join(p.dir, '.ledger', 'contract', 'v1.0'), join(p.dir, '.ledger', 'contract', 'v9.9'), { recursive: true });
+  cpSync(join(ledgerIn(p.dir), 'contract', 'v1.0'), join(ledgerIn(p.dir), 'contract', 'v9.9'), { recursive: true });
   p.ok('note', 'T1', 'with no key this is as before');
 });
 
@@ -545,7 +546,7 @@ test('a key that is already there says when it was set, by whom, and what to do 
 
 test('a module that holds something the owner signed, or the spending limit, stays on until the owner takes it back', (t) => {
   const p = project(t, { runs: 'agents,paid-models', flags: ['--budget', '50'] });
-  const config = () => readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8');
+  const config = () => readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8');
   let before = p.read(), was = config();
   assert.equal(p.no('module', 'off', 'spend'), 'refused: spend stays on: a spending limit of $50.00 is recorded\n  fix: the owner removes it first, in their own terminal: node .ledger/ldgr.mjs budget none\n');
   assert.deepEqual([p.read(), config()], [before, was]);

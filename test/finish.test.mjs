@@ -1,5 +1,6 @@
 // One report at the finish: what a task used is said once, money already spent is never refused, what is left and what is typical are
 // read from the record, closed waves are grouped, and jobs stay on while one runs.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -133,7 +134,7 @@ test('the program\'s own limits are the adapter\'s, and its price tier is read o
 test('what is left is counted by phase and area, and an area with no tasks says not planned', (t) => {
   const p = project(t, { journey: 'yes' });
   fillDraft(p.dir);
-  const at = join(p.dir, '.ledger', 'contract', 'v1.1', 'journey.yaml');
+  const at = join(ledgerIn(p.dir), 'contract', 'v1.1', 'journey.yaml');
   appendFileSync(at, '  - { id: D99, stage: empty, name: Payments, capabilities: [] }\n');
   const space = see(p);
   assert.equal(space.left.phases.length, 0, 'no journey until it is released');
@@ -287,7 +288,7 @@ test('a cost of zero that was recorded is $0, not unknown', (t) => {
 /** Releases a version of the contract whose ledger rules name these prices. */
 function priced(p, version, list) {
   p.ok('draft');
-  const rules = join(p.dir, '.ledger', 'contract', version, 'rules', 'ledger.yaml');
+  const rules = join(ledgerIn(p.dir), 'contract', version, 'rules', 'ledger.yaml');
   writeFileSync(rules, `${readFileSync(rules, 'utf8').replace(/^prices:.*\n/m, '')}\nprices: [${list}]\n`);
   p.owner('release', version, '--by', 'owner');
 }

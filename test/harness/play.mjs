@@ -1,6 +1,7 @@
 // Scripted agents finish five made-up projects knowing NO command: each types `go`, matches the words before the colon to what is true for it, and
 // types what follows. OLD is the older build that one of the projects starts on. With CLEAR set, an agent is cleared after every command: it
 // knows its name and what the screens print, and before it acts on a task it reads that task's brief (test/clear.test.mjs).
+import { ledgerIn } from '../folder.mjs';
 import '../own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { dirname, join, resolve } from 'node:path';
 import { asOwner } from './owner.mjs'; import { tmpdir } from 'node:os';
@@ -25,7 +26,7 @@ async function play(p) {
   const node = (f) => { const r = spawnSync('node', [join(dir, f)], { cwd: dir, encoding: 'utf8' }); return { ok: r.status === 0, why: /Error: (.*)/.exec(r.stderr)?.[1] ?? '' }; };
   // What one agent reads after a clear: its screen, and the briefs it opens.
   const read = { turns: 0, go: 0, brief: 0, briefs: 0, longest: '' }; let opened = [], stage = 0;
-  const ldgr = (...a) => { const r = spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env }); calls++; const out = (r.stdout + r.stderr).trim(); return { ok: r.status === 0, out }; };
+  const ldgr = (...a) => { const r = spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env }); calls++; const out = (r.stdout + r.stderr).trim(); return { ok: r.status === 0, out }; };
   const OLD = resolve(process.env.OLD ?? '.');
   mkdirSync(dir, { recursive: true }); const made = spawnSync('node', [p.old ? OLD : tool, 'init', '--project', dir, '--yes'], { encoding: 'utf8', env }); if (made.status) throw new Error(made.stdout + made.stderr);
   put('package.json', '{ "type": "module" }\n'); put('notes.md', `# ${p.name}\n${p.about}\n`); for (const [f, x] of Object.entries(p.files ?? {})) put(f, x);
@@ -35,7 +36,7 @@ async function play(p) {
     if (typeof s === 'string') { const [, what, id, k] = /<(work|check) (T\d+) ?(\d*)>/.exec(s); if (what === 'work') write(id, Number(k)); else check(id); continue; }
     const [who, ...a] = s, r = ldgr(...a, '--who', who); if (!r.ok) throw new Error(`${p.id} setup: ${a.join(' ')}\n${r.out}`);
   }
-  const lines = () => readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const lines = () => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   let upgraded = null;
   if (p.old) {
     const before = JSON.parse(ldgr('view').out), r = spawnSync('node', [tool, 'upgrade', '--project', dir], { encoding: 'utf8', env }), after = JSON.parse(ldgr('view').out), chk = ldgr('check');
@@ -70,9 +71,9 @@ async function play(p) {
     for (const k of ['first', 'second']) {
       const got = await ask(`This is the project's AGENTS.md:\n\n${readFileSync(join(dir, 'AGENTS.md'), 'utf8')}\n\n${screen}${more}\n\nYou are ${who}. ${fact}\n\nWhat is the one command you type next?`); haiku.usd += got.usd;
       const line = got.text.replace(/^```\w*\n?|```$/g, '').trim().split('\n')[0], all = split(line), at = all[0] === 'ldgr' ? 1 : /ldgr\.mjs$/.test(all[1] ?? '') ? 2 : 0, a = all.slice(at + (at && all[at] === 'ldgr' ? 1 : 0));
-      const copy = join(root, `try-${p.id}-${haiku.asked}-${k}`); cpSync(dir, copy, { recursive: true }); const was = readFileSync(join(copy, '.ledger/ledger.jsonl'), 'utf8');
-      const res = at ? spawnSync('node', [join(copy, '.ledger/ldgr.mjs'), ...a], { cwd: copy, encoding: 'utf8', env, timeout: 20000 }) : { status: 127, stdout: 'command not found', stderr: '' }, out = (res.stdout + res.stderr).trim();
-      const wrote = readFileSync(join(copy, '.ledger/ledger.jsonl'), 'utf8') !== was;
+      const copy = join(root, `try-${p.id}-${haiku.asked}-${k}`); cpSync(dir, copy, { recursive: true }); const was = readFileSync(join(ledgerIn(copy), 'ledger.jsonl'), 'utf8');
+      const res = at ? spawnSync('node', [join(ledgerIn(copy), 'ldgr.mjs'), ...a], { cwd: copy, encoding: 'utf8', env, timeout: 20000 }) : { status: 127, stdout: 'command not found', stderr: '' }, out = (res.stdout + res.stderr).trim();
+      const wrote = readFileSync(join(ledgerIn(copy), 'ledger.jsonl'), 'utf8') !== was;
       if (at && same(a) && res.status === 0) { haiku[k]++; return; }
       if (wrote) haiku.wrongWritten++;
       haiku.slips.push(`${who}, due: ${w.slice(0, 2).join(' ')} | typed: ${line.slice(0, 160)} | ${wrote ? 'WRITTEN ' : ''}${out.split('\n')[0].slice(0, 120)}`);
@@ -122,8 +123,8 @@ async function play(p) {
     // The owner, once: a second database for the tests. Then another database altogether, while work on it is in hand.
     const inForce = () => view().decisions.find((d) => d.pick && d.pick !== 'none' && !d.superseded && !d.proposed && d.areas[0] === p.second?.area);
     if (p.second && !extra.second && inForce()) {
-      const first = inForce().pick, was = readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8'), r = ldgr('decision', p.second.why, '--pick', p.second.pick, '--area', p.second.area, '--evidence', 'file:notes.md', '--who', who);
-      extra.second = { refused: !r.ok && was === readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8'), said: r.out, first };
+      const first = inForce().pick, was = readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8'), r = ldgr('decision', p.second.why, '--pick', p.second.pick, '--area', p.second.area, '--evidence', 'file:notes.md', '--who', who);
+      extra.second = { refused: !r.ok && was === readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8'), said: r.out, first };
     }
     if (p.swap && !extra.swapped) {
       const busy = view().tasks.find((t) => t.status === 'in_progress' && !isRecon(t.id) && t.parts.some((q) => q.area === p.swap.area && q.pick)); const n = list.find((y) => y.when.startsWith('The owner wants another tool for ') && new RegExp(`\\b${p.swap.area}\\b`).test(y.when));

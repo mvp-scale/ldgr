@@ -1,6 +1,7 @@
 // The menu in sim/CALLS.md, typed in order. A line with no mark must work. A `+` line is not built: it is held to the answer given today,
 // so it goes red when that line is built, and the mark comes off the menu. Each step is filed under the words of its line, so a line that is
 // added, changed or removed there is red until it is typed here.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ function at(t, dir) {
       assert.equal(r.code, code, `ldgr ${args.join(' ')} should be refused\n${r.out}`);
       assert.match(r.out, saying);
     },
-    last: () => JSON.parse(readFileSync(join(dir, '.ledger', 'ledger.jsonl'), 'utf8').trim().split('\n').at(-1)),
+    last: () => JSON.parse(readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').trim().split('\n').at(-1)),
     file: (name) => writeFileSync(join(dir, name), '// proof for the menu test\n'),
     copy() {
       const to = join(tmp(t), 'proj');

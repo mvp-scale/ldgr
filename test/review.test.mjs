@@ -1,5 +1,6 @@
 // Defects an independent review reproduced, one test or more for each, and the breakages the earlier tests let through.
 // Every command that could run away has its own end.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { MODULES, append, openProject } from '../core/store.mjs';
 import { CLI, KIT, faulty, fillDraft, project, run, start, tmp, atTerminal, PASS } from './helpers.mjs';
 
 const see = (p) => view(openProject(p.dir));
-const file = (p, ...parts) => join(p.dir, '.ledger', ...parts);
+const file = (p, ...parts) => join(ledgerIn(p.dir), ...parts);
 const config = (p) => readFileSync(file(p, 'config.yaml'), 'utf8');
 const work = (p, id = 'T1', who = 'ana') => { p.ok('start', id, '--who', who); p.ok('step', id, '1', '--who', who); p.ok('step', id, '2', '--who', who); };
 const noTrace = (out) => assert.doesNotMatch(out, /^\s+at .+:\d+:\d+|node:internal|file:\/\/\/.+\.mjs:\d+/m, out);
@@ -264,14 +265,14 @@ test('5: a place that cannot be written stops init before anything is created', 
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /nothing was written/);
   noTrace(r.out);
-  assert.ok(!existsSync(join(dir, '.ledger')) && !existsSync(join(dir, 'AGENTS.md')));
+  assert.ok(!existsSync(ledgerIn(dir)) && !existsSync(join(dir, 'AGENTS.md')));
   rmSync(join(dir, '.claude', 'skills'));
   if (nonRoot) {
     chmodSync(join(dir, '.claude'), 0o500);
     const s = run(['init', '--project', dir, '--yes', '--claude', 'yes']);
     chmodSync(join(dir, '.claude'), 0o700);
     assert.equal(s.code, 1, s.out);
-    assert.ok(!existsSync(join(dir, '.ledger')));
+    assert.ok(!existsSync(ledgerIn(dir)));
   }
   assert.equal(run(['init', '--project', dir, '--yes', '--claude', 'yes']).code, 0, 'and it can be run again');
 });

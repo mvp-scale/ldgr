@@ -1,4 +1,5 @@
 // Each module on its own, the bad inputs it must refuse, and what stays true when a module is switched off with its lines in the file.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ const finish = (p, who = 'ana') => p.ok('done', 'T1', '--who', who, '--evidence'
 
 function rechecked(t, script, config = '') {
   const p = project(t, { recheck: 'yes' });
-  if (config) writeFileSync(join(p.dir, '.ledger', 'config.yaml'), readFileSync(join(p.dir, '.ledger', 'config.yaml'), 'utf8') + config);
+  if (config) writeFileSync(join(ledgerIn(p.dir), 'config.yaml'), readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8') + config);
   p.file('check.mjs', script);
   p.task('Checked work', '--rerun', 'node check.mjs');
   started(p);
@@ -161,7 +162,7 @@ test('a string, NaN or negative amount handed to the writer directly is refused 
 
 test('a budget in config.yaml that is not an amount is refused', (t) => {
   const p = spending(t);
-  const file = join(p.dir, '.ledger', 'config.yaml');
+  const file = join(ledgerIn(p.dir), 'config.yaml');
   const text = readFileSync(file, 'utf8');
   for (const bad of ['"100"', '-1', '.nan', 'lots']) {
     writeFileSync(file, text.replace(/^budget: .*$/m, `budget: ${bad}`));

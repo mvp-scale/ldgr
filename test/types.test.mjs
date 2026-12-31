@@ -1,4 +1,5 @@
 // What kind of problem it is: a block says what it is stuck on, and everything that wants attention says what it wants.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,7 +68,7 @@ test('the command agents are shown carries the type', (t) => {
 test('a project names one more type in its contract, with no change to the tool', (t) => {
   const p = project(t);
   p.ok('draft');
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml'), `\nblock_types: [${TYPES.join(', ')}, legal]\n`);
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml'), `\nblock_types: [${TYPES.join(', ')}, legal]\n`);
   p.owner('release', '--by', 'owner');
   taken(p);
   for (const out of [p.ok('go', '--who', 'ana'), p.ok('help'), p.ok('help', 'all')]) assert.ok(out.includes(`${TYPED}|legal`), out);
@@ -131,7 +132,7 @@ test('runs and money: late, failed, near the limit, over it, over a budget and a
   p.ok('cost', '--usd', '9.5', '--task', 'T1', '--wave', 'W1');
   typed(later(p, 1), [/Run R1 is late/, 'Late'], [/Run R2 failed/, 'Fix'], [/near the guard/, 'Approve'], [/Wave W1 is over budget/, 'Fix'], [/T1 is over budget/, 'Fix']);
   p.ok('cost', '--usd', '1', '--task', 'T1');
-  const config = join(p.dir, '.ledger', 'config.yaml');
+  const config = join(ledgerIn(p.dir), 'config.yaml');
   writeFileSync(config, readFileSync(config, 'utf8').replace(/budget: 10\b/, 'budget: 99'));
   typed(see(p), [/spending limit in config\.yaml/, 'Approve']);
   writeFileSync(config, readFileSync(config, 'utf8').replace(/budget: 99\b/, 'budget: 10'));
@@ -156,7 +157,7 @@ test('what cannot be trusted is to be fixed: a changed claim, an altered contrac
   p.file('n.txt', 'two');
   p.call(['verify-all']);
   typed(see(p), [/claim no longer holds/, 'Fix']);
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
   typed(see(p), [/^Contract altered/, 'Fix']);
   appendFileSync(p.ledger, 'not a line\n');
   typed(see(p), [/does not replay/, 'Fix']);
@@ -201,6 +202,6 @@ test('what only a person can settle needs the owner; the rest is for the agents'
   assert.deepEqual(you, ['T1', 'T2', 'T3']);
   assert.equal(S.counts.needs_you, 3);
   assert.match(p.ok('go', '--who', 'ben'), /T5 ana asks/, 'an agent is still told of all of it');
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.0', 'rules', 'ledger.yaml'), 'more: x\n');
   assert.ok(see(p).attention.find((a) => /^Contract altered/.test(a.why)).you, 'a changed contract is for the owner to know');
 });

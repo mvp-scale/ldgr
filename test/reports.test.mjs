@@ -1,5 +1,6 @@
 // Agents report, ask and wait: one current state per agent in a small file that is replaced, in A2A's task format; a question is waited
 // on and answered by somebody else; silence and a session that ended are shown as such.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -15,7 +16,7 @@ import { moved } from './clock.mjs';
 import { CLI, project, run, start, tmp } from './helpers.mjs';
 
 const EV = ['--evidence', 'test:a'];
-const nowFile = (p) => join(p.dir, '.ledger', 'now.json');
+const nowFile = (p) => join(ledgerIn(p.dir), 'now.json');
 const agents = (p) => JSON.parse(readFileSync(nowFile(p), 'utf8')).agents;
 const facts = (p, who) => agents(p)[who].metadata.ldgr;
 const viewAt = (p, minutes = 0) => view(openProject(p.dir), { now: new Date(Date.now() + minutes * 60000).toISOString() });
@@ -23,7 +24,7 @@ const lineOf = (p, who, minutes) => viewAt(p, minutes).modules.reports.agents.fi
 /** A released contract that holds the project's own numbers. */
 function numbers(p, text) {
   p.ok('draft');
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml'), `\nreports:\n${text}\n`);
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml'), `\nreports:\n${text}\n`);
   p.owner('release', 'v1.1', '--by', 'owner');
 }
 /** A project with T1 started by ana. */
@@ -49,7 +50,7 @@ test('a start writes one A2A task for the agent, ignored by git, and each step a
   assert.equal(one.status.state, 'TASK_STATE_WORKING');
   assert.equal(one.status.message.role, 'ROLE_AGENT');
   assert.deepEqual([one.metadata.ldgr.who, one.metadata.ldgr.task, one.metadata.ldgr.step, one.metadata.ldgr.steps], ['ana', 'T1', 0, 2]);
-  const ignored = readFileSync(join(p.dir, '.ledger', '.gitignore'), 'utf8').split('\n');
+  const ignored = readFileSync(join(ledgerIn(p.dir), '.gitignore'), 'utf8').split('\n');
   for (const l of ['now.json', 'now.lock*']) assert.ok(ignored.includes(l), l);
   p.ok('step', 'T1', '1', '--sure', 'high', '--who', 'ana');
   assert.deepEqual([facts(p, 'ana').step, facts(p, 'ana').sure], [1, 'high']);
@@ -446,7 +447,7 @@ test('claude on adds the report hooks, keeps every other byte, and a second run 
   const call = (...a) => run([...a, '--project', dir]);
   assert.equal(call('claude', 'on').code, 0);
   assert.ok(!readFileSync(file, 'utf8').includes('report claude-code'), 'no reports, no report hooks');
-  writeFileSync(join(dir, '.ledger', '.gitignore'), 'ledger.jsonl.lock*\n');
+  writeFileSync(join(ledgerIn(dir), '.gitignore'), 'ledger.jsonl.lock*\n');
   const on = call('module', 'on', 'reports');
   assert.equal(on.code, 0, on.out);
   const after = readFileSync(file, 'utf8'), hooks = JSON.parse(after).hooks;
@@ -457,7 +458,7 @@ test('claude on adds the report hooks, keeps every other byte, and a second run 
     assert.deepEqual(ours.map((h) => h.command), ['node "$CLAUDE_PROJECT_DIR/.ledger/ldgr.mjs" report claude-code --project "$CLAUDE_PROJECT_DIR" || true'], e);
   }
   assert.equal(hooks.PreToolUse.find((g) => g.hooks[0].command.includes('report')).matcher, 'Bash');
-  const ignored = readFileSync(join(dir, '.ledger', '.gitignore'), 'utf8').split('\n');
+  const ignored = readFileSync(join(ledgerIn(dir), '.gitignore'), 'utf8').split('\n');
   for (const l of ['ledger.jsonl.lock*', 'now.json', 'now.lock*']) assert.ok(ignored.includes(l), l);
   assert.equal(call('claude', 'on').code, 0);
   assert.equal(readFileSync(file, 'utf8'), after);

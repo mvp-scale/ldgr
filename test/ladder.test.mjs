@@ -1,4 +1,5 @@
 // Faults the simulation's ladder found, each with the rung that showed it.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -105,7 +106,7 @@ test('rung 3: joining a folder with notes, an agent is sent to them, and told ho
 });
 
 test('rung 4: a write cut off half way is repaired by the one command the refusal names, and no whole line is lost', (t) => {
-  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl'), pin = `${at}.head`;
+  const p = project(t), at = join(ledgerIn(p.dir), 'ledger.jsonl'), pin = `${at}.head`;
   p.task(); p.ok('start', 'T1', '--who', 'ana');
   const good = p.read(), goodPin = readFileSync(pin, 'utf8');
   appendFileSync(at, '{"id":"L9","kind":"note","who":"ana","te');
@@ -122,7 +123,7 @@ test('rung 4: a write cut off half way is repaired by the one command the refusa
 });
 
 test('rung 4: a line whose ending alone is missing is finished, not taken off', (t) => {
-  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl');
+  const p = project(t), at = join(ledgerIn(p.dir), 'ledger.jsonl');
   p.task(); const pin = readFileSync(`${at}.head`, 'utf8');
   p.ok('start', 'T1', '--who', 'ana'); const good = p.read();
   const lines = good.trimEnd().split('\n'), first = lines.findIndex((l) => JSON.parse(l).kind === 'start'), upTo = `${lines.slice(0, first + 1).join('\n')}\n`;
@@ -133,8 +134,8 @@ test('rung 4: a line whose ending alone is missing is finished, not taken off', 
 });
 
 test('rung 4: upgrade on a ledger with a half line names the repair as the newer tool runs it', (t) => {
-  const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl');
-  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), readFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
+  const p = project(t), at = join(ledgerIn(p.dir), 'ledger.jsonl');
+  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), readFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
   const fix = /fix: .*: node (\S+) pin-head --project (\S+)$/m.exec(p.no('upgrade'));
   assert.ok(fix, p.no('upgrade'));
   assert.equal(run(['pin-head', '--project', fix[2]], { cli: fix[1] }).code, 0);
@@ -143,7 +144,7 @@ test('rung 4: upgrade on a ledger with a half line names the repair as the newer
 
 test('rung 4: a changed word in the middle is refused, and the fix says where the file comes back from', (t) => {
   const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana');
-  writeFileSync(join(p.dir, '.ledger', 'ledger.jsonl'), p.read().replace('it works', 'it wurks'));
+  writeFileSync(join(ledgerIn(p.dir), 'ledger.jsonl'), p.read().replace('it works', 'it wurks'));
   assert.match(p.no('go'), /chain-broken[^\n]*\n {2}fix: [^\n]*version control/);
 });
 

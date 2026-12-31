@@ -1,5 +1,6 @@
 // Patterns: the files in a contract's patterns/ folder. Optional: off, or with no files, nothing is read or said. A bad file is told at
 // `draft` with its file, its line and its fix, and is refused at `release`.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,9 +9,9 @@ import { atTerminal, project } from './helpers.mjs';
 
 const SHIPPED = ['skills/build.yaml', 'skills/fix.yaml', 'teams/captain.yaml', 'teams/pod.yaml', 'teams/solo.yaml', 'tools/check.yaml',
   'workers/claude-code.yaml', 'workflows/look-build-try.yaml'];
-const at = (p, version, file = '') => join(p.dir, '.ledger', 'contract', version, 'patterns', file);
+const at = (p, version, file = '') => join(ledgerIn(p.dir), 'contract', version, 'patterns', file);
 const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
-const released = (p, version) => existsSync(join(p.dir, '.ledger', 'contract', version, 'release.yaml'));
+const released = (p, version) => existsSync(join(ledgerIn(p.dir), 'contract', version, 'release.yaml'));
 /** The owner releases at their own terminal. */
 const release = (p, version) => { p.key(); return p.call(['release', version, '--by', 'owner'], { env: atTerminal() }); };
 const filesUnder = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath ?? e.path, e.name).slice(dir.length)).sort();

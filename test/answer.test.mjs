@@ -1,5 +1,6 @@
 // A question is never erased, and the owner's answer wins: work waiting on a question is not started again until somebody answers,
 // and the owner's signed answer stands in place of an agent's, with both kept on record.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -94,7 +95,7 @@ test('a question that is the owner\'s to answer reads as waiting for the owner, 
 
 /** The task's holder as the program that runs it is known: `facts` written over what the file says of ana. */
 function heard(p, facts) {
-  const file = join(p.dir, '.ledger', 'now.json'), all = JSON.parse(p.ok('view')).modules.reports.agents;
+  const file = join(ledgerIn(p.dir), 'now.json'), all = JSON.parse(p.ok('view')).modules.reports.agents;
   assert.equal(all.length, 1);
   writeFileSync(file, JSON.stringify({ v: 1, agents: { ana: { id: 'T1:ana', contextId: 'ana', status: { state: 'TASK_STATE_WORKING', message: { parts: [{ text: '' }] }, timestamp: new Date().toISOString() }, metadata: { ldgr: { who: 'ana', task: 'T1', ...facts } } } } }));
   const { st } = load(openProject(p.dir));
@@ -110,7 +111,7 @@ test('alive says whether the holder\'s program runs, has ended, or cannot be tol
   assert.equal(heard(p, { program: 'claude-code', pid: process.pid }), true);
   assert.equal(heard(p, { program: 'claude-code', pid: 2 ** 22 }), false, 'its process is gone');
   assert.equal(heard(p, { program: 'claude-code', pid: process.pid, ended: new Date().toISOString() }), false, 'its session ended');
-  writeFileSync(join(p.dir, '.ledger', 'now.json'), '{');
+  writeFileSync(join(ledgerIn(p.dir), 'now.json'), '{');
   const { st } = load(openProject(p.dir));
   assert.equal(reports.alive(st, st.tasks.T1), undefined, 'no file to read');
 });

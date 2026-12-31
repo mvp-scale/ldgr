@@ -1,5 +1,6 @@
 // The dry run, `ldgr try W1`: the real rules on the state in memory, stand-in agents, and nothing written. It shows a quiet agent being
 // taken over, a planted fail and its retry, what each agent reads, and why anything could not be played.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,9 +25,9 @@ const bytes = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true }).
   .filter((name) => statSync(join(dir, name)).isFile()).map((name) => [name, readFileSync(join(dir, name), 'base64')]));
 
 test('a dry run writes nothing and ends in a pass', (t) => {
-  const p = wave(t), before = bytes(join(p.dir, '.ledger'));
+  const p = wave(t), before = bytes(ledgerIn(p.dir));
   const said = p.ok('try', 'W1');
-  assert.deepEqual(bytes(join(p.dir, '.ledger')), before);
+  assert.deepEqual(bytes(ledgerIn(p.dir)), before);
   assert.match(said, /Nothing is written/);
   assert.match(said, /not what a model would do/);
   assert.match(said, /All 2 tasks of W1 passed under the rules\.\n$/);
@@ -52,10 +53,10 @@ test('it shows a quiet agent taken over, the refused starts, a planted fail and 
 test("a card's command is never run", (t) => {
   const p = wave(t, { recheck: 'yes' }, '--rerun', 'node ran.mjs');
   p.file('ran.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('ran.txt', 'run');\nconsole.log('{}');\n");
-  const before = bytes(join(p.dir, '.ledger'));
+  const before = bytes(ledgerIn(p.dir));
   assert.match(p.ok('try', 'W1'), /All 2 tasks of W1 passed/);
   assert.equal(existsSync(join(p.dir, 'ran.txt')), false);
-  assert.deepEqual(bytes(join(p.dir, '.ledger')), before);
+  assert.deepEqual(bytes(ledgerIn(p.dir)), before);
 });
 
 test('work that cannot be played is named with why, and work that waits for a grade is only graded', (t) => {

@@ -1,4 +1,5 @@
 // Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
+import { ledgerIn } from './folder.mjs';
 import './own-home.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -42,7 +43,7 @@ export function start(args, { env = {}, cwd } = {}) {
 
 /** Puts the project's own words over a draft's placeholders, as an owner would before releasing it. */
 export function fillDraft(dir, version = 'v1.1') {
-  const at = (file) => join(dir, '.ledger', 'contract', version, file);
+  const at = (file) => join(ledgerIn(dir), 'contract', version, file);
   for (const [file, from, to] of [['journey.yaml', 'First stage', 'Arrive'], ['capabilities/first-capability.yaml', 'First capability', 'Booking'],
     ['north-star.yaml', 'Your project', 'Demo'], ['experience.yaml', 'Your main persona', 'Rider']]) {
     writeFileSync(at(file), readFileSync(at(file), 'utf8').replaceAll(from, to));
@@ -66,11 +67,11 @@ export function project(t, { runs = 'agents', recheck = 'no', research = 'no', j
   assert.equal(made.code, 0, made.out);
   writeProofs(dir);
   const call = (args, opts) => run([...args, '--project', dir], opts);
-  const ledger = join(dir, '.ledger', 'ledger.jsonl');
+  const ledger = join(ledgerIn(dir), 'ledger.jsonl');
   return {
     dir,
     ledger,
-    head: join(dir, '.ledger', 'ledger.jsonl.head'),
+    head: join(ledgerIn(dir), 'ledger.jsonl.head'),
     call,
     /** Runs a command that must succeed. */
     ok(...args) { const r = call(args); assert.equal(r.code, 0, `ldgr ${args.join(' ')}\n${r.out}`); return r.out; },

@@ -1,5 +1,6 @@
 // Who is running and what is loose: the items `go` is built from. They come from the ledger, so they are there with no agent program,
 // and say more where one is heard.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -62,7 +63,7 @@ test('running holds each task in hand, from the ledger alone where no program re
     { task: 'T2', title: 'Show shares', who: 'bo', state: 'working', step: 0, steps: 2, sure: null, quiet: 0, busy: false, program: null, note: null },
   ]);
   // The file is kept for a day and is not in a clone: the ledger still says who has what.
-  writeFileSync(join(p.dir, '.ledger', 'now.json'), '{"v":1,"agents":{}}');
+  writeFileSync(join(ledgerIn(p.dir), 'now.json'), '{"v":1,"agents":{}}');
   assert.deepEqual(running(p).map((a) => [a.who, a.step, a.sure, a.program]), [['ana', 1, 'high', null], ['bo', 0, null, null]]);
   assert.deepEqual(running(p, 20).map((a) => [a.state, a.quiet]), [['silent', 20], ['silent', 20]]);
   p.ok('step', 'T2', '1', '--sure', 'low', '--who', 'bo');
@@ -155,7 +156,7 @@ test('a program whose process is gone has ended', (t) => {
 test('the silence limit is the project\'s own where its rules set one', (t) => {
   const p = two(t);
   p.ok('draft');
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml'), '\nreports:\n  silent_minutes: 45\n');
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml'), '\nreports:\n  silent_minutes: 45\n');
   p.owner('release', 'v1.1', '--by', 'owner');
   assert.equal(one(running(p, 30), 'T1').state, 'working');
   assert.equal(one(loose(p, 30), 'T1').late, false);

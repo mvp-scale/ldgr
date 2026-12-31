@@ -1,5 +1,6 @@
 // The server: read only, loopback only, this machine's Host only, nothing outside console/, an ETag, change events, and it never runs
 // a recorded command.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
@@ -186,7 +187,7 @@ test('events: change when the ledger or the settings change, and a heartbeat', a
   await until(/event: change/);
   await new Promise((r) => setTimeout(r, 200));
   seen = '';
-  const config = join(p.dir, '.ledger', 'config.yaml');
+  const config = join(ledgerIn(p.dir), 'config.yaml');
   writeFileSync(config, `${readFileSync(config, 'utf8')}# touched\n`);
   await until(/event: change/);
 });

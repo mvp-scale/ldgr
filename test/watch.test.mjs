@@ -1,6 +1,7 @@
 // Early warning: each sign of an agent in trouble, one project for each, seen on the console's view and in `go` under its own name, with a
 // command that works as typed. A sign says what LDGR can see and never more, and honest work raises none. No test waits: the view is read
 // at a later moment, or the child's clock is moved on (clock.mjs).
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -223,7 +224,7 @@ test('a task carries one sign of lost time, not three', (t) => {
 /** A released contract whose rules are these, after `change`. */
 function rules(p, version, change) {
   p.ok('draft');
-  const file = join(p.dir, '.ledger', 'contract', version, 'rules', 'ledger.yaml');
+  const file = join(ledgerIn(p.dir), 'contract', version, 'rules', 'ledger.yaml');
   writeFileSync(file, change(readFileSync(file, 'utf8')));
   p.owner('release', version, '--by', 'owner');
 }

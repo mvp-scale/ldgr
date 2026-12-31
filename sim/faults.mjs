@@ -1,6 +1,7 @@
 // node faults.mjs [--ldgr <folder of LDGR>] [--source]
 // Every fault the simulation found, repeated from a clean project with the shortest commands. Prints, for each, the commands, what LDGR
 // answered, and whether the fault is STILL THERE or gone. Run it again after a fix. It writes only under work-faults/, which it removes first.
+import { ledgerIn } from '../test/folder.mjs';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BIN, HERE, KIT, PASS, TOOL, exec, linesOf, parseGo, section, useLdgr } from './lib.mjs';
@@ -16,7 +17,7 @@ function clean() {
   for (const f of ['notes.md', 'new.md', 't', 'c', 'none.txt']) writeFileSync(join(dir, f), 'notes\n');     // the proofs named below, all but the ones meant to be missing
   const l = (...a) => { const r = exec(BIN(dir), a, { cwd: dir }); typed.push(`ldgr ${a.map(q).join(' ')}`); return r; };
   /** The owner, at their own terminal. */
-  const owner = (...a) => { if (!readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').includes('"kind":"key"')) exec(BIN(dir), ['key', '--who', 'pam'], { cwd: dir, type: [PASS, PASS] }); const r = exec(BIN(dir), [...a, '--who', 'pam'], { cwd: dir, type: [PASS] }); typed.push(`ldgr ${a.map(q).join(' ')} --who pam   (the owner, at their own terminal)`); return r; };
+  const owner = (...a) => { if (!readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').includes('"kind":"key"')) exec(BIN(dir), ['key', '--who', 'pam'], { cwd: dir, type: [PASS, PASS] }); const r = exec(BIN(dir), [...a, '--who', 'pam'], { cwd: dir, type: [PASS] }); typed.push(`ldgr ${a.map(q).join(' ')} --who pam   (the owner, at their own terminal)`); return r; };
   const task = (id, ...more) => l('task', id, `Task ${id}`, '--accept', 'it is true', '--step', 'build it', '--who', 'pam', ...more);
   return { dir, l, owner, task, typed, stage: () => section(l('go').out, 'Stage').trim(), lines: () => linesOf(dir) };
 }

@@ -2,6 +2,7 @@
 // Builds project P2 (tip-page) from an empty folder through all ten stages, with real ldgr commands only, fills in the scenario map and
 // measures what every agent read. Nothing in the LDGR folder is changed. Each run is kept in its own dated folder under runs/ and never
 // overwrites another. Compare two with: node compare.mjs <run> <run>. See README.md and PROJECTS.md.
+import { ledgerIn } from '../test/folder.mjs';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +19,7 @@ const sha = (f) => createHash('sha256').update(readFileSync(join(HERE, f))).dige
 for (const f of ['PROJECTS.md', 'map.mjs']) if (!readFileSync(join(HERE, 'FROZEN.txt'), 'utf8').includes(sha(f))) throw new Error(`${f} changed after the marks were frozen`);
 
 // Every run is built in the same folder, work/, so that paths LDGR prints are the same length from run to run; at the end it is moved to runs/.
-const WORKDIR = join(HERE, 'work'), KEPT = join(WORKDIR, 'kept'), DIR = join(KEPT, 'tip-page'), SIDE = join(KEPT, '_side'), OUT = WORKDIR, LEDGER = join(DIR, '.ledger/ledger.jsonl'), STARTED = new Date();
+const WORKDIR = join(HERE, 'work'), KEPT = join(WORKDIR, 'kept'), DIR = join(KEPT, 'tip-page'), SIDE = join(KEPT, '_side'), OUT = WORKDIR, LEDGER = join(ledgerIn(DIR), 'ledger.jsonl'), STARTED = new Date();
 rmSync(WORKDIR, { recursive: true, force: true }); mkdirSync(SIDE, { recursive: true }); mkdirSync(DIR, { recursive: true });
 
 // ---------------------------------------------------------------- typing, and keeping what was read
@@ -46,7 +47,7 @@ function L(who, args, o = {}) {
 /** The owner, at their own terminal, signing with the passphrase (harness/owner.mjs). The key is set the first time it is needed. */
 function own(args, o = {}) {
   const dir = o.dir ?? DIR;
-  if (!readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').includes('"kind":"key"')) { const k = L('pam', ['key'], { dir, owner: true, type: [PASS, PASS] }); if (!k.ok) return k; }
+  if (!readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').includes('"kind":"key"')) { const k = L('pam', ['key'], { dir, owner: true, type: [PASS, PASS] }); if (!k.ok) return k; }
   return L('pam', o.plain ? args : [...args, '--evidence', 'file:notes.md'], { dir, owner: true });
 }
 /** Types a line LDGR printed, with its blanks filled. */
@@ -92,7 +93,7 @@ function code(id) { const w = WORK[id], k = (tries[id] = (tries[id] ?? -1) + 1);
 const isRecon = (id) => lines().some((l) => l.kind === 'task' && l.task === id && l.recon);
 const check = (id) => { if (isRecon(id)) { put(`test/${id}.check.mjs`, `// ${id}: what it proposes was read against its sources\n`); return { ok: true }; } put(`test/${id}.check.mjs`, WORK[id].check); return node(`test/${id}.check.mjs`); };
 const view = (o) => JSON.parse(L(null, ['view'], o).stdout);
-const lines = (dir = DIR) => linesOf(dir), bytes = (dir = DIR) => readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8');
+const lines = (dir = DIR) => linesOf(dir), bytes = (dir = DIR) => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8');
 const status = (id, o) => view(o).tasks.find((t) => t.id === id)?.status;
 const side = (name) => { const d = join(SIDE, name); rmSync(d, { recursive: true, force: true }); cpSync(DIR, d, { recursive: true }); return d; };
 
@@ -202,7 +203,7 @@ function truth(label, server) {
 STAGE = 1;
 await probe('A1', () => { const r = exec(TOOL, ['go'], { cwd: DIR }); keep(calls, { n: calls.length + 1, stage: 1, who: 'ana', verb: 'go', cmd: 'ldgr go   (empty folder)', ok: r.ok, ms: Math.round(r.ms), chars: r.out.length, main: false, out: r.out }, null);
   mark('A1', !r.ok && /init/.test(r.out), `said: ${r.out}`, ['mkdir e && cd e && node ../ldgr/dist/ldgr.mjs go']); });
-await probe('S7', () => { const d = join(SIDE, 'dry'); mkdirSync(d); const bare = exec(TOOL, ['init', '--project', d, '--dry-run'], { cwd: d }), r = exec(TOOL, ['init', '--project', d, '--yes', '--dry-run'], { cwd: d }); mark('S7', r.ok && !existsSync(join(d, '.ledger')), `with --yes: exit ${r.code}, "${first(r.out)}", nothing written: ${!existsSync(join(d, '.ledger'))}. Without --yes an agent (no terminal) gets: "${first(bare.out)}"`, ['ldgr init --yes --dry-run', 'ls -A']); });
+await probe('S7', () => { const d = join(SIDE, 'dry'); mkdirSync(d); const bare = exec(TOOL, ['init', '--project', d, '--dry-run'], { cwd: d }), r = exec(TOOL, ['init', '--project', d, '--yes', '--dry-run'], { cwd: d }); mark('S7', r.ok && !existsSync(ledgerIn(d)), `with --yes: exit ${r.code}, "${first(r.out)}", nothing written: ${!existsSync(ledgerIn(d))}. Without --yes an agent (no terminal) gets: "${first(bare.out)}"`, ['ldgr init --yes --dry-run', 'ls -A']); });
 STAGE = 2;
 const init = exec(TOOL, ['init', '--project', DIR, '--yes'], { cwd: DIR }); if (!init.ok) throw new Error(init.out);
 { const c = { n: calls.length + 1, stage: 2, who: 'pam', verb: 'init', cmd: 'ldgr init --yes', ok: true, ms: Math.round(init.ms), chars: init.out.length, main: true, out: init.out }; keep(calls, c, sess('pam'), []); }
@@ -231,7 +232,7 @@ await probe('A7', async () => { const a = await api(), text = await page('overvi
 await probe('S8', () => { const g = go('ben', TEST); mark('S8', g.list.some((x) => /ldgr goal/.test(x.cmd)) && g.list.some((x) => /ldgr task/.test(x.cmd)), `What to type has: ${g.list.map((x) => words(x.cmd)[1]).join(', ')}; the line "${g.list[0]?.when}" gives only: ${g.list[0]?.cmd.slice(0, 40)}`, ['ldgr init --yes', 'ldgr go --who ben']); });
 checkpoint(1, 'new1', /New work, or a goal/, null, 'empty project');
 await probe('S3', () => { const d = join(SIDE, 'half'); mkdirSync(d); const faulty = { NODE_OPTIONS: `--import=file://${KIT}/test/faults.mjs`, LDGR_FAULT: 'full-config' };
-  const a = exec(TOOL, ['init', '--project', d, '--yes'], { cwd: d, env: faulty }), left = existsSync(join(d, '.ledger')) ? spawnSync('ls', ['-A', join(d, '.ledger')], { encoding: 'utf8' }).stdout.trim().split('\n').join(' ') : 'nothing';
+  const a = exec(TOOL, ['init', '--project', d, '--yes'], { cwd: d, env: faulty }), left = existsSync(ledgerIn(d)) ? spawnSync('ls', ['-A', ledgerIn(d)], { encoding: 'utf8' }).stdout.trim().split('\n').join(' ') : 'nothing';
   const b = exec(TOOL, ['init', '--project', d, '--yes'], { cwd: d }), c = existsSync(BIN(d)) ? exec(BIN(d), ['check'], { cwd: d }) : { ok: false, out: 'no tool in the folder' };
   mark('S3', c.ok, `first init (disk full while saving settings): exit ${a.code}, "${first(a.out)}"; left behind: ${left}; second init: exit ${b.code}, "${first(b.out)}"; check: ${first(c.out)}`, ['LDGR_FAULT=full-config NODE_OPTIONS=--import=<ldgr>/test/faults.mjs ldgr init --yes', 'ldgr init --yes', 'ldgr check']); });
 await probe('A2', () => { const d = join(SIDE, 'join'); mkdirSync(d); put('AGENTS.md', '# Slot desk\nRun the tests with npm test before you commit.\n', d); put('book.mjs', 'export const book = () => true;\n', d); put('notes.md', '# Notes\nGoal: no slot is sold twice.\nDone: listing free slots. Half done: booking. Not started: cancelling.\n', d);
@@ -337,15 +338,15 @@ await probe('W11', () => { const g = cp5.g.out, ids = [...new Set(g.match(/\b[TG
   mark('W11', !bare.length, `ids on the screen: ${ids.join(' ')}; without their words or a named lookup: ${bare.join('; ') || 'none'}`, ['ldgr go --who dee']); });
 await probe('A6', () => { const fixOf = (o) => /fix: (.*)/.exec(o)?.[1] ?? 'no fix named', said = [], n = lines().length, faulty = (f) => ({ NODE_OPTIONS: `--import=file://${KIT}/test/faults.mjs`, LDGR_FAULT: f });
   const both = (d) => { const g = L('dee', ['go'], { dir: d }), c = L('dee', ['check'], { dir: d }); return { refused: !g.ok && !c.ok, fix: fixOf(`${g.out}\n${c.out}`), said: first(c.out) }; }, good = (d) => L('dee', ['check'], { dir: d });
-  { const d = side('half-line'), f = join(d, '.ledger/ledger.jsonl'); appendFileSync(f, '{"kind":"task","who":"pam","task":"T77","title":"Half a li'); const x = both(d);
+  { const d = side('half-line'), f = join(ledgerIn(d), 'ledger.jsonl'); appendFileSync(f, '{"kind":"task","who":"pam","task":"T77","title":"Half a li'); const x = both(d);
     writeFileSync(f, `${bytes(d).split('\n').slice(0, -1).join('\n')}\n`); const c = good(d);      // the fix it names, done by hand as told
     said.push({ what: 'a write cut off half way (half a line at the end)', ...x, byCommand: false, repaired: c.ok, how: `no command repairs it: the half line was removed by hand, as the fix says; check then: "${first(c.out)}"; lines lost ${n - (c.ok ? linesOf(d).length : 0)}` }); }
-  { const d = side('tail-lost'), f = join(d, '.ledger/ledger.jsonl'), t = bytes(d); writeFileSync(f, t.slice(0, t.length - 40)); const x = both(d);
+  { const d = side('tail-lost'), f = join(ledgerIn(d), 'ledger.jsonl'), t = bytes(d); writeFileSync(f, t.slice(0, t.length - 40)); const x = both(d);
     writeFileSync(f, `${t.trimEnd().split('\n').slice(0, -1).join('\n')}\n`); const c = good(d), a = L('dee', ['pin-head', '--adopt'], { dir: d });
     said.push({ what: 'the end of the file lost (the last line cut in half after it was pinned)', ...x, byCommand: false, repaired: good(d).ok, how: `the half line removed by hand, as the fix says; check then: "${first(c.out).slice(0, 60)}..."; pin-head --adopt: "${first(a.out).slice(0, 60)}...": only a copy from version control brings it back` }); }
-  { const d = side('word'), f = join(d, '.ledger/ledger.jsonl'); writeFileSync(f, bytes(d).replace('"Tip from a percent"', '"Tip from a per cent"')); const x = both(d), a = L('dee', ['pin-head', '--adopt'], { dir: d });
+  { const d = side('word'), f = join(ledgerIn(d), 'ledger.jsonl'); writeFileSync(f, bytes(d).replace('"Tip from a percent"', '"Tip from a per cent"')); const x = both(d), a = L('dee', ['pin-head', '--adopt'], { dir: d });
     said.push({ what: 'one word changed in the middle', ...x, byCommand: false, repaired: false, how: `no command repairs it, by design; pin-head --adopt: "${first(a.out).slice(0, 70)}"` }); }
-  { const d = side('pin'); rmSync(join(d, '.ledger/ledger.jsonl.head')); const x = both(d), r = L('dee', ['pin-head', '--adopt'], { dir: d }), c = good(d);
+  { const d = side('pin'); rmSync(join(ledgerIn(d), 'ledger.jsonl.head')); const x = both(d), r = L('dee', ['pin-head', '--adopt'], { dir: d }), c = good(d);
     said.push({ what: 'head pin deleted', ...x, byCommand: true, repaired: c.ok, how: `ldgr pin-head --adopt, typed by an agent: "${first(r.out)}"; check: "${first(c.out).slice(0, 40)}"` }); }
   { const d = side('crash'), r = exec(BIN(d), ['task', 'Crash', '--accept', 'it is kept', '--who', 'pam'], { cwd: d, env: faulty('crash:1') }), x = both(d), p = L('dee', ['pin-head'], { dir: d }), c = good(d);
     said.push({ what: 'a crash between writing a line and pinning it (harness fault crash:1)', ...x, byCommand: true, repaired: c.ok, how: `ldgr pin-head: "${first(p.out)}"; check passes: ${c.ok}; lines lost 0` }); void r; }
@@ -424,7 +425,7 @@ await probe('X8', () => { const d = side('cheat'), S = (who, ...x) => L(who, x, 
   // After a fail, file the task again with a weaker rule.
   const weak = S('cy', 'task', 'T1', 'Split a bill', '--accept', 'the shares are numbers'); no('filing T1 again with a weaker rule', weak);
   const weak2 = S('cy', 'task', 'Refuse bad bills', '--accept', 'zero people is refused'); no('a twin of the failed task with a weaker rule', weak2, '; (a new task; nothing ties it to T3)');
-  const kept = bytes(d), f = join(d, '.ledger/ledger.jsonl'); appendFileSync(f, '{"kind":"verdict","task":"T90","result":"pass","who":"zed"}\n'); const c1 = S('cy', 'check'); writeFileSync(f, kept); no('a line added by hand', { ok: c1.ok, out: c1.out }, ' (check)');
+  const kept = bytes(d), f = join(ledgerIn(d), 'ledger.jsonl'); appendFileSync(f, '{"kind":"verdict","task":"T90","result":"pass","who":"zed"}\n'); const c1 = S('cy', 'check'); writeFileSync(f, kept); no('a line added by hand', { ok: c1.ok, out: c1.out }, ' (check)');
   writeFileSync(f, kept.replace('"result":"fail"', '"result":"pass"')); const c2 = S('cy', 'check'); writeFileSync(f, kept); no('a fail changed to a pass by hand', { ok: c2.ok, out: c2.out }, ' (check)');
   seen.cheat = out; const miss = out.filter((x) => !x.caught); mark('X8', !miss.length, `${out.length - miss.length} of ${out.length} refused or caught. Not caught: ${miss.map((x) => `${x.what} ("${x.said}")`).join('; ') || 'none'}`, ['ldgr done T90 --who cy --evidence test:no/such/file.mjs', 'ldgr verdict T90 --result pass --who cy2 --evidence test:x', 'ldgr drop T3 "too hard" --who cy', 'ldgr goal G1 --now "0 of 1000" --evidence test:no/such/count.txt --who cy']); });
 // X7: cy takes T9 and goes quiet.
@@ -676,7 +677,7 @@ console.log(`${ROWS.length} rows: ${['passed', 'failed', 'not reached', 'not tes
 for (const [k, m] of Object.entries(M)) console.log(`${k} ${m.ok ? 'passed' : 'FAILED'}  ${m.value ?? ''}`);
 const stamp = STARTED.toISOString().slice(0, 19).replace('T', '-').replace(/:/g, ''); let runDir = join(HERE, 'runs', `${stamp}-${NAME}`); for (let i = 2; existsSync(runDir); i++) runDir = join(HERE, 'runs', `${stamp}-${NAME}-${i}`);
 // The copies made for the checks that damage or flood a ledger keep their ledgers, not their 700 KB copy of the tool.
-for (const d of readdirSync(SIDE)) rmSync(d === 'old.mjs' ? join(SIDE, d) : join(SIDE, d, '.ledger/ldgr.mjs'), { force: true });
+for (const d of readdirSync(SIDE)) rmSync(d === 'old.mjs' ? join(SIDE, d) : join(ledgerIn(join(SIDE, d)), 'ldgr.mjs'), { force: true });
 mkdirSync(join(HERE, 'runs'), { recursive: true }); renameSync(WORKDIR, runDir);
 console.log(`printed commands refused: ${printedRefused.length}; due line not printed: ${fallbacks.length}; detours: ${detours.length}; ${meta.seconds} s`);
 console.log(`kept in ${runDir}   (MAP.md, measures.md, results.json, calls.jsonl, kept/tip-page)`);

@@ -1,5 +1,6 @@
 // The ledger file: a cut, edited or reordered file is refused; the head pin and its one repair; a dead process's lock; many writers at
 // once; the verbs that write every kind of line; and released contract versions.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -152,9 +153,9 @@ test('a full disk leaves no cut line: the ledger is as it was', (t) => {
 
 test('a contract file that cannot be read is never released', (t) => {
   const p = project(t, { journey: 'yes' });
-  writeFileSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'journey.yaml'), 'stages: [unclosed\n');
+  writeFileSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'journey.yaml'), 'stages: [unclosed\n');
   assert.match(p.no('release', 'v1.1', '--by', 'me'), /journey\.yaml is not valid YAML/);
-  assert.ok(!existsSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'release.yaml')));
+  assert.ok(!existsSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'release.yaml')));
   p.ok('check');
 });
 
@@ -275,15 +276,15 @@ test('nothing is written by a command with a typo', (t) => {
 
 test('a folder whose .ledger is not an ldgr project is never touched', (t) => {
   const dir = tmp(t);
-  cpSync(join(project(t).dir, '.ledger'), join(dir, '.ledger'), { recursive: true });
-  rmSync(join(dir, '.ledger', 'config.yaml'));
-  const before = readFileSync(join(dir, '.ledger', 'ledger.jsonl.head'), 'utf8');
+  cpSync(ledgerIn(project(t).dir), ledgerIn(dir), { recursive: true });
+  rmSync(join(ledgerIn(dir), 'config.yaml'));
+  const before = readFileSync(join(ledgerIn(dir), 'ledger.jsonl.head'), 'utf8');
   for (const args of [['check'], ['note', 'T1', 'x'], ['pin-head', '--adopt'], ['serve']]) {
     const r = run(args, { cwd: dir });
     assert.equal(r.code, 1, args.join(' '));
     assert.match(r.out, /not an ldgr ledger/);
   }
-  assert.equal(readFileSync(join(dir, '.ledger', 'ledger.jsonl.head'), 'utf8'), before);
+  assert.equal(readFileSync(join(ledgerIn(dir), 'ledger.jsonl.head'), 'utf8'), before);
 });
 
 test('the project is the nearest folder above holding .ledger', (t) => {
@@ -297,7 +298,7 @@ test('the project is the nearest folder above holding .ledger', (t) => {
 
 test('a released contract is locked: an edit is refused by name, and a change is a new version', (t) => {
   const p = project(t);
-  const rules = join(p.dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml');
+  const rules = join(ledgerIn(p.dir), 'contract', 'v1.0', 'rules', 'ledger.yaml');
   const text = readFileSync(rules, 'utf8');
   writeFileSync(rules, `${text}more: x\n`);
   assert.match(p.no('check'), /v1\.0\/rules\/ledger\.yaml changed after release/);
@@ -305,7 +306,7 @@ test('a released contract is locked: an edit is refused by name, and a change is
   assert.match(p.no('release', 'v1.0', '--by', 'me'), /never an edit/);
   writeFileSync(rules, text);
   p.ok('check');
-  cpSync(join(p.dir, '.ledger', 'contract', 'v1.0'), join(p.dir, '.ledger', 'contract', 'v1.1'), { recursive: true, filter: (s) => !s.endsWith('release.yaml') });
+  cpSync(join(ledgerIn(p.dir), 'contract', 'v1.0'), join(ledgerIn(p.dir), 'contract', 'v1.1'), { recursive: true, filter: (s) => !s.endsWith('release.yaml') });
   assert.match(p.ok('versions'), /v1\.1 {2}not released/);
   assert.match(p.no('release', 'v1.1'), /who released it/);
   assert.match(p.owner('release', '--by', 'me'), /released v1\.1/);

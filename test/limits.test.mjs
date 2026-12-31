@@ -1,4 +1,5 @@
 // What may be written: short, once, and read back whole. Older ledgers with longer lines still replay.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -91,5 +92,5 @@ test('init tells agents about the ledger in AGENTS.md, and never touches one tha
   assert.equal(readFileSync(join(mine, 'AGENTS.md'), 'utf8'), 'mine\n');
   const people = join(tmp(t), 'r');
   run(['init', '--project', people, '--yes', '--runs', 'people']);
-  assert.ok(existsSync(join(people, '.ledger')) && !existsSync(join(people, 'AGENTS.md')));
+  assert.ok(existsSync(ledgerIn(people)) && !existsSync(join(people, 'AGENTS.md')));
 });

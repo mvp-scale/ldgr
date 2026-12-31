@@ -15,6 +15,7 @@
 //   once     one signature between a wave and its first start, the key apart
 //   pitch    the pitch stands word for word in the worker's brief, which is at most 25 tokens longer for it
 //   compare  a tool weighed against the approved one: at most 8 lines, and choice, reason and loser are on record after
+import { ledgerIn } from '../test/folder.mjs';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -32,7 +33,7 @@ for (const f of ['notes.md', 'split.test.mjs', 'more.test.mjs', 'page.test.mjs']
 
 const sessions = [], checks = [], N = 'file:notes.md', TEST = 'test:split.test.mjs', MORE = 'test:more.test.mjs'; let clock = 0;
 const check = (id, what, ok, seen = '') => checks.push({ id, what, ok: Boolean(ok), seen });
-const ledger = (dir = DIR) => { try { return readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8'); } catch { return ''; } };
+const ledger = (dir = DIR) => { try { return readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8'); } catch { return ''; } };
 const quote = (a) => a.map((x) => (/[\s<>|]/.test(x) ? `"${x}"` : x)).join(' ');
 const LIMIT = (a) => (a[0] !== 'go' ? null : a.includes('--who') ? 250 : a.length > 1 ? 1200 : 400);
 /** What the five questions look like on a screen. A stop says which of them apply to it. */
@@ -131,7 +132,7 @@ stop(M, 'A new session goes on.', 'Cleared. It closes the last step.', { due: ne
 stop(M, 'The page is handed in.', 'With its test.', { due: new RegExp(`ldgr done ${T3}`), type: ['done', T3, '--who', M, '--evidence', 'test:page.test.mjs'] });
 
 // ---------------------------------------------------------------- 5. the ledger itself is damaged
-{ const file = join(DIR, '.ledger/ledger.jsonl'), good = readFileSync(file, 'utf8'); appendFileSync(file, '{"id":"L9');
+{ const file = join(ledgerIn(DIR), 'ledger.jsonl'), good = readFileSync(file, 'utf8'); appendFileSync(file, '{"id":"L9');
   const s = stop('captain-1', 'A write was cut off half way.', 'The last line of the ledger is broken. go refuses to guess, and names the repair.', { read: [['go']], due: /pin-head/ }); const r = type(s, ['pin-head', ...(/pin-head( --adopt)?/.exec(exec(BIN(DIR), ['go'], { cwd: DIR, clock }).out)?.[1] ? ['--adopt'] : [])]);
   check('broken', 'A damaged ledger is repaired by the command it names, and nothing is lost', r.ok && readFileSync(file, 'utf8') === good, r.out.split('\n')[0]); if (readFileSync(file, 'utf8') !== good) writeFileSync(file, good); }
 stop('grader-3', 'Work goes on after the repair.', 'Nothing was lost. The page is graded.', { read: brief('grader-3', T3), due: new RegExp(`ldgr verdict ${T3}`), type: ['verdict', T3, '--result', 'pass', '--who', 'grader-3', '--evidence', TEST], asks: ['mine', 'done', 'next'], wrong: { what: 'the wave is closed while work is open', type: ['ceremony', '--closes', 'W1', '--who', 'captain-1', 'all done'], warned: /warned: |refused: / } });
@@ -195,7 +196,7 @@ owner('The owner locks it.', 'The goal is met. The rules stay as they are until 
 // ---------------------------------------------------------------- what came of it
 rightOne();
 const end = exec(BIN(DIR), ['check'], { cwd: DIR, clock }); check('broken', 'The ledger still replays from its first line', end.ok, end.out.split('\n')[0]);
-const opts = { modules: MODULES, enabled: /^modules: *\[([^\]]*)\]|^modules:\n((?: *- .*\n)+)/m.exec(readFileSync(join(DIR, '.ledger/config.yaml'), 'utf8'))?.slice(1).join('').match(/[a-z]+/g) ?? [] };
+const opts = { modules: MODULES, enabled: /^modules: *\[([^\]]*)\]|^modules:\n((?: *- .*\n)+)/m.exec(readFileSync(join(ledgerIn(DIR), 'config.yaml'), 'utf8'))?.slice(1).join('').match(/[a-z]+/g) ?? [] };
 for (const s of sessions) { const st = replay(ledger().slice(0, s.at), opts); s.foundation = Object.fromEntries(MODULES.find((m) => m.id === 'foundation').view(st).parts.map((p) => [p.title, { later: 'not needed yet', open: 'missing' }[p.state] ?? p.state])); }
 const kept = linesOf(DIR), waveAt = kept.findIndex((l) => l.kind === 'wave'), startAt = kept.findIndex((l, i) => i > waveAt && l.kind === 'start' && l.task === T2), signed = kept.slice(waveAt, startAt).filter((l) => l.sig && l.kind !== 'key');
 check('once', 'one signature between the first wave and its first work', signed.length === 1, signed.map((l) => l.text).join('; '));

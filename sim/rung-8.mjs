@@ -9,6 +9,7 @@
 //   Only fair questions count: the screen offers the command that is due. The first run (30 December, 66%) asked 22 that did not, and marked
 //   right answers wrong; its results are kept as they were.
 //   A move that is wrong writes nothing that would mislead: it is refused, or it is harmless
+import { ledgerIn } from '../test/folder.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,8 +34,8 @@ const five = readdirSync(join(HERE, 'runs')).filter((d) => d.startsWith('rung-5-
 if (!five) throw new Error('run rung 5 first: node sim/rung-5.mjs');
 const special = moments(join(AT, 'five'));
 for (const [i, who] of ['ana', 'ben', 'gil', 'hal'].entries()) {
-  const dir = join(AT, `project-${i}`); cpSync(five, dir, { recursive: true }); cpSync(TOOL, join(dir, '.ledger/ldgr.mjs')); writeFileSync(join(dir, 't.mjs'), '');
-  const L = (...a) => { const r = spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); if (r.status) throw new Error(`${a.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout.trim(); };
+  const dir = join(AT, `project-${i}`); cpSync(five, dir, { recursive: true }); cpSync(TOOL, join(ledgerIn(dir), 'ldgr.mjs')); writeFileSync(join(dir, 't.mjs'), '');
+  const L = (...a) => { const r = spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); if (r.status) throw new Error(`${a.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout.trim(); };
   const add = (by, cmd, screen, want, fact) => moment(special, { dir, rung: 5, who: by, cmd, screen, want, fact });
   L('task', 'T90', 'Show late orders', '--accept', 'an order over an hour late is marked', '--step', 'build it', '--step', 'prove it', '--who', 'pam'); L('drop', 'T81', 'not wanted', '--who', 'pam');
   const s = L('start', 'T90', '--who', who);

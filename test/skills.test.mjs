@@ -1,6 +1,7 @@
 // Skills and tools on a task's card. A card takes its skill's steps and check when it is filed; an unknown skill only warns, because old
 // ledgers hold free words; a skill is scored at a task's first grade and shown in `ready`. A tool's command runs where a card's check
 // already runs, and nowhere else.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ function ready(t, options) {
   const p = project(t, options);
   p.ok('module', 'on', 'patterns');
   p.file('check.mjs', CHECK);
-  const file = (name) => join(p.dir, '.ledger', 'contract', 'v1.1', 'patterns', name);
+  const file = (name) => join(ledgerIn(p.dir), 'contract', 'v1.1', 'patterns', name);
   write(file('skills/fix.yaml'), 'use_when: broken\nsteps:\n  - a failing check\n  - the fault repaired\nproof: the check, kept as a test\ntool: check\n');
   p.file_ = file;
   p.release = () => p.owner('release', 'v1.1', '--by', 'owner');

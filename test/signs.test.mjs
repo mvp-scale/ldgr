@@ -1,5 +1,6 @@
 // The signs a program shows: what an agent's own hooks tell that the ledger cannot. A stand-in Claude Code session is typed in the fields the
 // current hooks documentation names. A field that is missing or of another shape raises nothing: a sign goes silent, never wrong.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ function heard(t, ...card) {
 /** A released contract with one of the signs' numbers changed. */
 function number(p, name, to) {
   p.ok('draft');
-  const file = join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml');
+  const file = join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml');
   writeFileSync(file, readFileSync(file, 'utf8').replace(new RegExp(`(\\n {2}${name}: )\\d+`), `$1${to}`));
   p.owner('release', 'v1.1', '--by', 'owner');
 }
@@ -74,7 +75,7 @@ test('a file changed that the card does not name is drifting, told to the lead a
   p.edit('try.ipynb', 'NotebookEdit', 'notebook_path');
   p.edit('server/pay.mjs');
   assert.deepEqual(running(p)[0].outside, ['server/pay.mjs', 'try.ipynb', 'docs/notes.md'], 'the newest first, each once, a few');
-  const kept = readFileSync(join(p.dir, '.ledger', 'now.json'), 'utf8');
+  const kept = readFileSync(join(ledgerIn(p.dir), 'now.json'), 'utf8');
   for (const word of ['SECRET', p.dir]) assert.ok(!kept.includes(word), word);
 });
 

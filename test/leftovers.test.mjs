@@ -1,4 +1,5 @@
 // Small faults the earlier rounds left.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { KIT, fillDraft, project } from './helpers.mjs';
 test('help all shows the project\'s own types of block, as the short help does', (t) => {
   const p = project(t);
   p.ok('draft');
-  appendFileSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml'), '\nblock_types: [money, legal]\n');
+  appendFileSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml'), '\nblock_types: [money, legal]\n');
   p.owner('release', 'v1.1', '--by', 'owner');
   for (const help of [p.ok('help'), p.ok('help', 'all')]) {
     assert.match(help, /--type <money\|legal>/);

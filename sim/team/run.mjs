@@ -2,6 +2,7 @@
 //   node sim/team/run.mjs --model haiku|sonnet [--cap 0.4] [--name pilot]
 // Both arms run at the same time, so neither finds the other's opening in the cache. Haiku then grades each task with a check the workers
 // never see. Every session may only type ldgr, run its three tests and write in its own folder. `--cap` is the most each arm may spend.
+import { ledgerIn } from '../../test/folder.mjs';
 import '../../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
@@ -29,7 +30,7 @@ const TASKS = [['Price of an order line', 'price.mjs: price(kind, count, member)
   ['Refund for returned goods', 'refund.mjs: refund(paidPence, day, opened, kind), by the rules', 'refund', [[[999, 28, false, 'lamp'], 999], [[999, 29, false, 'lamp'], 499], [[1001, 5, true, 'rug'], 750], [[1001, 56, true, 'chair'], 425], [[5000, 57, false, 'chair'], 0], [[333, 40, true, 'rug'], 124]]]];
 
 const ENV = { ...process.env, LDGR_WHO: '' };
-const sh = (dir, args, env = {}) => { const r = spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), ...args], { cwd: dir, encoding: 'utf8', env: { ...ENV, ...env } }); if (r.status) throw new Error(`${args.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
+const sh = (dir, args, env = {}) => { const r = spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), ...args], { cwd: dir, encoding: 'utf8', env: { ...ENV, ...env } }); if (r.status) throw new Error(`${args.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
 const PASS = 'a made up owner of a test', owner = (words) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test/tty.mjs')).href}`, LDGR_TYPE: JSON.stringify(words) });
 function build(name) {
   const dir = join(ROOT, name); const r = spawnSync('node', [join(KIT, 'dist/ldgr.mjs'), 'init', '--project', dir, '--yes', '--runs', 'agents,paid-models', '--recheck', 'no', '--research', 'no', '--journey', 'no'], { encoding: 'utf8' }); if (r.status) throw new Error(r.stdout + r.stderr);
@@ -71,7 +72,7 @@ async function arm(name) {
   // The script's own look, which decides: the grader only has to agree with it.
   const truth = TASKS.map((_, i) => spawnSync('node', [`check/T${i + 1}.mjs`], { cwd: dir, encoding: 'utf8' }).stdout.trim());
   const grade = await session(dir, `grade-${name}`, 'haiku', GRADE, 0.25, 4), read = JSON.parse(sh(dir, ['view']));
-  const lines = readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').trim().split('\n').map(JSON.parse), t = work.j && transcripts(work.j.session_id);
+  const lines = readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').trim().split('\n').map(JSON.parse), t = work.j && transcripts(work.j.session_id);
   writeFileSync(join(OUT, `${name}-ledger.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n'));
   return { name, model: MODEL, how: work.j?.subtype ?? `no answer: ${work.err.slice(0, 200)}`, seconds: work.seconds, usd: work.j?.total_cost_usd ?? null, grade_usd: grade.j?.total_cost_usd ?? null, denied: (work.j?.permission_denials ?? []).map((d) => d.tool_input?.command ?? `${d.tool_name} ${d.tool_input?.file_path ?? ''}`),
     models: work.j?.modelUsage, session: work.j?.modelUsage ? Object.values(work.j.modelUsage).reduce((a, m) => ({ fresh: a.fresh + m.inputTokens, written: a.written + m.cacheCreationInputTokens, cached: a.cached + m.cacheReadInputTokens, output: a.output + m.outputTokens }), { fresh: 0, written: 0, cached: 0, output: 0 }) : null, transcript: t?.all?.counts ?? null, helpers: t?.helpers ?? [], truth, status: read.tasks.map((x) => `${x.id} ${x.status}`),

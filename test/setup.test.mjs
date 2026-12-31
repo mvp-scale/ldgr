@@ -1,5 +1,6 @@
 // Setting up: the answer sets give exactly the mapped modules, nothing existing is overwritten, a shell with no terminal never hangs,
 // the Claude settings are merged and not replaced, modules switch on and off, and the guard stops direct writes.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +11,7 @@ import { view } from '../core/view.mjs';
 import { openProject } from '../core/store.mjs';
 import { project, run, tmp, PASS, atTerminal } from './helpers.mjs';
 
-const config = (dir) => readFileSync(join(dir, '.ledger', 'config.yaml'), 'utf8');
+const config = (dir) => readFileSync(join(ledgerIn(dir), 'config.yaml'), 'utf8');
 const modulesOf = (dir) => view(openProject(dir)).modules_on;
 const ALL = ['foundation', 'journey', 'knowledge', 'recheck', 'reports', 'runs', 'sessions', 'sources', 'spend', 'standards', 'watch'];
 
@@ -101,14 +102,14 @@ test('an existing .ledger is never overwritten', (t) => {
 
 test('without the journey the released contract holds only the rules; with it, placeholders wait unreleased', (t) => {
   const plain = project(t);
-  assert.deepEqual(readdirSync(join(plain.dir, '.ledger', 'contract')), ['v1.0']);
-  assert.deepEqual(readdirSync(join(plain.dir, '.ledger', 'contract', 'v1.0')).sort(), ['release.yaml', 'rules']);
-  assert.deepEqual(readdirSync(join(plain.dir, '.ledger', 'contract', 'v1.0', 'rules')), ['ledger.yaml']);
+  assert.deepEqual(readdirSync(join(ledgerIn(plain.dir), 'contract')), ['v1.0']);
+  assert.deepEqual(readdirSync(join(ledgerIn(plain.dir), 'contract', 'v1.0')).sort(), ['release.yaml', 'rules']);
+  assert.deepEqual(readdirSync(join(ledgerIn(plain.dir), 'contract', 'v1.0', 'rules')), ['ledger.yaml']);
   const j = project(t, { journey: 'yes' });
-  const draft = join(j.dir, '.ledger', 'contract', 'v1.1');
+  const draft = join(ledgerIn(j.dir), 'contract', 'v1.1');
   assert.ok(existsSync(join(draft, 'journey.yaml')) && existsSync(join(draft, 'capabilities', 'first-capability.yaml')));
   assert.ok(!existsSync(join(draft, 'release.yaml')));
-  assert.ok(!existsSync(join(j.dir, '.ledger', 'contract', 'v1.0', 'journey.yaml')));
+  assert.ok(!existsSync(join(ledgerIn(j.dir), 'contract', 'v1.0', 'journey.yaml')));
 });
 
 const SETTINGS = {
@@ -150,7 +151,7 @@ test('a settings file that is not valid JSON refuses the whole init; no settings
     const r = run(['init', '--project', dir, '--yes', '--claude', 'yes']);
     assert.equal(r.code, 1, `${broken}\n${r.out}`);
     assert.match(r.out, /nothing was written/);
-    assert.ok(!existsSync(join(dir, '.ledger')) && !existsSync(join(dir, '.claude', 'skills')), broken);
+    assert.ok(!existsSync(ledgerIn(dir)) && !existsSync(join(dir, '.claude', 'skills')), broken);
     assert.equal(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8'), broken);
   }
   const fresh = claudeDir(t);
@@ -175,7 +176,7 @@ test('a skill file of your own is kept; without .claude the question is skipped'
 test('module on and off is recorded as a decision, updates an untouched skill and keeps an edited one', (t) => {
   const dir = claudeDir(t);
   assert.equal(run(['init', '--project', dir, '--yes', '--runs', 'people', '--recheck', 'no', '--claude', 'yes']).code, 0);
-  const file = join(dir, '.ledger', 'config.yaml');
+  const file = join(ledgerIn(dir), 'config.yaml');
   writeFileSync(file, `${config(dir)}# my own comment\n`);
   const skill = join(dir, '.claude', 'skills', 'ldgr', 'SKILL.md');
   const on = run(['module', 'on', 'spend', '--budget', '12', '--project', dir]);
@@ -201,11 +202,11 @@ test('module on and off is recorded as a decision, updates an untouched skill an
 test('turning the journey on later puts placeholders in a new unreleased version', (t) => {
   const p = project(t);
   assert.match(p.ok('module', 'on', 'journey'), /fill in \.ledger\/contract\/v1\.1\//);
-  assert.ok(existsSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'journey.yaml')));
-  assert.ok(existsSync(join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml')));
+  assert.ok(existsSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'journey.yaml')));
+  assert.ok(existsSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml')));
   p.ok('module', 'off', 'journey');
   p.ok('module', 'on', 'journey');
-  assert.deepEqual(readdirSync(join(p.dir, '.ledger', 'contract')).sort(), ['v1.0', 'v1.1']);
+  assert.deepEqual(readdirSync(join(ledgerIn(p.dir), 'contract')).sort(), ['v1.0', 'v1.1']);
 });
 
 test('the guard blocks hand edits of the ledger and released contracts, and lets reading and ldgr through', (t) => {
@@ -214,16 +215,16 @@ test('the guard blocks hand edits of the ledger and released contracts, and lets
   const guard = join(dir, '.claude', 'skills', 'ldgr', 'guard.mjs');
   const verdict = (tool_name, tool_input) => spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name, tool_input, cwd: dir }), encoding: 'utf8' }).status;
   const blocked = [
-    ['Edit', { file_path: join(dir, '.ledger', 'ledger.jsonl') }], ['Write', { file_path: '.ledger/ledger.jsonl.head' }],
-    ['Write', { file_path: join(dir, '.ledger', 'contract', 'v1.0', 'rules', 'ledger.yaml') }],
+    ['Edit', { file_path: join(ledgerIn(dir), 'ledger.jsonl') }], ['Write', { file_path: '.ledger/ledger.jsonl.head' }],
+    ['Write', { file_path: join(ledgerIn(dir), 'contract', 'v1.0', 'rules', 'ledger.yaml') }],
     ['Bash', { command: 'echo x >> .ledger/ledger.jsonl' }], ['Bash', { command: 'rm -rf .ledger' }], ['Bash', { command: "sed -i 's/a/b/' .ledger/ledger.jsonl" }],
     ['Bash', { command: 'cd .ledger && truncate -s 0 ledger.jsonl' }], ['Bash', { command: 'cat x | tee .ledger/ledger.jsonl' }], ['Bash', { command: 'git checkout -- .ledger/ledger.jsonl' }],
   ];
   const allowed = [
-    ['Edit', { file_path: join(dir, 'src', 'app.js') }], ['Edit', { file_path: join(dir, '.ledger', 'config.yaml') }],
-    ['Write', { file_path: join(dir, '.ledger', 'contract', 'v1.1', 'journey.yaml') }],
+    ['Edit', { file_path: join(dir, 'src', 'app.js') }], ['Edit', { file_path: join(ledgerIn(dir), 'config.yaml') }],
+    ['Write', { file_path: join(ledgerIn(dir), 'contract', 'v1.1', 'journey.yaml') }],
     ['Bash', { command: 'ldgr note T1 "about ledger.jsonl"' }], ['Bash', { command: 'tail -3 .ledger/ledger.jsonl | wc -l' }], ['Bash', { command: 'git add .ledger && git commit -m x' }],
-    ['Bash', { command: 'cp .ledger/ledger.jsonl /tmp/copy.jsonl' }], ['Bash', { command: 'rm build.log' }], ['Read', { file_path: join(dir, '.ledger', 'ledger.jsonl') }],
+    ['Bash', { command: 'cp .ledger/ledger.jsonl /tmp/copy.jsonl' }], ['Bash', { command: 'rm build.log' }], ['Read', { file_path: join(ledgerIn(dir), 'ledger.jsonl') }],
   ];
   for (const [tool, input] of blocked) assert.equal(verdict(tool, input), 2, `${tool} ${JSON.stringify(input)}`);
   for (const [tool, input] of allowed) assert.equal(verdict(tool, input), 0, `${tool} ${JSON.stringify(input)}`);

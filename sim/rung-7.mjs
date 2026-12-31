@@ -9,6 +9,7 @@
 //   E4  the owner's key is lost                       a wrong passphrase approves nothing and says what to do; other work goes on
 //   E5  six agents at once through all of it          nothing lost, doubled or held by two; the slowest command under a second
 //   E6  a cleared agent, at the end of the week       goes on from go alone, within 700 tokens
+import { ledgerIn } from '../test/folder.mjs';
 import { spawn } from 'node:child_process';
 import { appendFileSync, cpSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,8 +18,8 @@ import { rung } from './rung.mjs';
 
 const R = rung(7, 'everything at once, on a year of work'), { DIR, put, check, look, arrive, holds, end } = R, HOUR = 36e5;
 const from = readdirSync(join(HERE, 'runs')).filter((d) => d.startsWith('rung-6-')).map((d) => join(HERE, 'runs', d, 'kept')).at(-1); if (!from) throw new Error('run rung 6 first: node sim/rung-6.mjs');
-cpSync(from, DIR, { recursive: true }); cpSync(TOOL, join(DIR, '.ledger/ldgr.mjs')); put('x.mjs', ''); put('notes.md', 'a bad week\n');
-const LEDGER = join(DIR, '.ledger/ledger.jsonl'), bytes = () => readFileSync(LEDGER, 'utf8'), EV = ['--evidence', 'test:x.mjs'];
+cpSync(from, DIR, { recursive: true }); cpSync(TOOL, join(ledgerIn(DIR), 'ldgr.mjs')); put('x.mjs', ''); put('notes.md', 'a bad week\n');
+const LEDGER = join(ledgerIn(DIR), 'ledger.jsonl'), bytes = () => readFileSync(LEDGER, 'utf8'), EV = ['--evidence', 'test:x.mjs'];
 const cli = (...a) => { const r = look(a); if (!r.ok) throw new Error(`refused: ${a.join(' ')}\n${r.out}`); return r.out; }, now = () => JSON.parse(look(['view']).stdout);
 R.clock = Math.max(0, Date.parse(linesOf(DIR).at(-1).ts) - Date.now()) + HOUR;
 cli('wave', 'W900', '--title', 'The bad week', '--goal', 'Work goes on whatever happens', '--area', 'rates', '--who', 'pam');

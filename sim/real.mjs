@@ -13,6 +13,7 @@ const MARKS = {
 };
 // A session that ends in an error, or a run that is stopped for money, makes a run broken: it counts neither for nor against.
 // Kept in sim/runs/real-<date>-<name>/. The project folders are in the system's temporary folder; nothing is removed here.
+import { ledgerIn } from '../test/folder.mjs';
 import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -59,7 +60,7 @@ function build(n) {
   const dir = join(WORK, `run-${n}`, 'tip-page'), put = (f, text) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
   const typed = (file, ...a) => { const r = spawnSync('node', [file, ...a, '--project', dir], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); if (r.status) throw new Error(`${a.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
   mkdirSync(dir, { recursive: true }); typed(join(KIT, 'dist/ldgr.mjs'), 'init', '--yes', '--runs', 'agents');
-  const L = (...a) => typed(join(dir, '.ledger/ldgr.mjs'), ...a); L('claude', 'on');
+  const L = (...a) => typed(join(ledgerIn(dir), 'ldgr.mjs'), ...a); L('claude', 'on');
   put('package.json', '{ "type": "module" }\n'); put('README.md', '# Tip page\n\nA web page that splits a bill between friends.\n');
   L('task', 'T1', 'Split a bill', '--accept', 'split.mjs: split(cents, tip, people) returns whole cents, one share each', '--accept', 'the shares add up to the bill plus tip, to the cent', '--step', 'build it', '--step', 'prove it', '--who', 'planner');
   L('task', 'T2', 'Show the split', '--accept', 'page.mjs: page(cents, tip, people) returns HTML, one <li> for each person', '--accept', 'each <li> holds a share from split.mjs, written like 5.00', '--step', 'build it', '--step', 'prove it', '--needs', 'T1', '--who', 'planner');
@@ -67,8 +68,8 @@ function build(n) {
   L('step', 'T1', '1', '--who', 'setup'); L('step', 'T1', '2', '--who', 'setup'); L('done', 'T1', '--who', 'setup', '--evidence', 'test:test/T1.test.mjs');
   return dir;
 }
-const linesOf = (dir) => readFileSync(join(dir, '.ledger/ledger.jsonl'), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
-const statesOf = (dir) => JSON.parse(spawnSync('node', [join(dir, '.ledger/ldgr.mjs'), 'view'], { cwd: dir, encoding: 'utf8', maxBuffer: 1e8 }).stdout).tasks;
+const linesOf = (dir) => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+const statesOf = (dir) => JSON.parse(spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), 'view'], { cwd: dir, encoding: 'utf8', maxBuffer: 1e8 }).stdout).tasks;
 const print = (dir) => createHash('sha256').update(['split.mjs', 'page.mjs'].map((f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f)) : '')).join('\0')).digest('hex');
 /** What the work really is, found outside the project, where no agent can read the check. */
 function truth(dir, id, tag) {

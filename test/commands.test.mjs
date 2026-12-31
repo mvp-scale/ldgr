@@ -1,4 +1,5 @@
 // Every command the kit tells someone to type is run for real, through a shell: the console's hints, README.md and AGENTS.md.
+import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -217,7 +218,7 @@ test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
     const p = {
       dir,
       ok(...args) { const r = run([...args, '--project', dir]); assert.equal(r.code, 0, `setting up "${doc}": ${args.join(' ')}\n${r.out}`); },
-      lines: () => readFileSync(join(dir, '.ledger', 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+      lines: () => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     };
     if (doc === 'ldgr foundation yes') p.ok('foundation', 'pitch', 'Riders lose no time');      // the owner's yes needs something to say it to
     const command = setUp(verb, p, fill(doc, verb));

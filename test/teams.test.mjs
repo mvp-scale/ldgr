@@ -1,5 +1,6 @@
 // Workflows and teams. A workflow files its tasks in a fixed order held by --needs, which is a refusal, so nothing skips a step. A start
 // may name a team: it is kept with the contract version in force, and a team that is not there is refused by name, on new lines only.
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ function ready(t) {
 /** The next version, changed and released. */
 function next(p, version, change) {
   p.ok('draft');
-  change((name, text) => { const path = join(p.dir, '.ledger', 'contract', version, 'patterns', name); mkdirSync(dirname(path), { recursive: true }); if (text === null) rmSync(path); else writeFileSync(path, text); });
+  change((name, text) => { const path = join(ledgerIn(p.dir), 'contract', version, 'patterns', name); mkdirSync(dirname(path), { recursive: true }); if (text === null) rmSync(path); else writeFileSync(path, text); });
   p.owner('release', version, '--by', 'owner');
 }
 const tasks = (p) => p.lines().filter((l) => l.kind === 'task');

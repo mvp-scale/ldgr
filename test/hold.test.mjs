@@ -1,6 +1,7 @@
 // One holder: work in hand is its holder's until it frees. An agent known to be running is never taken over; one known to have ended, or
 // one that handed the work off, frees it at once; after a note, the silence limit of quiet does; with nothing to tell, 30 quiet
 // minutes do; the owner's exception always does. No test waits: the child's clock is moved on instead (clock.mjs).
+import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -108,7 +109,7 @@ test('a note with work written after it, or on other work, leaves the thirty min
 test('how long silence takes is the number the contract holds, after a note and without one', (t) => {
   const p = held(t);
   p.ok('draft');
-  const rules = join(p.dir, '.ledger', 'contract', 'v1.1', 'rules', 'ledger.yaml');
+  const rules = join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml');
   writeFileSync(rules, `${readFileSync(rules, 'utf8').replace('free_minutes: 30', 'free_minutes: 12')}\nreports:\n  silent_minutes: 5\n`);
   p.owner('release', 'v1.1', '--by', 'owner');
   refused(p.later(8, 'start', 'T1', '--who', 'ben'), /it frees in [34] min/);
