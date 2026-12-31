@@ -3,21 +3,50 @@
 // Exit 2 blocks the call and shows the reason. It stops accidents, not a determined writer: code run by an interpreter is not read.
 // The hash chain, head pin and release records are what detect tampering.
 //
-// Protected: a .ledger/ folder and everything in it. Writable by hand: config.yaml and contract versions not yet released (but
-// neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+// Protected: a .ledger/ folder and everything in it, and the same of a .ldgr/ that holds a ledger, itself or one folder down (.ldgr/v0/). The
+// home, a .ldgr/ with only the program, is not. Writable by hand: config.yaml and contract versions not yet released (but neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 // ---------- which paths ----------
 
+const LEDGER_FILES = ['ledger.jsonl', 'ledger.jsonl.head', 'config.yaml'];
+/** A folder that holds a ledger: its own files, the ones a ledger keeps. */
+const holds = (dir) => LEDGER_FILES.some((f) => existsSync(join(dir, f)));
+/** A .ldgr/ folder that holds a ledger, itself or in a folder inside it (.ldgr/v0/). The home (~/.ldgr/) holds only programs. */
+const dotLdgrHolds = (dir) => {
+  if (holds(dir)) return true;
+  try { return readdirSync(dir, { withFileTypes: true }).some((e) => e.isDirectory() && holds(join(dir, e.name))); } catch { return false; }
+};
+/** Removing or moving a folder that holds a ledger takes the ledger with it. */
+const holdsInside = (path) => existsSync(join(path, '.ledger')) || dotLdgrHolds(join(path, '.ldgr')) || (basename(path) === '.ldgr' && dotLdgrHolds(path));
+
+const isDir = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const inside = (path) => { try { return readdirSync(path); } catch { return []; } };
+/** Whether a copy that comes to stand at `at` replaces a ledger. A .ldgr/ that keeps its ledger one folder down is looked into. */
+function landsOn(from, at) {
+  if (isProtected(at, false)) return true;
+  return basename(at) === '.ldgr' && dotLdgrHolds(at) && (!isDir(from) || inside(from).some((name) => landsOn(join(from, name), join(at, name))));
+}
+/** Whether copying `from` to `to` replaces a ledger; `whole` copies what is in the folder, and not the folder itself. */
+const replaces = (from, to, whole) => (whole ? ['.ledger', '.ldgr', ...inside(from)].some((name) => (inside(from).includes(name) || !isDir(from)) && landsOn(join(from, name), join(to, name))) : landsOn(from, isDir(to) ? join(to, basename(from)) : to));
+
 function judge(path, destructive) {
   const parts = path.replaceAll('\\', '/').split('/');
-  const at = parts.lastIndexOf('.ledger');
-  // Removing or moving a folder that holds a ledger takes the ledger with it.
-  if (at < 0) return destructive && existsSync(join(path, '.ledger'));
-  const rest = parts.slice(at + 1).filter(Boolean);
-  if (rest[0] === 'contract' && /^v\d+\.\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(parts.slice(0, at + 3).join('/'), 'release.yaml'));
+  // The ledger's folder is the last .ledger, or the last .ldgr that holds a ledger (itself, or the folder under it that does).
+  let holder = -1;
+  for (let i = parts.length - 1; i >= 0 && holder < 0; i--) {
+    if (parts[i] === '.ledger') holder = i;
+    else if (parts[i] === '.ldgr') {
+      if (holds(parts.slice(0, i + 1).join('/'))) holder = i;
+      else if (i + 1 < parts.length && holds(parts.slice(0, i + 2).join('/'))) holder = i + 1;
+    }
+  }
+  if (holder < 0) return destructive && holdsInside(path);
+  const folder = parts.slice(0, holder + 1).join('/');
+  const rest = parts.slice(holder + 1).filter(Boolean);
+  if (rest[0] === 'contract' && /^v\d+\.\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(folder, 'contract', rest[1], 'release.yaml'));
   if (rest.length === 1 && rest[0] === 'config.yaml') return destructive;
   return true;
 }
@@ -189,7 +218,7 @@ const target = (args) => {
   return t >= 0 ? args[t + 1] : eq ? eq.slice(eq.indexOf('=') + 1) : plain(args).at(-1);
 };
 
-const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (existsSync(join(d, '.ledger'))) return true; if (d === dirname(d)) return false; } };
+const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (holdsInside(d)) return true; if (d === dirname(d)) return false; } };
 
 /** 'restore' for a git command that would roll the ledger back, true for one that would write it, else false. */
 function git(args, cwd) {
@@ -249,10 +278,17 @@ function writes(script, cwd, depth = 0) {
     else if (name === 'mv') bad = change(plain(args).slice(0, -1), true) || change([target(args)]);
     else if (['cp', 'install', 'rsync', 'scp', 'ln'].includes(name)) {
       const to = target(args);
-      // Copying a .ledger folder onto a project that has one replaces its ledger.
-      bad = change([to], args.includes('--delete')) || (to !== undefined && plain(args).some((a) => basename(a) === '.ledger' && a !== to && existsSync(join(resolve(dir, to), '.ledger'))));
+      // What is copied is judged by where it lands: on a ledger's folder it replaces the ledger.
+      const from = plain(args).filter((a) => a !== to), whole = name === 'rsync' ? /\/\.?$/ : /\/\.$/;
+      // -T and its long form copy the folder itself onto the other, as a trailing /. does; rsync has several ways to delete what it does not find.
+      const onto = name === 'cp' && (args.includes('--no-target-directory') || args.some((a) => /^-[A-Za-z]*T/.test(a)));
+      bad = change([to], args.some((a) => /^--del(ete(-[a-z]+)?)?$/.test(a))) || (to !== undefined && paths(to, dir).some((t) => from.some((a) => paths(a, dir).some((p) => (onto ? landsOn(p, t) : replaces(p, t, whole.test(a)))))));
     } else if (name === 'tee' || name === 'truncate') bad = change(plain(args));
-    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') bad = change(plain(args).slice(1));
+    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') {
+      // Through a whole folder it reaches a ledger one folder down; the project's own folder is let through, as it always was.
+      const whole = has(args, 'R', '--recursive') ? plain(args).slice(1).flatMap((a) => paths(a, dir)) : [];
+      bad = change(plain(args).slice(1)) || whole.some((p) => basename(p) === '.ldgr' && dotLdgrHolds(p));
+    }
     else if (name === 'dd') bad = change(args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)));
     else if (name === 'sed' || name === 'perl') {
       if (has(args, 'i', '--in-place')) {
@@ -263,9 +299,11 @@ function writes(script, cwd, depth = 0) {
     else if (name === 'find' && (args.includes('-delete') || args.some((a, i) => /^-(exec|ok)/.test(a) && /^(rm|mv|truncate|shred)$/.test(basename(args[i + 1] ?? ''))))) {
       const first = args.findIndex((a) => a.startsWith('-') || a === '!' || a === '(');
       const from = args.slice(0, first < 0 ? args.length : first);
-      const inside = from.filter((a) => resolve(dir, a).split('/').includes('.ledger'));
-      const named = args.some((a) => /ledger/.test(a)) && !args.includes('-prune');
-      bad = change(inside, true) || (named && from.some((a) => ledgerAbove(resolve(dir, a))));
+      // Start folders as a shell would give them: ~, braces and globs.
+      const starts = from.flatMap((a) => paths(a, dir));
+      const inside = starts.filter((p) => isProtected(p, true) && p.split('/').some((x) => x === '.ledger' || x === '.ldgr'));
+      const named = args.slice(from.length).some((a) => /ledger|\.ldgr|\*ldgr\b/.test(a)) && !args.includes('-prune');
+      bad = change(inside, true) || (named && starts.some((p) => ledgerAbove(p)));
     } else if (name === 'git') {
       const kind = git(args, dir);
       if (kind === 'restore') return 'restoring from git would roll the ledger back. If that is what is wanted, a person runs it in their own terminal';
@@ -303,7 +341,7 @@ const ask = (why) => { console.log(JSON.stringify({ hookSpecificOutput: { hookEv
 
 const deny = (why) => {
   console.error(`ldgr guard: ${why}. Write through ldgr (ldgr help); a released contract changes only as a new version (ldgr draft). `
-    + 'Restoring .ledger/ from version control is for a person to run, not an agent.');
+    + 'Restoring the ledger from version control is for a person to run, not an agent.');
   process.exit(2);
 };
 

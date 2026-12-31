@@ -2,10 +2,10 @@
 // stdin. It blocks what would change the ledger or a released contract, and lets everything else through.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { run, tmp } from './helpers.mjs';
+import { KIT, run, tmp } from './helpers.mjs';
 
 function guarded(t) {
   const dir = join(tmp(t), 'proj');
@@ -118,4 +118,90 @@ test('the guard has a person confirm what changes the rules, and nothing else', 
     assert.equal(r.code, 0, c); assert.equal(r.says?.permissionDecision, 'ask', c); assert.equal(r.says.hookEventName, 'PreToolUse');
   }
   for (const c of ['ldgr go --who ana', 'ldgr done T1 --who ana --evidence test:x', 'ldgr decision "Blue" --area ui --evidence file:n', 'ldgr decision "x" --pick Postgres --area database --from T1', 'ldgr module', 'ldgr note T1 "budget 90 is tight"', 'ldgr note T1 "then: ldgr decision x --lock on"', 'npm test']) assert.equal((await ask(c)).says, null, c);
+});
+
+// A ledger in .ldgr/ (the new name), or one deeper in it at .ldgr/v0/: guarded as one in .ledger/ is, and a home or a cards folder beside it is not.
+const NEW_LAYOUTS = [
+  ['.ldgr', (dir) => renameSync(join(dir, '.ledger'), join(dir, '.ldgr'))],
+  ['.ldgr/v0', (dir) => { mkdirSync(join(dir, '.ldgr')); renameSync(join(dir, '.ledger'), join(dir, '.ldgr', 'v0')); }],
+];
+const NEW_BLOCKED = (L) => [
+  `echo x >> ${L}/ledger.jsonl`, `echo x > ${L}/ledger.jsonl.head`, `tee ${L}/ledger.jsonl`, `sed -i 's/a/b/' ${L}/ledger.jsonl`, `truncate -s 0 ${L}/ledger.jsonl`,
+  `cd ${L} && truncate -s 0 ledger.jsonl`, `echo x > ${L}/contract/v1.0/rules/ledger.yaml`, `git checkout -- ${L}/ledger.jsonl`,
+  'rm -rf .ldgr', 'rm -rf .ldgr/', 'mv .ldgr old', 'rm -rf .', 'find . -name "ledger*" -delete',
+];
+const NEW_ALLOWED = (L) => [
+  `tail -3 ${L}/ledger.jsonl`, `cp ${L}/ledger.jsonl /tmp/x`, `echo x > ${L}/config.yaml`, `rm -rf ${L}/contract/v1.1`, 'git add .ldgr && git commit -m x',
+  'rm ~/.ldgr/ldgr.before.mjs', 'mv ~/.ldgr/ldgr.before.mjs ~/.ldgr/ldgr.mjs', 'rm -rf node_modules', ...(L === '.ldgr/v0' ? ['echo x > .ldgr/cards/x.md'] : []),
+];
+
+for (const [L, layout] of NEW_LAYOUTS) {
+  test(`a ledger in ${L}/ is guarded as one in .ledger/, and what sits beside it is not`, async (t) => {
+    const { dir, call } = guarded(t);
+    layout(dir);
+    await each(NEW_BLOCKED(L), async (command) => {
+      const r = await call('Bash', { command });
+      assert.equal(r.code, 2, `should block: ${command}`);
+    });
+    await each(NEW_ALLOWED(L), async (command) => {
+      const r = await call('Bash', { command });
+      assert.equal(r.code, 0, `should allow: ${command}\n${r.out}`);
+    });
+    const edits = [[`${L}/ledger.jsonl`, 2], [`${L}/ledger.jsonl.head`, 2], [`${L}/contract/v1.0/rules/ledger.yaml`, 2], [`${L}/config.yaml`, 0],
+      [`${L}/contract/v1.1/journey.yaml`, 0], ...(L === '.ldgr/v0' ? [['.ldgr/cards/x.md', 0]] : [])];
+    await each(edits, async ([path, want]) => assert.equal((await call('Edit', { file_path: join(dir, path) })).code, want, path));
+  });
+}
+
+test('claude on brings an unedited guard from just before this one up to date, and keeps an edited one', (t) => {
+  const { dir } = guarded(t);
+  const guard = join(dir, '.claude', 'skills', 'ldgr', 'guard.mjs');
+  const current = readFileSync(guard, 'utf8');
+  writeFileSync(guard, readFileSync(join(KIT, 'test', 'previous-guard.txt')));
+  const up = run(['claude', 'on', '--project', dir]);
+  assert.equal(up.code, 0, up.out);
+  assert.match(up.out, /updated \.claude\/skills\/ldgr\/guard\.mjs/);
+  assert.equal(readFileSync(guard, 'utf8'), current);
+  writeFileSync(guard, 'my own guard\n');
+  assert.match(run(['claude', 'on', '--project', dir]).out, /kept your \.claude\/skills\/ldgr\/guard\.mjs/);
+  assert.equal(readFileSync(guard, 'utf8'), 'my own guard\n');
+});
+
+test('copies over, and find through ~ or globs, are stopped for a ledger in .ledger/, .ldgr/ or .ldgr/v0/ alike', (t) => {
+  const { dir, call } = guarded(t);
+  const home = tmp(t);
+  for (const L of ['.ledger', '.ldgr', '.ldgr/v0']) {
+    const T = L.split('/')[0];
+    const proj = join(home, 'proj');
+    for (const root of [proj, join(home, 'backup')]) for (const f of ['ledger.jsonl', 'config.yaml']) { mkdirSync(join(root, L), { recursive: true }); writeFileSync(join(root, L, f), 'x\n'); }
+    const cases = [`cp -r ../backup/${T} .`, `cp -a ~/backup/${T} ${proj}/`, `rsync -a ../backup/${T} .`, `cp -r ../backup/${T}/. ${T}/`,
+      `find ~/proj/${T} -type f -delete`, `find ${T}/* -type f -delete`, `cp -r ../backup/${L} ${T}/`];
+    for (const command of cases) assert.equal(spawnSync(process.execPath, [join(dir, '.claude', 'skills', 'ldgr', 'guard.mjs')], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: proj }), encoding: 'utf8', env: { ...process.env, HOME: home } }).status, 2, `should block (${L}): ${command}`);
+    for (const command of [`cp -r ${T} ${join(home, 'out')}`, ...(L === '.ldgr/v0' ? [`find .ldgr/cards -name "*.md" -delete`] : []), `find . -name "*.log" -delete`])
+      assert.equal(spawnSync(process.execPath, [join(dir, '.claude', 'skills', 'ldgr', 'guard.mjs')], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: proj }), encoding: 'utf8', env: { ...process.env, HOME: home } }).status, 0, `should allow (${L}): ${command}`);
+    rmSync(proj, { recursive: true, force: true }); rmSync(join(home, 'backup'), { recursive: true, force: true });
+  }
+});
+
+test('every answer above is the same for a ledger in .ldgr/ and in .ldgr/v0/', async (t) => {
+  for (const L of ['.ldgr', '.ldgr/v0']) {
+    const { dir, call } = guarded(t);
+    symlinkSync(join(dir, L, 'ledger.jsonl'), join(dir, 'alias.jsonl'));
+    if (L !== '.ldgr') mkdirSync(join(dir, '.ldgr'));
+    renameSync(join(dir, '.ledger'), join(dir, L));
+    const as = (c) => c.replaceAll('.led*', '.ld*').replaceAll('.ledger', L);
+    await each([...BLOCKED, ...RESTORES], async (c) => assert.equal((await call('Bash', { command: as(c) })).code, 2, `${L}, should block: ${as(c)}`));
+    rmSync(join(dir, 'alias.jsonl'));      // a link into the ledger is the ledger, and `rm ./*` would take it
+    await each(ALLOWED, async (c) => assert.equal((await call('Bash', { command: as(c) })).code, 0, `${L}, should allow: ${as(c)}`));
+  }
+});
+
+test('ordinary copies are let through, and what lands on a ledger is not, wherever the copy comes from', async (t) => {
+  for (const L of ['.ledger', '.ldgr/v0']) {
+    const { dir, call } = guarded(t), up = join(dir, '..'), T = L.split('/')[0];
+    if (L !== '.ledger') { mkdirSync(join(dir, '.ldgr', 'cards'), { recursive: true }); renameSync(join(dir, '.ledger'), join(dir, L)); }
+    mkdirSync(join(up, 'site')); writeFileSync(join(up, 'site', 'config.yaml'), ''); mkdirSync(join(up, 'backup', L), { recursive: true }); writeFileSync(join(up, 'backup', L, 'ledger.jsonl'), '');
+    for (const c of ['cp -r ../site .', 'rsync -a ../site/ ./', 'ln -s ../site .', 'cp -r ../backup ../elsewhere', 'chmod -R u+w src', 'chmod -R u+w .', 'sudo chown -R me:me .', 'rsync -a --delay-updates ../site/ ./', 'find . -name "ldgr*.log" -delete', 'rsync -a --delete ../site/ src/', `cp -r ${T} ../out`, ...(L === '.ledger' ? [] : ['cp ../site/config.yaml .ldgr/cards/', 'find .ldgr/cards -name "*.md" -delete'])]) assert.equal((await call('Bash', { command: c })).code, 0, `${L}: ${c}`);
+    for (const c of ['cp -r ../backup/. .', 'rsync -a ../backup/ .', `cp -r ../backup/${T}/* ${T}/`, `find . -name ${T} -exec rm -rf {} +`, `find . -path './${T}/*' -type f -delete`, `chmod -R a-w ${T}`, `sudo chown -R nobody ${T}`, `cp -rT ../backup/${T} ${T}`, ...['--delete', '--delete-after', '--delete-excluded', '--del'].map((x) => `rsync -a ${x} ../site/ ${T}/`), `find . -path '*${T.slice(1)}/*' -type f -delete`]) assert.equal((await call('Bash', { command: c })).code, 2, `${L}: ${c}`);
+  }
 });

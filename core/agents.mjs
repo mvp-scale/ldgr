@@ -15,7 +15,7 @@ export const GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 export const GUARD_MATCHER = 'Bash|Edit|Write|MultiEdit|NotebookEdit';
 export const sha = (text) => createHash('sha256').update(text).digest('hex');
 /** Files an earlier kit wrote without recording them: unchanged, they are the kit's to bring up to date. */
-const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be'] };
+const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad'] };
 export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
