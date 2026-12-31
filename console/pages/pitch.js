@@ -11,7 +11,9 @@ const source = (r) => `<div class="small">${E(`${str(r.id)}, by ${str(r.who)}`)}
 export const proposed = (p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', `${body(p.proposal)}${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>${E(YES)}</code></div>`) : '');
 /** What the owner once signed and has since replaced. */
 export const earlier = (p, ui, body) => (arr(p?.earlier).length ? fold(ui, `was.${p.id}`, 'Earlier', plural(p.earlier.length, 'version'), arr(p.earlier).toReversed().map((r) => `${body(r)}${source(r)}`).join(''), false) : '');
-export const notYet = (question, how = '') => card('', `<div class="empty">Not defined yet. ${E(question)}${how}</div>`);
+const EMPTY = { later: 'Not needed yet.', open: 'Missing.' };
+/** `p` says whether the work needs it by now; without the foundation nobody can tell. */
+export const notYet = (question, how = '', p = null) => card('', `<div class="empty">${EMPTY[p?.state] ?? 'Not defined yet.'} ${E(question)}${how}</div>`);
 
 const statement = (r) => `<div class="statement">${E(r.text)}</div>`;
 /** `held` is what the released contract already says, if anything; `ask` stands where nobody has said it. */
@@ -23,7 +25,7 @@ function one(S, ui, id, held, ask) {
 
 export function pitch(S, ui) {
   const n = obj(S.north_star), how = on(S, 'foundation') ? ` ${cmd(HINT.foundation)}` : ` Open a version with ${cmd(HINT.draft)} say it in its north-star.yaml, then ${cmd(HINT.release)}`;
-  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', `${n.statement ? `<div class="statement">${E(n.statement)}</div>` : ''}${n.positioning ? `<div class="small">${E(n.positioning)}</div>` : ''}`) : '', notYet('Why does this project exist?', how));
+  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', `${n.statement ? `<div class="statement">${E(n.statement)}</div>` : ''}${n.positioning ? `<div class="small">${E(n.positioning)}</div>` : ''}`) : '', notYet('Why does this project exist?', how, partOf(S, 'pitch')));
 }
 
-export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? ` ${cmd(HINT.foundation)}` : ''));
+export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? ` ${cmd(HINT.foundation)}` : '', partOf(S, 'domain')));

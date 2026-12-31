@@ -12,7 +12,7 @@ const verbs = (s) => [...s.matchAll(/ldgr ([a-z]+)/g)].map((m) => m[1]);
 
 test('go prints the moves for each state the work is in, then the two that always fit', (t) => {
   const p = project(t);
-  assert.deepEqual(verbs(go(p)), ['foundation', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['goal', 'task', 'lesson']);
   p.task();
   assert.deepEqual(verbs(go(p)), ['brief']);
   p.ok('start', 'T1', '--who', 'ana');
@@ -31,7 +31,7 @@ test('go prints the moves for each state the work is in, then the two that alway
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');
   assert.deepEqual(verbs(go(p)), ['brief']);
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b');
-  assert.deepEqual(verbs(go(p)), ['foundation', 'goal', 'task', 'task', 'lesson']);
+  assert.deepEqual(verbs(go(p)), ['goal', 'task', 'task', 'lesson']);
 });
 
 test('go stays short: one task for each state, however many there are', (t) => {

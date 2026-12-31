@@ -8930,7 +8930,7 @@ function people(S, ui) {
 const drawn = (r) => \`\${r.people ? \`<div class="small">Who goes through it: <b>\${E(r.people)}</b></div>\` : ''}<div class="stages">\${arr(r.phases).map((p, i) => \`<section class="card stage"><h3>Phase \${i + 1}</h3><h4>\${E(p.name)}</h4>\${arr(p.areas).map((a) => \`<div class="cap"><span class="cn">\${E(a)}</span></div>\`).join('')}</section>\`).join('')}</div>\`;
 function ours(S, ui) {
   const p = partOf(S, 'journey');
-  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', \` \${cmd(HINT.foundation)}\`);
+  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', \` \${cmd(HINT.foundation)}\`, p);
   return \`<div class="stack">\${p.row ? drawn(p.row) : ''}\${proposed(p, drawn)}\${earlier(p, ui, drawn)}</div>\`;
 }
 
@@ -9146,7 +9146,9 @@ const source = (r) => \`<div class="small">\${E(\`\${str(r.id)}, by \${str(r.who
 export const proposed = (p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', \`\${body(p.proposal)}\${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>\${E(YES)}</code></div>\`) : '');
 /** What the owner once signed and has since replaced. */
 export const earlier = (p, ui, body) => (arr(p?.earlier).length ? fold(ui, \`was.\${p.id}\`, 'Earlier', plural(p.earlier.length, 'version'), arr(p.earlier).toReversed().map((r) => \`\${body(r)}\${source(r)}\`).join(''), false) : '');
-export const notYet = (question, how = '') => card('', \`<div class="empty">Not defined yet. \${E(question)}\${how}</div>\`);
+const EMPTY = { later: 'Not needed yet.', open: 'Missing.' };
+/** \`p\` says whether the work needs it by now; without the foundation nobody can tell. */
+export const notYet = (question, how = '', p = null) => card('', \`<div class="empty">\${EMPTY[p?.state] ?? 'Not defined yet.'} \${E(question)}\${how}</div>\`);
 
 const statement = (r) => \`<div class="statement">\${E(r.text)}</div>\`;
 /** \`held\` is what the released contract already says, if anything; \`ask\` stands where nobody has said it. */
@@ -9158,10 +9160,10 @@ function one(S, ui, id, held, ask) {
 
 export function pitch(S, ui) {
   const n = obj(S.north_star), how = on(S, 'foundation') ? \` \${cmd(HINT.foundation)}\` : \` Open a version with \${cmd(HINT.draft)} say it in its north-star.yaml, then \${cmd(HINT.release)}\`;
-  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`) : '', notYet('Why does this project exist?', how));
+  return one(S, ui, 'pitch', n.statement || n.positioning ? card('', \`\${n.statement ? \`<div class="statement">\${E(n.statement)}</div>\` : ''}\${n.positioning ? \`<div class="small">\${E(n.positioning)}</div>\` : ''}\`) : '', notYet('Why does this project exist?', how, partOf(S, 'pitch')));
 }
 
-export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? \` \${cmd(HINT.foundation)}\` : ''));
+export const domain = (S, ui) => one(S, ui, 'domain', '', notYet('What world is this project in?', on(S, 'foundation') ? \` \${cmd(HINT.foundation)}\` : '', partOf(S, 'domain')));
 `,
   "pages/rules.js": `import { E, arr, obj, num, plural, day, ago, stamp, std, locked, controls, card, labelled, badge, taskLink, decisionLink, evidenceLink, notSigned, shq, NOT_PROTECTED, HINT, cmd, typed, on } from '../lib.js';
 import { approach } from './standards.js';
@@ -10279,402 +10281,6 @@ function missingProof(root, evidence2) {
 
 // modules/foundation.mjs
 import { readdirSync as readdirSync2 } from "node:fs";
-var PHASE_COUNT = [5, 7];
-var AREA_COUNT = [2, 4];
-var PHASE_LENGTH = 24;
-var listed2 = (all2) => all2.length < 2 ? all2.join("") : `${all2.slice(0, -1).join(", ")} and ${all2.at(-1)}`;
-var FIVE = [
-  { id: "pitch", title: "Pitch", ask: "Why does this project exist?", type: 'ldgr foundation pitch "who it serves, and what they get back" --who <you>' },
-  { id: "domain", title: "Domain", ask: "What world is this project in?", type: 'ldgr foundation domain "such as: health, everyday money, games" --who <you>' },
-  { id: "journey", title: "Journey", ask: "What does the customer go through, from first step to last?", type: `ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" ... --for "who goes through it" --who <you>
-  all ${PHASE_COUNT.join(" to ")} phases in one command, each with ${AREA_COUNT.join(" to ")} areas` },
-  { id: "goals", title: "Goals", ask: "How will you know it works?", type: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"', from: goals },
-  { id: "stack", title: "Stack", ask: "What is it built on?", type: 'ldgr decision "why" --pick <tool> --area database --evidence file:<notes>', from: stack }
-];
-var OWN = FIVE.filter((x) => !x.from).map((x) => x.id);
-var goalsHeld = (st) => st.mod.standards.goals.filter((g) => !g.superseded && !g.proposed);
-var goalsWaiting = (st) => goalsHeld(st).filter((g) => !st.mod.foundation.goals[g.id]);
-function goals(st) {
-  const held = goalsHeld(st), waits2 = goalsWaiting(st), some3 = (list3, say2) => `${list3.slice(0, 2).map(say2).join("; ")}${list3.length > 2 ? `; and ${list3.length - 2} more` : ""}`;
-  return !held.length ? { state: "open" } : waits2.length ? { state: "proposed", text: some3(waits2, (g) => `${g.text} (${g.id})`) } : { state: "yours", text: some3(held, (g) => g.text) };
-}
-function stack(st) {
-  const picks = st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed), waits2 = picks.filter((d) => d.pick !== "none" && !d.approved);
-  const said2 = (list3) => listed2(list3.map((d) => d.pick === "none" ? `no tool for ${d.areas[0]}` : `${d.pick} for ${d.areas[0]}`));
-  return !picks.length ? { state: "open" } : waits2.length ? { state: "proposed", text: said2(waits2) } : { state: "yours", text: said2(picks) };
-}
-function released(st, id) {
-  const c = st.contract, text2 = !c ? "" : id === "pitch" ? String(c.northStar?.statement ?? "") : id === "journey" ? (c.journey?.stages ?? []).map((s) => s.name).join(", ") : "";
-  return text2 ? `${text2} (contract ${c.version})` : "";
-}
-var phase = (typed4) => {
-  const [name, areas2 = ""] = String(typed4).split(/:(.*)/s);
-  return { name: name.trim(), areas: areas2.split(",").map((a) => a.trim()).filter(Boolean) };
-};
-function wrongJourney(typed4) {
-  const phases = (Array.isArray(typed4) ? typed4 : []).map(phase), seen = /* @__PURE__ */ new Map();
-  if (phases.length < PHASE_COUNT[0] || phases.length > PHASE_COUNT[1]) return [`a journey has ${PHASE_COUNT.join(" to ")} phases, not ${phases.length}`, 'give each with --phase "Find: search, compare", first to last'];
-  for (const { name, areas: areas2 } of phases) {
-    if (!name || name.length > PHASE_LENGTH) return [`"${name}" is not a phase's name`, "one or two simple words"];
-    if (areas2.length < AREA_COUNT[0] || areas2.length > AREA_COUNT[1]) return [`${name} has ${areas2.length} area${areas2.length === 1 ? "" : "s"}`, `give it ${AREA_COUNT.join(" to ")} areas: --phase "${name}: one, two"`];
-    for (const a of areas2.map((x) => x.toLowerCase())) {
-      if (seen.has(a)) return [`${a} is in ${seen.get(a)} and in ${name}`, "an area is in one phase only"];
-      seen.set(a, name);
-    }
-  }
-  return null;
-}
-var rowsOf = (st, id) => st.mod.foundation.rows.filter((r) => r.part === id);
-var titles = (rows) => [...new Set(rows.map((r) => titled(r.part)))];
-var titled = (id) => FIVE.find((x) => x.id === id).title;
-var waiting = (st) => [...waitingHere(st), ...st.on.some((m) => m.id === "standards") ? goalsWaiting(st).map((g) => ({ id: g.id, part: "goals", text: g.text })) : []];
-var waitingHere = (st) => OWN.flatMap((id) => rowsOf(st, id).filter((r) => !r.signed && !r.replaced).slice(-1));
-function standing2(st, five) {
-  const base = { id: five.id, title: five.title, ask: five.ask, type: five.type };
-  if (five.from) return { ...base, text: "", ...five.from(st), row: null, proposal: null, earlier: [] };
-  const rows = rowsOf(st, five.id), row = rows.findLast((r) => r.signed && !r.replaced) ?? null, proposal2 = rows.findLast((r) => !r.signed && !r.replaced) ?? null;
-  const held = row ? "" : released(st, five.id);
-  return { ...base, state: row || held ? "yours" : proposal2 ? "proposed" : "open", text: held || ((row ?? proposal2)?.text ?? ""), row, proposal: proposal2, earlier: rows.filter((r) => r.signed && r.replaced) };
-}
-var standings = (st) => FIVE.filter((x) => !x.from || st.on.some((m) => m.id === "standards")).map((x) => standing2(st, x));
-var settled2 = (all2) => `${all2.filter((x) => x.state === "yours").length} of ${all2.length} settled`;
-var rowOf = (l) => ({
-  id: l.row,
-  part: l.part,
-  text: l.text,
-  phases: (l.phases ?? []).map(phase),
-  people: l.people ?? "",
-  who: l.who,
-  ts: l.ts,
-  why: l.why ?? "",
-  seen: (l.evidence ?? []).map((e) => e.type === "file" ? e.ref : `${e.type}:${e.ref}`),
-  signed: null,
-  replaced: null
-});
-var source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(", ")}` : "", r.why ? `because ${r.why}` : ""].filter(Boolean).join(", ")})`;
-function said(x) {
-  const lead = `  ${x.title.padEnd(9)}`;
-  if (x.state === "open") return [`${lead}not defined yet`];
-  if (!x.row && !x.proposal) return [`${lead}${x.state === "proposed" ? "proposed: " : OWN.includes(x.id) || x.id === "goals" ? "yours: " : ""}${x.text}`];
-  if (!x.row && x.state === "proposed") return [`${lead}proposed: ${x.text} ${source(x.proposal)}`];
-  return [`${lead}yours: ${x.text}`, ...x.proposal ? [`${" ".repeat(11)}proposed instead: ${x.proposal.text} ${source(x.proposal)}`] : []];
-}
-var journeyOf = (st) => rowsOf(st, "journey").findLast((r) => r.signed && !r.replaced) ?? null;
-var sameWord = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-function placeOf(phases, word) {
-  for (const p of phases) {
-    if (sameWord(p.name, word)) return { phase: p.name, area: null };
-    const area2 = p.areas.find((a) => sameWord(a, word));
-    if (area2) return { phase: p.name, area: area2 };
-  }
-  return null;
-}
-var placed = (st, id) => {
-  const j = journeyOf(st), word = st.mod.foundation.at[id];
-  return j && word ? placeOf(j.phases, word) : null;
-};
-var isOpen = (t) => !["passed", "dropped"].includes(t.status);
-function touched(st, l) {
-  const { at } = st.mod.foundation, open2 = Object.values(st.tasks).filter(isOpen);
-  if (l.part === "journey") return open2.filter((t) => at[t.id] && !placeOf(l.phases.map(phase), at[t.id])).map((t) => `${t.id} (in ${at[t.id]}, which is gone)`);
-  return [...goalsHeld(st).map((g) => g.id), ...open2.map((t) => t.id)];
-}
-function pages(st) {
-  if (!st.root || Object.keys(st.tasks).length) return [];
-  try {
-    return readdirSync2(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3);
-  } catch {
-    return [];
-  }
-}
-var JOINING = ["", "What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.", 'What is half done: file it as a task, with --why "where it stands".'];
-function screen(st) {
-  const all2 = standings(st), next = all2.find((x) => x.state === "open"), waits2 = waiting(st), here2 = pages(st);
-  const { looked } = st.mod.foundation;
-  return [
-    `Foundation: ${settled2(all2)}`,
-    ...all2.flatMap(said),
-    ...looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ""}: still true`] : [],
-    ...all2.every((x) => x.state === "open") ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", `  then propose what you saw, each with where: --evidence file:${here2[0] ?? "README.md"}`] : [],
-    ...here2.length ? JOINING : [],
-    ...next ? ["", `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : [],
-    ...waits2.length ? ["", `The owner says yes to ${listed2(titles(waits2))}, in their own terminal: ${RUN} foundation yes`] : []
-  ].join("\n");
-}
-var refuse = (why2, fix) => {
-  console.log(`refused: ${why2}
-  fix: ${fix}`);
-  return 1;
-};
-function typed({ args, flag, who, evidence: evidence2 }, st) {
-  const [part2, ...words3] = args;
-  if (part2 === "yes") return { kind: "foundation", who, yes: waiting(st).map((r) => r.id), text: `yes to ${listed2(titles(waiting(st)))}` };
-  if (part2 === "still") return { kind: "foundation", who, still: true, text: "looked at again: still true" };
-  const phases = flag("--phase"), who_for = flag.one("--for");
-  const text2 = part2 === "journey" ? `${who_for ? `${who_for}: ` : ""}${phases.map((p) => phase(p).name).join(", ")}` : words3.join(" ").trim();
-  return { kind: "foundation", who, part: part2, text: text2, ...part2 === "journey" ? { phases, people: who_for } : {}, why: flag.one("--why"), evidence: evidence2.length ? evidence2 : void 0 };
-}
-function checkPlace(st, l, bad2) {
-  const j = journeyOf(st);
-  if (!j) bad2("bad-foundation", "no journey is signed yet, so there is no phase to name", "leave --phase out, or see: ldgr foundation");
-  if (!placeOf(j.phases, l.phase)) bad2("bad-foundation", `"${l.phase}" is in no phase`, `name one of: ${j.phases.map((p) => p.name).join(", ")}; or one of their areas`);
-}
-function checkYes(st, l, bad2) {
-  const ids = [l.yes].flat(), odd = ids.find((id) => !waiting(st).some((r) => r.id === id));
-  if (odd || !ids.length) bad2("bad-foundation", odd ? `${odd} does not wait for a yes` : "nothing is proposed", "see what waits: ldgr foundation");
-}
-function checkProposal(st, l, { bad: bad2, replay: replay2 }) {
-  if (!OWN.includes(l.part)) bad2("bad-foundation", `"${l.part}" is not one of: ${OWN.join(", ")}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick');
-  if (!replay2 && l.part === "journey" && released(st, "journey")) bad2("bad-foundation", `the journey is in contract ${st.contract.version}`, "change it there: ldgr draft, then the owner releases it");
-  if (!replay2 && !l.why && rowsOf(st, l.part).some((r) => r.signed && !r.replaced)) bad2("bad-foundation", `the owner signed a ${l.part}, so what replaces it says why`, 'add --why "what changed"');
-  const wrong = l.part === "journey" ? wrongJourney(l.phases) : null;
-  if (wrong) bad2("bad-foundation", ...wrong);
-  if (!/^F\d+$/.test(l.row) || st.mod.foundation.rows.some((r) => r.id === l.row)) bad2("bad-foundation", `id "${l.row}" is taken or not F<number>`, "leave the id out");
-}
-function propose(rows, l) {
-  for (const r of rows) if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;
-  rows.push(rowOf(l));
-}
-function sign2(rows, l) {
-  for (const id of [l.yes].flat()) {
-    const now2 = rows.find((r) => r.id === id);
-    if (!now2) continue;
-    for (const r of rows) if (r.part === now2.part && r.signed && !r.replaced) r.replaced = id;
-    now2.signed = { who: l.who, ts: l.ts, line: l.id };
-  }
-}
-var foundation_default = {
-  id: "foundation",
-  on: { runs: ["agents"] },
-  kinds: ["foundation"],
-  dayOne: ["bad-foundation"],
-  /** `goals` are those the owner signed; `at` is the phase or area each task names; `looked` is when the five were last said to be still true. */
-  init: () => ({ rows: [], goals: bare(), at: bare(), looked: null, closed: null }),
-  /** What the owner signs, in their own words' text: a yes binds to the very lines that were shown. */
-  approvalForms: { yes: (v, l) => l.kind === "foundation" && Array.isArray(v) && v.length > 0 && v.every((x) => /^[FG]\d+$/.test(x)) },
-  needsOwner(st, l) {
-    if (l.kind !== "foundation" || l.yes === void 0) return null;
-    return `make this the project's foundation: ${[l.yes].flat().map((id) => {
-      const r = waiting(st).find((x) => x.id === id);
-      return r ? `${titled(r.part)}, "${r.text}"` : id;
-    }).join("; ")}`;
-  },
-  assignId(st, l) {
-    if (l.kind === "foundation" && l.yes === void 0 && !l.still && !l.row) l.row = nextId("F", st.mod.foundation.rows.map((r) => r.id));
-  },
-  check(st, l, { bad: bad2, replay: replay2 }) {
-    if (l.kind === "task" && l.phase !== void 0 && !replay2) checkPlace(st, l, bad2);
-    if (l.kind !== "foundation" || l.still) return;
-    if (l.yes !== void 0) {
-      if (!replay2) checkYes(st, l, bad2);
-    } else checkProposal(st, l, { bad: bad2, replay: replay2 });
-  },
-  commit(st, l) {
-    const m = st.mod.foundation;
-    if (l.kind === "task" && l.phase !== void 0) m.at[l.task] = l.phase;
-    if (l.kind === "ceremony") m.closed = (l.closes ?? []).at(-1) ?? null;
-    if (l.kind !== "foundation") return;
-    if (l.still) m.looked = { ts: l.ts, who: l.who, after: m.closed };
-    else if (l.yes === void 0) propose(m.rows, l);
-    else {
-      sign2(m.rows, l);
-      for (const id of [l.yes].flat()) if (id.startsWith("G")) m.goals[id] = true;
-    }
-  },
-  extend: {
-    task: { flags: ["--phase"], usage: "[--phase <a phase or an area of the journey>]", line: ({ flag }) => flag.one("--phase") === void 0 ? {} : { phase: flag.one("--phase") } }
-  },
-  brief(st, t) {
-    const at = placed(st, t.id);
-    return at ? wrapped("phase", at.area ? `${at.phase}: ${at.area}` : at.phase) : [];
-  },
-  /** The phases and areas work is counted by, where the owner signed a journey here and the contract holds none. */
-  places(st) {
-    const j = released(st, "journey") ? null : journeyOf(st);
-    return j && { phases: j.phases.map((p) => ({ id: p.name, name: p.name, areas: p.areas.map((a) => ({ id: a, name: a })) })), of: (t) => placed(st, t.id) ?? { phase: null, area: null } };
-  },
-  /** A wave has closed: what the owner signed is looked at again. */
-  next(st, line) {
-    const signed = OWN.filter((id) => rowsOf(st, id).some((r) => r.signed && !r.replaced)).map(titled);
-    return line.kind === "ceremony" && signed.length ? `Repeat. Ask the owner: ${listed2(signed)}, still true? Yes: ldgr foundation still. Changed: ldgr foundation <name> "..." --why "..."` : null;
-  },
-  verbs: {
-    foundation: {
-      usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation still    looked at again, nothing changed   |   foundation yes    the owner',
-      flags: ["--phase", "--for", "--evidence", "--why"],
-      run(ctx) {
-        if (!ctx.args.length) {
-          console.log(screen(ctx.st));
-          return 0;
-        }
-        if (ctx.args[0] === "yes" && !waiting(ctx.st).length) return refuse("nothing is proposed, so there is nothing to say yes to", "see how it stands: ldgr foundation");
-        const r = ctx.append(ctx.project, (st) => typed(ctx, st), { who: ctx.who });
-        if (!r.ok) return refuse(r.why, r.fix);
-        const [l] = r.lines, hit = l.why ? touched(ctx.st, l) : [];
-        if (hit.length) console.log(`It touches: ${listed2(hit)}. Ask about each.`);
-        console.log(`${l.row ?? "foundation"} recorded (${r.ids.join(", ")})
-next: ldgr foundation`);
-        return 0;
-      }
-    }
-  },
-  /** An agent that joins is sent to what is here before it files anything. */
-  moves(st, who) {
-    const here2 = who ? pages(st) : [];
-    return here2.length ? [[`Read what is here already, ${here2.join(", ")}`, "ldgr foundation"]] : [];
-  },
-  /** Said to whoever leads, and only while no work is open: with work to hand out, that comes first. */
-  go(st, { level }) {
-    const idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
-    const all2 = level === "lead" && idle ? standings(st) : [];
-    return all2.some((x) => x.state !== "yours") ? [`Foundation: ${settled2(all2)}, next: ldgr foundation`] : [];
-  },
-  attention(st) {
-    const waits2 = waitingHere(st);
-    return waits2.length ? [{ type: "Approve", tone: "warn", why: `The foundation waits for the owner's yes: ${waits2.map((r) => titled(r.part)).join(", ")}`, href: `#/${waits2[0].part}` }] : [];
-  },
-  view: (st) => ({ parts: standings(st) })
-};
-
-// modules/journey.mjs
-var COVERAGE = ["full", "partial", "unknown"];
-function spaceOf(c) {
-  if (!c?.journey.domains?.length) return null;
-  return {
-    stages: new Set(c.journey.stages.map((s) => s.id)),
-    domains: new Map(c.journey.domains.map((d) => [d.id, d.stage])),
-    capabilities: new Map(c.journey.domains.flatMap((d) => (d.capabilities ?? []).map((id) => [id, d.id]))),
-    goals: new Map(Object.values(c.capabilities).flatMap((x) => (x.goals ?? []).map((g) => [g.id, x.id]))),
-    order: c.order
-  };
-}
-function checkSpace(st, l, S3, { bad: bad2, soft }) {
-  const unknown = (what, id, where) => bad2("unknown-space", `${what} "${id}" is not in the contract`, `use a ${what} id from ${where}`);
-  if (l.kind === "focus") {
-    for (const x of l.order) if (!S3.domains.has(x) && !S3.capabilities.has(x) && !st.tasks[x] && !st.waves[x]) unknown("domain or capability", x, "the contract");
-    return;
-  }
-  const goal = l.kind === "wave" ? void 0 : l.goal;
-  if (l.stage && !S3.stages.has(l.stage)) unknown("stage", l.stage, "the contract journey");
-  if (l.domain && !S3.domains.has(l.domain)) unknown("domain", l.domain, "the contract journey");
-  for (const c of [l.capability, ...l.capabilities ?? []].filter(Boolean)) if (!S3.capabilities.has(c)) unknown("capability", c, "the contract");
-  if (goal && !S3.goals.has(goal)) unknown("goal", goal, "a capability in the contract");
-  if (!["wave", "task"].includes(l.kind)) return;
-  if (goal && l.capability && S3.goals.get(goal) !== l.capability) soft("space-mismatch", `goal ${goal} belongs to ${S3.goals.get(goal)}, not ${l.capability}`, "name the goal's own capability");
-  if (l.capability && l.domain && S3.capabilities.get(l.capability) !== l.domain) soft("space-mismatch", `capability ${l.capability} sits in ${S3.capabilities.get(l.capability)}, not ${l.domain}`, "name the capability's own domain");
-  if (l.domain && l.stage && S3.domains.get(l.domain) !== l.stage) soft("space-mismatch", `domain ${l.domain} sits in stage ${S3.domains.get(l.domain)}, not ${l.stage}`, "name the domain's own stage");
-}
-function capability(st, c, id) {
-  const k = c.capabilities[id] ?? {};
-  const work = Object.values(st.tasks).filter((t) => t.capability === id);
-  return {
-    id,
-    name: k.name ?? id,
-    definition: k.definition ?? "",
-    tier: k.tier ?? "",
-    entities: k.entities ?? [],
-    goals: (k.goals ?? []).map((g) => ({
-      id: g.id,
-      title: g.title ?? g.id,
-      why: g.why ?? "",
-      acceptance: g.acceptance ?? [],
-      future: st.mod.journey.drafts[g.id]?.future ?? g.future ?? "",
-      functions: g.functions ?? [],
-      tasks: work.filter((t) => t.goal === g.id).map((t) => t.id)
-    })),
-    tasks: work.map((t) => t.id),
-    ...tallied(work),
-    active: work.filter((t) => ["in_progress", "blocked"].includes(shown(st, t))).length,
-    stories: Object.entries(c.experience.stories ?? {}).filter(([, s]) => s.area === id).map(([sid, s]) => ({ id: sid, story: s.story ?? "", outcome: s.outcome ?? "" }))
-  };
-}
-var flags = (names) => ({
-  flags: names.map((n) => `--${n}`),
-  usage: names.map((n) => `[--${n} <id>]`).join(" "),
-  line: ({ flag }) => Object.fromEntries(names.map((n) => [n, flag.one(`--${n}`)]))
-});
-var journey_default = {
-  id: "journey",
-  on: { journey: ["yes"] },
-  kinds: ["goal", "draft", "proof", "answer"],
-  dayOne: ["unknown-space", "bad-coverage"],
-  rules: ["space-mismatch", "spans-capabilities", "wave-spans-domains", "no-area", "no-future"],
-  // Contract files this module needs. Setup copies them from the template into a new, unreleased contract version to be filled in.
-  seeds: ["journey.yaml", "capabilities", "experience.yaml", "north-star.yaml"],
-  init: ({ contract: contract2 }) => ({ space: spaceOf(contract2), goals: bare(), drafts: bare(), proof: bare(), answers: null }),
-  check(st, l, ctx) {
-    const { bad: bad2, soft, replay: replay2 } = ctx;
-    if (l.kind === "goal" || l.kind === "draft") {
-      if (!l.goal) bad2("unknown-space", `a ${l.kind} line names its goal`, "add the goal id");
-      if (l.coverage !== void 0 && !COVERAGE.includes(l.coverage)) bad2("bad-coverage", `coverage "${l.coverage}"`, `use one of: ${COVERAGE.join(", ")}`);
-    }
-    if (replay2) return;
-    if (l.kind === "draft" && !l.draft?.future) soft("no-future", "a draft needs a future", "say what the goal looks like when it is met");
-    if (l.kind === "task") {
-      if (/^B\d+$/.test(l.task) && !l.capability) soft("no-area", "a bug names the capability it is in", "add --capability <id>");
-      if ((l.capabilities ?? []).length > 1) soft("spans-capabilities", `${l.task} spans ${l.capabilities.join(", ")}`, "split it into one task per capability");
-      const wave = l.wave && st.waves[l.wave]?.domain;
-      if (wave && l.domain && wave !== l.domain) soft("wave-spans-domains", `${l.task} is in ${l.domain} but wave ${l.wave} works in ${wave}`, "put it in a wave for its own domain");
-    }
-    const S3 = st.mod.journey.space;
-    if (S3 && ["wave", "task", "opportunity", "goal", "draft", "focus"].includes(l.kind)) checkSpace(st, l, S3, ctx);
-  },
-  commit(st, l) {
-    const m = st.mod.journey;
-    if (l.kind === "goal") {
-      const g = m.goals[l.goal] ??= { current: "", tasks: [], coverage: "unknown" };
-      for (const k of ["current", "tasks", "coverage", "coverage_note"]) if (l[k] !== void 0) g[k] = l[k];
-    }
-    if (l.kind === "draft") m.drafts[l.goal] = l.draft;
-    if (l.kind === "proof") m.proof[l.title] = l.tasks ?? [];
-    if (l.kind === "answer") m.answers = l.answers;
-  },
-  // The phases and areas work is counted by, and where a task sits: by the area it names, or the area of its capability.
-  places(st, { contract: contract2 }) {
-    const space = st.mod.journey.space;
-    if (!space) return null;
-    const { stages, domains } = contract2.journey;
-    return {
-      phases: stages.map((s) => ({ id: s.id, name: s.name ?? s.id, areas: domains.filter((d) => d.stage === s.id).map((d) => ({ id: d.id, name: d.name ?? d.id })) })),
-      of: (t) => {
-        const area2 = t.domain ?? space.capabilities.get(t.capability) ?? null;
-        return { area: area2, phase: space.domains.get(area2) ?? t.stage ?? null };
-      }
-    };
-  },
-  // Work is taken in journey order (stage, domain, capability) unless a focus line says otherwise.
-  rank(st, t) {
-    const i = st.mod.journey.space?.order.indexOf(t.capability) ?? -1;
-    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-  },
-  extend: {
-    task: flags(["stage", "domain", "capability", "goal"]),
-    wave: flags(["stage", "domain"]),
-    opportunity: flags(["capability"])
-  },
-  verbs: {},
-  view(st, { contract: c }) {
-    const x = c?.experience ?? {};
-    const list3 = (o) => Object.entries(o ?? {}).map(([id, v]) => ({ id, ...v }));
-    return {
-      stages: st.mod.journey.space ? c.journey.stages.map((s) => ({
-        id: s.id,
-        name: s.name ?? s.id,
-        question: s.question ?? "",
-        goal: s.goal ?? "",
-        domains: c.journey.domains.filter((d) => d.stage === s.id).map((d) => ({
-          id: d.id,
-          name: d.name ?? d.id,
-          goal: d.goal ?? "",
-          definition: d.definition ?? "",
-          capabilities: (d.capabilities ?? []).map((id) => capability(st, c, id))
-        }))
-      })) : [],
-      people: { personas: list3(x.personas), outcomes: list3(x.outcomes), moments: list3(x.moments) }
-    };
-  },
-  attention: (st) => st.mod.journey.space ? [] : [{ type: "Note", tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release", href: "#/journey" }]
-};
 
 // core/flow.mjs
 var FLOW = [
@@ -10900,6 +10506,421 @@ function nextAfter(st, line) {
   }
 }
 
+// modules/foundation.mjs
+var PHASE_COUNT = [5, 7];
+var AREA_COUNT = [2, 4];
+var PHASE_LENGTH = 24;
+var listed2 = (all2) => all2.length < 2 ? all2.join("") : `${all2.slice(0, -1).join(", ")} and ${all2.at(-1)}`;
+var FIVE = [
+  { id: "pitch", title: "Pitch", ask: "Why does this project exist?", type: 'ldgr foundation pitch "who it serves, and what they get back" --who <you>' },
+  { id: "domain", title: "Domain", ask: "What world is this project in?", type: 'ldgr foundation domain "such as: health, everyday money, games" --who <you>' },
+  { id: "journey", title: "Journey", ask: "What does the customer go through, from first step to last?", type: `ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" ... --for "who goes through it" --who <you>
+  all ${PHASE_COUNT.join(" to ")} phases in one command, each with ${AREA_COUNT.join(" to ")} areas` },
+  { id: "goals", title: "Goals", ask: "How will you know it works?", type: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"', from: goals },
+  { id: "stack", title: "Stack", ask: "What is it built on?", type: 'ldgr decision "why" --pick <tool> --area database --evidence file:<notes>', from: stack }
+];
+var unchosen = (st) => st.on.flatMap((m) => m.unchosen?.(st) ?? []);
+var waved = (st) => Object.keys(st.waves).length > 0;
+var NEEDED = {
+  pitch: waved,
+  goals: waved,
+  journey: () => false,
+  stack: (st) => unchosen(st).length > 0,
+  domain: (st) => Object.values(st.tasks).some((t) => st.mod.standards?.tasks[t.id]?.recon && isOpen(t))
+};
+var unmet2 = (st, id) => NEEDED[id](st) ? "open" : "later";
+var OWN = FIVE.filter((x) => !x.from).map((x) => x.id);
+var goalsHeld = (st) => st.mod.standards.goals.filter((g) => !g.superseded && !g.proposed);
+var goalsWaiting = (st) => goalsHeld(st).filter((g) => !st.mod.foundation.goals[g.id]);
+function goals(st) {
+  const held = goalsHeld(st), waits2 = goalsWaiting(st), some3 = (list3, say2) => `${list3.slice(0, 2).map(say2).join("; ")}${list3.length > 2 ? `; and ${list3.length - 2} more` : ""}`;
+  return !held.length ? { state: unmet2(st, "goals") } : waits2.length ? { state: "proposed", text: some3(waits2, (g) => `${g.text} (${g.id})`) } : { state: "yours", text: some3(held, (g) => g.text) };
+}
+function stack(st) {
+  const picks = st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed), waits2 = picks.filter((d) => d.pick !== "none" && !d.approved);
+  const said2 = (list3) => listed2(list3.map((d) => d.pick === "none" ? `no tool for ${d.areas[0]}` : `${d.pick} for ${d.areas[0]}`));
+  const bare2 = unchosen(st);
+  if (bare2.length) return { state: "open", text: `${listed2(bare2)}${picks.length ? `; ${said2(picks)}` : ""}` };
+  return !picks.length ? { state: "later" } : waits2.length ? { state: "proposed", text: said2(waits2) } : { state: "yours", text: said2(picks) };
+}
+function released(st, id) {
+  const c = st.contract, text2 = !c ? "" : id === "pitch" ? String(c.northStar?.statement ?? "") : id === "journey" ? (c.journey?.stages ?? []).map((s) => s.name).join(", ") : "";
+  return text2 ? `${text2} (contract ${c.version})` : "";
+}
+var phase = (typed4) => {
+  const [name, areas2 = ""] = String(typed4).split(/:(.*)/s);
+  return { name: name.trim(), areas: areas2.split(",").map((a) => a.trim()).filter(Boolean) };
+};
+function wrongJourney(typed4) {
+  const phases = (Array.isArray(typed4) ? typed4 : []).map(phase), seen = /* @__PURE__ */ new Map();
+  if (phases.length < PHASE_COUNT[0] || phases.length > PHASE_COUNT[1]) return [`a journey has ${PHASE_COUNT.join(" to ")} phases, not ${phases.length}`, 'give each with --phase "Find: search, compare", first to last'];
+  for (const { name, areas: areas2 } of phases) {
+    if (!name || name.length > PHASE_LENGTH) return [`"${name}" is not a phase's name`, "one or two simple words"];
+    if (areas2.length < AREA_COUNT[0] || areas2.length > AREA_COUNT[1]) return [`${name} has ${areas2.length} area${areas2.length === 1 ? "" : "s"}`, `give it ${AREA_COUNT.join(" to ")} areas: --phase "${name}: one, two"`];
+    for (const a of areas2.map((x) => x.toLowerCase())) {
+      if (seen.has(a)) return [`${a} is in ${seen.get(a)} and in ${name}`, "an area is in one phase only"];
+      seen.set(a, name);
+    }
+  }
+  return null;
+}
+var rowsOf = (st, id) => st.mod.foundation.rows.filter((r) => r.part === id);
+var titles = (rows) => [...new Set(rows.map((r) => titled(r.part)))];
+var titled = (id) => FIVE.find((x) => x.id === id).title;
+var waiting = (st) => [...waitingHere(st), ...st.on.some((m) => m.id === "standards") ? goalsWaiting(st).map((g) => ({ id: g.id, part: "goals", text: g.text })) : []];
+var waitingHere = (st) => OWN.flatMap((id) => rowsOf(st, id).filter((r) => !r.signed && !r.replaced).slice(-1));
+function standing2(st, five) {
+  const base = { id: five.id, title: five.title, ask: five.ask, type: five.type };
+  if (five.from) return { ...base, text: "", ...five.from(st), row: null, proposal: null, earlier: [] };
+  const rows = rowsOf(st, five.id), row = rows.findLast((r) => r.signed && !r.replaced) ?? null, proposal2 = rows.findLast((r) => !r.signed && !r.replaced) ?? null;
+  const held = row ? "" : released(st, five.id);
+  return { ...base, state: row || held ? "yours" : proposal2 ? "proposed" : unmet2(st, five.id), text: held || ((row ?? proposal2)?.text ?? ""), row, proposal: proposal2, earlier: rows.filter((r) => r.signed && r.replaced) };
+}
+var standings = (st) => FIVE.filter((x) => !x.from || st.on.some((m) => m.id === "standards")).map((x) => standing2(st, x));
+function settled2(all2) {
+  const asked = all2.filter((x) => x.state !== "later");
+  return asked.length ? `${asked.filter((x) => x.state === "yours").length} of ${asked.length} settled` : "nothing needed yet";
+}
+var rowOf = (l) => ({
+  id: l.row,
+  part: l.part,
+  text: l.text,
+  phases: (l.phases ?? []).map(phase),
+  people: l.people ?? "",
+  who: l.who,
+  ts: l.ts,
+  why: l.why ?? "",
+  seen: (l.evidence ?? []).map((e) => e.type === "file" ? e.ref : `${e.type}:${e.ref}`),
+  signed: null,
+  replaced: null
+});
+var source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(", ")}` : "", r.why ? `because ${r.why}` : ""].filter(Boolean).join(", ")})`;
+function said(x) {
+  const lead = `  ${x.title.padEnd(9)}`;
+  if (x.state === "later") return [`${lead}not needed yet`];
+  if (x.state === "open") return [`${lead}missing${x.text ? `: ${x.text}` : ""}`];
+  if (!x.row && !x.proposal) return [`${lead}${x.state === "proposed" ? "proposed: " : OWN.includes(x.id) || x.id === "goals" ? "yours: " : ""}${x.text}`];
+  if (!x.row && x.state === "proposed") return [`${lead}proposed: ${x.text} ${source(x.proposal)}`];
+  return [`${lead}yours: ${x.text}`, ...x.proposal ? [`${" ".repeat(11)}proposed instead: ${x.proposal.text} ${source(x.proposal)}`] : []];
+}
+var journeyOf = (st) => rowsOf(st, "journey").findLast((r) => r.signed && !r.replaced) ?? null;
+var sameWord = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+function placeOf(phases, word) {
+  for (const p of phases) {
+    if (sameWord(p.name, word)) return { phase: p.name, area: null };
+    const area2 = p.areas.find((a) => sameWord(a, word));
+    if (area2) return { phase: p.name, area: area2 };
+  }
+  return null;
+}
+var placed = (st, id) => {
+  const j = journeyOf(st), word = st.mod.foundation.at[id];
+  return j && word ? placeOf(j.phases, word) : null;
+};
+var isOpen = (t) => !["passed", "dropped"].includes(t.status);
+function touched(st, l) {
+  const { at } = st.mod.foundation, open2 = Object.values(st.tasks).filter(isOpen);
+  if (l.part === "journey") return open2.filter((t) => at[t.id] && !placeOf(l.phases.map(phase), at[t.id])).map((t) => `${t.id} (in ${at[t.id]}, which is gone)`);
+  return [...goalsHeld(st).map((g) => g.id), ...open2.map((t) => t.id)];
+}
+function pages(st) {
+  if (!st.root || Object.keys(st.tasks).length) return [];
+  try {
+    return readdirSync2(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+var JOINING = ["", "What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.", 'What is half done: file it as a task, with --why "where it stands".'];
+function screen(st) {
+  const all2 = standings(st), next = all2.find((x) => x.state === "open"), waits2 = waiting(st), here2 = pages(st), aim = all2.find((x) => x.id === "goals");
+  const { looked } = st.mod.foundation;
+  return [
+    `Foundation: ${settled2(all2)}`,
+    ...all2.flatMap(said),
+    ...looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ""}: still true`] : [],
+    ...!Object.keys(st.tasks).length && all2.every((x) => ["open", "later"].includes(x.state)) ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", `  then propose what you saw, each with where: --evidence file:${here2[0] ?? "README.md"}`] : [],
+    ...here2.length ? JOINING : [],
+    ...all2.every((x) => x.state === "later") ? ["", `Nothing is needed yet.${aim ? ` Begin with a goal: ${aim.type} --who <you>` : ` Carry on: ${goOf(st)}`}`] : [],
+    ...next ? ["", `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : [],
+    ...waits2.length ? ["", `The owner says yes to ${listed2(titles(waits2))}, in their own terminal: ${RUN} foundation yes`] : []
+  ].join("\n");
+}
+var refuse = (why2, fix) => {
+  console.log(`refused: ${why2}
+  fix: ${fix}`);
+  return 1;
+};
+function typed({ args, flag, who, evidence: evidence2 }, st) {
+  const [part2, ...words3] = args;
+  if (part2 === "yes") return { kind: "foundation", who, yes: waiting(st).map((r) => r.id), text: `yes to ${listed2(titles(waiting(st)))}` };
+  if (part2 === "still") return { kind: "foundation", who, still: true, text: "looked at again: still true" };
+  const phases = flag("--phase"), who_for = flag.one("--for");
+  const text2 = part2 === "journey" ? `${who_for ? `${who_for}: ` : ""}${phases.map((p) => phase(p).name).join(", ")}` : words3.join(" ").trim();
+  return { kind: "foundation", who, part: part2, text: text2, ...part2 === "journey" ? { phases, people: who_for } : {}, why: flag.one("--why"), evidence: evidence2.length ? evidence2 : void 0 };
+}
+function checkPlace(st, l, bad2) {
+  const j = journeyOf(st);
+  if (!j) bad2("bad-foundation", "no journey is signed yet, so there is no phase to name", `leave --phase out, or propose one, for the owner to sign: ${FIVE.find((x) => x.id === "journey").type}`);
+  if (!placeOf(j.phases, l.phase)) bad2("bad-foundation", `"${l.phase}" is in no phase`, `name one of: ${j.phases.map((p) => p.name).join(", ")}; or one of their areas`);
+}
+function checkYes(st, l, bad2) {
+  const ids = [l.yes].flat(), odd = ids.find((id) => !waiting(st).some((r) => r.id === id));
+  if (odd || !ids.length) bad2("bad-foundation", odd ? `${odd} does not wait for a yes` : "nothing is proposed", "see what waits: ldgr foundation");
+}
+function checkProposal(st, l, { bad: bad2, replay: replay2 }) {
+  if (!OWN.includes(l.part)) bad2("bad-foundation", `"${l.part}" is not one of: ${OWN.join(", ")}`, 'ldgr foundation pitch "..."; goals and the stack have their own: ldgr goal, ldgr decision --pick');
+  if (!replay2 && l.part === "journey" && released(st, "journey")) bad2("bad-foundation", `the journey is in contract ${st.contract.version}`, "change it there: ldgr draft, then the owner releases it");
+  if (!replay2 && !l.why && rowsOf(st, l.part).some((r) => r.signed && !r.replaced)) bad2("bad-foundation", `the owner signed a ${l.part}, so what replaces it says why`, 'add --why "what changed"');
+  const wrong = l.part === "journey" ? wrongJourney(l.phases) : null;
+  if (wrong) bad2("bad-foundation", ...wrong);
+  if (!/^F\d+$/.test(l.row) || st.mod.foundation.rows.some((r) => r.id === l.row)) bad2("bad-foundation", `id "${l.row}" is taken or not F<number>`, "leave the id out");
+}
+function propose(rows, l) {
+  for (const r of rows) if (r.part === l.part && !r.signed && !r.replaced) r.replaced = l.row;
+  rows.push(rowOf(l));
+}
+function sign2(rows, l) {
+  for (const id of [l.yes].flat()) {
+    const now2 = rows.find((r) => r.id === id);
+    if (!now2) continue;
+    for (const r of rows) if (r.part === now2.part && r.signed && !r.replaced) r.replaced = id;
+    now2.signed = { who: l.who, ts: l.ts, line: l.id };
+  }
+}
+var foundation_default = {
+  id: "foundation",
+  on: { runs: ["agents"] },
+  kinds: ["foundation"],
+  dayOne: ["bad-foundation"],
+  /** `goals` are those the owner signed; `at` is the phase or area each task names; `looked` is when the five were last said to be still true. */
+  init: () => ({ rows: [], goals: bare(), at: bare(), looked: null, closed: null }),
+  /** What the owner signs, in their own words' text: a yes binds to the very lines that were shown. */
+  approvalForms: { yes: (v, l) => l.kind === "foundation" && Array.isArray(v) && v.length > 0 && v.every((x) => /^[FG]\d+$/.test(x)) },
+  needsOwner(st, l) {
+    if (l.kind !== "foundation" || l.yes === void 0) return null;
+    return `make this the project's foundation: ${[l.yes].flat().map((id) => {
+      const r = waiting(st).find((x) => x.id === id);
+      return r ? `${titled(r.part)}, "${r.text}"` : id;
+    }).join("; ")}`;
+  },
+  assignId(st, l) {
+    if (l.kind === "foundation" && l.yes === void 0 && !l.still && !l.row) l.row = nextId("F", st.mod.foundation.rows.map((r) => r.id));
+  },
+  check(st, l, { bad: bad2, replay: replay2 }) {
+    if (l.kind === "task" && l.phase !== void 0 && !replay2) checkPlace(st, l, bad2);
+    if (l.kind !== "foundation" || l.still) return;
+    if (l.yes !== void 0) {
+      if (!replay2) checkYes(st, l, bad2);
+    } else checkProposal(st, l, { bad: bad2, replay: replay2 });
+  },
+  commit(st, l) {
+    const m = st.mod.foundation;
+    if (l.kind === "task" && l.phase !== void 0) m.at[l.task] = l.phase;
+    if (l.kind === "ceremony") m.closed = (l.closes ?? []).at(-1) ?? null;
+    if (l.kind !== "foundation") return;
+    if (l.still) m.looked = { ts: l.ts, who: l.who, after: m.closed };
+    else if (l.yes === void 0) propose(m.rows, l);
+    else {
+      sign2(m.rows, l);
+      for (const id of [l.yes].flat()) if (id.startsWith("G")) m.goals[id] = true;
+    }
+  },
+  extend: {
+    task: { flags: ["--phase"], usage: "[--phase <a phase or an area of the journey>]", line: ({ flag }) => flag.one("--phase") === void 0 ? {} : { phase: flag.one("--phase") } }
+  },
+  brief(st, t) {
+    const at = placed(st, t.id);
+    return at ? wrapped("phase", at.area ? `${at.phase}: ${at.area}` : at.phase) : [];
+  },
+  /** The phases and areas work is counted by, where the owner signed a journey here and the contract holds none. */
+  places(st) {
+    const j = released(st, "journey") ? null : journeyOf(st);
+    return j && { phases: j.phases.map((p) => ({ id: p.name, name: p.name, areas: p.areas.map((a) => ({ id: a, name: a })) })), of: (t) => placed(st, t.id) ?? { phase: null, area: null } };
+  },
+  /** A wave has closed: what the owner signed is looked at again. */
+  next(st, line) {
+    const signed = OWN.filter((id) => rowsOf(st, id).some((r) => r.signed && !r.replaced)).map(titled);
+    return line.kind === "ceremony" && signed.length ? `Repeat. Ask the owner: ${listed2(signed)}, still true? Yes: ldgr foundation still. Changed: ldgr foundation <name> "..." --why "..."` : null;
+  },
+  verbs: {
+    foundation: {
+      usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation still    looked at again, nothing changed   |   foundation yes    the owner',
+      flags: ["--phase", "--for", "--evidence", "--why"],
+      run(ctx) {
+        if (!ctx.args.length) {
+          console.log(screen(ctx.st));
+          return 0;
+        }
+        if (ctx.args[0] === "yes" && !waiting(ctx.st).length) return refuse("nothing is proposed, so there is nothing to say yes to", "see how it stands: ldgr foundation");
+        const r = ctx.append(ctx.project, (st) => typed(ctx, st), { who: ctx.who });
+        if (!r.ok) return refuse(r.why, r.fix);
+        const [l] = r.lines, hit = l.why ? touched(ctx.st, l) : [];
+        if (hit.length) console.log(`It touches: ${listed2(hit)}. Ask about each.`);
+        console.log(`${l.row ?? "foundation"} recorded (${r.ids.join(", ")})
+next: ldgr foundation`);
+        return 0;
+      }
+    }
+  },
+  /** An agent that joins is sent to what is here before it files anything. */
+  moves(st) {
+    const here2 = pages(st);
+    return here2.length ? [[`Read what is here already, ${here2.join(", ")}`, "ldgr foundation"]] : [];
+  },
+  /** Said to whoever leads when something is missing, and only while no work is open: with work to hand out, that comes first. */
+  go(st, { level }) {
+    const idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
+    const all2 = level === "lead" && idle ? standings(st) : [];
+    return all2.some((x) => x.state === "open") ? [`Foundation: ${settled2(all2)}, next: ldgr foundation`] : [];
+  },
+  attention(st) {
+    const waits2 = waitingHere(st);
+    return waits2.length ? [{ type: "Approve", tone: "warn", why: `The foundation waits for the owner's yes: ${waits2.map((r) => titled(r.part)).join(", ")}`, href: `#/${waits2[0].part}` }] : [];
+  },
+  view: (st) => ({ parts: standings(st) })
+};
+
+// modules/journey.mjs
+var COVERAGE = ["full", "partial", "unknown"];
+function spaceOf(c) {
+  if (!c?.journey.domains?.length) return null;
+  return {
+    stages: new Set(c.journey.stages.map((s) => s.id)),
+    domains: new Map(c.journey.domains.map((d) => [d.id, d.stage])),
+    capabilities: new Map(c.journey.domains.flatMap((d) => (d.capabilities ?? []).map((id) => [id, d.id]))),
+    goals: new Map(Object.values(c.capabilities).flatMap((x) => (x.goals ?? []).map((g) => [g.id, x.id]))),
+    order: c.order
+  };
+}
+function checkSpace(st, l, S3, { bad: bad2, soft }) {
+  const unknown = (what, id, where) => bad2("unknown-space", `${what} "${id}" is not in the contract`, `use a ${what} id from ${where}`);
+  if (l.kind === "focus") {
+    for (const x of l.order) if (!S3.domains.has(x) && !S3.capabilities.has(x) && !st.tasks[x] && !st.waves[x]) unknown("domain or capability", x, "the contract");
+    return;
+  }
+  const goal = l.kind === "wave" ? void 0 : l.goal;
+  if (l.stage && !S3.stages.has(l.stage)) unknown("stage", l.stage, "the contract journey");
+  if (l.domain && !S3.domains.has(l.domain)) unknown("domain", l.domain, "the contract journey");
+  for (const c of [l.capability, ...l.capabilities ?? []].filter(Boolean)) if (!S3.capabilities.has(c)) unknown("capability", c, "the contract");
+  if (goal && !S3.goals.has(goal)) unknown("goal", goal, "a capability in the contract");
+  if (!["wave", "task"].includes(l.kind)) return;
+  if (goal && l.capability && S3.goals.get(goal) !== l.capability) soft("space-mismatch", `goal ${goal} belongs to ${S3.goals.get(goal)}, not ${l.capability}`, "name the goal's own capability");
+  if (l.capability && l.domain && S3.capabilities.get(l.capability) !== l.domain) soft("space-mismatch", `capability ${l.capability} sits in ${S3.capabilities.get(l.capability)}, not ${l.domain}`, "name the capability's own domain");
+  if (l.domain && l.stage && S3.domains.get(l.domain) !== l.stage) soft("space-mismatch", `domain ${l.domain} sits in stage ${S3.domains.get(l.domain)}, not ${l.stage}`, "name the domain's own stage");
+}
+function capability(st, c, id) {
+  const k = c.capabilities[id] ?? {};
+  const work = Object.values(st.tasks).filter((t) => t.capability === id);
+  return {
+    id,
+    name: k.name ?? id,
+    definition: k.definition ?? "",
+    tier: k.tier ?? "",
+    entities: k.entities ?? [],
+    goals: (k.goals ?? []).map((g) => ({
+      id: g.id,
+      title: g.title ?? g.id,
+      why: g.why ?? "",
+      acceptance: g.acceptance ?? [],
+      future: st.mod.journey.drafts[g.id]?.future ?? g.future ?? "",
+      functions: g.functions ?? [],
+      tasks: work.filter((t) => t.goal === g.id).map((t) => t.id)
+    })),
+    tasks: work.map((t) => t.id),
+    ...tallied(work),
+    active: work.filter((t) => ["in_progress", "blocked"].includes(shown(st, t))).length,
+    stories: Object.entries(c.experience.stories ?? {}).filter(([, s]) => s.area === id).map(([sid, s]) => ({ id: sid, story: s.story ?? "", outcome: s.outcome ?? "" }))
+  };
+}
+var flags = (names) => ({
+  flags: names.map((n) => `--${n}`),
+  usage: names.map((n) => `[--${n} <id>]`).join(" "),
+  line: ({ flag }) => Object.fromEntries(names.map((n) => [n, flag.one(`--${n}`)]))
+});
+var journey_default = {
+  id: "journey",
+  on: { journey: ["yes"] },
+  kinds: ["goal", "draft", "proof", "answer"],
+  dayOne: ["unknown-space", "bad-coverage"],
+  rules: ["space-mismatch", "spans-capabilities", "wave-spans-domains", "no-area", "no-future"],
+  // Contract files this module needs. Setup copies them from the template into a new, unreleased contract version to be filled in.
+  seeds: ["journey.yaml", "capabilities", "experience.yaml", "north-star.yaml"],
+  init: ({ contract: contract2 }) => ({ space: spaceOf(contract2), goals: bare(), drafts: bare(), proof: bare(), answers: null }),
+  check(st, l, ctx) {
+    const { bad: bad2, soft, replay: replay2 } = ctx;
+    if (l.kind === "goal" || l.kind === "draft") {
+      if (!l.goal) bad2("unknown-space", `a ${l.kind} line names its goal`, "add the goal id");
+      if (l.coverage !== void 0 && !COVERAGE.includes(l.coverage)) bad2("bad-coverage", `coverage "${l.coverage}"`, `use one of: ${COVERAGE.join(", ")}`);
+    }
+    if (replay2) return;
+    if (l.kind === "draft" && !l.draft?.future) soft("no-future", "a draft needs a future", "say what the goal looks like when it is met");
+    if (l.kind === "task") {
+      if (/^B\d+$/.test(l.task) && !l.capability) soft("no-area", "a bug names the capability it is in", "add --capability <id>");
+      if ((l.capabilities ?? []).length > 1) soft("spans-capabilities", `${l.task} spans ${l.capabilities.join(", ")}`, "split it into one task per capability");
+      const wave = l.wave && st.waves[l.wave]?.domain;
+      if (wave && l.domain && wave !== l.domain) soft("wave-spans-domains", `${l.task} is in ${l.domain} but wave ${l.wave} works in ${wave}`, "put it in a wave for its own domain");
+    }
+    const S3 = st.mod.journey.space;
+    if (S3 && ["wave", "task", "opportunity", "goal", "draft", "focus"].includes(l.kind)) checkSpace(st, l, S3, ctx);
+  },
+  commit(st, l) {
+    const m = st.mod.journey;
+    if (l.kind === "goal") {
+      const g = m.goals[l.goal] ??= { current: "", tasks: [], coverage: "unknown" };
+      for (const k of ["current", "tasks", "coverage", "coverage_note"]) if (l[k] !== void 0) g[k] = l[k];
+    }
+    if (l.kind === "draft") m.drafts[l.goal] = l.draft;
+    if (l.kind === "proof") m.proof[l.title] = l.tasks ?? [];
+    if (l.kind === "answer") m.answers = l.answers;
+  },
+  // The phases and areas work is counted by, and where a task sits: by the area it names, or the area of its capability.
+  places(st, { contract: contract2 }) {
+    const space = st.mod.journey.space;
+    if (!space) return null;
+    const { stages, domains } = contract2.journey;
+    return {
+      phases: stages.map((s) => ({ id: s.id, name: s.name ?? s.id, areas: domains.filter((d) => d.stage === s.id).map((d) => ({ id: d.id, name: d.name ?? d.id })) })),
+      of: (t) => {
+        const area2 = t.domain ?? space.capabilities.get(t.capability) ?? null;
+        return { area: area2, phase: space.domains.get(area2) ?? t.stage ?? null };
+      }
+    };
+  },
+  // Work is taken in journey order (stage, domain, capability) unless a focus line says otherwise.
+  rank(st, t) {
+    const i = st.mod.journey.space?.order.indexOf(t.capability) ?? -1;
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  },
+  extend: {
+    task: flags(["stage", "domain", "capability", "goal"]),
+    wave: flags(["stage", "domain"]),
+    opportunity: flags(["capability"])
+  },
+  verbs: {},
+  view(st, { contract: c }) {
+    const x = c?.experience ?? {};
+    const list3 = (o) => Object.entries(o ?? {}).map(([id, v]) => ({ id, ...v }));
+    return {
+      stages: st.mod.journey.space ? c.journey.stages.map((s) => ({
+        id: s.id,
+        name: s.name ?? s.id,
+        question: s.question ?? "",
+        goal: s.goal ?? "",
+        domains: c.journey.domains.filter((d) => d.stage === s.id).map((d) => ({
+          id: d.id,
+          name: d.name ?? d.id,
+          goal: d.goal ?? "",
+          definition: d.definition ?? "",
+          capabilities: (d.capabilities ?? []).map((id) => capability(st, c, id))
+        }))
+      })) : [],
+      people: { personas: list3(x.personas), outcomes: list3(x.outcomes), moments: list3(x.moments) }
+    };
+  },
+  attention: (st) => st.mod.journey.space ? [] : [{ type: "Note", tone: "info", why: "The journey is on but no released contract holds one yet: fill in the unreleased version and run ldgr release", href: "#/journey" }]
+};
+
 // modules/standards.mjs
 var MANY = 7;
 var CONFIDENCE = { here: "proven here", elsewhere: "proven elsewhere", new: "new: try it first" };
@@ -10943,6 +10964,7 @@ var unanswered = (st) => {
   return [...new Set(named2)].filter((a) => a !== "all" && !answers(st).some((d) => d.areas.includes(a)));
 };
 var open = (st) => Object.values(st.tasks).filter((t) => !["passed", "dropped"].includes(shown(st, t)));
+var aimless = (st) => !S(st).goals.some((g) => !g.superseded);
 var lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === "passed").map((t) => t.verdict.ts).sort().at(-1) ?? "";
 var due = (st) => open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st));
 function stage(st) {
@@ -11034,16 +11056,16 @@ var aims = (st, w) => {
   return aimed(st, own2.length ? own2 : members(st, w).flatMap((t) => S(st).tasks[t.id]?.moves ?? []));
 };
 function missing(st, areas2, goals2) {
-  const { practices } = S(st), aimless = !goals2.length;
+  const { practices } = S(st), aimless2 = !goals2.length;
   const loose2 = areas2.length ? areas2.filter((a) => !active(practices).some((p) => sameArea(p.area, a))) : active(practices).length ? [] : ["this work"];
   const open2 = areas2.filter((a) => !answer(st, a)), unsaid = areas2.map((a) => answer(st, a)).filter((d) => d && isTool(d) && !d.approved);
   const out = [
-    ...aimless ? ["no goal that can be measured"] : [],
+    ...aimless2 ? ["no goal that can be measured"] : [],
     ...loose2.length ? [`no practices for ${loose2.join(", ")}`] : [],
     ...open2.length ? [`nothing chosen for ${open2.join(", ")}`] : [],
     ...unsaid.length ? [`no yes from the owner for ${unsaid.map((d) => `${d.areas[0]} (${d.pick})`).join(", ")}`] : []
   ];
-  return { out, aimless, loose: loose2, open: open2, unsaid, bare: areas2.filter((a) => loose2.includes(a) || open2.includes(a)), research: aimless || loose2.length > 0 || open2.length > 0 };
+  return { out, aimless: aimless2, loose: loose2, open: open2, unsaid, bare: areas2.filter((a) => loose2.includes(a) || open2.includes(a)), research: aimless2 || loose2.length > 0 || open2.length > 0 };
 }
 var ASKS = `one goal, then for each area a tool, its source and at most ${MANY} practices`;
 function recon(areas2, wave) {
@@ -11054,9 +11076,9 @@ var GOAL = 'ldgr goal "what must be true, max 15 words" --measure "what is count
 var UNLOCK_FIX = "ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command";
 var yes = (list3) => `ldgr decision "the owner's words" --approves ${list3.join(",")} --evidence file:<notes> --who <you>`;
 var BY_OWNER = "nothing to type: the owner does this in their own terminal";
-var packs = ({ loose: loose2, aimless, open: open2 }) => {
+var packs = ({ loose: loose2, aimless: aimless2, open: open2 }) => {
   const known2 = loose2.filter((a) => Object.hasOwn(PACKS, a)), helps = known2.length === loose2.filter((a) => a !== "this work").length;
-  const ways = [...aimless ? [GOAL] : [], ...loose2.length && helps ? [`ldgr standards --start ${["base", ...known2].join(",")}`] : []];
+  const ways = [...aimless2 ? [GOAL] : [], ...loose2.length && helps ? [`ldgr standards --start ${["base", ...known2].join(",")}`] : []];
   return ways.length && helps && !open2.length ? `; or, if you already know: ${ways.join(" and ")}` : "";
 };
 var underWay = (t) => !(["passed", "dropped"].includes(t.status) || t.status === "failed" && !t.pendingRetry && t.unexplained === 0);
@@ -11588,7 +11610,7 @@ var standards_default = {
     const [bare2] = passed && idle && !S(st).locked ? unanswered(st) : [];
     if (bare2) stack2.push([`The owner says what ${bare2} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare2} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === "ready to lock") return [...stack2, ["The owner says to lock it", BY_OWNER]];
-    if (passed && idle && !active(S(st).goals).length) return [...stack2, ["The owner can say what number shows it worked", `${GOAL} --who <you>`]];
+    if (idle && aimless(st)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
     return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => {
@@ -11596,6 +11618,7 @@ var standards_default = {
     if (held) return held.says;
     return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null;
   },
+  unchosen: unanswered,
   /** A round of work goes toward a goal; locked, none begins. */
   toward: (st) => !S(st).locked && (active(S(st).goals).length > 0 || Object.keys(st.waves).length > 0),
   onlyLooked: (st, w) => {

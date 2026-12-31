@@ -49,7 +49,7 @@ check('L2: how to record what works already is on the screen', /start/.test(WAY)
 type('ana', ['foundation', 'pitch', 'Riding schools sell every free slot, and no rider is turned away', '--evidence', 'file:README.md', '--who', 'ana']);
 type('ana', ['goal', 'No slot is sold twice', '--measure', 'slots sold twice', '--target', '0 of 1000', '--who', 'ana']);
 const five = type('ana', ['foundation']);
-check('the foundation is proposed from what is there, with its file, and is not yet the owner\'s', /Pitch +proposed: .*README\.md/.test(five) && /0 of 5 settled/.test(five) && !/yours:/.test(five), five.split('\n')[1]);
+check('the foundation is proposed from what is there, with its file, and is not yet the owner\'s', /Pitch +proposed: .*README\.md/.test(five) && /0 of \d settled/.test(five) && !/yours:/.test(five), five.split('\n')[1]);
 
 // ---------------------------------------------------------------- what exists is recorded
 const evidence = (p) => ({ 'test:<file>': `test:${p.test}` }), graderRuns = (p) => { put('.grader.mjs', `import assert from 'node:assert/strict'; import { run } from './${p.file}';\n${TESTS[p.verb]}\n`); return run(['.grader.mjs']).ok; };

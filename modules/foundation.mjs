@@ -1,9 +1,11 @@
 // Foundation: the five things a project stands on: why it exists, what world it is in, what the customer goes through, how success is
-// counted and what it is built on. Each is not defined, proposed, or the owner's. An agent proposes, with where it saw it; only the
-// owner's signature makes a pitch, a domain or a journey theirs, and what they signed stands until they sign what replaces it. Goals and
+// counted and what it is built on. Each is asked for once the work needs it, worked out from the ledger and never stored: until then it is
+// not needed yet, then missing, proposed, or the owner's. An agent proposes, with where it saw it; only the owner's
+// signature makes a pitch, a domain or a journey theirs, and what they signed stands until they sign what replaces it. Goals and
 // the stack live in the standards module and are read from there. What is missing is one small question at a time, and holds no work.
 import { readdirSync } from 'node:fs';
 import { RUN, bare, nextId, wrapped } from '../core/engine.mjs';
+import { goOf } from '../core/flow.mjs';
 
 const PHASE_COUNT = [5, 7], AREA_COUNT = [2, 4], PHASE_LENGTH = 24;
 const listed = (all) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
@@ -16,6 +18,15 @@ const FIVE = [
   { id: 'goals', title: 'Goals', ask: 'How will you know it works?', type: 'ldgr goal "what must be true" --measure "what is counted" --target "0 of 200"', from: goals },
   { id: 'stack', title: 'Stack', ask: 'What is it built on?', type: 'ldgr decision "why" --pick <tool> --area database --evidence file:<notes>', from: stack },
 ];
+/** When the work needs each: the pitch and a goal once there is a wave, the world while research is open, a tool once work names its area.
+ *  A journey is needed only by a task that names a phase, which is told so as it is typed. */
+const unchosen = (st) => st.on.flatMap((m) => m.unchosen?.(st) ?? []);
+const waved = (st) => Object.keys(st.waves).length > 0;
+const NEEDED = {
+  pitch: waved, goals: waved, journey: () => false, stack: (st) => unchosen(st).length > 0,
+  domain: (st) => Object.values(st.tasks).some((t) => st.mod.standards?.tasks[t.id]?.recon && isOpen(t)),
+};
+const unmet = (st, id) => (NEEDED[id](st) ? 'open' : 'later');
 /** Those kept here. The others are read from where they already live. */
 const OWN = FIVE.filter((x) => !x.from).map((x) => x.id);
 
@@ -24,12 +35,14 @@ const goalsHeld = (st) => st.mod.standards.goals.filter((g) => !g.superseded && 
 const goalsWaiting = (st) => goalsHeld(st).filter((g) => !st.mod.foundation.goals[g.id]);
 function goals(st) {
   const held = goalsHeld(st), waits = goalsWaiting(st), some = (list, say) => `${list.slice(0, 2).map(say).join('; ')}${list.length > 2 ? `; and ${list.length - 2} more` : ''}`;
-  return !held.length ? { state: 'open' } : waits.length ? { state: 'proposed', text: some(waits, (g) => `${g.text} (${g.id})`) } : { state: 'yours', text: some(held, (g) => g.text) };
+  return !held.length ? { state: unmet(st, 'goals') } : waits.length ? { state: 'proposed', text: some(waits, (g) => `${g.text} (${g.id})`) } : { state: 'yours', text: some(held, (g) => g.text) };
 }
 function stack(st) {
   const picks = st.decisionLog.filter((d) => d.pick && !d.superseded && !d.proposed), waits = picks.filter((d) => d.pick !== 'none' && !d.approved);
   const said = (list) => listed(list.map((d) => (d.pick === 'none' ? `no tool for ${d.areas[0]}` : `${d.pick} for ${d.areas[0]}`)));
-  return !picks.length ? { state: 'open' } : waits.length ? { state: 'proposed', text: said(waits) } : { state: 'yours', text: said(picks) };
+  const bare = unchosen(st);
+  if (bare.length) return { state: 'open', text: `${listed(bare)}${picks.length ? `; ${said(picks)}` : ''}` };
+  return !picks.length ? { state: 'later' } : waits.length ? { state: 'proposed', text: said(waits) } : { state: 'yours', text: said(picks) };
 }
 
 /** What the released contract holds of a pitch or a journey, which the owner signed with it. */
@@ -70,11 +83,15 @@ function standing(st, five) {
   if (five.from) return { ...base, text: '', ...five.from(st), row: null, proposal: null, earlier: [] };
   const rows = rowsOf(st, five.id), row = rows.findLast((r) => r.signed && !r.replaced) ?? null, proposal = rows.findLast((r) => !r.signed && !r.replaced) ?? null;
   const held = row ? '' : released(st, five.id);
-  return { ...base, state: row || held ? 'yours' : proposal ? 'proposed' : 'open', text: held || ((row ?? proposal)?.text ?? ''), row, proposal, earlier: rows.filter((r) => r.signed && r.replaced) };
+  return { ...base, state: row || held ? 'yours' : proposal ? 'proposed' : unmet(st, five.id), text: held || ((row ?? proposal)?.text ?? ''), row, proposal, earlier: rows.filter((r) => r.signed && r.replaced) };
 }
 /** The five as they stand. With the standards module off, goals and the stack have nowhere to live and are left out. */
 const standings = (st) => FIVE.filter((x) => !x.from || st.on.some((m) => m.id === 'standards')).map((x) => standing(st, x));
-const settled = (all) => `${all.filter((x) => x.state === 'yours').length} of ${all.length} settled`;
+/** How many of those needed, or given early, the owner has signed. */
+function settled(all) {
+  const asked = all.filter((x) => x.state !== 'later');
+  return asked.length ? `${asked.filter((x) => x.state === 'yours').length} of ${asked.length} settled` : 'nothing needed yet';
+}
 
 /** A proposal as it is kept. */
 const rowOf = (l) => ({ id: l.row, part: l.part, text: l.text, phases: (l.phases ?? []).map(phase), people: l.people ?? '', who: l.who, ts: l.ts,
@@ -83,7 +100,8 @@ const rowOf = (l) => ({ id: l.row, part: l.part, text: l.text, phases: (l.phases
 const source = (r) => `(${[r.id, `by ${r.who}`, r.seen.length ? `seen in ${r.seen.join(', ')}` : '', r.why ? `because ${r.why}` : ''].filter(Boolean).join(', ')})`;
 function said(x) {
   const lead = `  ${x.title.padEnd(9)}`;
-  if (x.state === 'open') return [`${lead}not defined yet`];
+  if (x.state === 'later') return [`${lead}not needed yet`];
+  if (x.state === 'open') return [`${lead}missing${x.text ? `: ${x.text}` : ''}`];
   if (!x.row && !x.proposal) return [`${lead}${x.state === 'proposed' ? 'proposed: ' : OWN.includes(x.id) || x.id === 'goals' ? 'yours: ' : ''}${x.text}`];
   if (!x.row && x.state === 'proposed') return [`${lead}proposed: ${x.text} ${source(x.proposal)}`];
   return [`${lead}yours: ${x.text}`, ...(x.proposal ? [`${' '.repeat(11)}proposed instead: ${x.proposal.text} ${source(x.proposal)}`] : [])];
@@ -121,11 +139,12 @@ const JOINING = ['', 'What works already: file it as a task, start it, then hand
 
 /** What `ldgr foundation` prints: the five, the next question, and what only the owner can type. */
 function screen(st) {
-  const all = standings(st), next = all.find((x) => x.state === 'open'), waits = waiting(st), here = pages(st);
+  const all = standings(st), next = all.find((x) => x.state === 'open'), waits = waiting(st), here = pages(st), aim = all.find((x) => x.id === 'goals');
   const { looked } = st.mod.foundation;
   return [`Foundation: ${settled(all)}`, ...all.flatMap(said), ...(looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ''}: still true`] : []),
-    ...(all.every((x) => x.state === 'open') ? ['', 'Is something built already? Ask first: May I take a quick look at how this is built?', `  then propose what you saw, each with where: --evidence file:${here[0] ?? 'README.md'}`] : []),
+    ...(!Object.keys(st.tasks).length && all.every((x) => ['open', 'later'].includes(x.state)) ? ['', 'Is something built already? Ask first: May I take a quick look at how this is built?', `  then propose what you saw, each with where: --evidence file:${here[0] ?? 'README.md'}`] : []),
     ...(here.length ? JOINING : []),
+    ...(all.every((x) => x.state === 'later') ? ['', `Nothing is needed yet.${aim ? ` Begin with a goal: ${aim.type} --who <you>` : ` Carry on: ${goOf(st)}`}`] : []),
     ...(next ? ['', `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : []),
     ...(waits.length ? ['', `The owner says yes to ${listed(titles(waits))}, in their own terminal: ${RUN} foundation yes`] : [])].join('\n');
 }
@@ -143,7 +162,7 @@ function typed({ args, flag, who, evidence }, st) {
 
 function checkPlace(st, l, bad) {
   const j = journeyOf(st);
-  if (!j) bad('bad-foundation', 'no journey is signed yet, so there is no phase to name', 'leave --phase out, or see: ldgr foundation');
+  if (!j) bad('bad-foundation', 'no journey is signed yet, so there is no phase to name', `leave --phase out, or propose one, for the owner to sign: ${FIVE.find((x) => x.id === 'journey').type}`);
   if (!placeOf(j.phases, l.phase)) bad('bad-foundation', `"${l.phase}" is in no phase`, `name one of: ${j.phases.map((p) => p.name).join(', ')}; or one of their areas`);
 }
 
@@ -237,12 +256,12 @@ export default {
     },
   },
   /** An agent that joins is sent to what is here before it files anything. */
-  moves(st, who) { const here = who ? pages(st) : []; return here.length ? [[`Read what is here already, ${here.join(', ')}`, 'ldgr foundation']] : []; },
-  /** Said to whoever leads, and only while no work is open: with work to hand out, that comes first. */
+  moves(st) { const here = pages(st); return here.length ? [[`Read what is here already, ${here.join(', ')}`, 'ldgr foundation']] : []; },
+  /** Said to whoever leads when something is missing, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
     const idle = Object.values(st.tasks).every((t) => ['passed', 'dropped'].includes(t.status));
     const all = level === 'lead' && idle ? standings(st) : [];
-    return all.some((x) => x.state !== 'yours') ? [`Foundation: ${settled(all)}, next: ldgr foundation`] : [];
+    return all.some((x) => x.state === 'open') ? [`Foundation: ${settled(all)}, next: ldgr foundation`] : [];
   },
   attention(st) {
     const waits = waitingHere(st);

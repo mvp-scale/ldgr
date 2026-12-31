@@ -12,28 +12,45 @@ const see = (p) => view(openProject(p.dir));
 const page = (p, name) => text(renderPage(see(p), name, { now: Date.now(), folds: {} }));
 const PHASES = ['Find: search, compare', 'Book: slot, deposit', 'Hand over: drop off, photos', 'Follow: progress, changes', 'Collect: bill, pickup'].flatMap((x) => ['--phase', x]);
 
-test('a new project shows the five, none defined, and asks one small question', (t) => {
+test('a new project needs none of the five yet: nothing is missing, nobody is asked, and go itself shows how to set a goal', (t) => {
   const p = project(t), out = p.ok('foundation');
-  assert.match(out, /^Foundation: 0 of 5 settled$/m);
-  for (const name of ['Pitch', 'Domain', 'Journey', 'Goals', 'Stack']) assert.match(out, new RegExp(`^ {2}${name} +not defined yet$`, 'm'));
+  assert.match(out, /^Foundation: nothing needed yet$/m);
+  for (const name of ['Pitch', 'Domain', 'Journey', 'Goals', 'Stack']) assert.match(out, new RegExp(`^ {2}${name} +not needed yet$`, 'm'));
   assert.match(out, /May I take a quick look at how this is built\?/);
+  assert.match(out, /^Nothing is needed yet\. Begin with a goal: ldgr goal "/m);
+  for (const said of [out, p.ok('go'), p.ok('go', 'all'), p.ok('go', '--who', 'ana')]) assert.doesNotMatch(said, /missing|Ask the owner|Needs the owner|^Foundation: \d/m);
+  assert.doesNotMatch(p.ok('go'), /Foundation/);
+  assert.match(p.ok('go'), /ldgr goal "what must be true/, 'a cleared planner is not stuck');
+});
+
+test('each of the five is asked for when the work needs it, one small question at a time', (t) => {
+  const p = project(t), state = (name) => new RegExp(`^ {2}${name} +(.*)$`, 'm').exec(p.ok('foundation'))[1];
+  p.ok('wave', '--title', 'First', '--goal', 'a bill is split');
+  assert.deepEqual(['Pitch', 'Domain', 'Journey', 'Goals', 'Stack'].map(state), ['missing', 'not needed yet', 'not needed yet', 'missing', 'not needed yet']);
+  const out = p.ok('foundation');
+  assert.match(out, /^Foundation: 0 of 2 settled$/m);
   assert.match(out, /^Ask the owner: Why does this project exist\?\n {2}then: ldgr foundation pitch "/m);
   assert.equal(out.match(/^Ask the owner/gm).length, 1, 'one at a time');
-  assert.match(p.ok('go'), /^Foundation: 0 of 5 settled, next: ldgr foundation$/m);
+  assert.match(p.ok('go'), /^Foundation: 0 of 2 settled, next: ldgr foundation$/m);
   assert.doesNotMatch(p.ok('go', '--who', 'ana'), /Foundation/, 'a worker is not asked');
+  p.ok('task', 'Recon: money', '--recon', 'money', '--wave', 'W1', '--accept', 'one tool', '--step', 'look');
+  assert.deepEqual(['Domain', 'Stack'].map(state), ['missing', 'missing: money'], 'research is open, and it names an area');
+  p.ok('drop', 'T1', 'not now', '--who', 'ana');
+  assert.deepEqual(['Domain', 'Stack'].map(state), ['not needed yet', 'not needed yet'], 'worked out from the ledger, never stored');
+  assert.match(p.no('task', 'Early', '--accept', 'ok', '--phase', 'slot'), /no journey is signed yet[\s\S]*fix: [^\n]*ldgr foundation journey --phase/, 'the refusal says how to propose one');
 });
 
 test('an agent proposes with where it saw it, the owner\'s signature makes it theirs, and nothing else does', (t) => {
   const p = project(t);
   p.ok('foundation', 'pitch', 'Riders get their bike fixed without losing a day', '--evidence', 'file:notes.txt', '--who', 'ana');
   assert.match(p.ok('foundation'), /^ {2}Pitch +proposed: Riders get their bike fixed without losing a day \(F1, by ana, seen in notes\.txt\)$/m);
-  assert.match(p.ok('foundation'), /^Ask the owner: What world is this project in\?/m, 'the next question, while the first waits');
+  assert.doesNotMatch(p.ok('foundation'), /^Ask the owner/m, 'nothing else is needed while the first waits');
   assert.match(p.no('foundation', 'yes', '--who', 'owner'), /needs the owner/, 'a name is not a signature');
   p.ok('foundation', 'domain', 'Everyday services, small sums of money', '--who', 'ana');
   assert.ok(see(p).attention.some((a) => a.you && a.type === 'Approve' && /foundation waits for the owner's yes: Pitch, Domain/.test(a.why)));
   p.owner('foundation', 'yes');
   const out = p.ok('foundation');
-  assert.match(out, /^Foundation: 2 of 5 settled$/m);
+  assert.match(out, /^Foundation: 2 of 2 settled$/m);
   assert.match(out, /^ {2}Pitch +yours: Riders get their bike fixed/m);
   assert.ok(!see(p).attention.some((a) => /foundation/.test(a.why)));
   assert.match(p.no('foundation', 'yes'), /nothing is proposed/);
@@ -67,7 +84,7 @@ test('a journey is 5 to 7 phases of 2 to 4 areas, and an area is in one phase on
 test('a journey the released contract holds is the one there is: it is read from there, and a second is refused', (t) => {
   const p = project(t, { journey: 'yes' });
   fillDraft(p.dir); p.owner('release', 'v1.1', '--by', 'owner');
-  assert.match(p.ok('foundation'), /^ {2}Pitch +yours: .+\n {2}Domain +not defined yet\n {2}Journey +yours: Arrive \(contract v1\.1\)$/m);
+  assert.match(p.ok('foundation'), /^ {2}Pitch +yours: .+\n {2}Domain +not needed yet\n {2}Journey +yours: Arrive \(contract v1\.1\)$/m);
   assert.match(p.no('foundation', 'journey', ...PHASES), /the journey is in contract v1\.1[\s\S]*ldgr draft/);
   assert.match(page(p, 'journey'), /Phase 1 Arrive/);
 });
@@ -78,11 +95,11 @@ test('goals and the stack are read from where they already live', (t) => {
   p.ok('decision', 'Two shops write at once', '--pick', 'Postgres', '--area', 'database', '--evidence', 'file:notes.txt');
   assert.match(p.ok('foundation'), /^ {2}Goals +proposed: No wrong balance \(G1\)\n {2}Stack +proposed: Postgres for database$/m);
   p.owner('decision', 'yes', '--approves', 'database', '--evidence', 'file:notes.txt');
-  assert.match(p.ok('foundation'), /^Foundation: 1 of 5 settled$/m, 'a goal nobody signed is not settled');
+  assert.match(p.ok('foundation'), /^Foundation: 1 of 2 settled$/m, 'a goal nobody signed is not settled');
   assert.ok(!see(p).attention.some((a) => /foundation/.test(a.why)), 'a goal alone does not call the owner');
   assert.match(p.ok('foundation'), /The owner says yes to Goals, in their own terminal/);
   p.owner('foundation', 'yes');
-  assert.match(p.ok('foundation'), /^Foundation: 2 of 5 settled$/m);
+  assert.match(p.ok('foundation'), /^Foundation: 2 of 2 settled$/m);
   assert.match(p.ok('foundation'), /^ {2}Goals +yours: No wrong balance$/m);
   p.ok('goal', 'Nobody waits', '--measure', 'waits', '--target', '0 of 10');
   assert.match(p.ok('foundation'), /^ {2}Goals +proposed: Nobody waits \(G2\)$/m, 'a new goal needs its own yes');
@@ -93,15 +110,14 @@ test('a signature on record replays whatever is switched on or off since', (t) =
   p.ok('goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200'); p.owner('foundation', 'yes');
   p.ok('module', 'off', 'standards', '--who', 'owner');
   p.ok('check');
-  assert.match(p.ok('foundation'), /^Foundation: 0 of 3 settled$/m, 'goals and the stack have no home now');
+  assert.match(p.ok('foundation'), /^Foundation: nothing needed yet$/m, 'goals and the stack have no home now');
   p.ok('module', 'on', 'standards');
   assert.match(p.ok('foundation'), /^ {2}Goals +yours: No wrong balance$/m);
 });
 
 test('the way to type a journey is said whole, and help on one command is that command', (t) => {
   const p = project(t);
-  p.ok('foundation', 'pitch', 'x', '--who', 'ana'); p.ok('foundation', 'domain', 'y', '--who', 'ana');
-  assert.match(p.ok('foundation'), /then: ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" \.\.\. --for "who goes through it" --who <you>\n {2}all 5 to 7 phases in one command, each with 2 to 4 areas/);
+  assert.match(p.no('task', 'Hold a slot', '--accept', 'ok', '--phase', 'slot'), /fix: [^\n]*ldgr foundation journey --phase "Find: search, compare" --phase "Book: slot, deposit" \.\.\. --for "who goes through it" --who <you>\n {2}all 5 to 7 phases in one command, each with 2 to 4 areas/);
   assert.match(p.ok('help', 'foundation'), /^foundation {4}the five things[\s\S]*foundation journey --phase/);
   assert.ok(p.ok('help', 'foundation').split('\n').length < 8);
   assert.match(p.ok('help', 'verdict'), /^verdict <id> --result pass\|fail/);
@@ -142,8 +158,10 @@ test('a change of direction lists what it touches', (t) => {
 
 test('the pages say what stands, what waits and what to ask; work is never held', (t) => {
   const p = project(t);
-  assert.match(page(p, 'pitch'), /Not defined yet\. Why does this project exist\?/);
-  assert.match(page(p, 'domain'), /Not defined yet\. What world is this project in\?/);
+  assert.match(page(p, 'pitch'), /Not needed yet\. Why does this project exist\?/);
+  assert.match(page(p, 'domain'), /Not needed yet\. What world is this project in\?/);
+  p.ok('wave', '--title', 'First', '--goal', 'g');
+  assert.match(page(p, 'pitch'), /Missing\. Why does this project exist\?/);
   p.ok('foundation', 'domain', 'Everyday services', '--evidence', 'file:notes.txt', '--who', 'ana');
   assert.match(page(p, 'domain'), /Proposed .*Everyday services .*by ana.*notes\.txt.*foundation yes/);
   p.ok('foundation', 'pitch', 'Riders lose no time. Shops fill their week.', '--who', 'ana');

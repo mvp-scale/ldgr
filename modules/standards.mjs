@@ -61,6 +61,8 @@ export const unanswered = (st) => {
 };
 
 const open = (st) => Object.values(st.tasks).filter((t) => !['passed', 'dropped'].includes(shown(st, t)));
+/** Whether no goal holds, and none waits for its grade. */
+const aimless = (st) => !S(st).goals.some((g) => !g.superseded);
 const lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === 'passed').map((t) => t.verdict.ts).sort().at(-1) ?? '';
 
 /** The goals whose work has all passed since they were last counted. */
@@ -682,10 +684,11 @@ export default {
     const [bare] = passed && idle && !S(st).locked ? unanswered(st) : [];
     if (bare) stack.push([`The owner says what ${bare} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === 'ready to lock') return [...stack, ['The owner says to lock it', BY_OWNER]];
-    if (passed && idle && !active(S(st).goals).length) return [...stack, ['The owner can say what number shows it worked', `${GOAL} --who <you>`]];
+    if (idle && aimless(st)) return [...stack, [passed ? 'The owner can say what number shows it worked' : 'What must be true, and the number that shows it', `${GOAL} --who <you>`]];
     return [...stack, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => { const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && unbegun(st, w)) ?? []; if (held) return held.says; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
+  unchosen: unanswered,
   /** A round of work goes toward a goal; locked, none begins. */
   toward: (st) => !S(st).locked && (active(S(st).goals).length > 0 || Object.keys(st.waves).length > 0),
   onlyLooked: (st, w) => { const did = Object.values(st.tasks).filter((t) => t.wave === w && t.status !== 'dropped'); return did.length > 0 && did.every((t) => S(st).tasks[t.id]?.recon); },

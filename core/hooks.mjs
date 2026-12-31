@@ -28,6 +28,7 @@ export const HOOKS = [
   'written', // told the lines just written
   // What comes next
   'next', // what to type after a line is written
+  'unchosen', // the areas work names that nothing is chosen for yet
   'toward', // whether another round of work can begin
   'onlyLooked', // whether a wave has done only its research
   'stepped', // what closing a step also says

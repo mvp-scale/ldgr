@@ -145,7 +145,7 @@ hold:
 | reports | where each agent stands; `answer`, `step --sure`, `block --wait` |
 | knowledge | `lesson` and `assumption`, superseded rather than edited; repeats are counted; `lessons [word]` finds them |
 | watch | the signs of an agent in trouble, in `go` and on the console's first page |
-| foundation | `foundation`: pitch, domain, journey, goals and stack, each not defined, proposed or yours; one small question at a time; an agent proposes and the owner signs |
+| foundation | `foundation`: pitch, domain, journey, goals and stack, each not needed yet, missing, proposed or yours; one small question at a time, once the work needs it; an agent proposes and the owner signs |
 | standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
 | patterns | your skills, teams, workers, tools and workflows, from the contract: see [extend.md](extend.md). Off until `ldgr module on patterns` |

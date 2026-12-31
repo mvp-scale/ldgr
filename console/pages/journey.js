@@ -41,7 +41,7 @@ function people(S, ui) {
 const drawn = (r) => `${r.people ? `<div class="small">Who goes through it: <b>${E(r.people)}</b></div>` : ''}<div class="stages">${arr(r.phases).map((p, i) => `<section class="card stage"><h3>Phase ${i + 1}</h3><h4>${E(p.name)}</h4>${arr(p.areas).map((a) => `<div class="cap"><span class="cn">${E(a)}</span></div>`).join('')}</section>`).join('')}</div>`;
 function ours(S, ui) {
   const p = partOf(S, 'journey');
-  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', ` ${cmd(HINT.foundation)}`);
+  if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', ` ${cmd(HINT.foundation)}`, p);
   return `<div class="stack">${p.row ? drawn(p.row) : ''}${proposed(p, drawn)}${earlier(p, ui, drawn)}</div>`;
 }
 
