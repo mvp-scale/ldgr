@@ -63,7 +63,7 @@ export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', '
   'no-new-evidence', 'bad-mode', 'bad-block-type', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule', 'bad-used']);
 
 /** The core rules that only ever warn, each with why no decision can make it refuse. */
-const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'unknown-skill': 'old ledgers hold skills that are free words' };
+const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'unknown-skill': 'old ledgers hold skills that are free words', 'over-agents': 'the most agents of a wave is guidance' };
 
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
 export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'wave-closed', 'bad-steps',
@@ -444,15 +444,23 @@ export function covers(named, file) {
 }
 const fewOf = (files) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
 
+/** The files of one card that another also names: a folder named takes in what is under it. */
+export const sharedFiles = (t, other) => t.touches.filter((mine) => other.touches.some((theirs) => covers(mine, theirs) || covers(theirs, mine)));
+
+/** The work in hand that names a file this task names: who has it, and which files. Work that `but` has in hand is left out. */
+export function sharedWith(st, t, but) {
+  return Object.values(st.tasks).flatMap((other) => {
+    const who = other.id === t.id ? null : holderOf(other);
+    if (!who || (but !== undefined && normWho(who) === normWho(but))) return [];
+    const files = sharedFiles(t, other);
+    return files.length ? [{ id: other.id, who, files }] : [];
+  });
+}
+
 /** Says so, and no more, when work is taken whose files another has in hand: a list may be out of date, so this never refuses. One
  *  warning, however many tasks share them. */
 function warnShared({ st, l, t, soft }) {
-  const overlaps = Object.values(st.tasks).flatMap((other) => {
-    const who = other.id === t.id ? null : holderOf(other);
-    if (!who || normWho(who) === normWho(l.who)) return [];
-    const files = t.touches.filter((mine) => other.touches.some((theirs) => covers(mine, theirs) || covers(theirs, mine)));
-    return files.length ? [{ id: other.id, who, files }] : [];
-  });
+  const overlaps = sharedWith(st, t, l.who);
   if (!overlaps.length) return;
   const [{ id, who, files }, ...more] = overlaps;
   soft('shared-files', `${t.id} shares ${fewOf(files)} with ${id}, which ${who} has in hand${more.length ? `, and with ${more.length} more` : ''}`,

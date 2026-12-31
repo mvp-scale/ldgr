@@ -1,4 +1,4 @@
-import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
+import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -35,11 +35,11 @@ function taskCard(S, t, { shared = '', banded = true } = {}) {
   return answer ? `<div>${card}${answer}</div>` : card;
 }
 
-/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal and the tool all of it is built on are in its tooltip. */
+/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal, the tool all of it is built on and its agents are in its tooltip. */
 function waveItem(S, { wave: w, shared }) {
   const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
   const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? `<span class="num${over ? ' t-stop txt' : ''}"${tells(w.said)}>${E(money(num(w.usd)))}${isNum(w.budget) ? ` of ${E(money(w.budget))}` : ''}</span>` : '';
-  const tip = [w.title, w.goal, shared ? `built on ${shared}` : ''].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
+  const tip = [w.title, w.goal, shared ? `built on ${shared}` : '', crewOf(S, w.id)].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
   return `<a class="witem" href="#/timeline/list" title="${E(tip)}"><span class="small">${E(w.id)}</span><b>${E(w.title)}</b><span class="wbar"${tells(says)}>${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">${passed} of ${total}<span class="sr"> passed</span></span>${cost}</a>`;
 }
 /** The tool every task of a wave is built on, where it is one and the same. */

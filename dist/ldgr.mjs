@@ -198,7 +198,7 @@ var DAY_ONE = /* @__PURE__ */ new Set([
   "unproven-rule",
   "bad-used"
 ]);
-var CORE_ADVICE = { "shared-files": "a card's list of files may be out of date", "unknown-skill": "old ledgers hold skills that are free words" };
+var CORE_ADVICE = { "shared-files": "a card's list of files may be out of date", "unknown-skill": "old ledgers hold skills that are free words", "over-agents": "the most agents of a wave is guidance" };
 var WARN_RULES = /* @__PURE__ */ new Set([
   "bad-skills",
   "no-title",
@@ -534,13 +534,17 @@ function covers(named2, file) {
   return path === name || path.startsWith(`${name}/`);
 }
 var fewOf = (files) => `${files.slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}`;
-function warnShared({ st, l, t, soft }) {
-  const overlaps = Object.values(st.tasks).flatMap((other) => {
-    const who2 = other.id === t.id ? null : holderOf(other);
-    if (!who2 || normWho(who2) === normWho(l.who)) return [];
-    const files2 = t.touches.filter((mine2) => other.touches.some((theirs) => covers(mine2, theirs) || covers(theirs, mine2)));
-    return files2.length ? [{ id: other.id, who: who2, files: files2 }] : [];
+var sharedFiles = (t, other) => t.touches.filter((mine2) => other.touches.some((theirs) => covers(mine2, theirs) || covers(theirs, mine2)));
+function sharedWith(st, t, but) {
+  return Object.values(st.tasks).flatMap((other) => {
+    const who = other.id === t.id ? null : holderOf(other);
+    if (!who || but !== void 0 && normWho(who) === normWho(but)) return [];
+    const files = sharedFiles(t, other);
+    return files.length ? [{ id: other.id, who, files }] : [];
   });
+}
+function warnShared({ st, l, t, soft }) {
+  const overlaps = sharedWith(st, t, l.who);
   if (!overlaps.length) return;
   const [{ id, who, files }, ...more] = overlaps;
   soft(
@@ -8570,6 +8574,8 @@ export const evidenceLink = (e) => { const label = evidence(e), m = /^url:(.+)$/
 
 // Every page takes its figures from here, or from where the view already worked them out, so no two of them can disagree.
 // Each has a sentence that says what it counts: \`tells\` shows it on hover of what holds the number, \`aside\` reads it out after.
+/** A wave's agents as \`go\` says them: who is working, the most it allows, what can start now. */
+export const crewOf = (S, wave) => str(S.modules?.sessions?.crew?.[wave]);
 export const tells = (says) => (says ? \` title="\${E(says)}"\` : '');
 export const aside = (says) => (says ? \`<span class="sr">\${E(says)}</span>\` : '');
 export const sentences = (says, ...ids) => ids.map((id) => obj(says)[id]).filter(Boolean).join(' ');
@@ -8710,7 +8716,7 @@ export default function activity(S, ui) {
   return controls(feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '', picker('activity', ui, 'Show entries of', options)) + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
 }
 `,
-  "pages/board.js": `import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
+  "pages/board.js": `import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -8747,11 +8753,11 @@ function taskCard(S, t, { shared = '', banded = true } = {}) {
   return answer ? \`<div>\${card}\${answer}</div>\` : card;
 }
 
-/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal and the tool all of it is built on are in its tooltip. */
+/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal, the tool all of it is built on and its agents are in its tooltip. */
 function waveItem(S, { wave: w, shared }) {
   const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
   const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}"\${tells(w.said)}>\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
-  const tip = [w.title, w.goal, shared ? \`built on \${shared}\` : ''].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
+  const tip = [w.title, w.goal, shared ? \`built on \${shared}\` : '', crewOf(S, w.id)].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
   return \`<a class="witem" href="#/timeline/list" title="\${E(tip)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="wbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total}<span class="sr"> passed</span></span>\${cost}</a>\`;
 }
 /** The tool every task of a wave is built on, where it is one and the same. */
@@ -9642,7 +9648,7 @@ export default function timeline(S, ui) {
 }
 `,
   "pages/waves.js": `// The list view of the Timeline: each wave with its state, its tasks and its spend, opened one at a time.
-import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
+import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally, crewOf } from '../lib.js';
 
 const WORD = { open: 'Open', completed: 'Done, not closed', closed: 'Closed', none: 'Not in a wave' };
 const TONE = { open: 'live', completed: 'warn', closed: 'good', none: 'quiet' };
@@ -9668,7 +9674,7 @@ function row(S, ui, w, kind) {
   const moves = arr(w.moves).map((id) => \`\${goalLink(id)} \${E(goals.find((g) => g?.id === id)?.text)}\`).join(' · ');
   const held = arr(w.practices).map((id) => practiceLink(S, id)).join(' · ');
   const line = (name, body, cls = '') => (body ? \`<div class="small\${cls}"><b>\${name}:</b> \${body}</div>\` : '');
-  return head + \`<div class="wvb">\${line('Goal', E(w.goal))}\${line('Budget', E(w.said))}\${line('Built on', built)}\${line('Held to', held)}\${line('Moves', moves)}\${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}\${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>\`;
+  return head + \`<div class="wvb">\${line('Goal', E(w.goal))}\${line('Budget', E(w.said))}\${line('Agents', E(crewOf(S, w.id)))}\${line('Built on', built)}\${line('Held to', held)}\${line('Moves', moves)}\${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}\${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>\`;
 }
 
 /** Many closed waves as one row: how many, their tasks and their spend. Opening it lists them; so does an address that names one. */
@@ -13359,9 +13365,8 @@ var part = (rank, head, rows, name = head) => rows.length || head ? [{ rank, hea
 var size2 = (line) => line.length + 1;
 var MORE = 16;
 var LEFT = 120;
-function fill2(parts3, limit, rest) {
-  const whole2 = parts3.flatMap((p) => [...p.head ? [p.head] : [], ...p.rows]).join("\n");
-  if (size2(whole2) <= limit * 4) return whole2;
+var wholeOf = (parts3) => parts3.flatMap((p) => [...p.head ? [p.head] : [], ...p.rows]).join("\n");
+function cutTo(parts3, limit) {
   const taken2 = /* @__PURE__ */ new Map(), urgent = [...parts3].sort((a, b) => a.rank - b.rank), more = (p, n) => p.rows.length > n ? MORE : 0;
   let room = limit * 4 - LEFT;
   const take2 = (p, n, cost) => {
@@ -13384,9 +13389,24 @@ function fill2(parts3, limit, rest) {
       if (take2(p, n + 1, cost)) grew = true;
     }
   }
-  const lines = parts3.filter((p) => taken2.has(p)).flatMap((p) => [...p.head ? [p.head] : [], ...p.rows.slice(0, taken2.get(p)), ...p.rows.length > taken2.get(p) ? [`  and ${p.rows.length - taken2.get(p)} more`] : []]);
-  const left2 = parts3.filter((p) => !taken2.has(p)).map((p) => `${p.name}${p.rows.length ? ` ${p.rows.length}` : ""}`);
+  return taken2;
+}
+function shown2(parts3, taken2, rest) {
+  const lines = parts3.filter((p) => taken2.has(p)).flatMap((p) => [...p.head ? [p.head] : [], ...p.rows.slice(0, taken2.get(p)), ...p.rows.length > taken2.get(p) && !p.spare ? [`  and ${p.rows.length - taken2.get(p)} more`] : []]);
+  const left2 = parts3.filter((p) => !taken2.has(p) && !p.spare).map((p) => `${p.name}${p.rows.length ? ` ${p.rows.length}` : ""}`);
   return [...lines, ...left2.length ? [`Not shown: ${left2.join(", ")} (${rest})`] : []].join("\n");
+}
+function fill2(parts3, limit, rest) {
+  if (size2(wholeOf(parts3)) <= limit * 4) return wholeOf(parts3);
+  const kept3 = parts3.filter((p) => !p.spare);
+  const taken2 = size2(wholeOf(kept3)) <= limit * 4 ? new Map(kept3.map((p) => [p, p.rows.length])) : cutTo(kept3, limit);
+  for (const p of parts3.filter((x) => x.spare)) {
+    for (let n = 1; n <= p.rows.length; n++) {
+      if (size2(shown2(parts3, new Map(taken2).set(p, n), rest)) > limit * 4) break;
+      taken2.set(p, n);
+    }
+  }
+  return shown2(parts3, taken2, rest);
 }
 function sections(rank, lines) {
   const out = [];
@@ -13519,6 +13539,94 @@ var afterRow = (st, t) => {
   return needs.length ? ` · after ${needs.join(", ")}` : "";
 };
 var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}${afterRow(st, t)}`;
+var runningOf = (st, now2) => st.on.flatMap((m) => m.running?.(st, { now: now2 }) ?? []);
+var openWaves = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === "open");
+var listed5 = (all2, most) => all2.length > most ? `${all2.slice(0, most).join(", ")} and ${all2.length - most} more` : all2.join(", ");
+function crewOf(st, w, but) {
+  const crew = /* @__PURE__ */ new Map();
+  for (const t of tasksOf(st)) {
+    if (t.wave !== w || t.status !== "in_progress" || t.id === but) continue;
+    const key = normWho(t.who), had = crew.get(key) ?? { who: t.who, tasks: [] };
+    crew.set(key, { who: had.who, tasks: [...had.tasks, t] });
+  }
+  return crew;
+}
+function isQuiet(st, t, running2, now2) {
+  const a = running2.find((x) => x.task === t.id);
+  return a ? a.state === "silent" || ENDED.includes(a.state) : Boolean(holdOf(st, t, now2)?.free);
+}
+var agentSaid = (st, { who, tasks }, running2, now2) => `${who} ${tasks.map((t) => t.id).join(" ")}${tasks.every((t) => isQuiet(st, t, running2, now2)) ? " quiet" : ""}`;
+function mostSaid(most, n) {
+  if (most === void 0) return "most not said";
+  if (n < most) return `most ${most}`;
+  return `most ${most}: ${n === most ? "full" : `${n - most} over`}`;
+}
+function startable(st) {
+  const open2 = new Set(openWaves(st)), free = [];
+  return toHandOut(st).filter((t) => open2.has(t.wave)).map((t) => {
+    const beside = [...sharedWith(st, t).map((x) => x.id), ...free.filter((x) => sharedFiles(t, x).length).map((x) => x.id)];
+    if (!beside.length) free.push(t);
+    return { t, beside };
+  });
+}
+function freeSaid(ready2, w) {
+  const free = [], beside = /* @__PURE__ */ new Map();
+  for (const { t, beside: held } of ready2.filter((x) => x.t.wave === w)) {
+    if (!held.length) free.push(t.id);
+    else {
+      const by = listed5(held, 2);
+      beside.set(by, [...beside.get(by) ?? [], t.id]);
+    }
+  }
+  const waits2 = [...beside].map(([by, ids]) => `${listed5(ids, 3)} ${ids.length > 1 ? "wait" : "waits"} beside ${by}`);
+  const more = [...beside.values()].slice(2).reduce((n, ids) => n + ids.length, 0);
+  return [`free now: ${listed5(free, 5) || "none"}`, ...waits2.slice(0, 2), ...more ? [`${more} more ${more > 1 ? "wait" : "waits"}`] : []].join(" · ");
+}
+function crewSaid(st, w, ready2, { running: running2, now: now2 }) {
+  const crew = [...crewOf(st, w).values()], names = listed5(crew.map((a) => agentSaid(st, a, running2, now2)), 4);
+  return `${crew.length} working${names ? ` (${names})` : ""}, ${mostSaid(st.mod.sessions.most[w], crew.length)} · ${freeSaid(ready2, w)}`;
+}
+var LEAD_CREWS = 3;
+function crewRows(st, { level, wave, now: now2 }, running2) {
+  const open2 = openWaves(st), all2 = wave ? open2.filter((w) => w === wave) : open2, ready2 = startable(st);
+  const busy = (w) => Number(crewOf(st, w).size > 0 || ready2.some((x) => x.t.wave === w));
+  const kept3 = level === "lead" ? [...all2].sort((a, b) => busy(b) - busy(a)).slice(0, LEAD_CREWS) : all2, more = all2.length - kept3.length;
+  return [...all2.filter((w) => kept3.includes(w)).map((w) => `Agents ${w}: ${crewSaid(st, w, ready2, { running: running2, now: now2 })}`), ...more ? [`  and ${more} more open wave${more > 1 ? "s" : ""}: ldgr go all`] : []];
+}
+var agentParts = (rank, st, ctx, f) => ctx.agents === false ? [] : part(rank, null, crewRows(st, ctx, f.running), "Agents").map((p) => ({ ...p, spare: !ctx.wave }));
+function typedMost(flag) {
+  const v = flag.one("--agents");
+  if (v === void 0) return void 0;
+  if (v === "none") return null;
+  return /^\d+$/.test(v) ? Number(v) : v;
+}
+function movedMost({ st, id, who, text: text2, ev, flag }) {
+  if (!st.waves[id] || flag.one("--agents") === void 0 || ["--title", "--goal", "--skill", "--budget"].some((f) => flag(f).length)) return null;
+  const most = typedMost(flag), said2 = most ?? "none";
+  return { kind: "decision", who, agents_of: id, agents: most, text: `agents of ${id} set to ${said2}${text2 ? `: ${text2}` : ""}`, evidence: [{ type: "config", ref: `agents ${id}=${said2}` }, ...ev] };
+}
+var mostOf = (l) => l.kind === "decision" ? l.agents_of : l.kind === "wave" && l.agents !== void 0 ? l.wave : void 0;
+function checkMost(st, l, bad2, replay2) {
+  const w = mostOf(l);
+  if (w === void 0) return;
+  const moved2 = l.kind === "decision";
+  if (!(moved2 && l.agents === null || Number.isInteger(l.agents) && l.agents >= 1)) bad2("bad-amount", `the most agents is a whole number of 1 or more, or none, not ${JSON.stringify(l.agents)}`, `ldgr wave ${w} --agents 3`);
+  if (!moved2) return;
+  if (!st.waves[w]) bad2("unknown-wave", `no wave "${w}"`, "name one that exists: ldgr go");
+  if (!replay2 && st.waves[w].closed) bad2("bad-transition", `${w} is closed, so its agents no longer count`, `open a new wave with its own most: ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --agents ${l.agents ?? 3}`);
+}
+function warnOver(st, l, soft) {
+  const t = st.tasks[l.task], most = st.mod.sessions.most[t?.wave];
+  if (most === void 0 || t.status === "in_progress" && same3(t.who, l.who)) return;
+  const crew = crewOf(st, t.wave, t.id), n = crew.size + 1;
+  if (!crew.has(normWho(l.who)) && n > most) soft("over-agents", `${t.id} makes ${n} agents on ${t.wave}, and its most is ${most}`, `see who is on it, ldgr go ${t.wave}, or move the most: ldgr wave ${t.wave} --agents ${n}`);
+}
+function keepMost(st, l) {
+  const w = mostOf(l), kept3 = st.mod.sessions.most;
+  if (w === void 0) return;
+  if (l.agents === null) delete kept3[w];
+  else kept3[w] = l.agents;
+}
 function gradeRows(st, signs2) {
   const done = tasksOf(st).filter((t) => t.status === "completed"), ids = new Set(done.map((t) => t.id));
   const under2 = new Map(signs2.filter((a) => a.over?.includes("grade") && ids.has(a.id)).map((a) => [a.id, a]));
@@ -13537,6 +13645,7 @@ function leadParts(st, ctx, f) {
   return [
     ...part(0, null, goalRows(standards), "Goals"),
     ...part(0, null, waveRow(st), "Wave"),
+    ...agentParts(1.5, st, ctx, f),
     ...stagePart(st, 10),
     ...under(1, "Next step", idleStep(st)),
     ...under(1, "Needs the owner", owner3),
@@ -13599,8 +13708,8 @@ function emptyRows(st) {
   return step.some((row) => row.startsWith("  nothing is open")) ? step : ["  nothing is open", ...step];
 }
 function wholeParts(st) {
-  const tasks = tasksOf(st), shown2 = tasks.length && (!tasks.some(isOpen2) || stageOf(st)?.name === "locked");
-  return [...under(0.5, "Next step", emptyRows(st)), ...shown2 ? stagePart(st, 0.7) : []];
+  const tasks = tasksOf(st), shown3 = tasks.length && (!tasks.some(isOpen2) || stageOf(st)?.name === "locked");
+  return [...under(0.5, "Next step", emptyRows(st)), ...shown3 ? stagePart(st, 0.7) : []];
 }
 function idleParts(st, ctx, f, asked) {
   const { standards = [], reports = [], runs = [], ...others } = saidBy(st, ctx);
@@ -13649,13 +13758,14 @@ function closedParts(st, ctx) {
 }
 var sendRow = (st, t) => !ready(st).some((r) => r.task === t.id) ? "" : `
     ${t.send ? `send ${t.send.who}: ${t.send.why}` : "send: not said"}`;
-function plannerParts(st, ctx) {
+function plannerParts(st, ctx, f) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
   const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
   const open2 = tasksOf(st).filter((t) => isOpen2(t) && (!ctx.wave || t.wave === ctx.wave));
   return [
     ...stagePart(st, 1),
     ...sections(1, standards),
+    ...agentParts(2.5, st, ctx, f),
     ...under(2, "Waves", waveRows(st, ctx.wave)),
     ...part(3, "Active decisions", decisionRows(st)),
     ...sections(4, knowledge),
@@ -13676,11 +13786,11 @@ function levelOf(st, args, who) {
   if (word === "all") return { level: "planner" };
   return Object.hasOwn(st.waves, word) ? { level: "planner", wave: word } : null;
 }
-var overfull = (parts3, limit) => parts3.flatMap((p) => [...p.head ? [p.head] : [], ...p.rows]).join("\n").length > limit * 4;
+var overfull = (parts3, limit) => wholeOf(parts3.filter((p) => !p.spare)).length > limit * 4;
 function screen2(st, ctx) {
   const { now: now2, who, level, wave, config } = ctx;
   const loose2 = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now: now2 }) ?? []) : null;
-  const read5 = { loose: loose2, running: st.on.flatMap((m) => m.running?.(st, { now: now2 }) ?? []) };
+  const read5 = { loose: loose2, running: runningOf(st, now2) };
   const build = (sends) => [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...PARTS[level](st, { ...ctx, sends }, read5)];
   const withSends = build(true);
   const parts3 = level === "planner" && overfull(withSends, LIMITS2[level]) ? build(false) : withSends;
@@ -13704,8 +13814,12 @@ var sessions_default = {
   screen: screen2,
   // the text of a go screen, for one who plays it (the dry run)
   dayOne: ["bad-handoff"],
-  init: () => ({ handoff: null }),
-  check(st, l, { bad: bad2 }) {
+  rules: ["over-agents"],
+  advice: ["over-agents"],
+  init: () => ({ handoff: null, most: bare() }),
+  check(st, l, { bad: bad2, soft, replay: replay2 }) {
+    checkMost(st, l, bad2, replay2);
+    if (l.kind === "start" && !replay2) warnOver(st, l, soft);
     if (l.kind !== "handoff") return;
     for (const f of ["did", "next"]) if (typeof l[f] !== "string" || !l[f].trim()) bad2("bad-handoff", `a handoff says what was done and what comes next; "${f}" is missing`, 'ldgr handoff [T1] --did "..." --next "..."');
     if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
@@ -13717,8 +13831,12 @@ var sessions_default = {
     return last && alike(l, last) ? { id: last.id, line: last } : null;
   },
   commit(st, l) {
+    keepMost(st, l);
     if (l.kind !== "handoff") return;
     st.mod.sessions.handoff = { ts: l.ts, who: l.who, task: l.task ?? null, did: l.did, next: l.next, why: l.why ?? "", blocked: l.blocked ?? "none", n: st.n };
+  },
+  extend: {
+    wave: { flags: ["--agents"], usage: "[--agents <n|none>]", line: ({ flag }) => typedMost(flag) == null ? {} : { agents: typedMost(flag) }, lines: movedMost }
   },
   verbs: {
     handoff: {
@@ -13741,8 +13859,13 @@ var sessions_default = {
       run: go
     }
   },
-  view: () => ({}),
-  // the handoff is read in `go`; no page shows it
+  /** The agents of each open wave that has a most, as `go` says it: like a budget, shown only where one was said, so an older ledger
+   *  reads as it did. The handoff is read in `go`; no page shows it. */
+  view(st, { now: now2 }) {
+    const said2 = openWaves(st).filter((w) => st.mod.sessions.most[w] !== void 0), running2 = said2.length ? runningOf(st, now2) : [];
+    const ready2 = said2.length ? startable(st) : [];
+    return said2.length ? { crew: Object.fromEntries(said2.map((w) => [w, crewSaid(st, w, ready2, { running: running2, now: now2 })])) } : {};
+  },
   attention(st) {
     const h = st.mod.sessions.handoff;
     if (!h || !isBlocked(h) || !fresh(st, h)) return [];
@@ -13964,8 +14087,8 @@ function waveSaid(st, w) {
 }
 function budgetRows(st, level, wave) {
   const all2 = (wave ? [st.waves[wave]] : Object.values(st.waves).filter((w) => !w.closed)).filter((w) => w?.budget != null);
-  const shown2 = level === "lead" ? all2.slice(0, LEAD_WAVES) : all2, more = all2.length - shown2.length;
-  return [...shown2.map((w) => `Budget ${w.id}: ${waveSaid(st, w)}`), ...more ? [`  and ${more} more with a budget: ldgr go all`] : []];
+  const shown3 = level === "lead" ? all2.slice(0, LEAD_WAVES) : all2, more = all2.length - shown3.length;
+  return [...shown3.map((w) => `Budget ${w.id}: ${waveSaid(st, w)}`), ...more ? [`  and ${more} more with a budget: ldgr go all`] : []];
 }
 function wholeCost(st, wave) {
   const uses = st.uses.filter((u) => u.wave === wave);

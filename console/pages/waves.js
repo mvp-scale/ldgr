@@ -1,5 +1,5 @@
 // The list view of the Timeline: each wave with its state, its tasks and its spend, opened one at a time.
-import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally } from '../lib.js';
+import { E, arr, num, str, short, dot, money, isNum, ago, ms, on, tasksOf, taskHref, std, partsOf, partLink, partNote, goalLink, practiceLink, taskBadge, at, CLOSED_SHOWN, bar, card, table, empty, HINT, taskIn, tells, aside, tally, crewOf } from '../lib.js';
 
 const WORD = { open: 'Open', completed: 'Done, not closed', closed: 'Closed', none: 'Not in a wave' };
 const TONE = { open: 'live', completed: 'warn', closed: 'good', none: 'quiet' };
@@ -25,7 +25,7 @@ function row(S, ui, w, kind) {
   const moves = arr(w.moves).map((id) => `${goalLink(id)} ${E(goals.find((g) => g?.id === id)?.text)}`).join(' · ');
   const held = arr(w.practices).map((id) => practiceLink(S, id)).join(' · ');
   const line = (name, body, cls = '') => (body ? `<div class="small${cls}"><b>${name}:</b> ${body}</div>` : '');
-  return head + `<div class="wvb">${line('Goal', E(w.goal))}${line('Budget', E(w.said))}${line('Built on', built)}${line('Held to', held)}${line('Moves', moves)}${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>`;
+  return head + `<div class="wvb">${line('Goal', E(w.goal))}${line('Budget', E(w.said))}${line('Agents', E(crewOf(S, w.id)))}${line('Built on', built)}${line('Held to', held)}${line('Moves', moves)}${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>`;
 }
 
 /** Many closed waves as one row: how many, their tasks and their spend. Opening it lists them; so does an address that names one. */

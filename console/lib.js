@@ -115,6 +115,8 @@ export const evidenceLink = (e) => { const label = evidence(e), m = /^url:(.+)$/
 
 // Every page takes its figures from here, or from where the view already worked them out, so no two of them can disagree.
 // Each has a sentence that says what it counts: `tells` shows it on hover of what holds the number, `aside` reads it out after.
+/** A wave's agents as `go` says them: who is working, the most it allows, what can start now. */
+export const crewOf = (S, wave) => str(S.modules?.sessions?.crew?.[wave]);
 export const tells = (says) => (says ? ` title="${E(says)}"` : '');
 export const aside = (says) => (says ? `<span class="sr">${E(says)}</span>` : '');
 export const sentences = (says, ...ids) => ids.map((id) => obj(says)[id]).filter(Boolean).join(' ');
