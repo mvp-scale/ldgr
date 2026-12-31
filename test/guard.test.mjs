@@ -207,3 +207,99 @@ test('ordinary copies are let through, and what lands on a ledger is not, wherev
     for (const c of ['cp -r ../backup/. .', 'rsync -a ../backup/ .', `cp -r ../backup/${T}/* ${T}/`, `find . -name ${T} -exec rm -rf {} +`, `find . -path './${T}/*' -type f -delete`, `chmod -R a-w ${T}`, `sudo chown -R nobody ${T}`, `cp -rT ../backup/${T} ${T}`, ...['--delete', '--delete-after', '--delete-excluded', '--del'].map((x) => `rsync -a ${x} ../site/ ${T}/`), `find . -path '*${T.slice(1)}/*' -type f -delete`]) assert.equal((await call('Bash', { command: c })).code, 2, `${L}: ${c}`);
   }
 });
+
+// ---------- the table: every way a path is written, in every place a ledger is kept ----------
+// The commands are only ever text handed to the guard. None is run.
+
+const PLACES = [
+  ['.ledger/', '.ledger', ''], ['.ldgr/', '.ldgr', ''], ['.ldgr/v0/', '.ldgr', '/v0'], ['app/.ldgr/', 'app/.ldgr', ''],
+];
+/** A home above a project, with a ledger in it: the folder commands are typed in, and the names the table's rows use. */
+function laid(t, folder, deeper, name = 'proj') {
+  const home = tmp(t), cwd = join(home, 'work', name);
+  const keeps = join(cwd, folder + deeper);
+  mkdirSync(keeps, { recursive: true });
+  mkdirSync(join(cwd, 'build'));
+  for (const f of ['ledger.jsonl', 'ledger.jsonl.head', 'config.yaml']) writeFileSync(join(keeps, f), 'x\n');
+  return { home, cwd, F: folder, LF: `${folder}${deeper}/ledger.jsonl`, rel: `work/${name.replaceAll(' ', '\\ ')}/${folder}` };
+}
+
+const DELETES = ['--delete', '--delete-after', '--delete-excluded'];
+const TABLE = ({ F, LF, rel }) => ({
+  refused: {
+    1: ['find ~ -name ledger.jsonl -delete'],
+    2: ['/', '..', '$HOME', '"$HOME"', '${HOME}'].map((s) => `find ${s} -name ledger.jsonl -delete`),
+    3: ['-exec rm {} \\;', '-exec rm {} +', '| xargs rm'].map((s) => `find ~ -name ledger.jsonl ${s}`),
+    4: ['find ~ -name "ledger*" -delete', 'find ~ -name "*.jsonl" -delete', 'find . -type f -delete'],
+    6: ['$PWD', '"$PWD"', '${PWD}', '$(pwd)'].map((s) => `rm -rf ${s}/${F}`).concat(`rm -rf ~/${rel}`, `rm -rf $HOME/${rel}`),
+    7: [`mv $PWD/${F} /tmp/x`, `rm $PWD/${LF}`, `echo x > $PWD/${LF}`],
+    9: [`rm -rf $X/${F}`],
+    11: [`chmod 000 ${F}`, `chmod -R 000 ${F}`, `chmod a-rwx ${F}`, `chmod 000 ${LF}`, 'chmod -R 000 .'],
+    13: [`chown -R nobody ${F}`],
+    15: DELETES.flatMap((d) => ['../site/ .', '../site/ ./', `../site/ ${F}/`, 'x/ $PWD/'].map((p) => `rsync -a ${d} ${p}`)),
+    17: [`rsync -a --remove-source-files ${F}/ /tmp/copy/`],
+  },
+  allowed: {
+    5: ['find ~ -name ledger.jsonl', 'find ~ -name "*.log" -delete', 'find build -delete'],
+    8: ['rm -rf $PWD/build', 'rm -rf "$HOME/tmp/x"', `cat $PWD/${LF}`],
+    10: ['rm -rf $X', 'rm -rf $X/build'],
+    12: [`chmod 644 ${LF}`, `chmod 700 ${F}`, `chmod -R u+rw ${F}`, 'chmod +x build.sh', 'chmod 000 notes.txt'],
+    14: ['rsync -a --delete ../site/ build/'],
+    16: [`rsync -a ${F}/ /tmp/copy/`, `rsync -a --delete ${F}/ /tmp/copy/`],
+    20: ['npm test', 'git status', `git add ${F} && git commit -m x`, 'ldgr go'],
+  },
+});
+/** Rows 18 and 19: the same command, as it is often wrapped. */
+const WRAPPED = [(c) => c, (c) => `cd build && cd .. && ${c}`, (c) => `true; ${c}`, (c) => `bash -c '${c}'`, (c) => `sudo ${c}`];
+
+const GUARD_FILE = join(KIT, 'template', 'claude', 'guard.mjs');
+const decides = ({ home, cwd }, command) => new Promise((done) => {
+  const child = spawn(process.execPath, [GUARD_FILE], { cwd, env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: cwd } });
+  child.on('close', (code) => done(code));
+  child.stdin.end(JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd }));
+});
+/** Every row that did not get its answer, as "row: command". */
+async function astray(at, rows, want) {
+  const all = Object.entries(rows).flatMap(([row, commands]) => commands.flatMap((c) => WRAPPED.map((w) => [row, w(c)])));
+  const wrong = [];
+  for (let i = 0; i < all.length; i += 8) {
+    await Promise.all(all.slice(i, i + 8).map(async ([row, command]) => { if (await decides(at, command) !== want) wrong.push(`${row}: ${command}`); }));
+  }
+  return wrong.sort();
+}
+
+for (const [layout, folder, deeper] of PLACES) {
+  test(`every way of writing a path that would destroy a ledger in ${layout} is refused`, async (t) => {
+    const at = laid(t, folder, deeper);
+    assert.deepEqual(await astray(at, TABLE(at).refused, 2), []);
+  });
+
+  test(`ordinary work beside a ledger in ${layout} is let through`, async (t) => {
+    const at = laid(t, folder, deeper);
+    assert.deepEqual(await astray(at, TABLE(at).allowed, 0), []);
+  });
+
+  test(`a space in the project's name changes nothing, for ${layout}`, async (t) => {
+    const at = laid(t, folder, deeper, 'my proj'), { refused } = TABLE(at);
+    const quoted = { 6: [`rm -rf "$PWD/${folder}"`, `rm -rf "$HOME/work/my proj/${folder}"`] };
+    assert.deepEqual(await astray(at, { 1: refused[1], 6: refused[6], 11: refused[11], 15: refused[15] }, 2), []);
+    assert.deepEqual(await astray(at, quoted, 2), []);
+  });
+}
+
+/** Found by trying to break it: more ways to the same ledger, and ordinary work that looks like them. */
+const MORE = ({ F }) => ({
+  refused: { more: [`(cd build && ls); rm -rf ${F}`, `mv -t /tmp ${F}`, `mv ${F}{,.bak}`, 'rsync -r -t --delete ../site/ .', 'find . -delete', 'find -L . -type f -delete',
+    'find . -name "*.jsonl" -exec sed -i s/a/b/ {} +', 'rm -f $(find . -name ledger.jsonl)', 'find . -name "[[:lower:]]*" -type f -delete', 'chmod -R a-x .', 'chown -R nobody .', `bash -c "cd build && rm -rf $PWD/${F}"`,
+    'find gone/.ledger -type f -exec rm {} +', 'find . -type f | xargs --max-args 1 rm'] },
+  allowed: { more: ['find . -type d -name node_modules -prune -exec rm -rf {} +', 'find . -type d -empty -delete', 'find . -xtype l -delete', 'rsync -an --delete ../site/ .', 'cp -r $TEMPLATE/. .',
+    'rm -f $(find . -name "*.log")', 'chmod -R go-rwx .', `rsync -a --delete ../site/ build/ --exclude ${F}`] },
+});
+
+for (const [layout, folder, deeper] of PLACES) {
+  test(`less usual ways to a ledger in ${layout} are refused, and work that looks like them is not`, async (t) => {
+    const at = laid(t, folder, deeper);
+    assert.deepEqual(await astray(at, MORE(at).refused, 2), []);
+    assert.deepEqual(await astray(at, MORE(at).allowed, 0), []);
+  });
+}

@@ -8,7 +8,7 @@ import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, plan
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
 import { homeOf, homeToWrite, realOf } from './home.mjs';
-import { move, older, versionIn } from './move.mjs';
+import { move, older, renameLines, versionIn } from './move.mjs';
 import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, folderOf, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, release,
   shellQuote, versions, whereWeAre, wholePin, withLock, writeAtomic } from './store.mjs';
 
@@ -151,16 +151,18 @@ function agentsLine(project, program) {
   return [has ? `In ${AGENTS}, replace the line that starts "${POINTS}" with:\n  ${line}` : `Add this line to your ${AGENTS}, so agents start right:\n  ${line}`];
 }
 
-/** What `upgrade` has to say beside the program. AGENTS.md is the project's own, so it is never rewritten. */
+/** What `upgrade` has to say beside the program. AGENTS.md is the project's own: past LDGR's own old lines, what it lacks is only offered. */
 const toldToo = (project, program) => [...agentsLine(project, program), ...offered(readConfig(project))];
 
-/** A project that holds no program gets none: the one installed program runs it, and `install` is what brings that up to date. */
+/** A project that holds no program gets none: the one installed program runs it, and `install` is what brings that up to date. One moved
+ *  to .ldgr/ before LDGR's own lines were put right, or stopped just short of it, has them put right here. */
 function upgradeBare(project) {
-  const installed = join(homeOf(), 'ldgr.mjs'), more = toldToo(project, programOf(project));
+  const installed = join(homeOf(), 'ldgr.mjs');
   const newer = exists(installed) && realOf(TOOL) === realOf(installed) ? [] : [`To put this ${VERSION} in its place, in your own terminal: node ${shellQuote(TOOL)} install`];
   return withLock(project.lock, () => {
     ignoreKept(project);
-    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...newer, ...more];
+    const lines = project.dir === join(project.root, '.ldgr') ? renameLines(project.root).map((l) => l.said) : [];
+    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...lines, ...newer, ...toldToo(project, programOf(project))];
   });
 }
 

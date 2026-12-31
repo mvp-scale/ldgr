@@ -9,7 +9,7 @@ var __export = (target, all2) => {
 
 // bin/ldgr.mjs
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 
 // core/engine.mjs
@@ -7844,18 +7844,19 @@ button.link{border:0;background:none;padding:0 2px;color:var(--accent)}
 select{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:5px 10px;box-shadow:var(--shadow)}
 
 /* sidebar: accordion groups (icon at group level only) + rail mode */
-aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e6e6e6;--focus:#96f42a;display:flex;flex-direction:column;padding:18px 12px;gap:4px;border-right:1px solid #2c2c2c;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
-aside.rail{width:68px;flex-basis:68px;padding-left:10px;padding-right:10px}
+aside{width:256px;flex:0 0 256px;background:linear-gradient(180deg,var(--side),var(--side2));color:#e6e6e6;--focus:#96f42a;display:flex;flex-direction:column;padding:0 12px 18px;gap:4px;border-right:1px solid #2c2c2c;transition:width .2s ease,flex-basis .2s ease;overflow:hidden}
+/* shut, the letter and the name move to the header; the icons keep their line */
+aside.rail{width:63px;flex-basis:63px}
 /* the project is the name on the door; LDGR signs at the foot */
-.brand{display:flex;align-items:center;gap:11px;padding:2px 2px 20px;color:#fff;min-width:0}
-.mark{flex:0 0 38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#96f42a;color:#0b1400;font-size:21px;font-weight:800}.mark:empty{visibility:hidden}
-.brand .bt{flex:1;min-width:0;font-weight:800;font-size:23px;line-height:1.12;letter-spacing:-.025em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.tool{display:flex;align-items:center;gap:8px;padding:2px 10px 0;font-size:12px;color:#949494;white-space:nowrap}.tool svg{width:16px;height:16px;flex:none}
+.brand{display:flex;align-items:center;gap:10px;flex:0 0 48px;height:48px;margin-bottom:9px;padding:0 2px;color:#fff;min-width:0}
+.mark{flex:0 0 30px;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:#96f42a;color:#0b1400;font-size:17px;font-weight:800}.mark:empty{visibility:hidden}
+.brand .bt{flex:1;min-width:0;font-weight:800;font-size:20px;line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.tool{display:flex;align-items:center;gap:12px;padding:2px 11px 0;font-size:12px;color:#949494;white-space:nowrap}.tool svg{width:16px;height:16px;flex:none}
 .hero{margin:4px 0 16px}.hero h1{font-size:clamp(30px,3.4vw,42px);line-height:1.08;letter-spacing:-.03em;font-weight:800;margin:0;overflow-wrap:anywhere}
 .hero p{font-size:18px;line-height:1.35;letter-spacing:-.01em;font-weight:700;color:var(--accent);margin:6px 0 0}
-#hproj{display:none}aside.rail~main #hproj{display:inline}
+#hproj,#hmark{display:none}aside.rail~main #hproj{display:block}aside.rail~main #hmark{display:grid}
 .nav{overflow-y:auto;min-height:0}
-.railbtn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3b3b3}
+.railbtn{all:unset;order:-1;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;color:#b3b3b3}
 .railbtn:hover{background:rgba(255,255,255,.09);color:#fff}.railbtn:focus-visible{outline:2px solid var(--focus)}
 .railbtn svg,.grph svg,.chev{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .railbtn svg{width:19px;height:19px}
@@ -7873,14 +7874,14 @@ a.grph.on{background:rgba(150,244,42,.16);color:#fff}
 .grpb a{display:block;color:#b3b3b3;padding:6px 10px;margin:1px 0;border-radius:7px;font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .grpb a:hover{background:rgba(255,255,255,.06);color:#fff}.grpb a.on{background:rgba(150,244,42,.16);color:#fff}
 .grpb a:focus-visible{outline-offset:-2px}
-aside.rail .bt,aside.rail .tool span,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
-aside.rail .brand{flex-direction:column;padding:0 0 14px}aside.rail .tool{justify-content:center;margin-top:auto;padding:0}aside.rail .grph{justify-content:center;padding:10px 0}
+aside.rail .mark,aside.rail .bt,aside.rail .tool span,aside.rail .lbl,aside.rail .chev,aside.rail .grpb,aside.rail .side-foot{display:none}
+aside.rail .tool{margin-top:auto}
 .side-foot{margin-top:auto;font-size:12px;color:#949494;padding:10px;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
 
 /* main */
 main{flex:1;min-width:0;display:flex;flex-direction:column;height:100%}
 header{display:flex;align-items:center;gap:12px;padding:9px 20px;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow);z-index:2;min-height:49px}
-#hproj{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hproj{font-size:20px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .spacer{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--ink2);background:var(--panel2);white-space:nowrap;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
 a.pill:hover{border-color:var(--accent)}
@@ -8102,9 +8103,9 @@ button.arow{cursor:pointer}button.arow:hover{background:var(--panel2)}button.aro
 }
 /* phone: the sidebar becomes a menu, the board stacks its lanes */
 @media (max-width:820px){
-  aside,aside.rail{position:fixed;inset:0 auto 0 0;width:256px;flex-basis:256px;padding:18px 12px;z-index:5;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+  aside,aside.rail{position:fixed;inset:0 auto 0 0;width:256px;flex-basis:256px;padding:4px 12px 18px;z-index:5;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
   aside.menu{transform:none;visibility:visible}
-  aside.rail .bt{display:-webkit-box}aside.rail .lbl,aside.rail .tool span{display:inline}aside.rail .brand{flex-direction:row;padding:2px 2px 20px}aside.rail .tool{justify-content:flex-start;margin-top:0;padding:2px 10px 0}aside.rail .chev{display:block}aside.rail .grpb{display:grid}aside.rail .side-foot{display:block}
+  aside.rail .mark{display:grid}aside.rail .bt{display:-webkit-box}aside.rail .lbl,aside.rail .tool span{display:inline}aside.rail .tool{margin-top:0}aside.rail~main #hmark{display:none}aside.rail .chev{display:block}aside.rail .grpb{display:grid}aside.rail .side-foot{display:block}
   .railbtn{display:none}
   .menuscrim.open{display:block}
   #menubtn{display:block;padding:4px 9px}
@@ -8228,12 +8229,13 @@ function chrome() {
   chain.title = bad ? str(S.chain?.error) : '';
   const name = str(S?.name);
   $('#brand').textContent = name;
-  $('#mark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
+  $('#mark').textContent = $('#hmark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
   $('#proj').title = name;
   $('#hproj').textContent = name;
   document.title = [name || 'LDGR', PAGES[page].title].join(' · ');
   paint($('#nav'), sidebar(S, page, nav.open, rail));
   paint($('#foot'), footer(S));
+  $('#ver').textContent = S?.tool ? \`v\${str(S.tool)}\` : '';
   $('#side').classList.toggle('rail', rail);
   const label = rail ? 'Expand sidebar' : 'Collapse sidebar';
   $('#railbtn').setAttribute('aria-label', label);
@@ -8475,13 +8477,13 @@ export function callMap(S, { call, narrow, went, bare } = {}) {
     <div class="brand" id="proj"><span class="mark" id="mark" aria-hidden="true"></span><span class="bt" id="brand"></span><button id="railbtn" class="railbtn" type="button" data-act="rail" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9 4v16"/></svg></button></div>
     <nav class="nav" id="nav" aria-label="Console"></nav>
     <div class="side-foot" id="foot">—</div>
-    <div class="tool"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="5" fill="#000"/><path d="M5.500 6v14M10.500 6v14M15.500 6v14M20.500 6v14" stroke="#96f42a" stroke-width="2.600" stroke-linecap="round"/></svg><span>Kept with LDGR</span></div>
+    <div class="tool"><svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="5" fill="#000"/><path d="M5.500 6v14M10.500 6v14M15.500 6v14M20.500 6v14" stroke="#96f42a" stroke-width="2.600" stroke-linecap="round"/></svg><span>Kept with LDGR <span id="ver"></span></span></div>
   </aside>
   <div class="menuscrim" id="menuscrim"></div>
   <main>
     <header>
       <button id="menubtn" type="button" data-act="menu" aria-label="Menu" aria-controls="side" aria-expanded="false">☰</button>
-      <span id="hproj"></span>
+      <span class="mark" id="hmark" aria-hidden="true"></span><span id="hproj"></span>
       <div class="spacer"></div>
       <span class="pill bad" id="chain" hidden></span>
       <span class="pill stale num" id="live">Connecting</span>
@@ -10056,9 +10058,10 @@ export function footer(S) {
 //
 // Protected: a .ledger/ folder and everything in it, and the same of a .ldgr/ that holds a ledger, itself or one folder down (.ldgr/v0/). The
 // home, a .ldgr/ with only the program, is not. Writable by hand: config.yaml and contract versions not yet released (but neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+// A path is read in one place (spell), whatever command names it, and no folder outside a ledger is walked: where the ledgers are is looked up.
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 // ---------- which paths ----------
 
@@ -10070,8 +10073,30 @@ const dotLdgrHolds = (dir) => {
   if (holds(dir)) return true;
   try { return readdirSync(dir, { withFileTypes: true }).some((e) => e.isDirectory() && holds(join(dir, e.name))); } catch { return false; }
 };
-/** Removing or moving a folder that holds a ledger takes the ledger with it. */
-const holdsInside = (path) => existsSync(join(path, '.ledger')) || dotLdgrHolds(join(path, '.ldgr')) || (basename(path) === '.ldgr' && dotLdgrHolds(path));
+const subfolders = (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name)); } catch { return []; } };
+/** Looked up once a call: a folder such as /tmp may hold many thousand others. */
+const once = (fn, seen = new Map()) => (key) => (seen.has(key) ? seen : seen.set(key, fn(key))).get(key);
+/** The ledger folders a folder has of its own: its .ledger/, or its .ldgr/ or one folder in that. */
+const kept = once((dir) => {
+  const old = join(dir, '.ledger'), now = join(dir, '.ldgr');
+  return [...(existsSync(old) ? [old] : []), ...(!existsSync(now) ? [] : holds(now) ? [now] : subfolders(now).filter(holds))];
+});
+const oneBelow = once((dir) => subfolders(dir).flatMap(kept));
+const real = (path) => { try { return realpathSync(path); } catch { return path; } };
+/** The ledgers near a folder: above it, in it, and one folder below it. */
+const near = once((dir) => {
+  const found = [...oneBelow(dir)];
+  for (let d = dir; ; d = dirname(d)) { found.push(...kept(d)); if (d === dirname(d)) break; }
+  return [...new Set(found.flatMap((l) => [l, real(l)]))];
+});
+/** Where the session is: the folder the command is typed in, and the project's. */
+const BASES = [process.env.CLAUDE_PROJECT_DIR].filter(Boolean);
+/** The ledger folders that are a folder or are below it. Removing or moving it takes them with it. */
+function below(path) {
+  const under = path.endsWith('/') ? path : \`\${path}/\`;
+  const found = [...kept(dirname(path)), ...kept(path), ...oneBelow(path), ...BASES.flatMap(near)];
+  return [...new Set(found)].filter((l) => l === path || l.startsWith(under));
+}
 
 const isDir = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 const inside = (path) => { try { return readdirSync(path); } catch { return []; } };
@@ -10081,11 +10106,12 @@ function landsOn(from, at) {
   return basename(at) === '.ldgr' && dotLdgrHolds(at) && (!isDir(from) || inside(from).some((name) => landsOn(join(from, name), join(at, name))));
 }
 /** Whether copying \`from\` to \`to\` replaces a ledger; \`whole\` copies what is in the folder, and not the folder itself. */
-const replaces = (from, to, whole) => (whole ? ['.ledger', '.ldgr', ...inside(from)].some((name) => (inside(from).includes(name) || !isDir(from)) && landsOn(join(from, name), join(to, name))) : landsOn(from, isDir(to) ? join(to, basename(from)) : to));
+const replaces = (from, to, whole) => (whole ? ['.ledger', '.ldgr', ...inside(from)].some((name) => (inside(from).includes(name) || !isDir(from)) && existsSync(join(to, name)) && landsOn(join(from, name), join(to, name))) : landsOn(from, isDir(to) ? join(to, basename(from)) : to));
 
-function judge(path, destructive) {
+/** Where a path is in a ledger's folder: that folder and the way on from it, or null. The folder is the last .ledger, or the last .ldgr
+ *  that holds a ledger (itself, or the folder under it that does). */
+function holderOf(path) {
   const parts = path.replaceAll('\\\\', '/').split('/');
-  // The ledger's folder is the last .ledger, or the last .ldgr that holds a ledger (itself, or the folder under it that does).
   let holder = -1;
   for (let i = parts.length - 1; i >= 0 && holder < 0; i--) {
     if (parts[i] === '.ledger') holder = i;
@@ -10094,9 +10120,16 @@ function judge(path, destructive) {
       else if (i + 1 < parts.length && holds(parts.slice(0, i + 2).join('/'))) holder = i + 1;
     }
   }
-  if (holder < 0) return destructive && holdsInside(path);
-  const folder = parts.slice(0, holder + 1).join('/');
-  const rest = parts.slice(holder + 1).filter(Boolean);
+  return holder < 0 ? null : { folder: parts.slice(0, holder + 1).join('/'), rest: parts.slice(holder + 1).filter(Boolean) };
+}
+
+/** \`destructive\`: what takes a folder away, or a file's access, also guards a folder that holds a ledger, and config.yaml. */
+function judge(path, destructive) {
+  // A path that cannot be known is told only by what it names.
+  if (path.includes(UNKNOWN)) return NAMED.test(path);
+  const held = holderOf(path);
+  if (!held) return destructive && below(path).length > 0;
+  const { folder, rest } = held;
   if (rest[0] === 'contract' && /^v\\d+\\.\\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(folder, 'contract', rest[1], 'release.yaml'));
   if (rest.length === 1 && rest[0] === 'config.yaml') return destructive;
   return true;
@@ -10116,10 +10149,26 @@ const braces = (word) => {
   return m ? m[2].split(',').slice(0, 32).flatMap((x) => braces(m[1] + x + m[3])) : [word];
 };
 
-/** What a shell would make of a path argument: braces, ~ and globs, from the folder the command runs in. */
+// ---------- one reading of a path ----------
+
+// The parser marks what a shell would fill in; spell() fills it in, for every branch alike.
+const UNKNOWN = '\\x02', PWD = '\\x03', HOME = '\\x04';
+/** What names a ledger in a path the guard cannot know. */
+const NAMED = /(^|[/\\x02])(\\.ledger|\\.ldgr)($|\\/)|(^|[/\\x02])ledger\\.jsonl/;
+/** A folder an outer shell has already filled in, carried into the script it hands to another. */
+const pinned = (script, dir) => script.replaceAll(PWD, () => \`\\x01\${Buffer.from(dir).toString('hex')}\\x01\`);
+
+/** A word as the shell hands it over: ~, $HOME, $PWD and $(pwd) filled in. Any other variable stays marked unknown. */
+const spell = (word, dir) => word.replace(/\\x01([0-9a-f]*)\\x01/g, (_, hex) => Buffer.from(hex, 'hex').toString())
+  .replaceAll(PWD, () => dir).replaceAll(HOME, () => homedir()).replace(/^~(?=\\/|$)/, () => homedir());
+
+/** The paths a word stands for, from the folder the command runs in: spelled, braces and globs opened. */
 function paths(word, dir) {
   return braces(word).flatMap((w) => {
-    const full = resolve(dir, w.replace(/^~(?=\\/|$)/, homedir()));
+    const said = spell(w, dir);
+    // What cannot be known is left as written: resolving a .. over it would name another folder.
+    if (said.includes(UNKNOWN) || (!isAbsolute(said) && dir.includes(UNKNOWN))) return [isAbsolute(said) ? said : \`\${dir}/\${said}\`];
+    const full = resolve(dir, said);
     if (!/[*?[]/.test(full)) return [full];
     let found = [''];
     for (const segment of full.split('/').slice(1)) {
@@ -10135,11 +10184,14 @@ function paths(word, dir) {
 
 // ---------- the shell, as far as it matters here ----------
 
-/** Reads a script into simple commands: their words and redirections, heredoc bodies, and any command substitutions. */
+const VARIABLE = /\\$(?:\\{([^{}]*)\\}|([A-Za-z_]\\w*|[0-9@*#?$!-]))/y;
+const simple = () => ({ words: [], writes: [], bodies: [], subs: [] });
+
+/** Reads a script into simple commands: their words and redirections, heredoc bodies and command substitutions. A ( or ) that opens or
+ *  closes a subshell stands among them, and a command whose output is piped on says so. */
 function parse(src) {
   const commands = [];
-  const inner = [];
-  let command = { words: [], writes: [], bodies: [] };
+  let command = simple();
   let word = null, redirect = null, i = 0;
   const waiting = [];
   const add = (s) => { word = (word ?? '') + s; };
@@ -10154,7 +10206,7 @@ function parse(src) {
   const end = () => {
     push();
     if (command.words.length || command.writes.length) commands.push(command);
-    command = { words: [], writes: [], bodies: [] };
+    command = simple();
   };
   /** The text inside $( ... ) or ( ... ) starting at \`from\`, stepping over quotes and heredocs; returns it and where it ends. */
   const group = (from) => {
@@ -10185,10 +10237,22 @@ function parse(src) {
     }
     return [src.slice(from + 1, j), j + 1];
   };
+  const run = (text) => {
+    if (/^\\s*pwd(\\s+-[LP])?\\s*$/.test(text)) return add(PWD);
+    command.subs.push(text);
+    add(UNKNOWN);
+  };
   const substitution = () => {
-    if (src[i] === '$' && src[i + 1] === '(') { const [text, next] = group(i + 1); inner.push(text); add('$()'); i = next; return true; }
-    if (src[i] === '\`') { const k = src.indexOf('\`', i + 1); const stop = k < 0 ? src.length : k; inner.push(src.slice(i + 1, stop)); add('$()'); i = stop + 1; return true; }
-    return false;
+    if (src[i] === '$' && src[i + 1] === '(') { const [text, next] = group(i + 1); run(text); i = next; return true; }
+    if (src[i] === '\`') { const k = src.indexOf('\`', i + 1); const stop = k < 0 ? src.length : k; run(src.slice(i + 1, stop)); i = stop + 1; return true; }
+    VARIABLE.lastIndex = i;
+    const m = VARIABLE.exec(src);
+    if (!m) return false;
+    const [, braced, name = braced] = m, known = /^(HOME|PWD)(:?[-?=].*)?$/.exec(name)?.[1];
+    // \${X:-word} keeps the word, so that a ledger named there is still seen.
+    add(known === 'HOME' ? HOME : known === 'PWD' ? PWD : UNKNOWN + (/[-=+?](.*)/s.exec(braced ?? '')?.[1] ?? ''));
+    i += m[0].length;
+    return true;
   };
   while (i < src.length) {
     const c = src[i];
@@ -10201,7 +10265,8 @@ function parse(src) {
         else if (!substitution()) add(src[i++]);
       }
       i++;
-    } else if (substitution()) continue;
+    } else if (c === '$' && (src[i + 1] === "'" || src[i + 1] === '"')) i++;
+    else if (substitution()) continue;
     else if (c === '#' && word === null) { while (i < src.length && src[i] !== '\\n') i++; }
     else if (c === '\\n') {
       end();
@@ -10230,11 +10295,16 @@ function parse(src) {
       const op = /^(<<<|&>>|&>|>>|>\\||>&|<>|<&|<|>)/.exec(src.slice(i))[0];
       redirect = op === '<&' ? '<' : op;
       i += op.length;
-    } else if (';|&()'.includes(c)) { end(); i++; }
-    else { add(c); i++; }
+    } else if (';|&()'.includes(c)) {
+      push();
+      if (c === '|' && src[i - 1] !== '|' && src[i + 1] !== '|') command.pipe = true;
+      end();
+      if (c === '(' || c === ')') commands.push({ ...simple(), paren: c });
+      i++;
+    } else { add(c); i++; }
   }
   end();
-  return { commands, inner };
+  return commands;
 }
 
 // ---------- which commands write ----------
@@ -10253,7 +10323,7 @@ function program(words) {
     w.shift();
     while (w.length && (w[0].startsWith('-') || /^[A-Za-z_]\\w*=/.test(w[0]) || (name === 'timeout' && /^\\d+(\\.\\d+)?[smhd]?$/.test(w[0])))) {
       const flag = w.shift();
-      if ((name === 'sudo' && /^-[ugpC]$/.test(flag)) || (name === 'nice' && flag === '-n')) w.shift();
+      if ((name === 'sudo' && /^-[ugpC]$/.test(flag)) || (name === 'nice' && flag === '-n') || (name === 'xargs' && /^(-[InPLEdsa]|--(max-args|max-procs|max-chars|arg-file|delimiter))$/.test(flag))) w.shift();
     }
   }
 }
@@ -10269,20 +10339,188 @@ const target = (args) => {
   return t >= 0 ? args[t + 1] : eq ? eq.slice(eq.indexOf('=') + 1) : plain(args).at(-1);
 };
 
-const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (holdsInside(d)) return true; if (d === dirname(d)) return false; } };
+const ledgerAbove = (dir) => near(dir).length > 0;
+
+/** chmod's mode and files. A mode may begin with - (chmod -w f); with --reference there is none to read. */
+function chmodWords(args) {
+  const rest = args.filter((a) => !/^(-[Rvcf]+|--(recursive|verbose|changes|silent|quiet|(no-)?preserve-root)|--)$/.test(a));
+  if (rest.some((a) => a.startsWith('--reference'))) return [undefined, rest.filter((a) => !a.startsWith('--'))];
+  return [rest[0], rest.slice(1)];
+}
+/** Whether a mode takes reading or writing from the owner; of a folder, entering it is reading. A mode that cannot be told does. */
+function locks(mode = '', folder = false) {
+  const need = folder ? 7 : 6;
+  if (/^=?[0-7]{1,5}$/.test(mode)) return ((parseInt(mode.replace('=', ''), 8) >> 6) & need) !== need;
+  if (!/^([ugoa]*([-+=]([rwxXst]*|[ugo]))+(,|$))+$/.test(mode)) return true;
+  let bits = 7;
+  for (const clause of mode.split(',')) {
+    const who = /^[ugoa]*/.exec(clause)[0];
+    if (who && !/[ua]/.test(who)) continue;
+    for (const [, op, perms] of clause.matchAll(/([-+=])([rwxXstugo]*)/g)) {
+      const set = (perms.includes('r') ? 4 : 0) | (perms.includes('w') ? 2 : 0) | (perms.includes('x') || (folder && perms.includes('X')) ? 1 : 0) | (perms === 'u' ? bits : 0);
+      bits = op === '+' ? bits | set : op === '-' ? bits & ~set : set;
+    }
+  }
+  return (bits & need) !== need;
+}
+/** Whether chown's owner is a user this machine knows who is not the one typing: handing them a file takes it from the owner. */
+function another(spec = '') {
+  const user = spec.split(/[:.]/)[0];
+  if (/^\\d+$/.test(user)) return Number(user) !== process.getuid?.();
+  try {
+    const row = readFileSync('/etc/passwd', 'utf8').split('\\n').find((l) => l.startsWith(\`\${user}:\`));
+    return row !== undefined && Number(row.split(':')[2]) !== process.getuid?.();
+  } catch { return false; }
+}
+
+// ---------- find ----------
+
+// What a find would destroy is worked out on the ledgers' own files and the way down to them: the folder it starts in is never walked.
+
+/** What a command handed a path would destroy of it: all of a folder ('all'), a file ('file'), or nothing. */
+function destroys(words) {
+  const [name, args] = program(words);
+  if (name === 'rm') return () => (has(args, '[rR]', '--recursive') ? 'all' : 'file');
+  if (name === 'mv' || (SHELLS.has(name) && args.some((a) => /\\b(rm|mv|shred|truncate|unlink)\\b/.test(a)))) return () => 'all';
+  if (['unlink', 'shred', 'truncate', 'tee'].includes(name) || ((name === 'sed' || name === 'perl') && has(args, 'i', '--in-place'))) return () => 'file';
+  if (name === 'chmod') { const [mode] = chmodWords(args); return (entry) => (locks(mode, entry.type === 'd') ? 'file' : null); }
+  if (name === 'chown' && another(plain(args)[0])) return () => 'file';
+  return null;
+}
+
+/** A find's pattern: * crosses a /, as in -path (a name has none). A part that cannot be known matches anything. */
+const glob = (pattern, flags) => new RegExp(\`^\${pattern.replace(/\\[!?(?:[^\\[\\]]|\\[:\\w+:\\])*\\[:\\w+:\\](?:[^\\[\\]]|\\[:\\w+:\\])*\\]/g, '\\x02').replace(/\\\\(.)|\\[(!?)(\\]?[^\\]]*)\\]|([*\\x02])|(\\?)|([.+^\${}()|[\\]\\\\])/g, (_, literal, not, set, star, one, special) => {
+  if (set !== undefined) return \`[\${not ? '^' : ''}\${set.replaceAll('\\\\', '\\\\\\\\')}]\`;
+  if (star) return '.*';
+  if (one) return '.';
+  return (literal ?? special).replace(/[.*?+^\${}()|[\\]\\\\]/g, '\\\\$&');
+})}$\`, flags);
+
+// Three answers: true, false, and null for what cannot be told. Only a sure false keeps what follows from being reached.
+const both = (a, b) => (e) => { const x = a(e); if (x === false) return false; const y = b(e); return x === true || y === false ? y : null; };
+const either = (a, b) => (e) => { const x = a(e); if (x === true) return true; const y = b(e); return y === true || x === false ? y : null; };
+const not = (a) => (e) => { const x = a(e); return x === null ? null : !x; };
+const hit = (entry, how) => { const kind = how?.(entry); if (kind && entry.hit !== 'all') entry.hit = kind; };
+/** Tests with an argument whose answer is not worked out. */
+const UNTOLD = /^-([acm](time|min)|newer\\w*|anewer|cnewer|size|perm|user|group|uid|gid|links|inum|samefile|i?regex|i?lname|used|context|fstype)$/;
+
+/** find's expression as a test of one entry, which also notes what it would destroy. \`fed\` is what a pipe does with the printed names. */
+function compile(words, fed) {
+  let i = 0, acts = false;
+  const opts = { max: Infinity, min: 0, depthFirst: false };
+  const list = () => {
+    let left = or();
+    while (words[i] === ',') { i++; const a = left, b = or(); left = (e) => { a(e); return b(e); }; }
+    return left;
+  };
+  const or = () => {
+    let left = and();
+    while (words[i] === '-o' || words[i] === '-or') { i++; left = either(left, and()); }
+    return left;
+  };
+  const and = () => {
+    let left = one();
+    while (i < words.length && !['-o', '-or', ',', ')'].includes(words[i])) { if (words[i] === '-a' || words[i] === '-and') i++; left = both(left, one()); }
+    return left;
+  };
+  const print = () => { acts = true; return (e) => { hit(e, fed); return true; }; };
+  const one = () => {
+    const word = words[i++] ?? '', arg = () => words[i++] ?? '';
+    if (word === '(') { const inside = list(); i++; return inside; }
+    if (word === '!' || word === '-not') return not(one());
+    if (/^-i?(name|path|wholename)$/.test(word)) {
+      const re = glob(arg(), word.startsWith('-i') ? 'is' : 's'), key = /^-i?name$/.test(word) ? 'name' : 'shown';
+      return (e) => re.test(e[key]);
+    }
+    if (word === '-type' || word === '-xtype') { const kinds = arg().split(','); return (e) => kinds.includes(e.type); }
+    if (word === '-empty') return (e) => e.empty;
+    if (word === '-maxdepth' || word === '-mindepth') { opts[word.slice(1, 4)] = Number(arg()); return () => true; }
+    if (word === '-depth' || word === '-d') { opts.depthFirst = true; return () => true; }
+    // Under -depth, and so under -delete, -prune holds nothing back.
+    if (word === '-prune') return (e) => { e.pruned = !opts.depthFirst; return true; };
+    if (word === '-delete') { acts = true; opts.depthFirst = true; return (e) => { hit(e, () => 'file'); return true; }; }
+    if (/^-(exec|execdir|ok|okdir)$/.test(word)) {
+      let end = i;
+      while (end < words.length && words[end] !== ';' && !(words[end] === '+' && words[end - 1] === '{}')) end++;
+      const how = destroys(words.slice(i, end)), all = words[end] === '+';
+      i = end + 1;
+      acts = true;
+      return (e) => { hit(e, how); return all || null; };
+    }
+    if (word === '-print' || word === '-print0' || word === '-ls') return print();
+    if (word === '-printf') { arg(); return print(); }
+    if (word === '-fprint' || word === '-fprint0' || word === '-fls') { arg(); acts = true; return () => true; }
+    if (word === '-fprintf') { i += 2; acts = true; return () => true; }
+    if (UNTOLD.test(word)) { arg(); return () => null; }
+    if (word === '-regextype') { arg(); return () => true; }
+    if (/^-(true|xdev|mount|daystart|follow|noleaf|quit|warn|nowarn|(no)?ignore_readdir_race)$/.test(word)) return () => true;
+    return word === '-false' ? () => false : () => null;
+  };
+  const whole = words.length ? list() : () => true;
+  const test = (e) => { const x = whole(e); if (!acts && x !== false) hit(e, fed); };
+  return { test, opts };
+}
+
+/** An entry as find sees it, or null if there is none. */
+function entry(path, shown) {
+  try {
+    const s = lstatSync(path), type = s.isDirectory() ? 'd' : s.isSymbolicLink() ? 'l' : 'f';
+    return { name: basename(shown), shown, type, empty: type === 'd' ? readdirSync(path).length === 0 : s.size === 0 };
+  } catch { return null; }
+}
+
+/** Whether a find would destroy a ledger, or a part of one. */
+function finds(args, dir, fed) {
+  let from = 0;
+  while (/^-([HLP]|O\\d*|D)$/.test(args[from] ?? '')) from += args[from] === '-D' ? 2 : 1;
+  const stop = args.findIndex((a, i) => i >= from && /^([-(),]|!$)/.test(a));
+  const starts = args.slice(from, stop < 0 ? args.length : stop), words = stop < 0 ? [] : args.slice(stop);
+  if (!fed && !words.some((a) => /^-(delete|exec|execdir|ok|okdir)$/.test(a))) return false;
+  const { test, opts } = compile(words, fed);
+  const reaches = (path, shown, depth, ledgers) => {
+    const held = holderOf(path);
+    // A start in a ledger's folder that is not there yet may be by the time find runs: it is judged by its name, as for rm.
+    const e = depth > opts.max ? null : entry(path, shown) ?? (depth === 0 && held ? { name: basename(shown), shown, type: 'f', empty: false } : null);
+    if (!e) return false;
+    if (depth >= opts.min) {
+      test(e);
+      // Short of a ledger's folder only what takes all of a folder counts; an empty folder is no loss.
+      if (e.hit && !(e.type === 'd' && e.empty) && (held || e.hit === 'all') && judge(path, true)) return true;
+    }
+    if (e.pruned || e.type !== 'd') return false;
+    // In a ledger's folder everything is looked at, its own files first; outside one, only the way to a ledger.
+    const under = path.endsWith('/') ? path : \`\${path}/\`;
+    const next = held ? [...LEDGER_FILES, ...readdirSync(path)] : ledgers.filter((l) => l.startsWith(under)).map((l) => l.slice(under.length).split('/')[0]);
+    return [...new Set(next)].some((n) => reaches(join(path, n), \`\${shown.replace(/\\/$/, '')}/\${n}\`, depth + 1, ledgers));
+  };
+  return (starts.length ? starts : ['.']).some((word) => paths(word, dir).some((path) => {
+    if (path.includes(UNKNOWN)) return args.some((a) => NAMED.test(a));
+    const shown = /[*?[{]/.test(word) ? path : spell(word, dir);
+    return [...new Set([path, real(path)])].some((p) => reaches(p, shown, 0, below(p)));
+  }));
+}
+
+/** What the rest of a pipeline does to the names piped into it, through xargs. */
+function fedTo(commands, k) {
+  for (let j = k + 1; commands[j - 1]?.pipe && commands[j]; j++) {
+    const how = commands[j].words.some((w) => basename(w) === 'xargs') && destroys(commands[j].words);
+    if (how) return how;
+  }
+  return null;
+}
 
 /** 'restore' for a git command that would roll the ledger back, true for one that would write it, else false. */
 function git(args, cwd) {
   let dir = cwd;
   let i = 0;
   for (; i < args.length && args[i].startsWith('-'); i++) {
-    if (args[i] === '-C') dir = resolve(dir, args[++i] ?? '.');
+    if (args[i] === '-C') dir = paths(args[++i] ?? '.', dir)[0];
     else if (args[i] === '-c') i++;
   }
   const [verb, ...rest] = args.slice(i);
   const hits = (list) => list.some((a) => paths(a.replace(/^:\\/:?/, ''), dir).some((p) => isProtected(p, true)));
   const stop = rest.indexOf('--');
-  const named = stop >= 0 ? rest.slice(stop + 1) : plain(rest).filter((a) => a === '.' || a.startsWith(':/') || /[*?[]/.test(a) || existsSync(resolve(dir, a)));
+  const named = stop >= 0 ? rest.slice(stop + 1) : plain(rest).filter((a) => a === '.' || a.startsWith(':/') || /[*?[]/.test(a) || paths(a, dir).some((p) => existsSync(p)));
   if (verb === 'rm' || verb === 'mv') return !rest.includes('--cached') && hits(plain(rest));
   if (verb === 'checkout' || verb === 'switch') {
     if ((has(rest, 'f', '--force') || rest.includes('--discard-changes')) && ledgerAbove(dir)) return 'restore';
@@ -10303,42 +10541,59 @@ function git(args, cwd) {
   return false;
 }
 
+/** rsync's options whose value is the word after them: it is neither a source nor the target. */
+const VALUED = /^(-[A-Za-z]*[efTMB]|--(exclude|include|filter|rsh|exclude-from|include-from|files-from|backup-dir|log-file|temp-dir|compare-dest|copy-dest|link-dest|partial-dir|chmod|chown|suffix|max-size|min-size|timeout|bwlimit|out-format|password-file|port|rsync-path|max-delete|block-size))$/;
+
 /** Why a script would change the ledger or a released contract, or null. Follows cd, shells given a script, and substitutions. */
-function writes(script, cwd, depth = 0) {
+function writes(script, cwd, depth = 0, fed = null) {
   if (depth > 6) return 'it is nested too deeply to read';
-  const { commands, inner } = parse(script);
-  for (const s of inner) { const why = writes(s, cwd, depth + 1); if (why) return why; }
+  const commands = parse(script), outside = [];
   let dir = cwd;
-  for (const command of commands) {
+  for (const [k, command] of commands.entries()) {
+    if (command.paren === '(') outside.push(dir);
+    if (command.paren === ')') dir = outside.pop() ?? dir;
+    // What a substitution finds is handed to the command around it, as a pipe hands it to xargs.
+    const handed = command.subs.length ? destroys(command.words) : null;
+    for (const s of command.subs) { const why = writes(pinned(s, dir), dir, depth + 1, handed); if (why) return why; }
     const change = (list, destructive = false) => list.filter((a) => a !== undefined).flatMap((a) => paths(a, dir)).some((p) => isProtected(p, destructive));
     const no = 'this command would change the ledger or a released contract';
     if (change(command.writes)) return no;
     const [name, args] = program(command.words);
     if (name === 'cd' || name === 'pushd') {
-      dir = paths(args.find((a) => !a.startsWith('-')) ?? '~', dir)[0];
+      dir = args.includes('-') ? \`\${dir}/\${UNKNOWN}\` : paths(args.find((a) => !a.startsWith('-')) ?? '~', dir)[0];
       continue;
     }
     if (SHELLS.has(name) || name === 'eval') {
       const c = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
       const scripts = name === 'eval' ? [args.join(' ')] : c >= 0 ? [args[c + 1] ?? ''] : command.bodies;
-      for (const s of scripts) { const why = writes(s, dir, depth + 1); if (why) return why; }
+      for (const s of scripts) { const why = writes(pinned(s, dir), dir, depth + 1); if (why) return why; }
       continue;
     }
     let bad = false;
     if (['rm', 'rmdir', 'unlink', 'shred'].includes(name)) bad = change(plain(args), true);
-    else if (name === 'mv') bad = change(plain(args).slice(0, -1), true) || change([target(args)]);
+    else if (name === 'mv') { const words = args.flatMap(braces), to = target(words); bad = change(plain(words).filter((a) => a !== to), true) || change([to]); }
     else if (['cp', 'install', 'rsync', 'scp', 'ln'].includes(name)) {
-      const to = target(args);
+      // rsync's -t is no target folder, and some of its options take a word of their own.
+      const rsync = name === 'rsync';
+      const words = (rsync ? args.filter((a, i) => !VALUED.test(args[i - 1] ?? '')) : args).flatMap(braces);
+      if (rsync && words.some((a) => a === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(a))) continue;
+      const to = rsync || name === 'scp' ? plain(words).at(-1) : target(words);
       // What is copied is judged by where it lands: on a ledger's folder it replaces the ledger.
-      const from = plain(args).filter((a) => a !== to), whole = name === 'rsync' ? /\\/\\.?$/ : /\\/\\.$/;
+      const from = plain(words).filter((a) => a !== to), whole = rsync ? /\\/\\.?$/ : /\\/\\.$/;
       // -T and its long form copy the folder itself onto the other, as a trailing /. does; rsync has several ways to delete what it does not find.
       const onto = name === 'cp' && (args.includes('--no-target-directory') || args.some((a) => /^-[A-Za-z]*T/.test(a)));
-      bad = change([to], args.some((a) => /^--del(ete(-[a-z]+)?)?$/.test(a))) || (to !== undefined && paths(to, dir).some((t) => from.some((a) => paths(a, dir).some((p) => (onto ? landsOn(p, t) : replaces(p, t, whole.test(a)))))));
+      bad = change([to], args.some((a) => /^--del(ete(-[a-z]+)?)?$/.test(a)))
+        || (rsync && args.some((a) => /^--remove-(source|sent)-files$/.test(a)) && change(from, true))
+        || (to !== undefined && paths(to, dir).some((t) => from.some((a) => paths(a, dir).some((p) => (!p.includes(UNKNOWN) || NAMED.test(p)) && (onto ? landsOn(p, t) : replaces(p, t, whole.test(a)))))));
     } else if (name === 'tee' || name === 'truncate') bad = change(plain(args));
-    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') {
-      // Through a whole folder it reaches a ledger one folder down; the project's own folder is let through, as it always was.
-      const whole = has(args, 'R', '--recursive') ? plain(args).slice(1).flatMap((a) => paths(a, dir)) : [];
-      bad = change(plain(args).slice(1)) || whole.some((p) => basename(p) === '.ldgr' && dotLdgrHolds(p));
+    else if (name === 'chmod') {
+      const [mode, files] = chmodWords(args), deep = has(args, 'R', '--recursive');
+      bad = files.flatMap((a) => paths(a, dir)).some((p) => locks(mode, deep || isDir(p)) && isProtected(p, true));
+    } else if (name === 'chown' || name === 'chgrp') {
+      // Through a whole folder it reaches a ledger one folder down; the project's own folder is let through unless it goes to another user.
+      const [spec, ...files] = args.some((a) => a.startsWith('--reference')) ? ['', ...plain(args)] : plain(args);
+      const whole = has(args, 'R', '--recursive') ? files.flatMap((a) => paths(a, dir)) : [];
+      bad = change(files, name === 'chown' && another(spec)) || whole.some((p) => basename(p) === '.ldgr' && dotLdgrHolds(p));
     }
     else if (name === 'dd') bad = change(args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)));
     else if (name === 'sed' || name === 'perl') {
@@ -10347,15 +10602,8 @@ function writes(script, cwd, depth = 0) {
         bad = change(plain(args).slice(scripted ? 0 : 1));
       }
     } else if ((name === 'awk' || name === 'gawk') && args.includes('inplace')) bad = change(plain(args).slice(1));
-    else if (name === 'find' && (args.includes('-delete') || args.some((a, i) => /^-(exec|ok)/.test(a) && /^(rm|mv|truncate|shred)$/.test(basename(args[i + 1] ?? ''))))) {
-      const first = args.findIndex((a) => a.startsWith('-') || a === '!' || a === '(');
-      const from = args.slice(0, first < 0 ? args.length : first);
-      // Start folders as a shell would give them: ~, braces and globs.
-      const starts = from.flatMap((a) => paths(a, dir));
-      const inside = starts.filter((p) => isProtected(p, true) && p.split('/').some((x) => x === '.ledger' || x === '.ldgr'));
-      const named = args.slice(from.length).some((a) => /ledger|\\.ldgr|\\*ldgr\\b/.test(a)) && !args.includes('-prune');
-      bad = change(inside, true) || (named && starts.some((p) => ledgerAbove(p)));
-    } else if (name === 'git') {
+    else if (name === 'find') bad = finds(args, dir, fedTo(commands, k) ?? fed);
+    else if (name === 'git') {
       const kind = git(args, dir);
       if (kind === 'restore') return 'restoring from git would roll the ledger back. If that is what is wanted, a person runs it in their own terminal';
       bad = Boolean(kind);
@@ -10372,8 +10620,8 @@ function writes(script, cwd, depth = 0) {
  *  Read word by word, so what a sentence, a comment or a heredoc says is never taken for the command. */
 function changesRules(script, depth = 0) {
   if (depth > 6) return true;
-  const { commands, inner } = parse(script);
-  return inner.some((x) => changesRules(x, depth + 1)) || commands.some(({ words, bodies }) => {
+  return parse(script).some(({ words, bodies, subs }) => {
+    if (subs.some((x) => changesRules(x, depth + 1))) return true;
     const [name, args] = program(words), c = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
     if (name === 'eval') return changesRules(args.join(' '), depth + 1);
     if (SHELLS.has(name)) return (c >= 0 ? [args[c + 1] ?? ''] : bodies).some((x) => changesRules(x, depth + 1));
@@ -10400,6 +10648,7 @@ try {
   const input = JSON.parse(readFileSync(0, 'utf8'));
   const given = input.tool_input ?? {};
   const cwd = input.cwd ?? process.cwd();
+  BASES.push(cwd);
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
     const path = given.file_path ?? given.notebook_path;
     if (path && isProtected(resolve(cwd, path), false)) deny(\`\${path} is not edited by hand\`);
@@ -15978,9 +16227,9 @@ function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = 
     } catch (e) {
       return send(req, res, 500, `${e.message}${e.fix ? ` (fix: ${e.fix})` : ""}`);
     }
-    const etag = `"${createHash6("sha256").update(JSON.stringify({ ...v, built: null })).digest("hex").slice(0, 24)}"`;
+    const etag = `"${createHash6("sha256").update(JSON.stringify({ ...v, built: null, tool: VERSION })).digest("hex").slice(0, 24)}"`;
     if (req.headers["if-none-match"] === etag) return send(req, res, 304, "", { etag });
-    return send(req, res, 200, JSON.stringify(v), { "content-type": TYPES2[".json"], etag });
+    return send(req, res, 200, JSON.stringify({ ...v, tool: VERSION }), { "content-type": TYPES2[".json"], etag });
   }
   function events(req, res) {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-content-type-options": "nosniff", connection: "keep-alive" });
@@ -16054,7 +16303,7 @@ var SETTINGS = ".claude/settings.json";
 var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
 var sha = (text2) => createHash7("sha256").update(text2).digest("hex");
-var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be", "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad"] };
+var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be", "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad", "b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282"] };
 var readText = (file) => existsSync6(file) ? readFileSync6(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
 - Write only what changes what the next agent does, never what git shows.
@@ -16066,6 +16315,7 @@ var WORKING = `- A choice that touches a goal, the stack or another package's fi
 - Checking? In a new file here, run cases the author did not use. Fail a proof that does not answer the question.
 - Paid work: record what it cost, or say you do not know.`;
 var AGENTS = "AGENTS.md";
+var DOCS = [AGENTS, "CLAUDE.md"];
 var INSTALL = "git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install";
 var written = ({ copy, folder: folder2 } = { copy: null, folder: ".ldgr/" }) => ({ folder: folder2, ...copy ? { run: `\`node ${copy}\``, missing: "" } : { run: '`node ~/.ldgr/ldgr.mjs` (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`)', missing: ` Not installed? A person runs, in a terminal: \`${INSTALL}\`` } });
 var pointer = (program) => {
@@ -16073,6 +16323,7 @@ var pointer = (program) => {
   return `This project keeps its work in a ledger. Where you read \`ldgr\`, run ${run} from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).${missing3}`;
 };
 var POINTER = pointer();
+var neverEdit = (folder2) => `Never edit \`${folder2}/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.`;
 var agentsText = () => `# Working in this project
 
 ${POINTER}
@@ -16087,8 +16338,27 @@ ${WORKING}
 ## What to write
 ${WRITING}
 
-Never edit \`.ldgr/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
+${neverEdit(".ldgr")}
 `;
+var RELEASED = new Map([
+  ...[
+    "Always start with `ldgr go --who <your name>` (or `ldgr ready`, if that is not there).",
+    "Always start with `ldgr go` (or `ldgr ready`, if that is not there).",
+    "Start with `ldgr go` (or `ldgr ready`); `ldgr help` shows the few commands you need.",
+    "Start with `ldgr go` (or `ldgr ready`); `ldgr help` lists every verb."
+  ].map((end) => [`This project keeps its work in a ledger. Where you read \`ldgr\`, run \`node .ledger/ldgr.mjs\` from the project folder. ${end}`, POINTER]),
+  [neverEdit(".ledger"), neverEdit(".ldgr")]
+]);
+function newLines(text2) {
+  let n = 0;
+  const lines = text2.split("\n").map((line, i) => {
+    const [, mark2 = "", words4, end] = (i ? /^()(.*?)(\r?)$/s : /^(\uFEFF|\xEF\xBB\xBF)?(.*?)(\r?)$/s).exec(line);
+    if (!RELEASED.has(words4)) return line;
+    n++;
+    return `${mark2}${RELEASED.get(words4)}${end}`;
+  });
+  return { text: lines.join("\n"), n };
+}
 function skillText(ids, program) {
   const { run, folder: folder2, missing: missing3 } = written(program);
   const on = modules_default.filter((m) => ids.includes(m.id));
@@ -16288,7 +16558,7 @@ import { homedir as homedir3 } from "node:os";
 import { basename as basename5, dirname as dirname8, join as join11, relative as relative5, resolve as resolve8, sep as sep6 } from "node:path";
 
 // core/move.mjs
-import { accessSync as accessSync2, closeSync as closeSync2, constants as constants2, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { accessSync as accessSync2, closeSync as closeSync2, constants as constants2, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { basename as basename4, dirname as dirname7, isAbsolute as isAbsolute4, join as join10, relative as relative4, resolve as resolve7, sep as sep5 } from "node:path";
 
@@ -16532,7 +16802,7 @@ function commitLines(root, git, theirs) {
   const move3 = toCommit(root, git);
   if (!move3) return [];
   const { inOld, inHead, mine: mine2, forced, left: left2, ledger } = move3;
-  const kit = [SETTINGS, GUARD, SKILL].filter((path) => !theirs.includes(path) && git(["ls-files", "--error-unmatch", "--", path]).ok && !git(["diff", "--quiet", "HEAD", "--", path]).ok);
+  const kit = [SETTINGS, GUARD, SKILL, ...DOCS].filter((path) => !theirs.includes(path) && git(["ls-files", "--error-unmatch", "--", path]).ok && !git(["diff", "--quiet", "HEAD", "--", path]).ok);
   const words4 = (list3) => list3.map(shellQuote).join(" ");
   const plain2 = mine2.length > forced.length ? [NEW2, ...left2.map((f) => `:(exclude,literal)${f}`)] : [];
   const all2 = [...inOld ? [OLD] : [], ...plain2, ...kit];
@@ -16545,12 +16815,13 @@ function commitLines(root, git, theirs) {
     ...left2.length ? [`left out of that line, as git did not hold them: ${left2.join(", ")}`] : []
   ];
 }
-function gitLines(root, { git, unasked, theirs }) {
-  if (unasked !== void 0) return unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [];
-  return [
-    ...commitLines(root, git, theirs),
-    ...theirs.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${theirs.join(", ")}`] : []
-  ];
+function gitLines(root, { git, unasked, theirs = [] }, written2) {
+  const way = written2.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
+  if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way };
+  const commit3 = commitLines(root, git, theirs);
+  const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written2.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
+  const own2 = theirs.filter(meant);
+  return { commit: [...commit3, ...own2.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own2.join(", ")}`] : []], back: way };
 }
 
 // core/move.mjs
@@ -16700,11 +16971,27 @@ function writeKit(project, { hooks, files, record: record5 }) {
 function stillNaming(root, { hooks, files }) {
   const said2 = hooks.left.map((c) => JSON.stringify(c));
   const planned = { [SETTINGS]: hooks.text, ...Object.fromEntries(files.map((f) => [f.path, f.note ? "" : f.text])) };
-  const found2 = [AGENTS, "CLAUDE.md", SETTINGS, ".claude/settings.local.json", SKILL].flatMap((path) => {
+  const found2 = [...DOCS, SETTINGS, ".claude/settings.local.json", SKILL].flatMap((path) => {
     const lines = String(planned[path] ?? readText(join10(root, path)) ?? "").split("\n").flatMap((line, i) => line.includes(`${OLD2}/`) && !said2.some((c) => line.includes(c)) ? [i + 1] : []);
     return lines.length ? [`${path} ${lines.length > 1 ? "lines" : "line"} ${lines.join(", ")}`] : [];
   });
   return found2.length ? [`still naming ${OLD2}/: ${found2.join("; ")}`] : [];
+}
+function renameLines(root) {
+  return DOCS.flatMap((name) => {
+    const path = join10(root, name);
+    try {
+      const is2 = lstatSync3(path);
+      if (!is2.isFile() || is2.nlink > 1) return [];
+      accessSync2(path, constants2.W_OK);
+      const { text: text2, n } = newLines(readFileSync8(path, "latin1"));
+      if (!n) return [];
+      writeAtomic(path, Buffer.from(text2, "latin1"));
+      return [{ name, said: `${name}: ${n} ${n === 1 ? "line now names" : "lines now name"} ${NEW3}/` }];
+    } catch {
+      return [];
+    }
+  });
 }
 function unreadable(project) {
   const { chain } = load(project);
@@ -16716,7 +17003,8 @@ function mustRead(project) {
 }
 var madeBy = (project) => ({
   [SETTINGS]: (was) => movedIn(was).text,
-  ...Object.fromEntries(kitFiles(readConfig(project).modules, AFTER).map(([, path, text2]) => [path, () => text2]))
+  ...Object.fromEntries(kitFiles(readConfig(project).modules, AFTER).map(([, path, text2]) => [path, () => text2])),
+  ...Object.fromEntries(DOCS.map((path) => [path, (was) => newLines(was).text]))
 });
 function judge(project) {
   const moving = basename4(project.dir) === OLD2;
@@ -16788,16 +17076,20 @@ function act(plan, told2) {
   const out = writeKit(project, kit);
   if (moving) project = rename(project);
   ignoreKept(project);
+  const lines = renameLines(root);
   const { removed, kept: kept3 } = dropCopy(project, plan);
   const notes = [...kept3, ...leftHooks(root, kit.hooks), ...kit.files.flatMap((f) => f.note ? [f.note] : []), ...stillNaming(root, kit)];
+  const git = gitLines(root, view2, lines.map((l) => l.name));
   return [
     moving ? `moved: ${join10(root, OLD2)}/ is now ${project.dir}/; the ledger was not touched` : `finished the move to ${NEW3}/; the ledger was not touched`,
     ...out,
+    ...lines.map((l) => l.said),
     ...removed,
     ...notes,
     ...ignored,
-    ...gitLines(root, view2),
+    ...git.commit,
     `to go back, a person types: mv ${shellQuote(project.dir)} ${shellQuote(join10(root, OLD2))}`,
+    ...git.back,
     ...removed.length ? [`the program that folder held does not come back with it; the installed one reads ${OLD2}/ too: node ${shellQuote(join10(homeOf(), "ldgr.mjs"))} go --project ${shellQuote(root)}`] : [],
     ...told2(project),
     "restart any `serve` of this project"
@@ -16937,11 +17229,12 @@ function agentsLine(project, program) {
 }
 var toldToo = (project, program) => [...agentsLine(project, program), ...offered2(readConfig(project))];
 function upgradeBare(project) {
-  const installed = join11(homeOf(), "ldgr.mjs"), more = toldToo(project, programOf(project));
+  const installed = join11(homeOf(), "ldgr.mjs");
   const newer = exists(installed) && realOf(TOOL) === realOf(installed) ? [] : [`To put this ${VERSION} in its place, in your own terminal: node ${shellQuote(TOOL)} install`];
   return withLock(project.lock, () => {
     ignoreKept(project);
-    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...newer, ...more];
+    const lines = project.dir === join11(project.root, ".ldgr") ? renameLines(project.root).map((l) => l.said) : [];
+    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...lines, ...newer, ...toldToo(project, programOf(project))];
   });
 }
 function replaceCopy(project, file) {
@@ -17718,7 +18011,7 @@ async function main(argv2) {
   if (quiet) {
     try {
       const project2 = at ? openProject(at) : findProject();
-      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words4, input: () => readFileSync8(0, "utf8"), env: process.env });
+      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words4, input: () => readFileSync9(0, "utf8"), env: process.env });
     } catch (e) {
       if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
     }

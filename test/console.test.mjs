@@ -149,6 +149,7 @@ test('the project is the name on the door, and LDGR signs at the foot', async ()
   const page = await readFile(join(ROOT, 'index.html'), 'utf8');
   assert.match(page, /<div class="brand" id="proj"><span class="mark"[^>]*><\/span><span class="bt" id="brand"><\/span>/);
   assert.ok(page.indexOf('Kept with LDGR') > page.indexOf('id="foot"'), 'the tool is named last');
+  assert.match(page, /<span>Kept with LDGR <span id="ver"><\/span><\/span>/, 'its version stands beside it');
   assert.doesNotMatch(page, />Collapse</);
   const S = buildView('all', NOW);
   const over = renderPage(S, 'overview', ui(S)), how = renderPage(S, 'how', ui(S));

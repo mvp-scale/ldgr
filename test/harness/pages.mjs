@@ -29,6 +29,17 @@ try {
     if (look === 'phone' && page === 'overview' && await js('(() => { const t = document.querySelector("[data-card=runs] .tw"); return !t || !t.offsetParent || t.scrollWidth > t.clientWidth; })()')) wrong.push(`${at}: Running now is shut, or hides part of a run off to the side`);
     // Each cell sits on a line; a run that takes more than four lines is a list nobody scans.
     if (look === 'phone' && page === 'overview' && await js('Math.max(0, ...[...document.querySelectorAll("[data-card=runs] tbody tr")].map((tr) => [...tr.children].filter((td) => td.offsetParent).map((td) => td.getBoundingClientRect()).sort((a, b) => a.top - b.top).reduce((n, r, i, all) => n + (i === 0 || r.top > all[i - 1].top + 8 ? Math.max(1, Math.round(r.height / 18)) : 0), 0))) > 4')) wrong.push(`${at}: a run takes more than four lines`);
+    // The side bar shut: the letter and the name head the page, level with the button; and no icon moves sideways, open or shut.
+    if (look === 'light' && page === 'overview') {
+      const look2 = async () => JSON.parse(await js('(() => { const mid = (e) => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2].map((n) => Math.round(n)); }, seen = (q) => [...document.querySelectorAll(q)].filter((e) => e.getBoundingClientRect().width); const m = seen(".mark"); return JSON.stringify({ icons: seen("#railbtn svg, .grph .gi, .tool svg").map((e) => mid(e)[0]), button: mid(document.querySelector("#railbtn")), marks: m.map((e) => ({ id: e.id, at: mid(e), size: [e.offsetWidth, e.offsetHeight].join(" by ") })), name: seen("#hproj").length }); })()'));
+      const press = async () => { await js('document.querySelector("#railbtn").click()'); await wait(400); }, was = await look2(); await press(); const shut = await look2(); await press();
+      for (const [how, v, id] of [['open', was, 'mark'], ['shut', shut, 'hmark']]) {
+        if (new Set([...was.icons, ...v.icons]).size !== 1) wrong.push(`${at}: with the side bar ${how} its icons do not stand in one line: ${v.icons.join(' ')}`);
+        if (v.marks.length !== 1 || v.marks[0].id !== id || v.marks[0].size !== '30 by 30' || v.marks[0].at[1] !== v.button[1]) wrong.push(`${at}: with the side bar ${how} the letter is ${JSON.stringify(v.marks)}, the button at ${v.button}`);
+      }
+      if (`${shut.button}` !== `${was.button}`) wrong.push(`${at}: the button that shuts the side bar moves, from ${was.button} to ${shut.button}`);
+      if (!shut.name || was.name) wrong.push(`${at}: the header names the project ${was.name ? 'twice, with the side bar open' : 'nowhere, with the side bar shut'}`);
+    }
     if (await js('document.documentElement.dataset.theme') !== theme) wrong.push(`${at}: not ${theme}`);
     writeFileSync(join(out, `${page.replace('/', '-')}-${look}.png`), Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
   }

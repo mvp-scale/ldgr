@@ -89,7 +89,13 @@ function movedWithoutCopy(w, ledger) {
   assert.ok(!existsSync(join(w.dir, '.ldgr', 'ldgr.mjs')), 'no copy is left or written');
   assert.ok(!text(join(w.dir, '.claude', 'settings.json')).includes('.ledger'), 'no hook names the old folder');
 }
-const REPLACE_LINE = /In AGENTS\.md, replace the line that starts "This project keeps its work in a ledger" with:\n {2}This project keeps [^\n]*`node ~\/\.ldgr\/ldgr\.mjs`/;
+/** LDGR's own two lines in AGENTS.md are put right, so there is nothing to offer. */
+function toldAfresh(w, r) {
+  assert.match(r.out, /^AGENTS\.md: 2 lines now name \.ldgr\/$/m);
+  assert.doesNotMatch(r.out, /replace the line|Add this line/, r.out);
+  const agents = text(join(w.dir, 'AGENTS.md'));
+  assert.ok(agents.includes('`node ~/.ldgr/ldgr.mjs`') && !agents.includes('.ledger'), agents);
+}
 
 const NEW_STATES = { 'no install': 'none', installed: 'default', 'LDGR_HOME set': 'named' };
 const NEW_WAYS = {
@@ -176,13 +182,11 @@ const OLD_WAYS = {
     }
     for (const r of hook(w, 'Stop')) assert.equal(r.code, 0, r.out);
   },
-  'upgrade from a newer program moves the project, and offers the AGENTS.md line without editing'(t) {
-    const w = older(t), agents = text(join(w.dir, 'AGENTS.md')), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
+  'upgrade from a newer program moves the project, and puts its own AGENTS.md lines right'(t) {
+    const w = older(t), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
     assert.equal(r.code, 0, r.out);
     movedWithoutCopy(w, ledger);
-    assert.match(r.out, REPLACE_LINE);
-    assert.doesNotMatch(r.out, /Add this line/, r.out);
-    assert.equal(text(join(w.dir, 'AGENTS.md')), agents);
+    toldAfresh(w, r);
   },
   'the copy, brought up to date, prints and writes its own path'(t) {
     const w = older(t);
@@ -343,12 +347,10 @@ const WHICH_PROGRAM = {
     assert.match(w.ldgr(['draft']).out, /files in \.ledger\/contract\//);
   },
   'a copy removed: upgrade moves the project and writes no copy'(t) {
-    const w = copyless(t), agents = text(join(w.dir, 'AGENTS.md')), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
+    const w = copyless(t), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
     assert.equal(r.code, 0, r.out);
     movedWithoutCopy(w, ledger);
-    assert.match(r.out, REPLACE_LINE);
-    assert.doesNotMatch(r.out, /Add this line/, r.out);
-    assert.equal(text(join(w.dir, 'AGENTS.md')), agents);
+    toldAfresh(w, r);
   },
 };
 const BESIDE_A_CHILD = {

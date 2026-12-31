@@ -1,11 +1,11 @@
 // `upgrade` moves an older project: .ledger/ becomes .ldgr/ by one rename, so the ledger is never rewritten or copied. Everything that could
 // stop it is judged before anything is written. The kit is changed before the rename, to run the installed program, which reads either
 // folder: stopped at any point the project works, and `upgrade` again finishes. A project already in .ldgr/ that still holds a copy of the
-// program is finished the same way, without the rename.
-import { accessSync, closeSync, constants, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+// program is finished the same way, without the rename. Last, the lines LDGR itself wrote in AGENTS.md and CLAUDE.md name the new place.
+import { accessSync, closeSync, constants, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { AGENTS, GUARD, SETTINGS, SKILL, isKits, kitFiles, movedHooks, mustBeWritable, readText, sha } from './agents.mjs';
+import { DOCS, GUARD, SETTINGS, SKILL, isKits, kitFiles, movedHooks, mustBeWritable, newLines, readText, sha } from './agents.mjs';
 import { TOOL, VERSION } from './assets.mjs';
 import { gitLines, gitView, inTemp, keepIgnored } from './gitmove.mjs';
 import { homeOf, realOf } from './home.mjs';
@@ -161,12 +161,31 @@ function writeKit(project, { hooks, files, record }) {
 function stillNaming(root, { hooks, files }) {
   const said = hooks.left.map((c) => JSON.stringify(c));
   const planned = { [SETTINGS]: hooks.text, ...Object.fromEntries(files.map((f) => [f.path, f.note ? '' : f.text])) };
-  const found = [AGENTS, 'CLAUDE.md', SETTINGS, '.claude/settings.local.json', SKILL].flatMap((path) => {
+  const found = [...DOCS, SETTINGS, '.claude/settings.local.json', SKILL].flatMap((path) => {
     const lines = String(planned[path] ?? readText(join(root, path)) ?? '').split('\n')
       .flatMap((line, i) => (line.includes(`${OLD}/`) && !said.some((c) => line.includes(c)) ? [i + 1] : []));
     return lines.length ? [`${path} ${lines.length > 1 ? 'lines' : 'line'} ${lines.join(', ')}`] : [];
   });
   return found.length ? [`still naming ${OLD}/: ${found.join('; ')}`] : [];
+}
+
+// ---------- AGENTS.md and CLAUDE.md: LDGR's own lines only ----------
+
+/** Puts LDGR's own lines right in each of the two that is a plain file and can be written: a link or a read-only one is its person's to
+ *  change. Read and written a byte a character, so no other byte changes. One that cannot be done stays, and is named as still naming. */
+export function renameLines(root) {
+  return DOCS.flatMap((name) => {
+    const path = join(root, name);
+    try {
+      const is = lstatSync(path);
+      if (!is.isFile() || is.nlink > 1) return [];
+      accessSync(path, constants.W_OK);
+      const { text, n } = newLines(readFileSync(path, 'latin1'));
+      if (!n) return [];
+      writeAtomic(path, Buffer.from(text, 'latin1'));
+      return [{ name, said: `${name}: ${n} ${n === 1 ? 'line now names' : 'lines now name'} ${NEW}/` }];
+    } catch { return []; }
+  });
 }
 
 // ---------- the move ----------
@@ -183,7 +202,8 @@ function mustRead(project) {
 
 /** What upgrade itself makes of each of the kit's files, given what the file held before: by this a change of the user's own is told. */
 const madeBy = (project) => ({ [SETTINGS]: (was) => movedIn(was).text,
-  ...Object.fromEntries(kitFiles(readConfig(project).modules, AFTER).map(([, path, text]) => [path, () => text])) });
+  ...Object.fromEntries(kitFiles(readConfig(project).modules, AFTER).map(([, path, text]) => [path, () => text])),
+  ...Object.fromEntries(DOCS.map((path) => [path, (was) => newLines(was).text])) });
 
 /** Everything that can be known before the first write. */
 function judge(project) {
@@ -249,12 +269,15 @@ function act(plan, told) {
   const out = writeKit(project, kit);
   if (moving) project = rename(project);
   ignoreKept(project);
+  const lines = renameLines(root);                                            // after the rename, so a refused move leaves them alone
   const { removed, kept } = dropCopy(project, plan);
   const notes = [...kept, ...leftHooks(root, kit.hooks), ...kit.files.flatMap((f) => (f.note ? [f.note] : [])), ...stillNaming(root, kit)];
+  const git = gitLines(root, view, lines.map((l) => l.name));
   return [
     moving ? `moved: ${join(root, OLD)}/ is now ${project.dir}/; the ledger was not touched` : `finished the move to ${NEW}/; the ledger was not touched`,
-    ...out, ...removed, ...notes, ...ignored, ...gitLines(root, view),
+    ...out, ...lines.map((l) => l.said), ...removed, ...notes, ...ignored, ...git.commit,
     `to go back, a person types: mv ${shellQuote(project.dir)} ${shellQuote(join(root, OLD))}`,
+    ...git.back,
     ...(removed.length ? [`the program that folder held does not come back with it; the installed one reads ${OLD}/ too: node ${shellQuote(join(homeOf(), 'ldgr.mjs'))} go --project ${shellQuote(root)}`] : []),
     ...told(project),
     'restart any `serve` of this project',

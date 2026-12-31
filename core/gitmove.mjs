@@ -6,7 +6,7 @@ import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, r
 import { spawnSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { GUARD, SETTINGS, SKILL, readText } from './agents.mjs';
+import { DOCS, GUARD, SETTINGS, SKILL, newLines, readText } from './agents.mjs';
 import { homeOf } from './home.mjs';
 import { Refused, alive, ignoredKept, shellQuote, writeAtomic } from './store.mjs';
 
@@ -253,12 +253,12 @@ function toCommit(root, git) {
     ledger: index.some((f) => f === OLD || f === NEW || /^\.(ledger|ldgr)\/ledger\.jsonl$/.test(f)) };
 }
 
-/** What a person commits, as one line to type: the two folders, and the kit's files git holds that upgrade alone changed. */
+/** What a person commits, as one line to type: the two folders, and the files git holds that upgrade alone changed. */
 function commitLines(root, git, theirs) {
   const move = toCommit(root, git);
   if (!move) return [];
   const { inOld, inHead, mine, forced, left, ledger } = move;
-  const kit = [SETTINGS, GUARD, SKILL].filter((path) => !theirs.includes(path) && git(['ls-files', '--error-unmatch', '--', path]).ok
+  const kit = [SETTINGS, GUARD, SKILL, ...DOCS].filter((path) => !theirs.includes(path) && git(['ls-files', '--error-unmatch', '--', path]).ok
     && !git(['diff', '--quiet', 'HEAD', '--', path]).ok);
   const words = (list) => list.map(shellQuote).join(' ');
   const plain = mine.length > forced.length ? [NEW, ...left.map((f) => `:(exclude,literal)${f}`)] : [];
@@ -272,8 +272,15 @@ function commitLines(root, git, theirs) {
     ...(left.length ? [`left out of that line, as git did not hold them: ${left.join(', ')}`] : [])];
 }
 
-export function gitLines(root, { git, unasked, theirs }) {
-  if (unasked !== undefined) return unasked ? [`git could not be asked about ${NEW}/: look at git status before you commit`] : [];
-  return [...commitLines(root, git, theirs),
-    ...(theirs.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${theirs.join(', ')}`] : [])];
+/** What is said of git after the move: `commit`, the line that commits it; `back`, what the way back says of the files in `written`,
+ *  whose lines upgrade has just put right. */
+export function gitLines(root, { git, unasked, theirs = [] }, written) {
+  // Never the old lines from git: the program they name went with the move, and the installed one works either way.
+  const way = written.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
+  if (unasked !== undefined) return { commit: unasked ? [`git could not be asked about ${NEW}/: look at git status before you commit`] : [], back: way };
+  const commit = commitLines(root, git, theirs);
+  // A change of the person's own to one of these is named only where it holds, or held, lines of LDGR's and there is a line to commit.
+  const meant = (path) => !DOCS.includes(path) || (commit.length > 0 && (written.includes(path) || newLines(git(['cat-file', '--filters', `HEAD:./${path}`]).raw).n > 0));
+  const own = theirs.filter(meant);
+  return { commit: [...commit, ...(own.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own.join(', ')}`] : [])], back: way };
 }

@@ -15,7 +15,7 @@ export const GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 export const GUARD_MATCHER = 'Bash|Edit|Write|MultiEdit|NotebookEdit';
 export const sha = (text) => createHash('sha256').update(text).digest('hex');
 /** Files an earlier kit wrote without recording them: unchanged, they are the kit's to bring up to date. */
-const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad'] };
+const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad', 'b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282'] };
 export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
@@ -34,6 +34,8 @@ const WORKING = `- A choice that touches a goal, the stack or another package's 
 - Paid work: record what it cost, or say you do not know.`;
 
 export const AGENTS = 'AGENTS.md';
+/** The project's own files that agents read. */
+export const DOCS = [AGENTS, 'CLAUDE.md'];
 export { RUN };
 /** The one line that installs the program, said wherever it may be missing. */
 export const INSTALL = 'git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install';
@@ -49,6 +51,7 @@ export const pointer = (program) => {
 };
 /** The line offered for an AGENTS.md of the project's own, in a project that holds no program. */
 export const POINTER = pointer();
+const neverEdit = (folder) => `Never edit \`${folder}/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
@@ -64,8 +67,28 @@ ${WORKING}
 ## What to write
 ${WRITING}
 
-Never edit \`.ldgr/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
+${neverEdit('.ldgr')}
 `;
+
+/** Each whole line that names .ledger/ and that some build wrote into AGENTS.md, or offered for it, beside the line written now: the
+ *  pointer, however it ended, and what never to edit. Any other line is a person's. */
+const RELEASED = new Map([
+  ...['Always start with `ldgr go --who <your name>` (or `ldgr ready`, if that is not there).', 'Always start with `ldgr go` (or `ldgr ready`, if that is not there).',
+    'Start with `ldgr go` (or `ldgr ready`); `ldgr help` shows the few commands you need.', 'Start with `ldgr go` (or `ldgr ready`); `ldgr help` lists every verb.']
+    .map((end) => [`This project keeps its work in a ledger. Where you read \`ldgr\`, run \`node .ledger/ldgr.mjs\` from the project folder. ${end}`, POINTER]),
+  [neverEdit('.ledger'), neverEdit('.ldgr')],
+]);
+/** A text with those lines made new and every other byte as it was, line ends and a byte order mark too; and how many there were. */
+export function newLines(text) {
+  let n = 0;
+  const lines = text.split('\n').map((line, i) => {
+    const [, mark = '', words, end] = (i ? /^()(.*?)(\r?)$/s : /^(\uFEFF|\xEF\xBB\xBF)?(.*?)(\r?)$/s).exec(line);
+    if (!RELEASED.has(words)) return line;
+    n++;
+    return `${mark}${RELEASED.get(words)}${end}`;
+  });
+  return { text: lines.join('\n'), n };
+}
 
 /** The skill an agent reads: only the verbs of the modules that are on. */
 export function skillText(ids, program) {

@@ -77,12 +77,13 @@ function chrome() {
   chain.title = bad ? str(S.chain?.error) : '';
   const name = str(S?.name);
   $('#brand').textContent = name;
-  $('#mark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
+  $('#mark').textContent = $('#hmark').textContent = [...name.trim()][0]?.toUpperCase() ?? '';
   $('#proj').title = name;
   $('#hproj').textContent = name;
   document.title = [name || 'LDGR', PAGES[page].title].join(' · ');
   paint($('#nav'), sidebar(S, page, nav.open, rail));
   paint($('#foot'), footer(S));
+  $('#ver').textContent = S?.tool ? `v${str(S.tool)}` : '';
   $('#side').classList.toggle('rail', rail);
   const label = rail ? 'Expand sidebar' : 'Collapse sidebar';
   $('#railbtn').setAttribute('aria-label', label);

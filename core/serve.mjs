@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { CONSOLE, DEV } from './assets.mjs';
+import { CONSOLE, DEV, VERSION } from './assets.mjs';
 import { Refused, kept } from './store.mjs';
 import { view } from './view.mjs';
 
@@ -42,9 +42,9 @@ export function createLedgerServer(project, { heartbeatMs = 20000, pollMs = 1000
   function state(req, res) {
     let v;
     try { v = view(project); } catch (e) { return send(req, res, 500, `${e.message}${e.fix ? ` (fix: ${e.fix})` : ''}`); }
-    const etag = `"${createHash('sha256').update(JSON.stringify({ ...v, built: null })).digest('hex').slice(0, 24)}"`;
+    const etag = `"${createHash('sha256').update(JSON.stringify({ ...v, built: null, tool: VERSION })).digest('hex').slice(0, 24)}"`;
     if (req.headers['if-none-match'] === etag) return send(req, res, 304, '', { etag });
-    return send(req, res, 200, JSON.stringify(v), { 'content-type': TYPES['.json'], etag });
+    return send(req, res, 200, JSON.stringify({ ...v, tool: VERSION }), { 'content-type': TYPES['.json'], etag });
   }
 
   function events(req, res) {

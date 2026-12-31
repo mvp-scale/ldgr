@@ -5,7 +5,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync,
+import { appendFileSync, chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync,
   unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -20,6 +20,8 @@ import { KIT } from './helpers.mjs';
 const PROGRAM = await bundle();
 /** The last build that gave every project its own copy: what an older project runs. From git, so nothing old is kept here. */
 const OLDER = spawnSync('git', ['show', '4211da5:dist/ldgr.mjs'], { cwd: KIT, encoding: 'utf8', maxBuffer: 1e8 });
+/** The released 2.0.0, whose `init` wrote the AGENTS.md of the projects still out there. */
+const V2 = spawnSync('git', ['show', 'v2.0.0:dist/ldgr.mjs'], { cwd: KIT, encoding: 'utf8', maxBuffer: 1e8 });
 /** A guard from before the one that covers .ldgr/. */
 const OLD_GUARD = readFileSync(join(KIT, 'test', 'previous-guard.txt'), 'utf8');
 const TTY = `--import=${pathToFileURL(join(KIT, 'test', 'tty.mjs')).href}`;
@@ -61,6 +63,7 @@ fs.renameSync = (from, to) => {
   if (ends(to, 'ledger.jsonl.head')) die('pin');
   real.renameSync(from, to);
   if (theMove(from, to)) die('renamed');
+  if (ends(to, 'AGENTS.md')) die('told');
   if (ends(to, '.claude/settings.json')) die('hooks');
   excluded(to);
 };
@@ -202,6 +205,13 @@ const BUILD = {
     return { w, started: await inHand(w, w.home) };
   },
   async nothing() { return { w: fresh() }; },
+  /** A project as the released 2.0.0 made it: its AGENTS.md, its copy and its kit. */
+  async two() {
+    const w = fresh(), first = join(w.base, 'two.mjs');
+    writeFileSync(first, V2.stdout);
+    okay(await w.ldgr(['init', '--yes', '--runs', 'agents', '--claude', 'yes'], { file: first }));
+    return { w };
+  },
 };
 const built = new Map();
 const template = (name) => built.get(name) ?? built.set(name, BUILD[name]()).get(name);
@@ -374,7 +384,8 @@ const FINISHED = () => 'finished the move to .ldgr/; the ledger was not touched'
 const SETTINGS_LINE = (n) => () => `updated .claude/settings.json: ${n} hooks run the installed program`;
 const GUARD_LINE = () => 'updated .claude/skills/ldgr/guard.mjs';
 const SKILL_LINE = () => 'updated .claude/skills/ldgr/SKILL.md';
-const KIT_LINES = [SETTINGS_LINE(6), SKILL_LINE];
+/** The older program's own guard is one shipped before, unedited: upgrade puts the new one in its place, as it does the skill. */
+const KIT_LINES = [SETTINGS_LINE(6), GUARD_LINE, SKILL_LINE];
 const REMOVED = (w) => `removed .ldgr/ldgr.mjs: ${w.home} runs this project`;
 const BACK = (w) => `to go back, a person types: mv ${q(at(w, '.ldgr'))} ${q(at(w, '.ledger'))}`;
 const NO_COPY = (w) => `the program that folder held does not come back with it; the installed one reads .ledger/ too: node ${q(w.home)} go --project ${q(w.root)}`;
@@ -632,7 +643,7 @@ const TABLE = [
   }, {
     U: async (w) => {
       const edited = reports(w, 'Stop'), count = () => Object.values(settings(w).hooks).flat().flatMap((g) => g.hooks).length, before = count();
-      await moved({ lines: [SETTINGS_LINE(5), SKILL_LINE, REMOVED, K2], may: [/^still naming \.ledger\/: \.claude\/settings\.json /] })(w);
+      await moved({ lines: [SETTINGS_LINE(5), GUARD_LINE, SKILL_LINE, REMOVED, K2], may: [/^still naming \.ledger\/: \.claude\/settings\.json /] })(w);
       assert.equal(count(), before, 'no hook was added');
       assert.deepEqual(reports(w, 'Stop'), edited);
     },
@@ -640,7 +651,7 @@ const TABLE = [
   old('39a the guard is edited', (w) => appendFileSync(guardFile(w), '// mine\n'), {
     U: async (w) => {
       const mine = text(guardFile(w));
-      await moved({ lines: [...KIT_LINES, REMOVED, K3('; check that it guards .ldgr/')] })(w);
+      await moved({ lines: [SETTINGS_LINE(6), SKILL_LINE, REMOVED, K3('; check that it guards .ldgr/')] })(w);
       assert.equal(text(guardFile(w)), mine);
     },
   }),
@@ -672,7 +683,7 @@ const TABLE = [
   old('40 the skill is edited', (w) => appendFileSync(skillFile(w), '\nmine\n'), {
     U: async (w) => {
       const mine = text(skillFile(w));
-      await moved({ lines: [SETTINGS_LINE(6), REMOVED, K4], may: [/^still naming \.ledger\/: \.claude\/skills\/ldgr\/SKILL\.md /] })(w);
+      await moved({ lines: [SETTINGS_LINE(6), GUARD_LINE, REMOVED, K4], may: [/^still naming \.ledger\/: \.claude\/skills\/ldgr\/SKILL\.md /] })(w);
       assert.equal(text(skillFile(w)), mine);
     },
   }),
@@ -1546,14 +1557,236 @@ async function one({ from, set, ways }, way) {
   if (!w.grew) assert.deepEqual(ledgers(w.base), before, 'the ledger and its pin are the same bytes');
 }
 
+// ---------- AGENTS.md: after the move, no line LDGR itself wrote sends an agent to the old place ----------
+
+const agents = (w) => at(w, 'AGENTS.md');
+/** A file's bytes, one a character, so that nothing a person wrote is read as something else. */
+const bytes = (file) => readFileSync(file, 'latin1');
+const write = (file, data) => writeFileSync(file, data, 'latin1');
+/** What 2.0.0's two lines become: written out here, so that the program's own list of them is not believed. */
+const renamed = (was) => was.replace(/This project keeps its work in a ledger\. Where you read `ldgr`, run `node \.ledger\/ldgr\.mjs`[^\r\n]*/, () => pointer())
+  .replace('Never edit `.ledger/ledger.jsonl`', 'Never edit `.ldgr/ledger.jsonl`');
+const changedLine = (n, file = 'AGENTS.md') => `${file}: ${n} ${n === 1 ? 'line now names' : 'lines now name'} .ldgr/`;
+const saidLines = (r) => r.stdout.split('\n');
+const OFFER = 'In AGENTS.md, replace the line that starts "This project keeps its work in a ledger" with:';
+/** The way back, typed as printed: no old AGENTS.md is offered, as the program it names is gone, and a cleared agent can do what it says. */
+async function back(w, r) {
+  assert.doesNotMatch(r.stdout, /checkout/);
+  okay(await w.sh(printed(r, 'to go back, a person types: '), { cwd: w.base }));
+  assert.ok(there(at(w, '.ledger')));
+  const says = /run `(node [^`]+)`/.exec(bytes(agents(w)))[1];
+  okay(await w.sh(`${says} check`, { cwd: w.dir }));
+}
+const KEEPS = /^AGENTS\.md keeps its new lines/m;
+
+/** A 2.0.0 project, its AGENTS.md changed by `edit`, moved. Every other byte of the file is as it was. */
+async function told(edit = (was) => was, { git = false, want = renamed } = {}) {
+  const w = await copyOf('two');
+  if (git) repository(w);
+  write(agents(w), edit(bytes(agents(w))));
+  const was = bytes(agents(w)), r = okay(await U(w));
+  assert.equal(bytes(agents(w)), want(was), r.out);
+  return { w, r, was };
+}
+const untouched = async (w, way) => {
+  const before = [bytes(agents(w)), lstatSync(agents(w)).mode, lstatSync(agents(w)).isSymbolicLink()], r = await way(w);
+  assert.deepEqual([bytes(agents(w)), lstatSync(agents(w)).mode, lstatSync(agents(w)).isSymbolicLink()], before, r.out);
+  return r;
+};
+/** It could not be written, so it is said as before the change: the lines, and the line to paste. */
+async function leftAsItWas(w) {
+  const r = okay(await untouched(w, U));
+  assert.ok(saidLines(r).includes('still naming .ledger/: AGENTS.md lines 3, 21'), r.out);
+  assert.ok(saidLines(r).includes(OFFER), r.out);
+  assert.doesNotMatch(r.stdout, /now names? \.ldgr|git .* checkout/);
+}
+
+const TOLD = {
+  async 'AGENTS 1: as 2.0.0 wrote it, two lines name the new place and the rest is the same'() {
+    const { w, r, was } = await told();
+    assert.equal(was.split('\n').filter((l, i) => l !== bytes(agents(w)).split('\n')[i]).length, 2);
+    assert.ok(!bytes(agents(w)).includes('.ledger'), bytes(agents(w)));
+    assert.ok(saidLines(r).includes(changedLine(2)), r.out);
+    assert.doesNotMatch(r.stdout, /still naming|replace the line|Add this line/, r.out);
+    okay(await w.sh(`${/run `(node ~[^`]*)`/.exec(bytes(agents(w)))[1]} go`));
+  },
+  async 'AGENTS 2: a person\'s own text around it is the same, byte for byte'() {
+    const { r } = await told((was) => `# Caf\xe9, ours  \r\n\nUse \`make\`.\t\n${was}\nAfter: \xff\xfe and no last line break`);
+    assert.ok(saidLines(r).includes(changedLine(2)), r.out);
+    assert.doesNotMatch(r.stdout, /still naming/);
+  },
+  async 'AGENTS 3: a pointer line a person changed is not touched, and the line to paste is printed'() {
+    const { r } = await told((was) => was.replace('Always start with', 'Please start with'), { want: (was) => was.replace('Never edit `.ledger/', 'Never edit `.ldgr/') });
+    assert.ok(saidLines(r).includes(changedLine(1)), r.out);
+    assert.ok(saidLines(r).includes(OFFER), r.out);
+    assert.ok(saidLines(r).includes('still naming .ledger/: AGENTS.md line 3'), r.out);
+  },
+  async 'AGENTS 3: a line with a space, an indent or a word added is a person\'s'() {
+    const { r } = await told((was) => was.replace('if that is not there).', 'if that is not there). ').replace('Never edit `.ledger/', '  Never edit `.ledger/'), { want: (was) => was });
+    assert.ok(saidLines(r).includes('still naming .ledger/: AGENTS.md lines 3, 21'), r.out);
+    assert.doesNotMatch(r.stdout, /now names? \.ldgr/);
+  },
+  async 'AGENTS 4: a person\'s own line that names .ledger/ is left, and named'() {
+    const { w, r } = await told((was) => `${was}Back up .ledger/ledger.jsonl nightly.\n`);
+    assert.ok(bytes(agents(w)).endsWith('Back up .ledger/ledger.jsonl nightly.\n'));
+    assert.match(r.stdout, /^still naming \.ledger\/: AGENTS\.md line \d+$/m);
+  },
+  async 'AGENTS 5: none is made, and one with no LDGR text is not touched'() {
+    const w = await copyOf('two');
+    unlinkSync(agents(w));
+    const r = okay(await U(w));
+    assert.ok(!there(agents(w)), r.out);
+    const own = await told(() => '# Ours\n\nRun make.\n', { want: (was) => was });
+    assert.doesNotMatch(own.r.stdout, /now names? \.ldgr/);
+  },
+  async 'AGENTS 6: a link is not touched, and is said as before'() {
+    const w = await copyOf('two'), shared = join(w.base, 'shared.md');
+    renameSync(agents(w), shared);
+    symlinkSync(shared, agents(w));
+    await leftAsItWas(w);
+  },
+  ...(ROOTED ? {} : { async 'AGENTS 6: a read-only one is not touched, and is said as before'() {
+    const w = await copyOf('two');
+    chmodSync(agents(w), 0o444);
+    await leftAsItWas(w);
+  } }),
+  async 'AGENTS 6: Windows line ends, a byte order mark and no last line break keep their form'() {
+    const crlf = await told((was) => was.trimEnd().replaceAll('\n', '\r\n'));
+    assert.ok(saidLines(crlf.r).includes(changedLine(2)), crlf.r.out);
+    assert.ok(!bytes(agents(crlf.w)).endsWith('\n') && !/[^\r]\n/.test(bytes(agents(crlf.w))));
+    const marked = await told((was) => `\xef\xbb\xbf${was.split('\n')[2]}\nmine`);
+    assert.ok(saidLines(marked.r).includes(changedLine(1)), marked.r.out);
+  },
+  async 'AGENTS 6: a hard link is a link too, and is not touched'() {
+    const w = await copyOf('two');
+    linkSync(agents(w), join(w.base, 'also.md'));
+    await leftAsItWas(w);
+    assert.equal(lstatSync(agents(w)).nlink, 2);
+  },
+  async 'AGENTS 6: the file keeps its permissions'() {
+    const w = await copyOf('two');
+    chmodSync(agents(w), 0o640);
+    okay(await U(w));
+    assert.equal(lstatSync(agents(w)).mode & 0o777, 0o640);
+  },
+  async 'AGENTS 7: the same lines in CLAUDE.md, and one that is a link to AGENTS.md'() {
+    const w = await copyOf('two'), claude = at(w, 'CLAUDE.md');
+    write(claude, `mine\n${bytes(agents(w))}`);
+    const was = bytes(claude), r = okay(await U(w));
+    assert.equal(bytes(claude), renamed(was));
+    assert.ok(saidLines(r).includes(changedLine(2, 'CLAUDE.md')), r.out);
+    const linked = await copyOf('two');
+    symlinkSync('AGENTS.md', at(linked, 'CLAUDE.md'));
+    const said = okay(await U(linked));
+    assert.equal(readlinkSync(at(linked, 'CLAUDE.md')), 'AGENTS.md');
+    assert.ok(saidLines(said).includes(changedLine(2)) && !said.stdout.includes('CLAUDE.md:'), said.out);
+  },
+  async 'AGENTS 8: typed twice, the second changes nothing'() {
+    const { w } = await told(), before = snapshot(w.base), r = okay(await U(w));
+    assert.match(r.stdout, /holds no program/);
+    assert.doesNotMatch(r.stdout, /AGENTS\.md/);
+    assert.deepEqual(snapshot(w.base), before);
+  },
+  ...Object.fromEntries(['kit', 'renamed', 'told', 'copy'].map((point) => [`AGENTS 8: stopped at "${point}", typed again it finishes the job`, async () => {
+    const w = await copyOf('two'), was = bytes(agents(w));
+    await stopped(w, point);
+    assert.equal(bytes(agents(w)), point === 'told' || point === 'copy' ? renamed(was) : was);
+    okay(await U(w));
+    assert.equal(bytes(agents(w)), renamed(was));
+  }])),
+  async 'AGENTS 8: moved already, with no copy left, upgrade still puts the lines right'() {
+    const w = await copyOf('two'), was = bytes(agents(w));
+    unlinkSync(at(w, '.ledger', 'ldgr.mjs'));
+    movedByHand(w);
+    const r = okay(await U(w));
+    assert.equal(bytes(agents(w)), renamed(was));
+    assert.ok(saidLines(r).includes(changedLine(2)) && !r.stdout.includes(OFFER), r.out);
+  },
+  async 'AGENTS 9: a move refused for any reason leaves it alone'() {
+    for (const set of [(w) => writeFileSync(at(w, '.ledger', 'ldgr.mjs'), '// ldgr 9.0.0\n'), (w) => mkdirSync(at(w, '.ldgr')),
+      (w) => unlinkSync(at(w, '.ledger', 'ledger.jsonl.head')), (w) => { repository(w, { commit: false }); addRule(at(w, '.gitignore'), '.ledger/config.yaml'); }]) {
+      const w = await copyOf('two');
+      set(w);
+      assert.equal((await untouched(w, U)).code, 1);
+    }
+    const w = await copyOf('two');
+    const r = await untouched(w, (x) => U(x, { env: { NODE_OPTIONS: PRELOAD, LDGR_REFUSE: 'rename' } }));
+    assert.match(r.stdout, /could not be moved \(EBUSY\)/);
+  },
+  async 'AGENTS 10: after the way back, typed as printed, what it says to type works'() {
+    for (const git of [true, false]) {
+      const { w, r, was } = await told(undefined, { git });
+      assert.match(r.stdout, KEEPS);
+      await back(w, r);
+      assert.equal(bytes(agents(w)), renamed(was));
+    }
+  },
+  async 'AGENTS 10: stopped after it was written, then finished, the way back works too'() {
+    const w = await copyOf('two');
+    repository(w);
+    await stopped(w, 'told');
+    await back(w, okay(await U(w)));
+  },
+  async 'AGENTS 11: the printed commit takes it in when it held nothing else'() {
+    const w = await copyOf('two');
+    repository(w);
+    const { r, command } = await typedMove(w);
+    assert.match(command, / -- .*\bAGENTS\.md\b/);
+    assert.doesNotMatch(r.stdout, /changes of your own/);
+    assert.equal(w.git('status', '--porcelain', '--untracked-files=all'), '', 'the tree is clean');
+  },
+  ...Object.fromEntries([['checked out so', true], ['still as init wrote it', false]].map(([name, again]) => [`AGENTS 11: in a subfolder, git turning line ends, the file ${name}`, async () => {
+    const w = await copyOf('two');
+    repository(w, { sub: true, commit: false });
+    renameSync(join(w.repo, 'AGENTS.md'), agents(w));
+    w.git('config', 'core.autocrlf', 'true');
+    w.git('add', '-A');
+    w.git('commit', '-qm', 'as it was');
+    if (again) { unlinkSync(agents(w)); w.git('checkout', '--', 'sub/AGENTS.md'); }
+    const { r, command } = await typedMove(w);
+    assert.match(command, /AGENTS\.md/);
+    assert.doesNotMatch(r.stdout, /changes of your own/);
+    assert.match(r.stdout, KEEPS);
+  }])),
+  ...Object.fromEntries([['changed', false], ['changed and staged', true], ['staged and then put back', 'back']].map(([name, staged]) => [`AGENTS 11: ${name} by a person before upgrade, it is left out and named`, async () => {
+    const w = await copyOf('two');
+    repository(w);
+    const was = bytes(agents(w));
+    appendFileSync(agents(w), 'TOKEN=abc\n');
+    if (staged) { w.git('add', 'AGENTS.md'); appendFileSync(agents(w), 'more\n'); }
+    if (staged === 'back') write(agents(w), was);
+    const head = w.git('show', 'HEAD:AGENTS.md'), { r, command } = await typedMove(w);
+    assert.doesNotMatch(command, /AGENTS\.md/);
+    assert.ok(r.stdout.includes(alsoBy('AGENTS.md')), r.out);
+    assert.equal(w.git('show', 'HEAD:AGENTS.md'), head);
+  }])),
+  async 'AGENTS 11: a person\'s change to one with no LDGR line is not committed, and not spoken of'() {
+    const w = await copyOf('two');
+    write(agents(w), '# Ours\n');
+    repository(w);
+    appendFileSync(agents(w), 'more\n');
+    const { r, command } = await typedMove(w);
+    assert.doesNotMatch(command, /AGENTS\.md/);
+    assert.doesNotMatch(r.stdout, /AGENTS\.md keeps|changes of your own|checkout/);
+  },
+  ...Object.fromEntries(['told', 'copy'].map((point) => [`AGENTS 11: stopped at "${point}", what the stopped run wrote is committed`, async () => {
+    const w = await copyOf('two');
+    repository(w);
+    await stopped(w, point);
+    const { command } = await typedMove(w);
+    assert.match(command, /AGENTS\.md/);
+    assert.equal(w.git('status', '--porcelain', '--untracked-files=all'), '', 'the tree is clean');
+  }])),
+};
+
 // ---------- the run ----------
 
 /** Every case has a computer of its own, so they run side by side, 14 at a time, and are reported one by one. The names are flat, as in
  *  the other test files, so that a runner that splits a file by test name finds each once. */
 const CASES = [
   ...TABLE.flatMap((r) => ['U', 'I', 'G', 'H', 'D'].filter((way) => r.ways[way]).map((way) => ({ name: `row ${r.name} × ${way}`, skip: r.skip, run: () => one(r, way) }))),
-  ...Object.entries({ ...OUTSIDE, ...GIT }).map(([name, run]) => ({ name, run })),
-].map((c) => ({ ...c, skip: OLDER.status !== 0 ? 'needs the build at 4211da5, which this copy of the repo does not hold' : c.skip }));
+  ...Object.entries({ ...OUTSIDE, ...GIT, ...TOLD }).map(([name, run]) => ({ name, run })),
+].map((c) => ({ ...c, skip: OLDER.status !== 0 || V2.status !== 0 ? 'needs the builds at 4211da5 and v2.0.0, which this copy of the repo does not hold' : c.skip }));
 let started = null;
 /** All of them, begun when the first is asked for: each ends in null, or in what went wrong. */
 function begun() {

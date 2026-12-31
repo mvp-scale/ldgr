@@ -1,6 +1,7 @@
 // The console as the browser runs it: the page the server sends, the script it names, started against that server with just enough of
 // a document for it to draw into. A console that never starts, or asks the wrong address, fails here.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,6 +57,7 @@ test('the served page starts the app, which reads the view, listens for changes 
   const until = async (ok, what) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25)); assert.ok(ok(), what); };
   await until(() => view().includes('1 task is ready to start'), `the work is drawn; asked for ${asked}, got ${view().slice(0, 200)}`);
   assert.equal(asked[0], '/api/state');
+  assert.equal(doc.querySelector('#ver').textContent, `v${JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version}`, 'the foot names the version that serves the page');
   await until(() => streams.length === 1, 'it listens for changes');
   assert.equal(streams[0].url, '/api/events');
   const events = await real(`${base}${streams[0].url}`);

@@ -49,6 +49,29 @@ async function proof() {
   });
 }
 
+/** The released 2.0.0 makes a project and commits it, `upgrade` moves it, and then an agent types what AGENTS.md tells it, the person
+ *  types the commit and takes the move back. The home is a folder of its own. */
+async function moveFrom2() {
+  const release = spawnSync('git', ['show', 'v2.0.0:dist/ldgr.mjs'], { cwd: KIT, encoding: 'utf8', maxBuffer: 1e8 });
+  if (release.status !== 0) return { skip: true, say: 'needs the tag v2.0.0, which this copy of the repo does not hold' };
+  const at = join(OUT, 'two'), dir = join(at, 'project'), home = join(at, 'home'), two = join(at, 'two.mjs'), program = join(home, '.ldgr', 'ldgr.mjs'), said = [];
+  mkdirSync(join(dir, '.claude'), { recursive: true }); mkdirSync(join(home, '.ldgr'), { recursive: true });
+  writeFileSync(two, release.stdout); cpSync(TOOL, program);
+  const env = { ...process.env, HOME: home, LDGR_HOME: '', LDGR_WHO: '', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(home, '.gitconfig') };
+  const sh = (command) => { const r = spawnSync('sh', ['-c', command], { cwd: dir, env, encoding: 'utf8' }); said.push(`$ ${command}\n${r.stdout}${r.stderr}`); return { ok: r.status === 0, out: r.stdout }; };
+  const must = (command) => { const r = sh(command); if (!r.ok) throw new Error(`failed: ${command}`); return r.out; };
+  const agents = () => readFileSync(join(dir, 'AGENTS.md'), 'utf8'), commit = 'git add -A && git -c user.name=a -c user.email=a@example.test commit -qm made';
+  try {
+    must(`git init -q && git config user.name a && git config user.email a@example.test && node '${two}' init --yes --claude yes && ${commit}`);
+    const out = must(`node '${program}' upgrade`), told = /run `(node ~[^`]*)`/.exec(agents())?.[1];
+    if (agents().includes('.ledger/') || !told) return { ok: false, say: 'AGENTS.md still sends an agent to .ledger/' };
+    must(`${told} go`);
+    must(/^to go back, a person types: (.*)$/m.exec(out)[1]); must(`${told} go`);   // back in .ledger/, AGENTS.md still names a program that runs
+    must(`node '${program}' upgrade`); must(/^ {2}(cd .*)$/m.exec(out)[1]);
+    return { ok: must('git status --porcelain') === '', say: 'moved, AGENTS.md names a program that runs, taken back and committed as printed' };
+  } finally { writeFileSync(join(OUT, 'two.txt'), said.join('\n')); }
+}
+
 async function everything() {
   const old = join(OUT, 'old.mjs'), kept = join(OUT, 'projects'), oldTool = fromGit('dist/ldgr.mjs'); if (oldTool.status === 0) writeFileSync(old, oldTool.stdout);
   const needsOld = oldTool.status === 0 ? null : { skip: true, say: `needs the build at ${OLD_AT}, which this copy of the repo does not hold` };
@@ -57,6 +80,7 @@ async function everything() {
     return { ok: r.ok && lines.length > 0 && lines.every((l) => /: finished;/.test(l)), out: r.out, say: `${lines.filter((l) => /: finished;/.test(l)).length} of ${lines.length} finish`, wrong: unmet }; };
   await Promise.all([
     check('tests, on the source', () => suite('source', {})),
+    check('a 2.0.0 project moves', moveFrom2),
     check('lint', async () => { const r = await run('lint', 'npm', ['run', '-s', 'lint']); return { ok: r.ok, say: r.ok ? 'no faults, no oversized function new or grown' : last(r.out) }; }),
     check('the one file is up to date', async () => { const r = await run('bundle', 'node', ['scripts/bundle.mjs', '--check']); return { ok: r.ok, say: last(r.out) }; }),
     (async () => {

@@ -20,6 +20,8 @@ node ~/.ldgr/ldgr.mjs init --project ~/my-project
 
 `install` is typed once, in your own terminal. It puts the one program in `~/.ldgr/`; your projects hold only their ledger.
 
+Coming from 2.0.0? Install, then type `node ~/.ldgr/ldgr.mjs upgrade` in your project: `.ledger/` becomes `.ldgr/`, LDGR's own lines in `AGENTS.md` follow, and the ledger is not rewritten.
+
 Before any agent starts, set your key: in your own terminal, in that folder, type `node ~/.ldgr/ldgr.mjs key`. It signs your approvals, so no agent can approve as you.
 
 Now open your agent in that project and say what you want:
