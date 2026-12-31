@@ -82,7 +82,8 @@ export function movesFor(st, t, who, now = new Date().toISOString()) {
   return [[`You take ${id}`, `ldgr brief ${id}`]];
 }
 const holds = (t, who) => normWho(t.who) === normWho(who);
-/** Whether this agent's own word went into the work, as its worker or, by a module's count, otherwise: then another grades it. */
+/** Whether this agent worked on it, as its holder or by a step or a finish, or has a hand in it by a module's count: then another grades it.
+ *  So has a note left while the work was open; one left once it was handed in is a grader's own. */
 const did = (st, t, who) => holds(t, who) || t.workers.has(normWho(who)) || t.writers.has(normWho(who)) || st.on.some((m) => m.cannotGrade?.(st, t, who));
 /** The lines with the reader's own name where one is asked for. */
 export const filled = (rows, who) => rows.map(([when, type]) => [when, who ? type.replaceAll('<you>', shellWord(who)) : type]);
@@ -222,6 +223,13 @@ function afterTask(st, t) {
   if (heldBy(st, t)) return nextFor(st, t.id);
   return shown(st, t) === 'ready' ? `Learn. ldgr brief ${t.id}, then ldgr start ${t.id} --who <you>` : null;
 }
+/** After a verdict: a fail asks why, and one that came with no words is asked for that sentence; a pass goes on. */
+function afterVerdict(st, line, lessons) {
+  const id = line.task;
+  if (line.result !== 'fail') return afterPass(st, id, lessons);
+  return `${sayWhy(id)}${line.text === `${id} fail` ? '\n      No reason came with this fail: put what you saw in that sentence.' : ''}`;
+}
+
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
 export function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
@@ -235,9 +243,7 @@ export function nextAfter(st, line) {
     case 'block': return `Learn. Take other work: ${go}`;
     // A module may have something to ask for once, when the work is finished.
     case 'done': return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${st.on.map((m) => m.used?.(st, line)).filter(Boolean).map((x) => `\n      ${x}`).join('')}`;
-    case 'verdict':
-      if (line.result === 'fail') return sayWhy(id);
-      return afterPass(st, id, has('lesson'));
+    case 'verdict': return afterVerdict(st, line, has('lesson'));
     case 'note': return afterNote(line);
     case 'postmortem': return afterWhy(st, line);
     case 'lesson': return `Learn. ${go}`;

@@ -97,7 +97,7 @@ test('a wave whose work was all dropped, or left with its reason written, may be
   assert.doesNotMatch(p.ok('ceremony', '--closes', 'W1', '--who', 'pam', 'learned nothing'), /warned/);
 });
 
-test('whoever wrote a note on a task does not grade it, and is not offered it', (t) => {
+test('whoever wrote a note on a task while it was open does not grade it, and is not offered it', (t) => {
   const p = project(t);
   task(p, 'T1');
   p.ok('note', 'T1', 'the size is in the spec', '--who', 'pam');
@@ -106,7 +106,9 @@ test('whoever wrote a note on a task does not grade it, and is not offered it', 
   p.ok('done', 'T1', '--who', 'ana', ...PROOF);
   p.ok('note', 'T1', 'I looked at it', '--who', 'dee');
   p.ok('handoff', 'T1', '--did', 'checked it', '--next', 'nothing', '--who', 'eve');
-  for (const who of ['ben', 'dee', 'eve', 'pam']) {
+  // Noted after it was handed in: that is a grader's own note, and holds nobody back.
+  for (const who of ['dee', 'eve']) assert.match(p.ok('go', '--who', who), /ldgr verdict T1/, who);
+  for (const who of ['ben', 'pam']) {
     const out = refused(p, ['verdict', 'T1', '--result', 'pass', '--who', who, ...PROOF], /^refused: self-verdict: \w+ wrote a note on T1, so cannot grade it\n {2}fix: another agent grades it: ldgr brief T1/);
     p.ok(...typed(out.match(/ldgr brief .*/)[0]));
     assert.doesNotMatch(p.ok('go', '--who', who), /ldgr verdict T1/, who);
@@ -114,7 +116,7 @@ test('whoever wrote a note on a task does not grade it, and is not offered it', 
   }
   assert.match(p.ok('go', '--who', 'ben'), /T1 has your note on it: another agent grades it/);
   assert.match(p.ok('go', '--who', 'cy'), /ldgr verdict T1/);
-  grade(p, 'T1', 'fail', 'cy');
+  grade(p, 'T1', 'fail', 'dee');
   // A new try is judged on who had a hand in it: what was noted on the last one is behind it.
   p.ok('postmortem', 'T1', ...WHY, '--who', 'cy');
   work(p, 'T1');

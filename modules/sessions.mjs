@@ -1,7 +1,7 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project. It also
 // keeps the most agents a wave is to have at once, which is guidance: `go` says it beside who is working, and nothing is refused over it.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, heldBy, holdOf, needsSomeone, normWho, onlyLooked, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -140,8 +140,9 @@ function troubles(st, { loose }, now) {
     (theirs ? owner : stopped).push(a.type === 'Blocked' && t?.status === 'blocked' ? questionRow(st, t, loose) : attentionRow(st, a));
   }
   const twice = tasksOf(st).filter((t) => stuck(st, t.id) && !signed.has(t.id)).map((t) => movesFor(st, t)[0].join(': '));
+  const thrice = tasksOf(st).map((t) => [t.id, failedOut(st, t)]).filter(([, said]) => said).map(([id, said]) => `${said}: ldgr brief ${id}`);
   // A sign's sentence is never cut: it ends with the command.
-  return { signs, signed, owner, stopped: [...stopped, ...twice.map((row) => `  ${row}`)] };
+  return { signs, signed, owner, stopped: [...stopped, ...[...twice, ...thrice].map((row) => `  ${row}`)] };
 }
 
 const ENDED = ['ended', 'left'];
@@ -191,8 +192,8 @@ const closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) 
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ['in_progress', 'blocked', 'completed'].includes(t.status) || (t.status === 'failed' && t.unexplained > 0)) || toHandOut(st).length;
   if (busy) return [];
-  // A task whose budget is spent is named under Stuck, with what to type, and is not said twice.
-  const spent = (t) => st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits = held.find((t) => !spent(t));
+  // A task whose budget is spent, or that has failed too often, is named under Stuck, with what to type, and is not said twice.
+  const spent = (t) => failedOut(st, t) || st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits = held.find((t) => !spent(t));
   if (held.length && !waits) return [];
   return [`  ${(waits && heldBy(st, waits)) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work'}`];
 }
@@ -256,11 +257,12 @@ function mostSaid(most, n) {
   if (n < most) return `most ${most}`;
   return `most ${most}: ${n === most ? 'full' : `${n - most} over`}`;
 }
-/** The ready work of the open waves in the order it is taken, each with what it waits beside: work in hand, or ready work listed before
- *  it, that names a file it names. So all that is called free can start together. */
+/** The work to hand out in the order it is taken, each with what it waits beside: work in hand, or ready work listed before it, that
+ *  names a file it names. So all that is called free can start together. The open waves are judged first, so that work in none never holds
+ *  theirs back: the Agents lines count no other. */
 function startable(st) {
-  const open = new Set(openWaves(st)), free = [];
-  return toHandOut(st).filter((t) => open.has(t.wave)).map((t) => {
+  const open = new Set(openWaves(st)), all = toHandOut(st), free = [];
+  return [...all.filter((t) => open.has(t.wave)), ...all.filter((t) => !open.has(t.wave))].map((t) => {
     const beside = [...sharedWith(st, t).map((x) => x.id), ...free.filter((x) => sharedFiles(t, x).length).map((x) => x.id)];
     if (!beside.length) free.push(t);
     return { t, beside };
@@ -346,6 +348,13 @@ function gradeRows(st, signs) {
   return { grade: [...done].sort((a, b) => under.has(b.id) - under.has(a.id)).map(row), rest: signs.filter((a) => under.get(a.id) !== a).map((a) => `  ${a.why}`) };
 }
 
+/** A task to hand out. One that is not free says whom it waits beside, as the Agents line does, and comes after those that are. */
+function handOutRows(st) {
+  const beside = new Map(startable(st).map((x) => [x.t.id, x.beside])), waits = (t) => Number(beside.get(t.id).length > 0);
+  return toHandOut(st).sort((a, b) => waits(a) - waits(b))
+    .map((t) => `  ${t.id} ${cut(t.title, 40)}${waits(t) ? ` (waits beside ${listed(beside.get(t.id), 2)})` : ''}: ldgr brief ${t.id}`);
+}
+
 function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
 }
@@ -361,7 +370,7 @@ function leadParts(st, ctx, f) {
     ...under(1, 'Needs the owner', owner), ...under(2, 'Signs', rest), ...live, ...sections(6.5, runs), ...under(2, 'Stuck', [...ended, ...stopped]),
     ...under(5, 'Answered', asked.map((t) => answeredRow(st, t, `${t.who} goes`))),
     ...under(4, 'To grade', grade),
-    ...under(7, 'Hand out next', toHandOut(st).map((t) => `  ${t.id} ${cut(t.title, 40)}: ldgr brief ${t.id}`)),
+    ...under(7, 'Hand out next', handOutRows(st)),
     ...under(3, 'Loose', looseRows(f, signed)), ...under(9, 'Where we stopped', handoffRows(st, 60)),
     ...spendParts(11, spend), ...sections(12, Object.values(others).flat()), ...commands(8, otherMoves(st, ctx.who)),
   ];

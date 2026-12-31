@@ -193,7 +193,8 @@ test('real agents: a grader is told where its own cases go, and what to type whe
 test('real agents: when two have looked at finished work and neither graded it, the lead is told at once', (t) => {
   const p = project(t); p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('note', 'T1', 'half way', '--who', 'zed'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
   p.ok('note', 'T1', 'handed in', '--who', 'ana'); p.ok('note', 'T1', 'I may not run it', '--who', 'ben'); p.ok('note', 'T1', 'still not', '--who', 'ben');
-  assert.doesNotMatch(p.ok('go'), /looked/, 'one agent, or words from before it was done, is no sign');
+  assert.match(p.ok('go'), /Claiming done: T1, ben left a note and no verdict/, 'words from before it was done name nobody');
+  assert.doesNotMatch(p.ok('go'), /looked/);
   p.ok('note', 'T1', 'nor may I', '--who', 'cy');
   assert.match(p.ok('go'), /Claiming done: T1, 2 agents looked and none graded it/);
   p.ok('verdict', 'T1', '--result', 'pass', '--who', 'dee', '--evidence', 'test:a');

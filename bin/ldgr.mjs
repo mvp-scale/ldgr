@@ -99,7 +99,7 @@ const LINES = {
   block: { usage: `block <id> "the exact question or missing thing" --type <${BLOCK_TYPES.join('|')}>`, flags: ['--type'],
     line: ({ id, who, text, flag }) => ({ kind: 'block', who, task: needId(id, 'block'), text, type: flag.one('--type') }) },
   drop: { usage: 'drop <id> "why"', line: ({ id, who, text }) => ({ kind: 'drop', who, task: needId(id, 'drop'), text }) },
-  verdict: { usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>] [--tokens n] [--model name]', flags: ['--result', '--failed', '--tokens', '--model'],
+  verdict: { usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>] [--tokens n] [--model name] ["why it failed, max 15 words"]', flags: ['--result', '--failed', '--tokens', '--model', '--why'],
     line: ({ id, who, ev, flag, st, text }) => {
       needId(id, 'verdict');
       const result = flag.one('--result');
@@ -108,7 +108,8 @@ const LINES = {
       // A number is a criterion; anything else names what was broken, and the engine says whether the task was held to it.
       const named = flag.list('--failed'), failed = named.filter((x) => /^\d+$/.test(x)).map(Number);
       if (failed.some((n) => n < 1 || n > criteria.length)) usage(`--failed names a criterion by number, 1 to ${criteria.length}`);
-      return { kind: 'verdict', who, task: id, result, text: text || `${id} ${result}`, evidence: ev, broke: some(named.filter((x) => !/^\d+$/.test(x))),
+      if (text && flag.one('--why') != null) usage('two reasons, and only one is kept', `say it once, in the quotes: ldgr verdict ${id} "why, max 15 words" --result ${result} --who <you> --evidence test:<file>`);
+      return { kind: 'verdict', who, task: id, result, text: text || flag.one('--why') || `${id} ${result}`, evidence: ev, broke: some(named.filter((x) => !/^\d+$/.test(x))),
         tokens: toNumber(flag.one('--tokens')), model: flag.one('--model'),
         criteria: criteria.map((criterion, i) => ({ criterion, result: failed.length ? (failed.includes(i + 1) ? 'fail' : 'pass') : result })) };
     } },
@@ -240,8 +241,9 @@ function sayBrief(project, config, flag, id) {
   if (!id) usage('which task?', 'ldgr brief <id>');
   const { st } = replayed(project), other = st.tasks[id] ? null : lookup(st, id);
   if (other) { console.log(other); return 0; }
-  console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag })))));
-  const next = nextFor(st, id, flag.one('--who') ?? process.env.LDGR_WHO);
+  const who = flag.one('--who') ?? process.env.LDGR_WHO;
+  console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag }))), who));
+  const next = nextFor(st, id, who);
   if (next) console.log(`\nnext: ${next}`);
   return 0;
 }

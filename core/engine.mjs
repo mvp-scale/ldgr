@@ -183,6 +183,9 @@ export function stuck(st, id) {
   const [a, b] = st.failures.filter((f) => f.task === id).slice(-2), kind = (f) => `${f.because?.cause}|${f.unmet.join('|')}`;
   return st.tasks[id].status === 'failed' && st.tasks[id].pendingRetry && Boolean(b?.because) && kind(a) === kind(b);
 }
+/** Three fails in a row say stop, whatever each failed for; two alike say so sooner, in their own words. Passed work is never graded again,
+ *  so every fail a task has is in that row. */
+export const failedOut = (st, t) => (t.status === 'failed' && t.fails >= 3 && !stuck(st, t.id) ? `${t.id} failed ${t.fails} times running: rewrite its card or drop it` : null);
 
 // ---------- who holds the work ----------
 
@@ -519,7 +522,8 @@ function checkVerdict(line) {
   const { l, t, replay, soft, evidenceRule, proven, moveFrom } = line;
   moveFrom('completed');
   if (t.workers.has(normWho(l.who)) || normWho(l.who) === normWho(t.who)) bad('self-verdict', 'the Evaluator cannot be an agent that did the work', 'have a different agent give the verdict');
-  // A note is a hand in the work too. Asked of new lines only: older versions let a note's writer grade.
+  // A note typed while the work was open is a hand in it too; one typed while it waits for a grade is the grader's own. Asked of new
+  // lines only: older versions let a note's writer grade.
   if (!replay && !l.imported && t.writers.has(normWho(l.who))) bad('self-verdict', `${l.who} wrote a note on ${l.task}, so cannot grade it`, `another agent grades it: ldgr brief ${l.task}`);
   if (!['pass', 'fail'].includes(l.result)) bad('bad-result', 'result is pass or fail', 'add --result pass | fail');
   checkBroken(line);
@@ -704,7 +708,7 @@ function heard(st, l, t) {
   if (!t) return;
   t.lastTs = l.ts;
   if (l.kind === 'verdict') [t.tried, t.writers] = [t.workers, new Set()];
-  if (['note', 'handoff'].includes(l.kind)) t.writers.add(normWho(l.who));
+  if (['note', 'handoff'].includes(l.kind) && t.status !== 'completed') t.writers.add(normWho(l.who));
   if (l.kind === 'start') t.freed = false;
   if (l.kind === 'exception' && l.rule === 'not-owner') t.freed = true;
 }
@@ -925,7 +929,7 @@ export const takeUp = (st, t, who = '<you>', more = '') => (spentOut(st, t) && t
  *  which holds back another try as well. */
 export function heldBy(st, t) {
   const state = shown(st, t), free = ['ready', 'retry'].includes(state) || setAside(t);
-  return (state === 'ready' ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) : null);
+  return (state === 'ready' ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) ?? failedOut(st, t) : null);
 }
 
 /** The state of a task as every screen says it: work its wave holds back is waiting, whatever its own needs say. */
@@ -1043,14 +1047,30 @@ const touchRows = (t) => (t.touches.length ? wrapped('touches', t.touches.join('
 /** The card and who to send, read the way every wrapped row reads: the whole text, in lines of the brief's width. */
 const cardRows = (t) => [...(t.card ? wrapped('card', t.card, LIMITS.field) : []), ...(t.send ? wrapped('send', `${t.send.who}: ${t.send.why}`, LIMITS.field) : [])];
 
-/** The latest notes; whose part comes next, since a note may say otherwise; and, to whoever grades, where their own check goes: one
- *  outside the project cannot be named as proof. Who cannot check has something to type too, so the next one knows. */
-const lastRows = (t) => [...t.notes.slice(-3).flatMap((note) => wrapped('note', note)),
+/** Whether what an id names has since been replaced: a decision struck or superseded, or a goal or a practice a module says is. */
+function replaced(st, id) {
+  const held = st.decisionLog.filter((d) => d.id === id);
+  return held.length ? held.every((d) => d.superseded) : st.on.some((m) => m.named?.(st, id)?.superseded);
+}
+/** The last three notes that still hold. One on something since replaced would mislead, so it is left out, and that is said. */
+function noteRows(st, t) {
+  const gone = t.notes.map((note) => (String(note).match(/\b[DGS]\d+\b/g) ?? []).filter((id) => replaced(st, id)));
+  const kept = t.notes.filter((_, i) => !gone[i].length).slice(-3), left = gone.filter((ids) => ids.length).length;
+  const said = left ? wrapped('note', `${left} left out: ${left > 1 ? 'they name' : 'it names'} ${[...new Set(gone.flat())].join(' and ')}, since replaced.`) : [];
+  return [...kept.flatMap((note) => wrapped('note', note)), ...said];
+}
+/** Whether this agent held the task, worked on it, or left a note while it was open. No name given: nobody is left out. */
+const hadAHand = (t, who) => Boolean(who) && (normWho(who) === normWho(t.who) || t.workers.has(normWho(who)) || t.writers.has(normWho(who)));
+
+/** The latest notes; whose part comes next, since a note may say otherwise; and, to whoever grades, how a fail says why and where their
+ *  own check goes: one outside the project cannot be named as proof. Who cannot check has something to type too, so the next one knows. */
+const lastRows = (st, t, who) => [...noteRows(st, t),
+  ...(t.status === 'completed' && !hadAHand(t, who) ? wrapped('to fail', `Say why: ldgr verdict ${t.id} "why, max 15 words" --result fail --who <you> --evidence test:<file>`) : []),
   ...(t.status === 'in_progress' ? wrapped('yours', 'Whoever has it closes every step and types done, with their own test. Only then does another agent grade it.') : []),
   ...(t.status === 'completed' ? wrapped('grade', `${t.who} did the work. Anyone who had no hand in it may grade it, whoever a note names.`) : []),
   ...(t.status === 'completed' ? wrapped('check', `Your own cases go in a new file in this project. If you cannot check it: ldgr note ${t.id} "what stops you"`) : [])];
 /** Everything an agent needs to start one task, nothing else. */
-export function brief(st, id, asked) {
+export function brief(st, id, asked, who) {
   const t = st.tasks[id];
   if (!t) bad('unknown-task', `no task "${id}"`, 'run ldgr ready to see task ids');
   const wv = t.wave ? st.waves[t.wave] : null;
@@ -1082,6 +1102,6 @@ export function brief(st, id, asked) {
     const proof = d.status === 'open' ? null : d.evidence[0];
     out.push(`${i === 0 ? 'needs  ' : '       '}  ${n} ${stateSaid(stateNow(st, d))}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ''}  ${fit(d.title, 30)}`);
   });
-  out.push(...lastRows(t));
+  out.push(...lastRows(st, t, who));
   return out.join('\n');
 }

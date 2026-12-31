@@ -381,6 +381,15 @@ function sideBySide(st, d) {
     `  to leave it as it is: ldgr decision "why" --supersedes ${d.id} --evidence file:<notes> --who <you>`];
 }
 
+/** What the work proposes. To whoever grades it, the facts, which are checked, stand apart from the new rules, which are judged. */
+function proposedRows(st, t) {
+  const rules = [...proposals(S(st).goals, t.id), ...proposals(S(st).practices, t.id)].map(proposal), facts = offered(st, t.id).map(chosen);
+  const each = (label, texts) => texts.flatMap((text) => wrapped(label, text, LIMITS.field));
+  if (t.status !== 'completed') return each('proposes', [...rules, ...facts]);
+  const under = (label, said, texts) => (texts.length ? [...wrapped(label, said), ...each('', texts)] : []);
+  return [...under('to check', 'Facts: is each true? Open its page and the code.', facts), ...under('to judge', 'New rules: is each useful, and can it be tested?', rules)];
+}
+
 export default {
   id: 'standards',
   on: { runs: ['agents'] },
@@ -647,7 +656,7 @@ export default {
       say('', 'To argue with one already held, add --supersedes and its id.');
       say('unknown', 'Write what nobody has decided as a note. Never fill a gap with a rule of your own.');
     }
-    for (const text of [...[...proposals(m.goals, t.id), ...proposals(m.practices, t.id)].map(proposal), ...offered(st, t.id).map(chosen)]) out.push(...wrapped('proposes', text, LIMITS.field));
+    out.push(...proposedRows(st, t));
     for (const g of active(m.goals).filter((x) => moves.includes(x.id))) out.push(...wrapped('aim', `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped('', figure(g)));
     if (m.approach) {
       out.push(...wrapped('approach', `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped('tests', m.approach.tests));

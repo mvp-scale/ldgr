@@ -87,9 +87,9 @@ test('5: after two failures of the same kind the next step is a question, and th
   p.ok('answer', 'T1', 'On the server', '--who', 'cy');
   p.ok('start', 'T1', '--who', 'ana');
   assert.match(p.ok('brief', 'T1'), /attempt 3/);
-  // An answer still allows another try, and a failure of another kind is not the same failure.
+  // An answer still allows another try, and a failure of another kind is not the same failure. It is the third in a row, though.
   p.ok('done', 'T1', '--who', 'ana', ...N); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', ...N, 'slow');
-  assert.match(why('tool'), /Try again with a better idea/);
+  assert.match(why('tool'), /next: Learn\. T1 failed 3 times running: rewrite its card or drop it/);
 });
 
 test('5: a failed task with no reason on record cannot be parked behind a question', (t) => {

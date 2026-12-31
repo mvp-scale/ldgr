@@ -341,6 +341,7 @@ function stuck(st, id) {
   const [a, b] = st.failures.filter((f) => f.task === id).slice(-2), kind = (f) => `${f.because?.cause}|${f.unmet.join("|")}`;
   return st.tasks[id].status === "failed" && st.tasks[id].pendingRetry && Boolean(b?.because) && kind(a) === kind(b);
 }
+var failedOut = (st, t) => t.status === "failed" && t.fails >= 3 && !stuck(st, t.id) ? `${t.id} failed ${t.fails} times running: rewrite its card or drop it` : null;
 var FREE_MINUTES = 30;
 var freeMinutes = (contract2) => {
   const own2 = Number(contract2?.rules?.ledger?.hold?.free_minutes);
@@ -765,7 +766,7 @@ function heard(st, l, t) {
   if (!t) return;
   t.lastTs = l.ts;
   if (l.kind === "verdict") [t.tried, t.writers] = [t.workers, /* @__PURE__ */ new Set()];
-  if (["note", "handoff"].includes(l.kind)) t.writers.add(normWho(l.who));
+  if (["note", "handoff"].includes(l.kind) && t.status !== "completed") t.writers.add(normWho(l.who));
   if (l.kind === "start") t.freed = false;
   if (l.kind === "exception" && l.rule === "not-owner") t.freed = true;
 }
@@ -1027,7 +1028,7 @@ var spentOut = (st, t) => st.on.map((m) => m.holds?.(st, t)).find(Boolean) ?? nu
 var takeUp = (st, t, who = "<you>", more = "") => spentOut(st, t) && t.status !== "in_progress" && !(t.status === "blocked" && !t.asked) ? `nothing to start: ${spentOut(st, t)}` : `ldgr start ${t.id} --who ${who}${more}`;
 function heldBy(st, t) {
   const state = shown(st, t), free = ["ready", "retry"].includes(state) || setAside(t);
-  return (state === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) : null);
+  return (state === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) ?? failedOut(st, t) : null);
 }
 var stateNow = (st, t) => heldBy(st, t) ? "waiting" : shown(st, t);
 var PRIORITIES = ["P0", "P1", "P2", "P3"];
@@ -1123,13 +1124,25 @@ function wrapped(label, text2, most = LIMITS.text) {
 }
 var touchRows = (t) => t.touches.length ? wrapped("touches", t.touches.join(", "), LIMITS.field) : [];
 var cardRows = (t) => [...t.card ? wrapped("card", t.card, LIMITS.field) : [], ...t.send ? wrapped("send", `${t.send.who}: ${t.send.why}`, LIMITS.field) : []];
-var lastRows = (t) => [
-  ...t.notes.slice(-3).flatMap((note2) => wrapped("note", note2)),
+function replaced(st, id) {
+  const held = st.decisionLog.filter((d) => d.id === id);
+  return held.length ? held.every((d) => d.superseded) : st.on.some((m) => m.named?.(st, id)?.superseded);
+}
+function noteRows(st, t) {
+  const gone2 = t.notes.map((note2) => (String(note2).match(/\b[DGS]\d+\b/g) ?? []).filter((id) => replaced(st, id)));
+  const kept3 = t.notes.filter((_, i) => !gone2[i].length).slice(-3), left2 = gone2.filter((ids) => ids.length).length;
+  const said2 = left2 ? wrapped("note", `${left2} left out: ${left2 > 1 ? "they name" : "it names"} ${[...new Set(gone2.flat())].join(" and ")}, since replaced.`) : [];
+  return [...kept3.flatMap((note2) => wrapped("note", note2)), ...said2];
+}
+var hadAHand = (t, who) => Boolean(who) && (normWho(who) === normWho(t.who) || t.workers.has(normWho(who)) || t.writers.has(normWho(who)));
+var lastRows = (st, t, who) => [
+  ...noteRows(st, t),
+  ...t.status === "completed" && !hadAHand(t, who) ? wrapped("to fail", `Say why: ldgr verdict ${t.id} "why, max 15 words" --result fail --who <you> --evidence test:<file>`) : [],
   ...t.status === "in_progress" ? wrapped("yours", "Whoever has it closes every step and types done, with their own test. Only then does another agent grade it.") : [],
   ...t.status === "completed" ? wrapped("grade", `${t.who} did the work. Anyone who had no hand in it may grade it, whoever a note names.`) : [],
   ...t.status === "completed" ? wrapped("check", `Your own cases go in a new file in this project. If you cannot check it: ldgr note ${t.id} "what stops you"`) : []
 ];
-function brief(st, id, asked) {
+function brief(st, id, asked, who) {
   const t = st.tasks[id];
   if (!t) bad("unknown-task", `no task "${id}"`, "run ldgr ready to see task ids");
   const wv = t.wave ? st.waves[t.wave] : null;
@@ -1160,7 +1173,7 @@ function brief(st, id, asked) {
     const proof = d.status === "open" ? null : d.evidence[0];
     out.push(`${i === 0 ? "needs  " : "       "}  ${n} ${stateSaid(stateNow(st, d))}${proof ? `  ${proof.type}:${String(proof.ref).slice(0, 12)}` : ""}  ${fit(d.title, 30)}`);
   });
-  out.push(...lastRows(t));
+  out.push(...lastRows(st, t, who));
   return out.join("\n");
 }
 
@@ -10821,6 +10834,11 @@ function afterTask(st, t) {
   if (heldBy(st, t)) return nextFor(st, t.id);
   return shown(st, t) === "ready" ? `Learn. ldgr brief ${t.id}, then ldgr start ${t.id} --who <you>` : null;
 }
+function afterVerdict(st, line, lessons) {
+  const id = line.task;
+  if (line.result !== "fail") return afterPass(st, id, lessons);
+  return `${sayWhy(id)}${line.text === `${id} fail` ? "\n      No reason came with this fail: put what you saw in that sentence." : ""}`;
+}
 function nextAfter(st, line) {
   const has2 = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go2 = goOf(st);
@@ -10843,8 +10861,7 @@ function nextAfter(st, line) {
       return `Grade. A different agent: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${st.on.map((m) => m.used?.(st, line)).filter(Boolean).map((x) => `
       ${x}`).join("")}`;
     case "verdict":
-      if (line.result === "fail") return sayWhy(id);
-      return afterPass(st, id, has2("lesson"));
+      return afterVerdict(st, line, has2("lesson"));
     case "note":
       return afterNote(line);
     case "postmortem":
@@ -11653,6 +11670,13 @@ function sideBySide(st, d) {
     `  to leave it as it is: ldgr decision "why" --supersedes ${d.id} --evidence file:<notes> --who <you>`
   ];
 }
+function proposedRows(st, t) {
+  const rules = [...proposals(S(st).goals, t.id), ...proposals(S(st).practices, t.id)].map(proposal), facts3 = offered(st, t.id).map(chosen);
+  const each = (label, texts) => texts.flatMap((text2) => wrapped(label, text2, LIMITS.field));
+  if (t.status !== "completed") return each("proposes", [...rules, ...facts3]);
+  const under2 = (label, said2, texts) => texts.length ? [...wrapped(label, said2), ...each("", texts)] : [];
+  return [...under2("to check", "Facts: is each true? Open its page and the code.", facts3), ...under2("to judge", "New rules: is each useful, and can it be tested?", rules)];
+}
 var standards_default = {
   id: "standards",
   on: { runs: ["agents"] },
@@ -11732,11 +11756,11 @@ var standards_default = {
       wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? takeUp(st, from) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
     }
     if (picks) {
-      const replaced = l.supersedes ?? [], own2 = isTask(l.from) ? offered(st, l.from) : [], now2 = answer(st, spot);
-      const swap = isTask(l.from) && replaced.find((id) => !own2.some((d) => d.id === id) && !(now2?.id === id && now2.approved));
+      const replaced2 = l.supersedes ?? [], own2 = isTask(l.from) ? offered(st, l.from) : [], now2 = answer(st, spot);
+      const swap = isTask(l.from) && replaced2.find((id) => !own2.some((d) => d.id === id) && !(now2?.id === id && now2.approved));
       if (swap) wrong(`${swap} is in force: a recon proposes, the owner swaps`, `leave --from out: ldgr decision "why" --pick "<tool>" --area ${spot} --supersedes ${swap} --evidence url:<page>`);
-      if (now2 && !replaced.includes(now2.id)) wrong(`${spot} ${isTool(now2) ? `is built on ${now2.pick}` : "needs no tool"} (${now2.id})`, `to change it, add --supersedes ${now2.id}; a second tool for another need is another area`);
-      const twin = own2.find((d) => sameArea(d.areas[0], spot) && !replaced.includes(d.id));
+      if (now2 && !replaced2.includes(now2.id)) wrong(`${spot} ${isTool(now2) ? `is built on ${now2.pick}` : "needs no tool"} (${now2.id})`, `to change it, add --supersedes ${now2.id}; a second tool for another need is another area`);
+      const twin = own2.find((d) => sameArea(d.areas[0], spot) && !replaced2.includes(d.id));
       if (twin) wrong(`${l.from} already proposes ${toolOf(twin)} for ${spot} (${twin.id})`, `to change it, add --supersedes ${twin.id}`);
     }
     for (const a of replay2 ? [] : l.approves ?? []) {
@@ -11965,7 +11989,7 @@ var standards_default = {
       say2("", "To argue with one already held, add --supersedes and its id.");
       say2("unknown", "Write what nobody has decided as a note. Never fill a gap with a rule of your own.");
     }
-    for (const text2 of [...[...proposals(m.goals, t.id), ...proposals(m.practices, t.id)].map(proposal), ...offered(st, t.id).map(chosen)]) out.push(...wrapped("proposes", text2, LIMITS.field));
+    out.push(...proposedRows(st, t));
     for (const g of active(m.goals).filter((x) => moves2.includes(x.id))) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped("", figure(g)));
     if (m.approach) {
       out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
@@ -13652,7 +13676,8 @@ function troubles(st, { loose: loose2 }, now2) {
     (theirs ? owner3 : stopped).push(a.type === "Blocked" && t?.status === "blocked" ? questionRow(st, t, loose2) : attentionRow(st, a));
   }
   const twice = tasksOf(st).filter((t) => stuck(st, t.id) && !signed.has(t.id)).map((t) => movesFor(st, t)[0].join(": "));
-  return { signs: signs2, signed, owner: owner3, stopped: [...stopped, ...twice.map((row) => `  ${row}`)] };
+  const thrice = tasksOf(st).map((t) => [t.id, failedOut(st, t)]).filter(([, said2]) => said2).map(([id, said2]) => `${said2}: ldgr brief ${id}`);
+  return { signs: signs2, signed, owner: owner3, stopped: [...stopped, ...[...twice, ...thrice].map((row) => `  ${row}`)] };
 }
 var ENDED = ["ended", "left"];
 var lastWord = (a) => ({ silent: `silent ${a.quiet} min`, ended: "ended without a report", left: "left a note and ended" })[a.state] ?? `last word ${a.quiet} min`;
@@ -13706,7 +13731,7 @@ var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) ==
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ["in_progress", "blocked", "completed"].includes(t.status) || t.status === "failed" && t.unexplained > 0) || toHandOut(st).length;
   if (busy) return [];
-  const spent2 = (t) => st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits2 = held.find((t) => !spent2(t));
+  const spent2 = (t) => failedOut(st, t) || st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits2 = held.find((t) => !spent2(t));
   if (held.length && !waits2) return [];
   return [`  ${(waits2 && heldBy(st, waits2)) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
 }
@@ -13758,8 +13783,8 @@ function mostSaid(most, n) {
   return `most ${most}: ${n === most ? "full" : `${n - most} over`}`;
 }
 function startable(st) {
-  const open2 = new Set(openWaves(st)), free = [];
-  return toHandOut(st).filter((t) => open2.has(t.wave)).map((t) => {
+  const open2 = new Set(openWaves(st)), all2 = toHandOut(st), free = [];
+  return [...all2.filter((t) => open2.has(t.wave)), ...all2.filter((t) => !open2.has(t.wave))].map((t) => {
     const beside = [...sharedWith(st, t).map((x) => x.id), ...free.filter((x) => sharedFiles(t, x).length).map((x) => x.id)];
     if (!beside.length) free.push(t);
     return { t, beside };
@@ -13829,6 +13854,10 @@ function gradeRows(st, signs2) {
   const row = (t) => [`  ${t.id} ${cut(t.title, 40)} (${t.who} did it): ldgr brief ${t.id}`, ...under2.has(t.id) ? [`    ${under2.get(t.id).said}`] : []].join("\n");
   return { grade: [...done].sort((a, b) => under2.has(b.id) - under2.has(a.id)).map(row), rest: signs2.filter((a) => under2.get(a.id) !== a).map((a) => `  ${a.why}`) };
 }
+function handOutRows(st) {
+  const beside = new Map(startable(st).map((x) => [x.t.id, x.beside])), waits2 = (t) => Number(beside.get(t.id).length > 0);
+  return toHandOut(st).sort((a, b) => waits2(a) - waits2(b)).map((t) => `  ${t.id} ${cut(t.title, 40)}${waits2(t) ? ` (waits beside ${listed5(beside.get(t.id), 2)})` : ""}: ldgr brief ${t.id}`);
+}
 function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
 }
@@ -13851,7 +13880,7 @@ function leadParts(st, ctx, f) {
     ...under(2, "Stuck", [...ended2, ...stopped]),
     ...under(5, "Answered", asked.map((t) => answeredRow(st, t, `${t.who} goes`))),
     ...under(4, "To grade", grade2),
-    ...under(7, "Hand out next", toHandOut(st).map((t) => `  ${t.id} ${cut(t.title, 40)}: ldgr brief ${t.id}`)),
+    ...under(7, "Hand out next", handOutRows(st)),
     ...under(3, "Loose", looseRows(f, signed)),
     ...under(9, "Where we stopped", handoffRows(st, 60)),
     ...spendParts(11, spend),
@@ -14682,7 +14711,7 @@ function read4(f, l) {
     return;
   }
   if (l.kind === "done") f.doneAt = l.ts;
-  if (l.kind === "note" && f.doneAt && normWho(l.who) !== f.who) f.looked.add(normWho(l.who));
+  if (l.kind === "note" && f.doneAt && normWho(l.who) !== f.who) f.looked.set(normWho(l.who), l.who);
   if (normWho(l.who) !== f.who) return;
   f.wrote = true;
   if (l.kind === "step") Object.assign(f, { stepAt: l.ts, unsure: l.sure === "low" ? l.step : null });
@@ -14693,7 +14722,7 @@ var underWay2 = (t) => ["in_progress", "completed"].includes(t.status);
 function sinceStarts(st) {
   const by = /* @__PURE__ */ new Map(), live = new Set(Object.values(st.tasks).filter(underWay2).map((t) => t.id));
   for (const l of st.lines.values()) {
-    if (l.kind === "start" && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false, looked: /* @__PURE__ */ new Set() });
+    if (l.kind === "start" && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false, looked: /* @__PURE__ */ new Map() });
     else if (by.has(l.task)) read4(by.get(l.task), l);
     else if (onItsOwn(l)) {
       for (const f of by.values()) if (f.who === normWho(l.who)) f.decided = l.decision;
@@ -14767,8 +14796,8 @@ function doneSign(st, t, { record: record5, n, now: now2 }) {
   const claim = (fact, verb = "Check") => sign3("claiming_done", t.id, fact, { type: "Grade", over: ["grade"], verb });
   const lost = st.root && missingProof(st.root, t.evidence);
   if (lost) return claim(`${t.id} is done, but ${cut2(`${lost.type}:${lost.ref}`, 30)} is not there`);
-  const looked = record5.get(t.id)?.looked.size ?? 0;
-  if (looked >= 2) return claim(`${t.id}, ${looked} agents looked and none graded it`, "Read");
+  const looked = [...record5.get(t.id)?.looked ?? []].filter(([key]) => !t.workers.has(key)).map(([, who]) => who);
+  if (looked.length) return claim(looked.length > 1 ? `${t.id}, ${looked.length} agents looked and none graded it` : `${t.id}, ${cut2(looked[0])} left a note and no verdict`, "Read");
   if (t.step < t.steps.length) return claim(`${t.id} is done with ${t.steps.length - t.step} of ${t.steps.length} steps open`);
   const waited = minutes2(record5.get(t.id)?.doneAt ?? t.lastTs, now2);
   return waited >= n.claiming_done ? claim(`${t.id} is done, not graded for ${span(waited)}`, "Grade") : null;
@@ -16737,8 +16766,8 @@ var LINES = {
   },
   drop: { usage: 'drop <id> "why"', line: ({ id, who, text: text2 }) => ({ kind: "drop", who, task: needId(id, "drop"), text: text2 }) },
   verdict: {
-    usage: "verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>] [--tokens n] [--model name]",
-    flags: ["--result", "--failed", "--tokens", "--model"],
+    usage: 'verdict <id> --result pass|fail --evidence type:ref [--failed <criterion number or practice id>] [--tokens n] [--model name] ["why it failed, max 15 words"]',
+    flags: ["--result", "--failed", "--tokens", "--model", "--why"],
     line: ({ id, who, ev, flag, st, text: text2 }) => {
       needId(id, "verdict");
       const result = flag.one("--result");
@@ -16746,12 +16775,13 @@ var LINES = {
       const criteria = t ? t.acceptance.length ? t.acceptance : [t.title] : [];
       const named2 = flag.list("--failed"), failed = named2.filter((x) => /^\d+$/.test(x)).map(Number);
       if (failed.some((n) => n < 1 || n > criteria.length)) usage(`--failed names a criterion by number, 1 to ${criteria.length}`);
+      if (text2 && flag.one("--why") != null) usage("two reasons, and only one is kept", `say it once, in the quotes: ldgr verdict ${id} "why, max 15 words" --result ${result} --who <you> --evidence test:<file>`);
       return {
         kind: "verdict",
         who,
         task: id,
         result,
-        text: text2 || `${id} ${result}`,
+        text: text2 || flag.one("--why") || `${id} ${result}`,
         evidence: ev,
         broke: some2(named2.filter((x) => !/^\d+$/.test(x))),
         tokens: toNumber(flag.one("--tokens")),
@@ -16919,8 +16949,9 @@ function sayBrief(project, config, flag, id) {
     console.log(other);
     return 0;
   }
-  console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag })))));
-  const next = nextFor(st, id, flag.one("--who") ?? process.env.LDGR_WHO);
+  const who = flag.one("--who") ?? process.env.LDGR_WHO;
+  console.log(brief(st, id, Object.assign({}, ...extensions.map((e) => e.line({ flag }))), who));
+  const next = nextFor(st, id, who);
   if (next) console.log(`
 next: ${next}`);
   return 0;
