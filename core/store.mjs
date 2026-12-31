@@ -1,12 +1,13 @@
 // Everything that touches a project's files: finding it, its settings, its released contract, and the ledger itself. This is the only
 // writer of ledger.jsonl: one writer at a time (a lock naming its process), each line checked by the engine and chained to the one
 // before, fsynced, and the head pin moved after it.
-import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
+import { homeOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
 import { missingProof } from './proof.mjs';
@@ -98,23 +99,72 @@ export function projectIn(root, dir) {
   return { root, dir, config: join(dir, 'config.yaml'), ledger, head: `${ledger}.head`, next: `${ledger}.next`, lock: `${ledger}.lock` };
 }
 export function projectAt(root) {
-  const r = resolve(root);
+  const r = whole(root);
   return projectIn(r, join(r, '.ledger'));
 }
 
+const NEW = '.ldgr';
+const there = (path) => { try { lstatSync(path); return true; } catch { return false; } };
+const has = (dir, ...files) => files.some((f) => existsSync(join(dir, f)));
+/** A folder with a ledger, or with the pin of one that is lost, which must be refused and never taken for nothing. */
+const holdsLedger = (dir) => has(dir, 'ledger.jsonl', 'ledger.jsonl.head');
+/** Where a path really is, links followed, as far as it exists. */
+function realOf(path) {
+  try { return realpathSync(path); } catch { const up = dirname(path); return up === path ? path : join(realOf(up), basename(path)); }
+}
+/** Whether this is itself the folder a ledger is kept in. Its pin tells: others have files called ledger.jsonl too. */
+export const isLedgerFolder = (dir) => has(dir, 'ledger.jsonl.head');
+/** The folder we are in. The system names only where a link led, and that hides a .ldgr/ gone into through one: then it is the way we came.
+ *  Any other link is a shortcut, and we are where it leads. */
+export function whereWeAre() {
+  const now = process.cwd(), typed = process.env.PWD ?? '';
+  return isAbsolute(typed) && typed.split(sep).includes(NEW) && realOf(typed) === realOf(now) ? typed : now;
+}
+/** A path as it was typed, made whole from there. */
+const whole = (path) => resolve(whereWeAre(), path);
+/** The folder that holds the outermost .ldgr/ this path is in or at, or null: as it is typed, or else where its links lead. */
+export function aboveLdgr(path) {
+  for (const at of [whole(path), realOf(whole(path))]) {
+    const parts = at.split(sep), n = parts.indexOf(NEW);
+    if (n >= 0) return parts.slice(0, n).join(sep) || sep;
+  }
+  return null;
+}
+/** Whether this folder has a .ldgr/ of its own that is not the shared install: a project's, whole or damaged. What holds a ledger is no install. */
+export const ownsLdgr = (root) => there(join(root, NEW)) && (holdsLedger(join(root, NEW)) || realOf(join(root, NEW)) !== realOf(resolve(homeOf())));
+
+const noLedger = (dir) => new Refused(`${dir}${sep} holds no ledger`, 'name the folder that holds it, such as --project .ldgr/v0, or put it back from version control');
+/** The project in a .ldgr/, or in a folder of its own inside one, such as .ldgr/v0. With a second ledger beside or inside it, nobody can tell
+ *  which is meant. */
+function projectOf(above, dir) {
+  const others = [dir, ...(realOf(dir) === realOf(join(above, NEW)) ? [above] : [])].filter((at) => holdsLedger(join(at, '.ledger')));
+  if (others.length) throw new Refused(`${others[0]} holds two ledgers, .ldgr/ and .ledger/`, 'move the one you do not use out of the folder');
+  return projectIn(above, dir);
+}
+/** The project of this very folder, or null. A .ldgr/ is a project, the shared install, or an error: passed over, its work would land in
+ *  another project. Nor is a ledger's own folder ever walked out of. A .ledger/ is a project's as it was named before. */
+function projectHere(path) {
+  const root = whole(path), above = aboveLdgr(root), now = join(root, NEW), old = projectAt(root);
+  if (holdsLedger(root) && above) return projectOf(above, root);
+  if (isLedgerFolder(root) && basename(root) !== basename(old.dir)) throw new Refused(`${root} is a ledger's own folder`, 'run it from the project this belongs to, or name that with --project <dir>');
+  if (!ownsLdgr(root)) return there(old.dir) ? old : null;
+  if (!holdsLedger(now) && !has(now, 'config.yaml')) throw noLedger(now);
+  return projectOf(root, now);
+}
 /** An existing ldgr project. A .ledger/ folder without a config.yaml belongs to something else and is never touched. */
 export function openProject(root) {
-  const p = projectAt(root);
-  if (!existsSync(p.dir)) throw new Refused(`no .ledger/ in ${p.root}`, `ldgr init --project ${shellQuote(p.root)}`);
+  const p = projectHere(root);
+  if (!p && aboveLdgr(root)) throw noLedger(whole(root));
+  if (!p) throw new Refused(`no .ledger/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
   if (!existsSync(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, 'point --project at a folder set up with ldgr init');
   return p;
 }
 
-/** The nearest folder at or above `from` that holds .ledger/. */
-export function findProject(from = process.cwd()) {
+/** The nearest folder at or above `from` that holds a project. */
+export function findProject(from = whereWeAre()) {
   let d = resolve(from);
   for (;;) {
-    if (existsSync(join(d, '.ledger'))) return openProject(d);
+    if (projectHere(d)) return openProject(d);
     const up = dirname(d);
     if (up === d) throw new Refused(`no .ledger/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>');
     d = up;

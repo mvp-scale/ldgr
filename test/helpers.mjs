@@ -29,9 +29,9 @@ export function run(args, { cwd = tmpdir(), env = {}, input, timeout = 60000, cl
   return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout };
 }
 
-export function start(args, { env = {} } = {}) {
+export function start(args, { env = {}, cwd } = {}) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, LDGR_WHO: '', ...env } });
+    const child = spawn(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, LDGR_WHO: '', ...env } });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });

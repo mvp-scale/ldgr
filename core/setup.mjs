@@ -1,13 +1,13 @@
 // Setting a project up, and switching modules later. A few plain questions decide the modules: each module says which answers turn it
 // on, so nothing here names one. Nothing a user wrote is ever overwritten, and everything is checked before anything is written.
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
-import { MODULES, Refused, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isObject, load, moduleById, nextVersion, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
-  versions, withLock, writeAtomic } from './store.mjs';
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isLedgerFolder, isObject, load, moduleById, nextVersion, ownsLdgr, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
+  versions, whereWeAre, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
 
@@ -201,8 +201,16 @@ const filesToCreate = (seeds) => ['ldgr.mjs (the tool, in one file)', 'config.ya
 
 const present = (path) => { try { lstatSync(path); return true; } catch { return false; } };
 
+/** Where a new project goes: never inside a .ldgr/, and never beside one, whole or damaged, for a second ledger would stop both. */
+function toBegin(root) {
+  const project = projectAt(root), above = aboveLdgr(project.root);
+  if (above || isLedgerFolder(project.root) || project.root.split(sep).includes('.ledger')) throw new Refused(`${project.root} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
+  if (ownsLdgr(project.root)) throw new Refused(`${project.root} holds a project already, in .ldgr/`, 'change modules with ldgr module on|off <id>');
+  return project;
+}
+
 export async function init({ dir, flags = {}, answersFile, yes = false, dryRun = false, tty = false, ask = null }) {
-  const project = projectAt(dir ?? process.cwd());
+  const project = toBegin(dir ?? whereWeAre());
   // A folder holding only the tool is someone about to begin; anything else there is left alone.
   const onlyTool = present(project.dir) && lstatSync(project.dir).isDirectory() && readdirSync(project.dir).join() === 'ldgr.mjs' && versionIn(readText(join(project.dir, 'ldgr.mjs')) ?? '');
   if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, 'change modules with ldgr module on|off <id>');
