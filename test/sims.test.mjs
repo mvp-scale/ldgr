@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { KIT, tmp } from './helpers.mjs';
 import { SIMS, latest } from '../sim/results.mjs';
 import sims from '../dev/sims.js';
+import { LOOKS, look } from '../dev/looks.js';
 import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
 import { typedIn } from '../sim/typed.mjs';
@@ -110,6 +111,12 @@ test('a run is told scene by scene from what was typed and written, and the map 
   assert.deepEqual(lit(0), []); assert.ok(!lit(fail).includes('failed') && lit(why).includes('failed')); assert.deepEqual(lit(r.scenes.length - 1), ['failed', 'loop', 'plan']);
   assert.deepEqual(went(r, fail).letters, ['Learn', 'Do', 'Grade']); assert.match(replay(r, { at: why }), /track lit c-failed/); assert.match(replay(r, { at: why }), /cname c-ask dim/); assert.doesNotMatch(replay(r, { at: 5 }), /NaN/);
   assert.match(sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]), /id="replay"/);
+});
+
+test('each version of the replay draws every step, and a call the run never used says what it is for', (t) => {
+  const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept);
+  for (const [id] of LOOKS.slice(1)) for (const [i, s] of r.scenes.entries()) { const html = look(r, { look: id, at: i }); assert.doesNotMatch(html, /undefined|NaN|\[object/, `${id}, ${i + 1}`); assert.ok(html.includes(s.title.split(' ')[0])); assert.match(html, /<svg/); }
+  assert.match(look(r, { look: '2', at: 3, picked: 'lock' }), /Not used in this run/); assert.doesNotMatch(look(r, { look: '2', tab: 'results' }), /<svg/);
 });
 
 test('the commands of a transcript are read once each, the refused ones marked', () => {

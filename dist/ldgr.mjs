@@ -8346,9 +8346,9 @@ function about(S, id) {
 <div><div class="hcmd on">\${E(s.type)}</div><div class="small">Typed by \${E(s.who)}.\${next}</div>\${here.length ? \`<div class="chere">\${plural(here.length, 'task')} here now, \${s.wait}: \${tasks}\${here.length > 4 ? \` and \${here.length - 4} more\` : ''}</div>\` : ''}</div></div>\`;
 }
 
-export function callMap(S, { call, narrow, went } = {}) {
+export function callMap(S, { call, narrow, went, bare } = {}) {
   const chosen = Object.hasOwn(STOPS, call ?? '') ? call : 'go';
-  return \`\${narrow ? listed(S, chosen, went) : drawing(S, chosen, went)}\${about(S, chosen)}\`;
+  return \`\${narrow ? listed(S, chosen, went) : drawing(S, chosen, went)}\${bare ? '' : about(S, chosen)}\`;
 }
 `,
   "index.html": `<!doctype html>

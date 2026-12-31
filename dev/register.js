@@ -2,11 +2,11 @@
 // before the app starts.
 import { addPage } from '../console/render.js';
 import page from './page.js';
-import sims from './sims.js';
-import replay, { PACE, SPEEDS, clampAt } from './replay.js';
+import sims, { played } from './sims.js';
+import { PACE, SPEEDS, clampAt } from './replay.js';
 
 const DEV = { id: 'dev', title: 'Dev', icon: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>' };
-const play = { at: 0, playing: false, speed: 1, picked: null };
+const play = { at: 0, playing: false, speed: 1, picked: null, look: '2', tab: 'replay' };
 let screen = {}, timer = null, map = null, failed = '', results = null, unread = '';
 addPage('dev', { title: 'Architecture', group: 'dev', levels: true, fn: (S, ui) => page(map, ui.open, { narrow: ui.narrow, failed, ui }) }, DEV);
 addPage('sims', { title: 'Simulations', group: 'dev', fn: (S, ui) => { screen = ui; return sims(results, { failed: unread, ui, play }); } }, DEV);
@@ -30,12 +30,14 @@ const run = () => (results ?? []).find((r) => r.route)?.route;
 function show(change = {}) {
   const r = run(), box = document.getElementById('replay'); if (!r || !box) return;
   Object.assign(play, { picked: null }, change); play.at = clampAt(r, play.at); if (play.at === r.scenes.length - 1) play.playing = false;
-  const was = document.activeElement?.dataset?.replay; box.innerHTML = replay(r, play, screen);
+  const was = document.activeElement?.dataset?.replay; box.innerHTML = played(r, play, screen);
   if (was) box.querySelector(`[data-replay="${was}"]${was === 'at' ? '.on' : ''}`)?.focus({ preventScroll: true });
   clearTimeout(timer); if (play.playing) timer = setTimeout(() => (document.getElementById('replay') ? show({ at: play.at + 1 }) : Object.assign(play, { playing: false })), PACE / play.speed);
 }
 const DO = {
   play: (r) => show({ playing: !play.playing, at: !play.playing && play.at === r.scenes.length - 1 ? 0 : play.at }), back: () => show({ playing: false, at: play.at - 1 }), next: () => show({ playing: false, at: play.at + 1 }),
+  // Another version, or the other tab, changes the rest of the page too.
+  look: (r, el) => { Object.assign(play, { look: el.dataset.n, tab: 'replay', playing: false }); redraw('#/sims'); }, tab: (r, el) => { Object.assign(play, { tab: el.dataset.n, playing: false }); redraw('#/sims'); },
   speed: () => show({ speed: SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length] }), at: (r, el) => show({ playing: false, at: Number(el.dataset.n) }),
 };
 /** A call on the map goes to where the run first typed it; one it never used says what it is for. */
