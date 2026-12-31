@@ -1,13 +1,15 @@
 // Setting a project up, and switching modules later. A few plain questions decide the modules: each module says which answers turn it
 // on, so nothing here names one. Nothing a user wrote is ever overwritten, and everything is checked before anything is written.
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
-import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isLedgerFolder, isObject, load, moduleById, nextVersion, ownsLdgr, parseYaml, projectAt, projectIn, readConfig, reconfigure, release, shellQuote,
-  versions, whereWeAre, withLock, writeAtomic } from './store.mjs';
+import { homeToWrite, realOf } from './home.mjs';
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isLedgerFolder, isObject, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, projectAt, projectIn, readConfig, reconfigure, release,
+  shellQuote, versions, whereWeAre, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
 
@@ -135,6 +137,12 @@ function theTool() {
   if (text === null) throw new Refused('the one-file tool has not been built yet', 'npm run bundle');
   return text;
 }
+/** The fix for a ledger this version cannot read: `ldgr pin-head`, typed as this tool's own path, for the folder the ledger is run from. */
+const pinFix = (project, chain) => {
+  const at = dirname(project.dir) === project.root ? project.root : project.dir;
+  return chain.fix.replace(/ldgr pin-head$/, () => `node ${shellQuote(TOOL)} pin-head --project ${shellQuote(at)}`);
+};
+const MINE = VERSION.split('.').map(Number);
 const versionIn = (text) => /^\/\/ ldgr (\d+)\.(\d+)\.(\d+)$/m.exec(text.slice(0, 300))?.slice(1).map(Number) ?? null;
 const older = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 
@@ -154,12 +162,92 @@ export function upgrade(project) {
     if (now !== null && !have) throw new Refused('.ledger/ldgr.mjs is not a copy of this tool; nothing was changed', 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
     const { chain } = load(project);
-    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`,
-      chain.fix.replace(/ldgr pin-head$/, () => `node ${shellQuote(TOOL)} pin-head --project ${shellQuote(project.root)}`));
+    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, pinFix(project, chain));
     writeAtomic(file, text);
     if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), ATTRIBUTES);
     return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts];
   });
+}
+
+// ---------- install: the one shared copy, in the user's home ----------
+
+const isLink = (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
+const exists = (p) => { try { lstatSync(p); return true; } catch { return false; } };
+/** true for a folder (a link to one too), false for a file, null for a link that leads nowhere. */
+const isFolder = (p) => { try { return statSync(p).isDirectory(); } catch { return null; } };
+const holdsProject = (dir) => ['ledger.jsonl', 'ledger.jsonl.head', 'config.yaml'].some((f) => existsSync(join(dir, f)));
+/** Whether a path lies inside a ledger's folder (its name is .ldgr or .ledger); the path's own name does not count. */
+const inLedgerFolder = (path) => resolve(path).split(sep).slice(0, -1).some((part) => part === '.ldgr' || part === '.ledger');
+
+/** The home, judged before anything in it is read: a folder, or a link to one, that holds no project and is not inside a ledger's folder. */
+function judgeHome(home) {
+  const folder = exists(home) ? isFolder(home) : true;
+  if (folder === null) throw new Refused(`${home} is a link that leads nowhere, so it cannot be the shared install; nothing was changed`, 'remove the link, or name another place with LDGR_HOME');
+  if (!folder) throw new Refused(`${home} is not a folder, so it cannot be the shared install; nothing was changed`, 'name another place with LDGR_HOME');
+  if (holdsProject(home)) throw new Refused(`${home} holds a project, so it cannot be the shared install; nothing was changed`, 'name another place with LDGR_HOME');
+  if (inLedgerFolder(home) || inLedgerFolder(realOf(home))) throw new Refused(`${home} is inside a ledger's folder, so it cannot be the shared install; nothing was changed`, 'name another place with LDGR_HOME');
+}
+
+/** The program and the copy of the old one: each must be a file, or not there. */
+function judgeFiles(home) {
+  for (const name of ['ldgr.mjs', 'ldgr.before.mjs']) {
+    const path = join(home, name);
+    if (!exists(path)) continue;
+    if (isLink(path)) throw new Refused(`${home}/${name} is a link, not a file; nothing was changed`, 'move it away first');
+    if (!statSync(path).isFile()) throw new Refused(`${home}/${name} is a folder, not a file; nothing was changed`, 'move it away first');
+  }
+}
+
+/** The project here, or the one named, or null when there is none. One that cannot be opened is refused. */
+function projectOrNull(dir) {
+  try { return dir ? openProject(dir) : nearestProject(); } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    throw new Refused(`the project here cannot be read, so nothing was installed: ${e.message}`, `${e.fix ?? 'repair it'}\n  or: install from a folder outside that project`);
+  }
+}
+
+/** The project here, or named, read as far as this version reads it: a ledger it cannot read is not left with the tool put beside it. */
+function readableProject(dir) {
+  const project = projectOrNull(dir);
+  if (!project) return;
+  const { chain } = load(project);
+  if (!chain.ok) throw new Refused(`this version cannot read the ledger in ${project.dir}, so nothing was installed: ${chain.error}`, `${pinFix(project, chain)}\n  or: install from a folder outside that project`);
+}
+
+/** The copy already in the home: null when none, else its number. Not a copy of this tool, or newer than it, is refused. */
+function copyIn(now, file, before) {
+  const have = now === null ? null : versionIn(now);
+  if (now !== null && !have) throw new Refused(`${file} is not a copy of this tool; nothing was changed`, 'move it away first');
+  if (have && older(MINE, have)) {
+    throw new Refused(`${have.join('.')} is installed, which is newer than this ${VERSION}; nothing was changed`,
+      exists(before) ? `install with the newer tool, or to go back to the one before it: mv ${shellQuote(before)} ${shellQuote(file)}` : 'install with the newer tool');
+  }
+  return have;
+}
+
+/** What install says when it has put the tool in: a first install, a replacement, or the number that was there and the number now. */
+function installedLines(have, file, before) {
+  const back = `the one before is kept; to go back: mv ${shellQuote(before)} ${shellQuote(file)}`;
+  if (!have) return [`${VERSION} is installed: ${file}`, `next: in your project's folder, node ${shellQuote(file)} init`];
+  return have.join('.') === MINE.join('.') ? [`replaced ${VERSION}: ${file}`, back] : [`${have.join('.')} -> ${VERSION}: ${file}`, back];
+}
+
+/** Puts this tool in the user's home (LDGR_HOME when named), once, for every project. Every check is made before the first write. */
+export function install({ dir = null, tty = false, env = process.env, user = homedir() } = {}) {
+  const home = homeToWrite({ env, user, tty });
+  const file = join(home, 'ldgr.mjs'), before = join(home, 'ldgr.before.mjs');
+  judgeHome(home);
+  judgeFiles(home);
+  const text = theTool();
+  const now = exists(file) ? readText(file) : null;
+  if (now === text) return [`already ${VERSION}: ${file}`];
+  const have = copyIn(now, file, before);
+  readableProject(dir);
+  mkdirSync(home, { recursive: true });
+  if (now !== null) writeAtomic(before, now);
+  writeAtomic(file, text);
+  chmodSync(file, 0o755);
+  return installedLines(have, file, before);
 }
 
 // ---------- init ----------

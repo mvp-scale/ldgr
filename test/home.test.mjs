@@ -26,3 +26,9 @@ test('homeToWrite: written only from a terminal, or where LDGR_HOME names a plac
   assert.equal(homeToWrite({ env: {}, user: '/people/ana', tty: true }), '/people/ana/.ldgr');
   assert.equal(homeToWrite({ env: { LDGR_HOME: '/tmp/h' }, user: '/people/ana', tty: false }), '/tmp/h');
 });
+
+test('homeToWrite: with no terminal, LDGR_HOME may not name the user’s own .ldgr, however it is written', () => {
+  const refusal = /only from a terminal/;
+  assert.throws(() => homeToWrite({ env: { LDGR_HOME: '/people/ana/.ldgr' }, user: '/people/ana', tty: false }), refusal);
+  assert.throws(() => homeToWrite({ env: { LDGR_HOME: '/people/ana/x/../.ldgr' }, user: '/people/ana', tty: false }), refusal);
+});

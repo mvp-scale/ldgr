@@ -13,7 +13,7 @@ import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
 import { FLOW, SHORT, few, nextAfter, nextFor, shortOf } from '../core/flow.mjs';
-import { QUESTIONS, Unanswered, draft, init, setModule, upgrade } from '../core/setup.mjs';
+import { QUESTIONS, Unanswered, draft, init, install, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev', '--change', ...MODULES.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
 
@@ -125,6 +125,7 @@ const own = (o, key) => (o && key !== undefined && Object.hasOwn(o, key) ? o[key
 
 const READERS = [
   'init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up', 'module [on|off <id>]', 'claude on    add the Claude Code skill and guard',
+  'install [--project <dir>]    put this version of the tool in your home, for every project',
   'upgrade [--project <dir>]    put this version of the tool in the project',
   'ready    next tasks, in order',
   'brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
@@ -362,7 +363,8 @@ async function asOwner(refused, argv) {
   return main(argv);
 }
 
-async function runInit(flag) {
+async function runInit(flag, words) {
+  if (words.length) usage(`init takes no "${words[0]}"`, 'name the folder with --project <dir>');
   onlyFlags(flag, ['--yes', '--dry-run', '--answers', ...QUESTIONS.map((q) => `--${q.id}`)], 'init');
   const flags = {};
   for (const q of QUESTIONS) if (flag(`--${q.id}`).length) flags[q.id] = flag(`--${q.id}`).join(',');
@@ -388,6 +390,15 @@ async function runInit(flag) {
   }
 }
 
+/** `ldgr install`: this tool goes in the user's home, once, for every project. It needs no project of its own. */
+function runInstall(flag, words) {
+  if (words.length) usage(`install takes no "${words[0]}"`, 'it goes to ~/.ldgr, or where LDGR_HOME says');
+  onlyFlags(flag, ['--project'], 'install');
+  const tty = Boolean(process.stdin.isTTY && process.stderr.isTTY);
+  for (const line of install({ dir: flag.one('--project'), tty })) console.log(line);
+  return 0;
+}
+
 async function main(argv) {
   const { flag, words: all, cut: found } = parse(argv);
   // Agents run `node .ledger/ldgr.mjs` and often type `ldgr` after it as well.
@@ -409,10 +420,8 @@ async function main(argv) {
     help(config, cmd === 'help' && words[0] === 'all', contract);
     return 0;
   }
-  if (cmd === 'init') {
-    if (words.length) usage(`init takes no "${words[0]}"`, 'name the folder with --project <dir>');
-    return runInit(flag);
-  }
+  const outside = own({ init: runInit, install: runInstall }, cmd);
+  if (outside) return outside(flag, words);
 
   // What a program's hooks type: whatever goes wrong, it ends quietly, so it never stops the work it reports on.
   const quiet = MODULES.find((m) => own(m.hooked, cmd));

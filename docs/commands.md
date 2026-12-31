@@ -1,6 +1,6 @@
 # Every LDGR command
 
-There are 49. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
+There are 50. **Most people need the nine in bold.** `ldgr help` shows those nine, and `ldgr help all` shows every option.
 
 - `T7` is a task. Use your own task's number.
 - Add `--who <your name>` to anything you record, so the ledger knows who did what.
@@ -102,6 +102,7 @@ People, now and then.
 | Command | What it does | Example |
 |---|---|---|
 | **serve** | Opens the live console in a browser | `ldgr serve` |
+| install | Puts this tool in your home, once, for every project | `ldgr install` |
 | init | Sets a project up | `ldgr init` |
 | module | Lists the parts of LDGR, or switches one on or off | `ldgr module on sources` |
 | claude | Adds the Claude Code skill and guard | `ldgr claude on` |

@@ -209,7 +209,7 @@ test('every command in AGENTS.md, README.md and docs/ runs', (t) => {
   const help = run(['help', 'all', '--project', base.dir]).out;
   for (const doc of commands) {
     const verb = doc.split(' ')[1];
-    if (['init', 'serve', 'upgrade'].includes(verb)) continue;                // run by the first-steps test and the server tests
+    if (['install', 'init', 'serve', 'upgrade'].includes(verb)) continue;                // run by the first-steps test and the server tests
     // A verb named on its own, as in a table of which verb to use, is not a command to type: it has only to exist.
     if (doc === `ldgr ${verb}` && !BARE.includes(verb)) { assert.match(help, new RegExp(`^ {2}${verb}\\b`, 'm'), doc); continue; }
     const dir = join(tmp(t), 'p');

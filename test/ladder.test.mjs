@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { hashOf } from '../core/engine.mjs';
 import { moved } from './clock.mjs';
-import { project, run } from './helpers.mjs';
+import { KIT, project, run } from './helpers.mjs';
+
+const VERSION = JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version;
 
 const two = (t) => { const p = project(t); p.ok('task', 'Share link', '--accept', 'x'); p.ok('task', 'Print view', '--accept', 'x'); p.ok('task', 'Page', '--accept', 'x'); return p; };
 
@@ -132,7 +134,7 @@ test('rung 4: a line whose ending alone is missing is finished, not taken off', 
 
 test('rung 4: upgrade on a ledger with a half line names the repair as the newer tool runs it', (t) => {
   const p = project(t), at = join(p.dir, '.ledger', 'ledger.jsonl');
-  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), readFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), 'utf8').replaceAll('2.0.0', '1.9.0'));
+  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), readFileSync(join(p.dir, '.ledger', 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
   const fix = /fix: .*: node (\S+) pin-head --project (\S+)$/m.exec(p.no('upgrade'));
   assert.ok(fix, p.no('upgrade'));
   assert.equal(run(['pin-head', '--project', fix[2]], { cli: fix[1] }).code, 0);

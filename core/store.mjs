@@ -1,13 +1,13 @@
 // Everything that touches a project's files: finding it, its settings, its released contract, and the ledger itself. This is the only
 // writer of ledger.jsonl: one writer at a time (a lock naming its process), each line checked by the engine and chained to the one
 // before, fsynced, and the head pin moved after it.
-import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
-import { homeOf } from './home.mjs';
+import { homeOf, realOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
 import { missingProof } from './proof.mjs';
@@ -108,10 +108,6 @@ const there = (path) => { try { lstatSync(path); return true; } catch { return f
 const has = (dir, ...files) => files.some((f) => existsSync(join(dir, f)));
 /** A folder with a ledger, or with the pin of one that is lost, which must be refused and never taken for nothing. */
 const holdsLedger = (dir) => has(dir, 'ledger.jsonl', 'ledger.jsonl.head');
-/** Where a path really is, links followed, as far as it exists. */
-function realOf(path) {
-  try { return realpathSync(path); } catch { const up = dirname(path); return up === path ? path : join(realOf(up), basename(path)); }
-}
 /** Whether this is itself the folder a ledger is kept in. Its pin tells: others have files called ledger.jsonl too. */
 export const isLedgerFolder = (dir) => has(dir, 'ledger.jsonl.head');
 /** The folder we are in. The system names only where a link led, and that hides a .ldgr/ gone into through one: then it is the way we came.
@@ -160,16 +156,22 @@ export function openProject(root) {
   return p;
 }
 
-/** The nearest folder at or above `from` that holds a project. */
-export function findProject(from = whereWeAre()) {
+/** The project at or nearest above `from`, or null when no folder up to the top holds one. */
+export function nearestProject(from = whereWeAre()) {
   let d = resolve(from);
   for (;;) {
     if (projectHere(d)) return openProject(d);
     const up = dirname(d);
-    if (up === d) throw new Refused(`no .ledger/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>');
+    if (up === d) return null;
     d = up;
   }
 }
+
+/** The nearest folder at or above `from` that holds a project. */
+export function findProject(from = whereWeAre()) {
+  return nearestProject(from) ?? throwNone(from);
+}
+const throwNone = (from) => { throw new Refused(`no .ledger/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>'); };
 
 export function readConfig(project) {
   const c = parseYaml(project.config);

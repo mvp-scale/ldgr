@@ -13,7 +13,7 @@ export const FLOW = [
   { id: 'Repeat', head: 'R  Repeat', say: 'save what you learned, then go again', verbs: ['lesson'],
     more: ['postmortem', 'decision', 'assumption', 'opportunity', 'ceremony'] },
   { id: 'Setup', head: 'Look after the ledger', say: 'people, now and then', verbs: ['serve'],
-    more: ['init', 'module', 'claude', 'upgrade', 'check', 'pin-head', 'view', 'draft', 'versions', 'verify', 'release'] },
+    more: ['install', 'init', 'module', 'claude', 'upgrade', 'check', 'pin-head', 'view', 'draft', 'versions', 'verify', 'release'] },
 ];
 
 /** The short form of the few: what to type, and what it is for. */

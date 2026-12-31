@@ -150,12 +150,12 @@ const files = {
     breaks: 'The help, the "What to type" list and the "next:" line. Practice projects read these words.',
     tests: ['test/flow.test.mjs', 'test/moves.test.mjs', 'test/wrong.test.mjs'],
   }),
-  'core/setup.mjs': f('setup', 'Sets a project up, switches modules, upgrades the tool in a project.', {
+  'core/setup.mjs': f('setup', 'Installs the tool in the user\'s home, sets a project up, switches modules, upgrades the tool in a project.', {
     rules: [r('An existing folder is left alone unless it holds only the tool', 'already exists; nothing was changed'), r('Upgrade never runs when the ledger cannot be read', 'this version cannot read the ledger, so nothing was changed'),
       r('Switching a module and recording it happen under one lock', 'return reconfigure(project, ({ config, st, commit })')],
     extend: 'A new setup question is one entry in QUESTIONS. A module says which answers switch it on, so nothing here names one.',
     breaks: 'How a project starts and how it is upgraded.',
-    tests: ['test/setup.test.mjs', 'test/built.test.mjs', 'test/review-3.test.mjs'],
+    tests: ['test/setup.test.mjs', 'test/built.test.mjs', 'test/review-3.test.mjs', 'test/install.test.mjs'],
   }),
   'core/agents.mjs': f('setup', 'What agents are told: AGENTS.md, and for Claude Code a skill and a guard.', {
     rules: [r('Settings are merged, and what was there is kept', 'export function planClaude('), r('Every target is checked before the first write', 'for (const rel of [GUARD, SKILL, SETTINGS]) mustBeWritable(root, rel);')],
@@ -181,7 +181,8 @@ const files = {
     tests: ['test/rings.test.mjs'],
   }),
   'core/home.mjs': f('engine', 'Where the shared install is, and when it may be written.', {
-    rules: [r('It is written only from a terminal, or where LDGR_HOME names another place', 'the shared install is changed only from a terminal')],
+    rules: [r('It is written only from a terminal, or where LDGR_HOME names another place', 'the shared install is changed only from a terminal'),
+      r('With no terminal, LDGR_HOME may not name the user\'s own .ldgr', "realOf(resolve(home)) === realOf(join(user, '.ldgr'))")],
     extend: 'Nothing here is meant to be added to.',
     breaks: 'Where every version of the program is looked for.',
     tests: ['test/home.test.mjs'],
