@@ -198,3 +198,91 @@ test('the lead sees the open wave also while none of its work is open, and no wa
   p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'learned');
   assert.match(p.ok('go'), /^Work {3}1 of 1 passed$/m);
 });
+
+/** A project with something under every heading of the lead's screen, and more than the screen holds. */
+function everything(t) {
+  const p = project(t, { runs: 'agents,jobs,paid-models', flags: ['--budget', '100'] });
+  for (const n of [1, 2, 3]) p.ok('goal', `Bills split to the cent, part ${n}`, '--measure', 'bills that do not add up', '--target', '0 of 200');
+  p.ok('standards', '--start', 'base');
+  for (let w = 1; w <= 4; w++) p.ok('wave', '--title', `Split ${w}`, '--goal', 'g', '--budget', '5');
+  const work = (id, who, wave = 'W1') => { p.task(`Part ${id}`, '--wave', wave); p.ok('start', id, '--who', who); };
+  for (const [id, who] of [['T1', 'ana'], ['T2', 'ben']]) { work(id, who); p.ok('block', id, 'Round half up or to even?', '--type', 'decision', '--who', who); }
+  work('T3', 'cy'); p.ok('block', 'T3', 'Which file holds the rates?', '--type', 'dependency', '--who', 'cy');
+  for (const [id, who] of [['T4', 'dee'], ['T5', 'eve']]) { work(id, who); p.ok('done', id, '--who', who, ...EV); p.ok('verdict', id, '--result', 'fail', '--who', 'gale', ...EV); }
+  work('T6', 'fay'); p.ok('block', 'T6', 'Is a penny a cent?', '--type', 'decision', '--who', 'fay'); p.ok('answer', 'T6', 'yes', '--who', 'owner');
+  for (const [id, who] of [['T7', 'hal'], ['T8', 'ida']]) { work(id, who, 'W2'); p.ok('done', id, '--who', who, ...EV); }
+  p.task('Part T9', '--wave', 'W3'); p.task('Part T10', '--wave', 'W4');
+  // Two took work twenty minutes and two hours ago and have written nothing since.
+  p.task('Part T11', '--wave', 'W2'); p.task('Part T12', '--wave', 'W2');
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const made = append(openProject(p.dir), [['T11', 'jo', 20], ['T12', 'kim', 120]].map(([task, who, min]) => ({ kind: 'start', who, task, text: `${task} started`, ts: ago(min) })));
+  assert.ok(made.ok, made.why);
+  p.ok('cost', '--usd', '9', '--task', 'T1');
+  p.ok('run', '--what', 'the long check');
+  p.ok('handoff', '--did', 'the split', '--next', 'the rounding', '--who', 'ana');
+  return p;
+}
+
+/** The lead's screen with no limit, and go all as it is printed. */
+function both(p) {
+  const { st, chain } = load(openProject(p.dir)), config = readConfig(openProject(p.dir));
+  assert.ok(chain.ok, chain.error);
+  const ctx = { config, now: new Date().toISOString() };
+  return { whole: sessions.screen(st, { ...ctx, level: 'lead', limit: 1e6 }), lead: sessions.screen(st, { ...ctx, level: 'lead' }), all: sessions.screen(st, { ...ctx, level: 'planner' }) };
+}
+
+/** The headings under which go all says a row in words of its own, and the fact it must still hold. */
+const IN_ITS_WORDS = {
+  Goal: (row) => { const [, id, text, target] = row.match(/^Goal {3}(G\d+) (.*): .*, target (.*)$/); return new RegExp(`^ {2}${id} ${text}.*${target}$`, 'm'); },
+  Wave: (row) => { const [, id, counts] = row.match(/^Wave {3}(W\d+) [^:]*: (.*?)(?: · \d+ open elsewhere)?$/); return new RegExp(`^ {2}${id} .*: ${counts}$`, 'm'); },
+  'To grade': (row) => { const [, id, who] = row.match(/^ {2}(T\d+) .*\((.*) did it\)/); return new RegExp(`^ {2}${id} \\[to grade\\] .* · ${who} · `, 'm'); },
+  'Hand out next': (row) => new RegExp(`^ {2}${row.match(/T\d+/)[0]} \\[`, 'm'),
+};
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Every line of the uncut lead screen, but its first, is looked for in go all; returns the headings seen. */
+function allSaid(whole, all) {
+  const seen = new Set();
+  let head = '';
+  for (const row of whole.split('\n').slice(1)) {
+    if (!row.startsWith(' ')) { head = row.split(/ {3}|:| ·/)[0]; seen.add(head); }
+    // The bare heading of a part go all says in its own words is not looked for: its rows are.
+    // A sign under a row to grade is read among go all's signs, with its command after it.
+    if (row.startsWith('    ') && head === 'To grade') { assert.ok(all.includes(row.trim()), `under ${head}: ${row}\n\n${all}`); continue; }
+    const own = IN_ITS_WORDS[head];
+    // A count of what is folded even with no limit is not a row; what it stands for is asked for by name in the test.
+    if (/^ {2}and \d+ more /.test(row) || row === 'To grade' || row === 'Hand out next') continue;
+    // A command may carry more flags on go all, so it is looked for from its start.
+    assert.match(all, own ? own(row) : new RegExp(`^${escaped(row)}`, 'm'), `under ${head}: ${row}\n\n${all}`);
+  }
+  return seen;
+}
+
+test('whatever the lead\'s screen folds or leaves out is read whole in go all, under every heading', (t) => {
+  const { whole, lead, all } = both(everything(t));
+  assert.match(lead, /and \d+ more/, 'the screen is over its room');
+  assert.doesNotMatch(all, /Not shown|and \d+ more\n/, 'and go all holds the lot');
+  const seen = allSaid(whole, all);
+  // The lead's screen names three goals, waves of agents and budgets at most, however much room it has.
+  for (const row of [/^ {2}G3 /m, /^Agents W1: /m, /^Budget W4: /m]) assert.match(all, row);
+  for (const head of ['Goal', 'Wave', 'Needs the owner', 'Signs', 'Running', 'Stuck', 'Answered', 'To grade', 'Hand out next', 'Loose', 'Where we stopped', 'Running now', 'Spend', 'Next']) assert.ok(seen.has(head), `${head} is not filled\n${whole}`);
+});
+
+test('with nothing under way, go all has the lead\'s next step, the count of work in no wave and what the lead alone is told', (t) => {
+  const p = project(t);
+  const said = (more) => { const { whole, all } = both(p); const seen = allSaid(whole, all); for (const head of more) assert.ok(seen.has(head), `${head}\n${whole}`); };
+  said(['Next step']);
+  p.ok('module', 'on', 'patterns'); p.owner('release', 'v1.1', '--by', 'owner');
+  p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--tokens', '900', '--model', 'm1', ...EV); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', ...EV);
+  said(['Work', 'Next step', 'Tokens for a passed task']);
+});
+
+test('a go all that is full keeps what is stuck and what needs the owner, and says where the rest is', (t) => {
+  const p = project(t);
+  for (let n = 1; n <= 60; n++) p.task(`Part ${n} of the splitting of every bill to the cent`);
+  for (let n = 1; n <= 8; n++) { p.ok('start', `T${n}`, '--who', `agent-${n}`); p.ok('block', `T${n}`, ASK, '--type', n % 2 ? 'decision' : 'dependency', '--who', `agent-${n}`); }
+  const { all } = both(p);
+  assert.ok(tokens(all) <= LIMITS.planner, `${tokens(all)}\n${all}`);
+  for (let n = 1; n <= 8; n++) assert.match(all, new RegExp(`^ {2}T${n} agent-${n} asks`, 'm'), all);
+  assert.match(all, /^ {2}and \d+ more$[\s\S]*\nCut to fit, all of it: ldgr view$/m);
+});

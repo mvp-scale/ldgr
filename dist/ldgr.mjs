@@ -13601,23 +13601,24 @@ function cutTo(parts3, limit) {
     const n = Math.min(1, p.rows.length);
     take3(p, n, [p.head, ...p.rows.slice(0, n)].reduce((sum2, line) => sum2 + (line ? size2(line) : 0), more(p, n)));
   }
+  const grow = (p) => {
+    const n = taken2.get(p);
+    return n !== void 0 && n < p.rows.length && take3(p, n + 1, size2(p.rows[n]) - more(p, n) + more(p, n + 1));
+  };
+  for (const p of urgent.filter((x) => x.keep)) while (grow(p)) ;
   for (let grew = true; grew; ) {
     grew = false;
-    for (const p of urgent) {
-      const n = taken2.get(p);
-      if (n === void 0 || n >= p.rows.length) continue;
-      const cost = size2(p.rows[n]) - more(p, n) + more(p, n + 1);
-      if (take3(p, n + 1, cost)) grew = true;
-    }
+    for (const p of urgent) if (grow(p)) grew = true;
   }
   return taken2;
 }
-function shown2(parts3, taken2, rest) {
+function shown2(parts3, taken2, rest, tail) {
   const lines = parts3.filter((p) => taken2.has(p)).flatMap((p) => [...p.head ? [p.head] : [], ...p.rows.slice(0, taken2.get(p)), ...p.rows.length > taken2.get(p) && !p.spare ? [`  and ${p.rows.length - taken2.get(p)} more`] : []]);
   const left2 = parts3.filter((p) => !taken2.has(p) && !p.spare).map((p) => `${p.name}${p.rows.length ? ` ${p.rows.length}` : ""}`);
-  return [...lines, ...left2.length ? [`Not shown: ${left2.join(", ")} (${rest})`] : []].join("\n");
+  const short = parts3.some((p) => !p.spare && taken2.get(p) < p.rows.length);
+  return [...lines, ...left2.length ? [`Not shown: ${left2.join(", ")} (${rest})`] : tail && short ? [tail] : []].join("\n");
 }
-function fill2(parts3, limit, rest) {
+function fill2(parts3, limit, rest, tail) {
   if (size2(wholeOf(parts3)) <= limit * 4) return wholeOf(parts3);
   const kept3 = parts3.filter((p) => !p.spare);
   const taken2 = size2(wholeOf(kept3)) <= limit * 4 ? new Map(kept3.map((p) => [p, p.rows.length])) : cutTo(kept3, limit);
@@ -13627,7 +13628,7 @@ function fill2(parts3, limit, rest) {
       taken2.set(p, n);
     }
   }
-  return shown2(parts3, taken2, rest);
+  return shown2(parts3, taken2, rest, tail);
 }
 function sections(rank, lines) {
   const out = [];
@@ -13984,12 +13985,25 @@ function closedParts(st, ctx) {
 }
 var sendRow = (st, t) => !ready(st).some((r) => r.task === t.id) ? "" : `
     ${t.send ? `send ${t.send.who}: ${t.send.why}` : "send: not said"}`;
+var LEAD_OWN = { "Next step": { rank: 0.5 }, "Needs the owner": { rank: 0.5, keep: true }, Stuck: { rank: 0.6, keep: true }, Loose: { rank: 3 }, Answered: { rank: 4 }, Running: { rank: 5 } };
+function leadOwn(st, ctx, f, said2) {
+  const lead = { ...ctx, level: "lead" }, work = waveRow(st).filter((row) => row.startsWith("Work "));
+  const { standards, runs, spend, ...others } = saidBy(st, lead), heard2 = new Set(Object.values(said2).flat());
+  return [
+    ...part(0, null, work, "Wave"),
+    ...leadParts(st, lead, f).filter((p) => Object.hasOwn(LEAD_OWN, p.name)).map((p) => ({ ...p, ...LEAD_OWN[p.name] })),
+    ...sections(9, Object.values(others).flat().filter((line) => !heard2.has(line)))
+  ];
+}
 function plannerParts(st, ctx, f) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
-  const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
+  const said2 = saidBy(st, ctx), { standards = [], runs = [], spend = [], knowledge = [], ...others } = said2;
+  const all2 = !ctx.wave, own2 = all2 ? leadOwn(st, ctx, f, said2) : [];
+  const told2 = sections(9, Object.values(others).flat()).map((p) => all2 && p.name === "Signs" ? { ...p, rank: 2 } : p);
   const open2 = tasksOf(st).filter((t) => isOpen2(t) && (!ctx.wave || t.wave === ctx.wave));
   return [
     ...stagePart(st, 1),
+    ...own2,
     ...sections(1, standards),
     ...agentParts(2.5, st, ctx, f),
     ...under(2, "Waves", waveRows(st, ctx.wave)),
@@ -13999,12 +14013,13 @@ function plannerParts(st, ctx, f) {
     ...under(5, "Open tasks", open2.map((t) => `${openRow(st, t)}${t.who && t.status !== "open" ? ` · ${t.who}` : ""}${t.wave ? ` · ${t.wave}` : ""}${ctx.sends === false ? "" : sendRow(st, t)}`)),
     ...sections(7, runs),
     ...spendParts(8, spend),
-    ...sections(9, Object.values(others).flat()),
+    ...told2,
     ...commands(9, otherMoves(st, ctx.who, ctx.wave, true))
   ];
 }
 var PARTS = { lead: leadParts, worker: workerParts, planner: plannerParts };
 var REST = { lead: "ldgr go all", worker: "ldgr go all", planner: "ldgr ready" };
+var ALL_REST = "ldgr view";
 function levelOf(st, args, who) {
   if (!args.length) return { level: who ? "worker" : "lead" };
   const [word, ...extra] = args;
@@ -14020,7 +14035,8 @@ function screen2(st, ctx) {
   const build = (sends) => [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...PARTS[level](st, { ...ctx, sends }, read5)];
   const withSends = build(true);
   const parts3 = level === "planner" && overfull(withSends, LIMITS2[level]) ? build(false) : withSends;
-  return fill2(parts3, LIMITS2[level], REST[level]);
+  const all2 = level === "planner" && !wave;
+  return fill2(parts3, ctx.limit ?? LIMITS2[level], all2 ? ALL_REST : REST[level], all2 ? `Cut to fit, all of it: ${ALL_REST}` : void 0);
 }
 function go({ st, config, who, args = [] }) {
   const name = who === "agent" ? void 0 : who, at = levelOf(st, args, name);

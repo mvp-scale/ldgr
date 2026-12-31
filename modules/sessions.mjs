@@ -30,7 +30,7 @@ const MORE = 16, LEFT = 120;
 const wholeOf = (parts) => parts.flatMap((p) => [...(p.head ? [p.head] : []), ...p.rows]).join('\n');
 
 /** How many rows of each part fit a screen that is over its limit: every part its heading and first row, the most urgent first, then rows
- *  in turns. */
+ *  in turns. A part to keep takes all the rows it can before any turn is taken. */
 function cutTo(parts, limit) {
   const taken = new Map(), urgent = [...parts].sort((a, b) => a.rank - b.rank), more = (p, n) => (p.rows.length > n ? MORE : 0);
   let room = limit * 4 - LEFT;
@@ -39,29 +39,27 @@ function cutTo(parts, limit) {
     const n = Math.min(1, p.rows.length);
     take(p, n, [p.head, ...p.rows.slice(0, n)].reduce((sum, line) => sum + (line ? size(line) : 0), more(p, n)));
   }
+  const grow = (p) => { const n = taken.get(p); return n !== undefined && n < p.rows.length && take(p, n + 1, size(p.rows[n]) - more(p, n) + more(p, n + 1)); };
+  for (const p of urgent.filter((x) => x.keep)) while (grow(p));
   for (let grew = true; grew;) {
     grew = false;
-    for (const p of urgent) {
-      const n = taken.get(p);
-      if (n === undefined || n >= p.rows.length) continue;
-      const cost = size(p.rows[n]) - more(p, n) + more(p, n + 1);
-      if (take(p, n + 1, cost)) grew = true;
-    }
+    for (const p of urgent) if (grow(p)) grew = true;
   }
   return taken;
 }
 
 /** The screen with so many rows of each part. A part that is cut says how many more there are, and a part with no room at all is named at
- *  the end, but for a spare one. */
-function shown(parts, taken, rest) {
+ *  the end, but for a spare one. `tail` closes a screen that cut rows and left no part out to say where the rest is. */
+function shown(parts, taken, rest, tail) {
   const lines = parts.filter((p) => taken.has(p)).flatMap((p) => [...(p.head ? [p.head] : []), ...p.rows.slice(0, taken.get(p)), ...(p.rows.length > taken.get(p) && !p.spare ? [`  and ${p.rows.length - taken.get(p)} more`] : [])]);
   const left = parts.filter((p) => !taken.has(p) && !p.spare).map((p) => `${p.name}${p.rows.length ? ` ${p.rows.length}` : ''}`);
-  return [...lines, ...(left.length ? [`Not shown: ${left.join(', ')} (${rest})`] : [])].join('\n');
+  const short = parts.some((p) => !p.spare && taken.get(p) < p.rows.length);
+  return [...lines, ...(left.length ? [`Not shown: ${left.join(', ')} (${rest})`] : tail && short ? [tail] : [])].join('\n');
 }
 
 /** Fills a screen up to its limit; a row is never cut in two. A screen that fits is printed whole. A spare part takes only the room the
  *  others leave, so it never costs them a line. */
-function fill(parts, limit, rest) {
+function fill(parts, limit, rest, tail) {
   if (size(wholeOf(parts)) <= limit * 4) return wholeOf(parts);
   const kept = parts.filter((p) => !p.spare);
   const taken = size(wholeOf(kept)) <= limit * 4 ? new Map(kept.map((p) => [p, p.rows.length])) : cutTo(kept, limit);
@@ -71,7 +69,7 @@ function fill(parts, limit, rest) {
       taken.set(p, n);
     }
   }
-  return shown(parts, taken, rest);
+  return shown(parts, taken, rest, tail);
 }
 
 /** A module's section of go as parts: a line that is not indented heads the indented ones under it. */
@@ -488,15 +486,30 @@ function closedParts(st, ctx) {
 /** Under a ready task: who to send it, and why, as the task names them; or that nobody has been named. Nothing else says who takes it. */
 const sendRow = (st, t) => (!ready(st).some((r) => r.task === t.id) ? '' : `\n    ${t.send ? `send ${t.send.who}: ${t.send.why}` : 'send: not said'}`);
 
+/** What the lead's screen says and a planner's does not, which go all adds, so that whatever the lead's screen folds is read whole there.
+ *  What needs the owner and what is stuck are kept when the screen is full. */
+const LEAD_OWN = { 'Next step': { rank: 0.5 }, 'Needs the owner': { rank: 0.5, keep: true }, Stuck: { rank: 0.6, keep: true }, Loose: { rank: 3 }, Answered: { rank: 4 }, Running: { rank: 5 } };
+function leadOwn(st, ctx, f, said) {
+  const lead = { ...ctx, level: 'lead' }, work = waveRow(st).filter((row) => row.startsWith('Work '));
+  const { standards, runs, spend, ...others } = saidBy(st, lead), heard = new Set(Object.values(said).flat());
+  return [
+    ...part(0, null, work, 'Wave'), ...leadParts(st, lead, f).filter((p) => Object.hasOwn(LEAD_OWN, p.name)).map((p) => ({ ...p, ...LEAD_OWN[p.name] })),
+    ...sections(9, Object.values(others).flat().filter((line) => !heard.has(line))),
+  ];
+}
+
 function plannerParts(st, ctx, f) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
-  const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
+  const said = saidBy(st, ctx), { standards = [], runs = [], spend = [], knowledge = [], ...others } = said;
+  // go all, and no wave's screen: the signs stand higher there, and it holds the lead's own.
+  const all = !ctx.wave, own = all ? leadOwn(st, ctx, f, said) : [];
+  const told = sections(9, Object.values(others).flat()).map((p) => (all && p.name === 'Signs' ? { ...p, rank: 2 } : p));
   const open = tasksOf(st).filter((t) => isOpen(t) && (!ctx.wave || t.wave === ctx.wave));
   return [
-    ...stagePart(st, 1), ...sections(1, standards), ...agentParts(2.5, st, ctx, f), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
+    ...stagePart(st, 1), ...own, ...sections(1, standards), ...agentParts(2.5, st, ctx, f), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
     ...sections(4, knowledge), ...under(6, 'Where we stopped', stoppedRows(st)),
     ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}${ctx.sends === false ? '' : sendRow(st, t)}`)),
-    ...sections(7, runs), ...spendParts(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
+    ...sections(7, runs), ...spendParts(8, spend), ...told, ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
   ];
 }
 
@@ -504,6 +517,8 @@ function plannerParts(st, ctx, f) {
 
 const PARTS = { lead: leadParts, worker: workerParts, planner: plannerParts };
 const REST = { lead: 'ldgr go all', worker: 'ldgr go all', planner: 'ldgr ready' };
+/** go all has no fuller screen to point at: what it cuts is read in the console's data, or on a wave's own screen. */
+const ALL_REST = 'ldgr view';
 
 /** The level is what was typed, never guessed: nothing is the lead's, a name the worker's, "all" or a wave the planner's. */
 function levelOf(st, args, who) {
@@ -526,7 +541,8 @@ function screen(st, ctx) {
   // A planner's send lines are the first to go: when the screen is full with them, it is shown without any, so no task row goes for them.
   const withSends = build(true);
   const parts = level === 'planner' && overfull(withSends, LIMITS[level]) ? build(false) : withSends;
-  return fill(parts, LIMITS[level], REST[level]);
+  const all = level === 'planner' && !wave;
+  return fill(parts, ctx.limit ?? LIMITS[level], all ? ALL_REST : REST[level], all ? `Cut to fit, all of it: ${ALL_REST}` : undefined);
 }
 
 function go({ st, config, who, args = [] }) {
