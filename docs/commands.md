@@ -108,7 +108,7 @@ People, now and then.
 | init | Sets a project up | `ldgr init` |
 | module | Lists the parts of LDGR, or switches one on or off | `ldgr module on sources` |
 | claude | Adds the Claude Code skill and guard | `ldgr claude on` |
-| upgrade | Puts a newer LDGR in the project. Run it from the newer copy | `ldgr upgrade` |
+| upgrade | Moves an old `.ledger/` project to `.ldgr/`; the ledger is not rewritten | `ldgr upgrade` |
 | check | Confirms the ledger is whole and the rules are unedited | `ldgr check` |
 | pin-head | Repairs the ledger after a crash. Use it only when `check` says so | `ldgr pin-head` |
 | view | Prints the console's data, for other programs | `ldgr view` |

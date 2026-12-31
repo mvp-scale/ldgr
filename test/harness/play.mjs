@@ -39,7 +39,10 @@ async function play(p) {
   const lines = () => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   let upgraded = null;
   if (p.old) {
-    const before = JSON.parse(ldgr('view').out), r = spawnSync('node', [tool, 'upgrade', '--project', dir], { encoding: 'utf8', env }), after = JSON.parse(ldgr('view').out), chk = ldgr('check');
+    // An older project moves only onto an installed program, so its owner installs first, into a home of this run's own.
+    const owner = { ...env, LDGR_HOME: join(root, `${p.name}-home`) }, got = spawnSync('node', [tool, 'install'], { cwd: root, encoding: 'utf8', env: owner });
+    if (got.status) throw new Error(got.stdout + got.stderr);
+    const before = JSON.parse(ldgr('view').out), r = spawnSync('node', [tool, 'upgrade', '--project', dir], { encoding: 'utf8', env: owner }), after = JSON.parse(ldgr('view').out), chk = ldgr('check');
     // One reading has changed: work its wave holds back was `ready` in older versions and is `waiting` now, as `go` says it. Nothing else may differ.
     const heldNow = new Set(after.tasks.filter((x) => x.status === 'waiting' && x.needs.every((n) => ['Passed', 'Dropped'].includes(n.label))).map((x) => x.id));
     const read = (x) => (x.status === 'ready' && heldNow.has(x.id) ? 'waiting' : x.status);

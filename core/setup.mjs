@@ -8,8 +8,9 @@ import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, plan
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
 import { homeOf, homeToWrite, realOf } from './home.mjs';
-import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, folderOf, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, release,
-  shellQuote, versions, whereWeAre, withLock, writeAtomic } from './store.mjs';
+import { move, older, versionIn } from './move.mjs';
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, folderOf, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, release,
+  shellQuote, versions, whereWeAre, wholePin, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
 
@@ -137,21 +138,21 @@ function theTool() {
   if (text === null) throw new Refused('the one-file tool has not been built yet', 'npm run bundle');
   return text;
 }
-/** The fix for a ledger this version cannot read: `ldgr pin-head`, typed as this tool's own path, for the folder the ledger is run from. */
-const pinFix = (project, chain) => {
-  const at = dirname(project.dir) === project.root ? project.root : project.dir;
-  return chain.fix.replace(/ldgr pin-head$/, () => `node ${shellQuote(TOOL)} pin-head --project ${shellQuote(at)}`);
-};
 const MINE = VERSION.split('.').map(Number);
-const versionIn = (text) => /^\/\/ ldgr (\d+)\.(\d+)\.(\d+)$/m.exec(text.slice(0, 300))?.slice(1).map(Number) ?? null;
-const older = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 
-/** What `upgrade` has to say beside the program. AGENTS.md is the project's own, so it is never rewritten: only the line that sends
- *  agents to the right start is offered. */
-function toldToo(project, program) {
+/** How the line that sends agents to the ledger starts, whichever program it names. */
+const POINTS = 'This project keeps its work in a ledger';
+
+/** The line of an AGENTS.md of the project's own that is offered, when it lacks it: to add, or to put where the older one stands. */
+function agentsLine(project, program) {
   const line = pointer(program), told = readText(join(project.root, AGENTS));
-  return [...(told === null || told.includes(line) ? [] : [`Add this line to your ${AGENTS}, so agents start right:\n  ${line}`]), ...offered(readConfig(project))];
+  if (told === null || told.includes(line)) return [];
+  const has = told.split('\n').some((l) => l.startsWith(POINTS));
+  return [has ? `In ${AGENTS}, replace the line that starts "${POINTS}" with:\n  ${line}` : `Add this line to your ${AGENTS}, so agents start right:\n  ${line}`];
 }
+
+/** What `upgrade` has to say beside the program. AGENTS.md is the project's own, so it is never rewritten. */
+const toldToo = (project, program) => [...agentsLine(project, program), ...offered(readConfig(project))];
 
 /** A project that holds no program gets none: the one installed program runs it, and `install` is what brings that up to date. */
 function upgradeBare(project) {
@@ -163,11 +164,10 @@ function upgradeBare(project) {
   });
 }
 
-/** `ldgr upgrade`: puts this tool in place of an older project's own copy, once it has shown it can read that project's ledger. */
-export function upgrade(project) {
-  const file = join(project.dir, 'ldgr.mjs');
-  if (!exists(file) && basename(project.dir) !== '.ledger') return upgradeBare(project);
-  if (resolve(TOOL) === resolve(file)) throw new Refused('this is the project\'s own copy of the tool', `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
+/** A project in a folder of its own inside .ldgr/ keeps its own copy: this tool goes in its place, once it has shown it can read that
+ *  project's ledger. */
+function replaceCopy(project, file) {
+  if (realOf(TOOL) === realOf(file)) throw new Refused('this is the project\'s own copy of the tool', `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
   const text = theTool(), copy = relative(project.root, file), more = toldToo(project, { folder: folderOf(project), copy });
   return withLock(project.lock, () => {
     const now = readText(file);
@@ -177,11 +177,18 @@ export function upgrade(project) {
     if (now !== null && !have) throw new Refused(`${copy} is not a copy of this tool; nothing was changed`, 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
     const { chain } = load(project);
-    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, pinFix(project, chain));
+    if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, wholePin(project, chain.fix));
     writeAtomic(file, text);
     if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), `${ATTRIBUTES}ldgr.mjs linguist-generated\n`);
     return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: ${copy} is in place; the ledger was not touched`, ...more];
   });
+}
+
+/** `ldgr upgrade`: an older project in .ledger/ is moved to .ldgr/, and a move that was stopped is finished. */
+export function upgrade(project) {
+  const file = join(project.dir, 'ldgr.mjs'), [old, now] = ['.ledger', '.ldgr'].map((name) => project.dir === join(project.root, name));
+  if (old || (now && exists(file))) return move(project, (moved) => toldToo(moved, { copy: null, folder: '.ldgr/' }));
+  return exists(file) ? replaceCopy(project, file) : upgradeBare(project);
 }
 
 // ---------- install: the one shared copy, in the user's home ----------
@@ -226,7 +233,7 @@ function readableProject(dir) {
   const project = projectOrNull(dir);
   if (!project) return;
   const { chain } = load(project);
-  if (!chain.ok) throw new Refused(`this version cannot read the ledger in ${project.dir}, so nothing was installed: ${chain.error}`, `${pinFix(project, chain)}\n  or: install from a folder outside that project`);
+  if (!chain.ok) throw new Refused(`this version cannot read the ledger in ${project.dir}, so nothing was installed: ${chain.error}`, `${wholePin(project, chain.fix)}\n  or: install from a folder outside that project`);
 }
 
 /** The copy already in the home: null when none, else its number. Not a copy of this tool, or newer than it, is refused. */
@@ -303,6 +310,12 @@ const filesToCreate = (seeds) => ['config.yaml', 'ledger.jsonl', 'ledger.jsonl.h
 /** A folder in this one that is a ledger's: a .ldgr kept elsewhere and linked to leads to such a folder, and nothing in it says so. */
 const ledgerBelow = (dir) => (isFolder(dir) === true ? readdirSync(dir).find((name) => !name.startsWith('.') && isWholeLedgerFolder(join(dir, name))) : undefined);
 
+/** What an older project is told in place of `init`: how to move it, and first of all the install, where there is none. */
+function toMove(root) {
+  const home = join(homeOf(), 'ldgr.mjs'), first = exists(home) ? '' : `node ${shellQuote(TOOL)} install\n  then: `;
+  return `it is read as it is; to move it to .ldgr/: ${first}node ${shellQuote(home)} upgrade --project ${shellQuote(root)}`;
+}
+
 /** Where a new project goes: .ldgr/, never inside one, never beside a ledger, whole or damaged, for a second would stop both, and
  *  never where the program is installed. */
 function toBegin(root) {
@@ -310,16 +323,20 @@ function toBegin(root) {
   if (aboveLdgr(top) || isLedgerFolder(top) || top.split(sep).includes('.ledger')) throw new Refused(`${top} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
   const below = ledgerBelow(top);
   if (below) throw new Refused(`${join(top, below)} holds a ledger, so no project is made beside it`, another);
+  refuseBeside(top);
   if (ownsLdgr(top)) throw new Refused(`${top} holds a project already, in .ldgr/`, 'change modules with ldgr module on|off <id>');
   const project = projectIn(top, join(top, '.ldgr'));
   if (isInstall(project.dir)) throw new Refused(`${project.dir} is where the program is installed, so no project is made in ${top}`, another);
-  if (exists(old.dir)) throw new Refused(`${old.dir} already exists; nothing was changed`, exists(old.config) ? 'change modules with ldgr module on|off <id>' : 'move it away first, then run ldgr init again');
+  if (exists(old.dir)) throw new Refused(`${old.dir} already exists; nothing was changed`, exists(old.config) ? toMove(top) : 'move it away first, then run ldgr init again');
   return project;
 }
 
 /** What a person does next in a new project, and first of all the install, where there is none. */
 function sayNext(root, ids, draftName) {
-  const at = relative(process.cwd(), root), verbs = ids.map(moduleById).map((m) => m.verbs ?? {});
+  const verbs = ids.map(moduleById).map((m) => m.verbs ?? {});
+  // From a folder that has been deleted there is no short way to say where, so the whole path is given.
+  let at = root;
+  try { at = relative(process.cwd(), root); } catch { /* the folder we were in is gone */ }
   const next = [
     ...(draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ldgr/contract/${draftName}/`] : []),
     ...(verbs.some((v) => v.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : []),

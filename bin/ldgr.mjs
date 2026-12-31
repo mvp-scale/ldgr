@@ -133,7 +133,7 @@ const own = (o, key) => (o && key !== undefined && Object.hasOwn(o, key) ? o[key
 const READERS = [
   'init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up', 'module [on|off <id>]', 'claude on    add the Claude Code skill and guard',
   'install [--project <dir>]    put this version of the tool in your home, for every project',
-  'upgrade [--project <dir>]    bring an older project\'s own copy of the tool up to date',
+  'upgrade [--project <dir>]    move an old .ledger/ project to .ldgr/',
   'ready    next tasks, in order',
   'brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
   'serve [--port 18766]    the console on 127.0.0.1', 'view    the console\'s data as JSON', 'rules    the released rules as text',

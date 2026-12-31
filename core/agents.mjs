@@ -9,7 +9,7 @@ import { few, shortOf } from './flow.mjs';
 import { MODULES, Refused, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic, programOf } from './store.mjs';
 
 export const SKILL = '.claude/skills/ldgr/SKILL.md';
-const GUARD = '.claude/skills/ldgr/guard.mjs';
+export const GUARD = '.claude/skills/ldgr/guard.mjs';
 export const SETTINGS = '.claude/settings.json';
 export const GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 export const GUARD_MATCHER = 'Bash|Edit|Write|MultiEdit|NotebookEdit';
@@ -164,9 +164,24 @@ const reportHook = (h, copy) => {
   if (copy) return report(`"$CLAUDE_PROJECT_DIR/${copy}"`);
   return `L="\${LDGR_HOME:-$HOME/.ldgr}/ldgr.mjs"; [ -f "$L" ] || { echo "LDGR is not installed. Once, in your own terminal: ${INSTALL}" >&2; exit 1; }; ${report('"$L"')}`;
 };
-/** Every hook the settings should hold: each module's that is on, then the guard. */
-const wanted = (ids, program) => [...MODULES.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.('claude-code') ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h, program?.copy) })),
-  { event: 'PreToolUse', matcher: GUARD_MATCHER, command: GUARD_COMMAND }];
+/** The hooks these modules need in Claude Code's settings. */
+const hooksOf = (modules) => modules.flatMap((m) => m.agentHooks?.('claude-code') ?? []);
+/** The copies of the program the kit has written hooks for, by the name of the folder that held them. */
+const COPIES = ['.ledger/ldgr.mjs', '.ldgr/ldgr.mjs'];
+/** Every hook the settings should hold: each module's that is on, then the guard. A report hook counts as there in any of the kit's
+ *  forms that runs something, so a project half way through a move never gets a second set. */
+const wanted = (root, ids, program) => [...hooksOf(MODULES.filter((m) => ids.includes(m.id))).map((h) => {
+  const command = reportHook(h, program?.copy);
+  const held = COPIES.filter((copy) => existsSync(join(root, copy)));
+  return { event: h.event, matcher: h.matcher, command, forms: [command, reportHook(h, null), ...held.map((copy) => reportHook(h, copy))] };
+}), { event: 'PreToolUse', matcher: GUARD_MATCHER, command: GUARD_COMMAND, forms: [GUARD_COMMAND] }];
+
+/** Each report hook as it runs a project's own copy, beside the one that runs the installed program. */
+export const movedHooks = () => hooksOf(MODULES).flatMap((h) => COPIES.map((copy) => [reportHook(h, copy), reportHook(h, null)]));
+/** The kit's own files: what each is recorded as, where it is, and what it holds now. */
+export const kitFiles = (ids, program) => [['guard', GUARD, TEMPLATE.read('claude/guard.mjs')], ['skill', SKILL, skillText(ids, program)]];
+/** Whether a file is still as some kit wrote it, so it is the kit's to replace. */
+export const isKits = (key, current, recorded) => sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current)));
 
 /** Refuses a place that cannot be written, before anything anywhere has been. */
 export function mustBeWritable(root, rel) {
@@ -203,10 +218,10 @@ export function planClaude(root, ids, recorded = {}, program) {
   if (!isObject(settings) || (settings.hooks !== undefined && !isObject(settings.hooks))) refuse('does not hold settings as an object');
   // Each hook that is missing is put in one at a time, so every other byte stays.
   const missing = [];
-  for (const h of wanted(ids, program)) {
+  for (const h of wanted(root, ids, program)) {
     const list = settings.hooks?.[h.event];
     if (list !== undefined && !Array.isArray(list)) refuse(`has a ${h.event} that is not a list`);
-    if (!(list ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => x?.command === h.command))) missing.push(h);
+    if (!(list ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => h.forms.includes(x?.command)))) missing.push(h);
   }
   let merged = null;
   if (missing.length) {
@@ -218,9 +233,9 @@ export function planClaude(root, ids, recorded = {}, program) {
     if (JSON.stringify(JSON.parse(merged)) !== JSON.stringify(expected)) refuse('cannot be changed in one place without altering something else; add the hooks by hand');
   }
   const added = missing.length === 1 && missing[0].command === GUARD_COMMAND ? 'one guard hook' : `${missing.length} hooks`;
-  const files = [['guard', GUARD, TEMPLATE.read('claude/guard.mjs')], ['skill', SKILL, skillText(ids, program)]].map(([key, path, text]) => {
+  const files = kitFiles(ids, program).map(([key, path, text]) => {
     const current = readText(join(root, path));
-    const write = current === null || (current !== text && (sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current)))));
+    const write = current === null || (current !== text && isKits(key, current, recorded));
     return { key, path, text, current, write };
   });
   const record = { ...recorded };

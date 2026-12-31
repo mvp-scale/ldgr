@@ -15,13 +15,16 @@ import { KIT, TOOL, exec, tok } from './lib.mjs';
 import { rung } from './rung.mjs';
 
 const R = rung(4, 'old-shop'), { DIR, put, init, check, who, type, follow, arrive, look, run, holds, read, calls, end } = R;
-const LEDGER = join(ledgerIn(DIR), 'ledger.jsonl'), PIN = `${LEDGER}.head`, bytes = () => readFileSync(LEDGER, 'utf8');
+// Asked each time: the last upgrade moves the folder from .ledger/ to .ldgr/.
+const ledger = () => join(ledgerIn(DIR), 'ledger.jsonl'), bytes = () => readFileSync(ledger(), 'utf8');
+/** An older project moves only onto an installed program, so the owner of this one has installed it, into a home of the rung's own. */
+const OWNER = { LDGR_HOME: `${DIR}-home` };
 const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=shop', '-c', 'user.email=shop@example.com', ...a], { cwd: DIR, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout; };
 /** A build taken from this repo's history, as one file. */
 const build = (ref) => { const r = spawnSync('git', ['-C', KIT, 'show', `${ref}:dist/ldgr.mjs`], { encoding: 'utf8', maxBuffer: 1e8 }); if (r.status) throw new Error(`no build at ${ref}`); const at = `/dev/shm/ldgr-build-${ref}.mjs`; writeFileSync(at, r.stdout); return at; };
 const shape = () => { const v = JSON.parse(look(['view']).stdout); return JSON.stringify([v.tasks.map((t) => [t.id, t.title, t.attempts, t.acceptance, t.verdict]), v.decisions.map((d) => [d.id, d.text]), v.waves.map((w) => [w.id, w.title])]); };
 /** The owner runs upgrade, and does what it says: each part it offers for a project like this is switched on. */
-const upgrade = (tool, name) => { const was = shape(), r = exec(tool, ['upgrade', '--project', DIR], { cwd: DIR }), same = shape() === was; for (const [, id] of r.out.matchAll(/ldgr module on (\w+)/g)) if (!['patterns', 'tryout'].includes(id)) look(['module', 'on', id, '--who', 'pam']); const c = look(['check']); check(`upgrade to ${name}: every task, decision and wave as it was`, r.ok && c.ok && same, `${r.out.split('\n')[0]}; ${c.out.split('\n')[0]}`); };
+const upgrade = (tool, name) => { const was = shape(), r = exec(tool, ['upgrade', '--project', DIR], { cwd: DIR, env: OWNER }), same = shape() === was; for (const [, id] of r.out.matchAll(/ldgr module on (\w+)/g)) if (!['patterns', 'tryout'].includes(id)) look(['module', 'on', id, '--who', 'pam']); const c = look(['check']); check(`upgrade to ${name}: every task, decision and wave as it was`, r.ok && c.ok && same, `${r.out.split('\n')[0]}; ${c.out.split('\n')[0]}`); };
 
 // ---------------------------------------------------------------- the work: 20 small parts of a shop
 const EV = { 'test:<file>': 'test:shop.test.mjs' }, PROOF = ['--evidence', 'test:shop.test.mjs'];
@@ -42,18 +45,19 @@ for (let i = 6; i <= 8; i++) pass(T(i), 'ben', 'ana');
 git('add', '-A'); git('commit', '-qm', 'on 2.0.0');
 
 // ---------------------------------------------------------------- 1. the power goes in the middle of a write, on 2.0.0
-const whole = bytes(); appendFileSync(LEDGER, '{"id":"L99","kind":"note","who":"cy","task":"T5","text":"the tab');
+if (!exec(TOOL, ['install'], { cwd: DIR, env: OWNER }).ok) throw new Error('the install failed');
+const whole = bytes(); appendFileSync(ledger(), '{"id":"L99","kind":"note","who":"cy","task":"T5","text":"the tab');
 const stuck = look(['go', '--who', 'cy']); check('a cut-off write is refused by the older build', !stuck.ok, stuck.out.split('\n')[0]);
-const up = exec(TOOL, ['upgrade', '--project', DIR], { cwd: DIR }), fix = /fix: .*: node (\S+) (pin-head) --project (\S+)$/m.exec(up.out);
+const up = exec(TOOL, ['upgrade', '--project', DIR], { cwd: DIR, env: OWNER }), fix = /fix: .*: node (\S+) (pin-head) --project (\S+)$/m.exec(up.out);
 check('L9: upgrade refuses, and names the one command that repairs it', !up.ok && fix, up.out.replaceAll('\n', ' '));
-if (fix) { const m = exec(fix[1], [fix[2], '--project', fix[3]], { cwd: DIR }); check('L9: that command repairs it, and no whole line is lost', m.ok && bytes() === whole && look(['check']).ok, m.out); } else writeFileSync(LEDGER, whole);
+if (fix) { const m = exec(fix[1], [fix[2], '--project', fix[3]], { cwd: DIR }); check('L9: that command repairs it, and no whole line is lost', m.ok && bytes() === whole && look(['check']).ok, m.out); } else writeFileSync(ledger(), whole);
 upgrade(TOOL, 'this LDGR');
 
 // ---------------------------------------------------------------- 2. a word changed in the middle; 3. the head pin lost
-const good = bytes(); writeFileSync(LEDGER, good.replace('order 3 is read back', 'order 3 is not read back'));
+const good = bytes(); writeFileSync(ledger(), good.replace('order 3 is read back', 'order 3 is not read back'));
 const forged = look(['go']); check('A6: a word changed in the middle is refused, and version control is named', !forged.ok && /version control/.test(forged.out) && !look(['pin-head']).ok, forged.out.replaceAll('\n', ' '));
-writeFileSync(LEDGER, good); check('A6: with the file put back all is well', look(['check']).ok);
-const pin = readFileSync(PIN, 'utf8'); rmSync(join(ledgerIn(DIR), 'ledger.jsonl.head'));
+writeFileSync(ledger(), good); check('A6: with the file put back all is well', look(['check']).ok);
+const PIN = `${ledger()}.head`, pin = readFileSync(PIN, 'utf8'); rmSync(join(ledgerIn(DIR), 'ledger.jsonl.head'));
 const lost = look(['go']), back = look(['pin-head', '--adopt']); check('A6: a lost head pin is put back by the command the refusal names', !lost.ok && /pin-head --adopt/.test(lost.out) && back.ok && readFileSync(PIN, 'utf8') === pin && look(['check']).ok, back.out);
 
 // ---------------------------------------------------------------- the work goes on, then stops for a month with T5 still in hand

@@ -57,7 +57,7 @@ decision, access, dependency, defect or unknown. A project can name its own list
 
 Run `git pull` in the clone, then, in your own terminal, `node ldgr/dist/ldgr.mjs install`. One program serves every project, so this updates them all. Only the program changes: typed in a project, `install` refuses if it cannot read that project's ledger, and it keeps the program before it as `ldgr.before.mjs`.
 
-A project made by an older LDGR keeps its work in `.ledger/`, with its own copy of the program. It is still read through all of 3.x. To move it, type `node ~/.ldgr/ldgr.mjs upgrade` in that project: the folder becomes `.ldgr/`, its copy of the program goes, and the ledger is not rewritten.
+A project made by an older LDGR keeps its work in `.ledger/`, with its own copy of the program. It is still read through all of 3.x. To move it, install the program, then type `node ~/.ldgr/ldgr.mjs upgrade` in that project: the folder becomes `.ldgr/`, its hooks run the installed program, its copy of the program goes (one behind a linked `.ledger`, or one that is not LDGR's, stays), and the ledger is not rewritten. It prints how to go back and, where git holds the ledger, what to commit.
 
 ## The questions
 

@@ -79,6 +79,18 @@ const guard = (w, command) => w.sh(commands(w.dir, 'PreToolUse').at(-1), { more:
 const hook = (w, event, more = {}) => commands(w.dir, event).filter((c) => / report /.test(c)).map((c) => w.sh(c, { more: { CLAUDE_PROJECT_DIR: w.dir, PROBE: join(w.base, 'probe') },
   input: JSON.stringify({ session_id: 's1', transcript_path: join(w.base, 'none.jsonl'), cwd: w.dir, hook_event_name: event, ...more }) }));
 
+/** The ledger and its pin in a folder, as fingerprints. */
+const ledgerOf = (dir) => tree(dir).filter((row) => row.startsWith('ledger.jsonl'));
+/** `.ledger/` is now `.ldgr/`, with the same ledger and pin, no copy of the program, and hooks that name no folder of the project. */
+function movedWithoutCopy(w, ledger) {
+  assert.equal(ledger.length, 2);
+  assert.ok(!existsSync(join(w.dir, '.ledger')), 'no .ledger/');
+  assert.deepEqual(ledgerOf(join(w.dir, '.ldgr')), ledger, 'the ledger and pin are the same bytes');
+  assert.ok(!existsSync(join(w.dir, '.ldgr', 'ldgr.mjs')), 'no copy is left or written');
+  assert.ok(!text(join(w.dir, '.claude', 'settings.json')).includes('.ledger'), 'no hook names the old folder');
+}
+const REPLACE_LINE = /In AGENTS\.md, replace the line that starts "This project keeps its work in a ledger" with:\n {2}This project keeps [^\n]*`node ~\/\.ldgr\/ldgr\.mjs`/;
+
 const NEW_STATES = { 'no install': 'none', installed: 'default', 'LDGR_HOME set': 'named' };
 const NEW_WAYS = {
   init(t, install) {
@@ -164,17 +176,17 @@ const OLD_WAYS = {
     }
     for (const r of hook(w, 'Stop')) assert.equal(r.code, 0, r.out);
   },
-  'upgrade from a newer program replaces the copy, and AGENTS.md is still right'(t) {
-    const w = older(t), agents = text(join(w.dir, 'AGENTS.md')), r = w.ldgr(['upgrade']);
+  'upgrade from a newer program moves the project, and offers the AGENTS.md line without editing'(t) {
+    const w = older(t), agents = text(join(w.dir, 'AGENTS.md')), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
     assert.equal(r.code, 0, r.out);
-    assert.equal(text(w.copy), PROGRAM);
-    assert.match(r.out, /\.ledger\/ldgr\.mjs is in place/);
+    movedWithoutCopy(w, ledger);
+    assert.match(r.out, REPLACE_LINE);
     assert.doesNotMatch(r.out, /Add this line/, r.out);
     assert.equal(text(join(w.dir, 'AGENTS.md')), agents);
   },
   'the copy, brought up to date, prints and writes its own path'(t) {
     const w = older(t);
-    assert.equal(w.ldgr(['upgrade']).code, 0);
+    writeFileSync(w.copy, PROGRAM);                                     // `upgrade` moves such a project now, so the copy is replaced by hand
     rmSync(w.home, { recursive: true });
     const before = text(join(w.dir, '.claude', 'settings.json'));
     for (const command of ['claude on', 'claude on', 'module on journey --who owner']) {
@@ -258,7 +270,7 @@ const IN_HAND = {
 /** An older project's copy, brought up to date, typed to set up a second project: that one holds no program, so it is told the installed one. */
 function secondProject(t, install) {
   const w = older(t, install), next = join(w.base, 'next');
-  assert.equal(w.ldgr(['upgrade']).code, 0);
+  writeFileSync(w.copy, PROGRAM);                                       // `upgrade` moves such a project now, so the copy is replaced by hand
   mkdirSync(next);
   const r = w.sh('node ../app/.ledger/ldgr.mjs init --yes --runs agents', { cwd: next });
   assert.equal(r.code, 0, r.out);
@@ -293,7 +305,7 @@ const WHICH_PROGRAM = {
   'an older copy starts a second project: no install': (t) => secondProject(t, 'none'),
   'a linked .ledger with its own copy is told its copy, with nothing installed'(t) {
     const w = storedElsewhere(t);
-    assert.equal(w.ldgr(['upgrade']).code, 0);
+    writeFileSync(w.copy, PROGRAM);                                     // `upgrade` moves such a project now, so the copy is replaced by hand
     rmSync(w.home, { recursive: true });
     assert.match(w.sh('node .ledger/ldgr.mjs key').out, /: node \.ledger\/ldgr\.mjs key$/m);
     rmSync(join(w.dir, '.claude', 'skills'), { recursive: true });
@@ -330,11 +342,13 @@ const WHICH_PROGRAM = {
     assert.equal(w.sh(added[0], { more: { CLAUDE_PROJECT_DIR: w.dir }, input: '{}' }).code, 0);
     assert.match(w.ldgr(['draft']).out, /files in \.ledger\/contract\//);
   },
-  'a copy removed: upgrade offers no AGENTS.md line and puts the copy back'(t) {
-    const w = copyless(t), r = w.ldgr(['upgrade']);
+  'a copy removed: upgrade moves the project and writes no copy'(t) {
+    const w = copyless(t), agents = text(join(w.dir, 'AGENTS.md')), ledger = ledgerOf(join(w.dir, '.ledger')), r = w.ldgr(['upgrade']);
     assert.equal(r.code, 0, r.out);
+    movedWithoutCopy(w, ledger);
+    assert.match(r.out, REPLACE_LINE);
     assert.doesNotMatch(r.out, /Add this line/, r.out);
-    assert.equal(text(w.copy), PROGRAM);
+    assert.equal(text(join(w.dir, 'AGENTS.md')), agents);
   },
 };
 const BESIDE_A_CHILD = {

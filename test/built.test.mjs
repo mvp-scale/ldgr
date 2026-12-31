@@ -2,11 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { bundle } from '../scripts/bundle.mjs';
 import { CONSOLE } from '../core/assets.mjs';
-import { asOld } from './folder.mjs';
 import { KIT, tmp } from './helpers.mjs';
 
 const BUILT = join(KIT, 'dist', 'ldgr.mjs');
@@ -62,16 +61,19 @@ test('the console comes out of the one file whole, and an open page hears of a n
 });
 
 test('upgrade changes the tool and nothing else, never goes backwards, and refuses what it cannot read', (t) => {
-  const p = installed(t), at = (f) => join(p.dir, '.ledger', f), tool = readFileSync(BUILT, 'utf8');
-  // Only an older project holds a copy: this one is given the older folder name and a copy in it.
-  asOld(p.dir);
+  const p = installed(t), v0 = join(p.dir, '.ldgr', 'v0'), at = (f) => join(v0, f), tool = readFileSync(BUILT, 'utf8');
+  // A copy is still brought up to date where a project is a folder of its own inside .ldgr/: this one is put there with a copy in it.
+  // (A .ledger/ project is moved instead: test/move.test.mjs.)
+  renameSync(join(p.dir, '.ldgr'), join(p.base, 'held'));
+  mkdirSync(join(p.dir, '.ldgr'));
+  renameSync(join(p.base, 'held'), v0);
   copyFileSync(BUILT, at('ldgr.mjs'));
-  const own = (...a) => node(p.base, p.dir, '.ledger/ldgr.mjs', ...a);
+  const own = (...a) => node(p.base, p.dir, '.ldgr/v0/ldgr.mjs', ...a, '--project', v0);
   const version = /\/\/ ldgr (\S+)/.exec(tool)[1];
   const as = (v) => tool.replace(`// ldgr ${version}\n`, `// ldgr ${v}\n`);
   ok(own('task', 'Kept', '--accept', 'ok'));
   const data = () => ['ledger.jsonl', 'ledger.jsonl.head', 'config.yaml', 'contract/v1.0/release.yaml'].map((f) => readFileSync(at(f), 'utf8'));
-  const before = data(), up = () => node(p.base, p.base, BUILT, 'upgrade', '--project', p.dir);
+  const before = data(), up = () => node(p.base, p.base, BUILT, 'upgrade', '--project', v0);
   assert.match(ok(up()), /already/);
   writeFileSync(at('ldgr.mjs'), as('0.9.0'));
   rmSync(at('.gitattributes'));

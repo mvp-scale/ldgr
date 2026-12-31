@@ -227,6 +227,21 @@ const files = {
     breaks: 'Every signed ledger: a change to what is signed stops old ones replaying.',
     tests: ['test/owner.test.mjs'],
   }),
+  'core/move.mjs': f('setup', 'Moves an older project from .ledger/ to .ldgr/ by one rename, and finishes a move that was stopped.', {
+    rules: [r('Everything that could stop the move is judged before the first write', 'const plan = judged(project);'),
+      r('The ledger is renamed, never rewritten or copied, and put back if it cannot be read', 'renameSync(moved.dir, old.dir);'),
+      r('The hooks run the installed program before the folder moves, so a stopped move still works', 'if (moving) project = rename(project);')],
+    extend: 'A new reason to leave a project where it is goes in judge, before anything is written. test/move.test.mjs holds a row for each state.',
+    breaks: 'What upgrade does to an older project, and whether its history survives it.',
+    tests: ['test/move.test.mjs'],
+  }),
+  'core/gitmove.mjs': f('setup', 'What git makes of the move: every file the same at its new name as at its old one, and the line that commits it.', {
+    rules: [r('Nothing moves where git would ignore a file, or treat its attributes, differently under the new name', 'if (!now.differ.length) return now.whole;'),
+      r('The line it prints never adds a file git did not hold', 'const add = [...(all.length ?')],
+    extend: 'Git is asked, never imitated: a new question goes in ask, in one batch for all files. test/move.test.mjs holds a row for each git state.',
+    breaks: 'Whether a private file stays out of git after a move, and whether the printed commit line works.',
+    tests: ['test/move.test.mjs'],
+  }),
   'core/proof.mjs': f('engine', 'Whether a test or a file cited as proof is there on disk.', {
     rules: [r('Only a test or a file names one: anything else is taken as said', "const FILE_PROOF = new Set(['test', 'file', 'path']);")],
     extend: 'A new kind of proof that names a file goes in FILE_PROOF.',

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { hashOf } from '../core/engine.mjs';
 import { moved } from './clock.mjs';
-import { KIT, project, run } from './helpers.mjs';
+import { KIT, project, run, tmp } from './helpers.mjs';
 
 const VERSION = JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version;
 
@@ -136,6 +136,11 @@ test('rung 4: a line whose ending alone is missing is finished, not taken off', 
 test('rung 4: upgrade on a ledger with a half line names the repair as the newer tool runs it', (t) => {
   const p = project(t, { old: true }), at = join(ledgerIn(p.dir), 'ledger.jsonl');      // only an older project holds a copy to upgrade
   p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), readFileSync(join(KIT, 'dist', 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
+  // An older project moves only onto an installed program, so its owner installs first, into a home of this test's own.
+  const home = process.env.LDGR_HOME;
+  t.after(() => { process.env.LDGR_HOME = home; });
+  process.env.LDGR_HOME = join(tmp(t), 'home');
+  assert.equal(run(['install']).code, 0);
   const fix = /fix: .*: node (\S+) pin-head --project (\S+)$/m.exec(p.no('upgrade'));
   assert.ok(fix, p.no('upgrade'));
   assert.equal(run(['pin-head', '--project', fix[2]], { cli: fix[1] }).code, 0);

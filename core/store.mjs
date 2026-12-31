@@ -9,7 +9,7 @@ import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, runsBy, serialise } from './engine.mjs';
 import { homeOf, realOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
-import { TEMPLATE } from './assets.mjs';
+import { TEMPLATE, TOOL } from './assets.mjs';
 import { missingProof } from './proof.mjs';
 import MODULES from '../modules/index.mjs';
 
@@ -108,7 +108,8 @@ export const folderOf = (p) => `${relative(p.root, p.dir) || '.'}/`;
  *  `copy` is its own program, which older versions gave each project, or null. Every printed command and written text asks here. */
 export function programOf(p) {
   const folder = folderOf(p);
-  return { folder, copy: existsSync(join(p.dir, 'ldgr.mjs')) ? `${folder}ldgr.mjs` : null };
+  // A copy left in a project's own .ldgr/ is one `upgrade` kept, and may be too old to know the folder: the installed program runs it.
+  return { folder, copy: folder !== `${NEW}/` && existsSync(join(p.dir, 'ldgr.mjs')) ? `${folder}ldgr.mjs` : null };
 }
 
 const NEW = '.ldgr';
@@ -123,11 +124,13 @@ export const isWholeLedgerFolder = (dir) => isLedgerFolder(dir) && has(dir, 'con
 /** The folder we are in. The system names only where a link led, and that hides a .ldgr/ gone into through one: then it is the way we came.
  *  Any other link is a shortcut, and we are where it leads. */
 export function whereWeAre() {
-  const now = process.cwd(), typed = process.env.PWD ?? '';
+  let now;
+  try { now = process.cwd(); } catch { throw new Refused('the folder you are in no longer exists; nothing was changed', 'cd to your project\'s folder, or name it whole: --project /path/to/your/project'); }
+  const typed = process.env.PWD ?? '';
   return isAbsolute(typed) && typed.split(sep).includes(NEW) && realOf(typed) === realOf(now) ? typed : now;
 }
-/** A path as it was typed, made whole from there. */
-const whole = (path) => resolve(whereWeAre(), path);
+/** A path as it was typed, made whole from there. One that is whole already asks nothing of the folder we are in, which may be gone. */
+const whole = (path) => (isAbsolute(path) ? resolve(path) : resolve(whereWeAre(), path));
 /** The folder that holds the outermost .ldgr/ this path is in or at, or null: as it is typed, or else where its links lead. */
 export function aboveLdgr(path) {
   for (const at of [whole(path), realOf(whole(path))]) {
@@ -150,6 +153,14 @@ function projectOf(above, dir) {
   if (others.length) throw new Refused(`${others[0]} holds two ledgers, .ldgr/ and .ledger/`, 'move the one you do not use out of the folder');
   return projectIn(above, dir);
 }
+/** An older project's .ledger/, hidden by a .ldgr beside it that holds no ledger, itself or one folder down: refused, with how to
+ *  get the new one out of the way. */
+export function refuseBeside(root) {
+  const now = join(root, NEW), old = join(root, '.ledger');
+  if (!ownsLdgr(root) || !holdsLedger(old) || holdsLedger(now)) return;
+  if (statSync(now, { throwIfNoEntry: false })?.isDirectory() && readdirSync(now).some((name) => holdsLedger(join(now, name)))) return;
+  throw new Refused(`${now} holds no ledger, and ${old}/ beside it does; nothing was changed`, `move the new one away: mv ${shellQuote(now)} ${shellQuote(`${now}.aside`)}`);
+}
 /** The project of this very folder, or null. A .ldgr/ is a project, the shared install, or an error: passed over, its work would land in
  *  another project. Nor is a ledger's own folder ever walked out of. A .ledger/ is a project's as it was named before. */
 function projectHere(path) {
@@ -157,6 +168,7 @@ function projectHere(path) {
   if (holdsLedger(root) && above) return projectOf(above, root);
   if (isLedgerFolder(root) && basename(root) !== basename(old.dir)) throw new Refused(`${root} is a ledger's own folder`, 'run it from the project this belongs to, or name that with --project <dir>');
   if (!ownsLdgr(root)) return there(old.dir) ? old : null;
+  refuseBeside(root);
   if (!holdsLedger(now) && !has(now, 'config.yaml')) throw noLedger(now);
   return projectOf(root, now);
 }
@@ -188,7 +200,11 @@ export function findProject(from = whereWeAre()) {
 }
 const throwNone = (from) => { throw new Refused(`no .ldgr/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>'); };
 
+/** A command that waited, or read, while `upgrade` moved the folder under it. */
+const folderGone = () => new Refused('the ledger moved while this command waited, so nothing was written', 'run it again');
+
 export function readConfig(project) {
+  if (!existsSync(project.dir)) throw folderGone();
   const c = parseYaml(project.config);
   const wrong = (why) => { throw new Refused(`config.yaml: ${why}`, `fix ${shellQuote(project.config)}`); };
   if (!isObject(c)) wrong('it holds no settings');
@@ -409,6 +425,13 @@ function split(buf) {
 }
 
 const restore = (folder) => `restore ${folder} from version control (a person runs that, in their own terminal)`;
+/** A fix that ends in `ldgr pin-head`, typed as this tool's own path, for the folder the ledger is run from. */
+export const wholePin = (project, fix) => fix?.replace(/ldgr pin-head( --adopt)?$/, (_, adopt = '') => {
+  const at = dirname(project.dir) === project.root ? project.root : project.dir;
+  return `node ${shellQuote(TOOL)} pin-head${adopt} --project ${shellQuote(at)}`;
+});
+/** Adopting a pin is typed by a person, from wherever they are, so that one is said whole everywhere. */
+const wholeAdopt = (project, fix) => (fix?.endsWith(' --adopt') ? wholePin(project, fix) : fix);
 
 /** What follows the last line the pin covers, when all before it is as the pin says: a write that never finished, so nobody was told it
  *  was recorded. Null when a line that was recorded is itself cut or changed. */
@@ -479,7 +502,7 @@ export function load(project, { config = readConfig(project) } = {}) {
       failure = { error: `line ${e.line}: ${e.rule}: ${e.message}`, fix: e.fix, rule: e.rule, line: e.line };
     }
   }
-  if (!failure && !snap.ok) failure = { error: snap.why, fix: snap.fix };
+  if (!failure && !snap.ok) failure = { error: snap.why, fix: wholeAdopt(project, snap.fix) };
   const state = failure ? empty(opts) : st;
   state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
   state.root = project.root;                                        // where a cited proof is looked for
@@ -533,7 +556,7 @@ export const tools = (project) => ({
 
 // ---------- the lock ----------
 
-function alive(pid) {
+export function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 function lockPid(lock) {
@@ -555,6 +578,13 @@ function tryLock(lock) {
     try { writeFileSync(lock, `${process.pid}\n`, { flag: 'wx' }); return true; } catch (x) { if (x.code === 'EEXIST') return false; throw x; }
   } finally {
     unlinkSync(mine);
+  }
+}
+/** Tries for the lock. A folder that is not there any more was moved, so nothing more is waited for. */
+function take(lock) {
+  try { return tryLock(lock); } catch (e) {
+    if (e.code === 'ENOENT' && !existsSync(dirname(lock))) throw folderGone();
+    throw e;
   }
 }
 const remove = (file) => { try { unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; } };
@@ -580,7 +610,7 @@ function reclaim(lock) {
 export function withLock(lock, fn, { waitMs = Number(process.env.LDGR_LOCK_WAIT_MS) || 60000 } = {}) {
   const start = Date.now();
   // A lock that is there is not tried for, which would cost a file each time.
-  while (existsSync(lock) || !tryLock(lock)) {
+  while (existsSync(lock) || !take(lock)) {
     if (reclaim(lock)) continue;
     if (Date.now() - start > waitMs) throw new Refused(`the ledger is locked by process ${lockPid(lock) ?? 'unknown'} (${lock})`, 'wait for it to finish; if no writer is running, remove the lock file');
     // Whoever has waited longer looks more often, so nobody is passed over again and again.
@@ -746,9 +776,11 @@ export function reconfigure(project, fn, { who = 'agent' } = {}) {
   });
 }
 
-const committed = (project) => {
-  try { return execFileSync('git', ['-C', project.dir, 'show', 'HEAD:./ledger.jsonl'], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return null; }
+const shown = (dir, file) => {
+  try { return execFileSync('git', ['-C', dir, 'show', `HEAD:./${file}`], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024 }); } catch { return null; }
 };
+/** The ledger as git last committed it. A project moved and not yet committed is still held under its old name. */
+const committed = (project) => shown(project.dir, 'ledger.jsonl') ?? (project.dir === join(project.root, NEW) ? shown(project.root, '.ledger/ledger.jsonl') : null);
 
 /** Puts right a write that was cut off. Where only its line ending is missing, and it is the line the writer meant, it is finished;
  *  otherwise the half line is taken off. */
@@ -770,6 +802,7 @@ export function pinHead(project, { adopt = false } = {}) {
     const pin = readPin(project);
     const s = judgePin(buf, pin, readIntent(project), folderOf(project));
     if (s.torn && !s.half) throw new Refused(`not pinning: ${s.why}`, s.fix);
+    const unmended = () => new Refused(s.why, wholeAdopt(project, s.fix));
     let st;
     try {
       st = replay(buf.subarray(0, buf.length - Buffer.byteLength(s.half ?? '')).toString('utf8'), { modules: MODULES, enabled: config.modules, config, contract: contract(project) });
@@ -782,12 +815,12 @@ export function pinHead(project, { adopt = false } = {}) {
     const write = () => { writeAtomic(project.head, `${want}\n`); remove(project.next); };
     if (pin === want) return `pin already current: ${st.n} lines`;
     if (pin !== null) {
-      if (!s.behind) throw new Refused(s.why, s.fix);
+      if (!s.behind) throw unmended();
       write();
       const l = [...st.lines.values()].at(-1);
       return `pin was one line behind; adopted ${l.id} (${l.kind} by ${l.who}: ${String(l.text ?? l.title).slice(0, 80)})`;
     }
-    if (!adopt) throw new Refused(s.why, s.fix);
+    if (!adopt) throw unmended();
     const head = committed(project);
     if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused('not pinning: the committed ledger is not the start of this file, so history was rewritten', restore(folderOf(project)));
     write();
