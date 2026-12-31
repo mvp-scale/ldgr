@@ -105,15 +105,15 @@ export function handMoves(st, t, who, checkedIn) {
 /** The lines that file new work and save a lesson. They are shown only when nothing is open: until then there is work to get on with.
  *  All that was filed has then passed or been dropped, so the line that files work to wait for the last task waits for nothing: the lead,
  *  who plans an order, is shown how all the same; a named agent's short screen is not. */
-function newWork(st, who, plans) {
+function newWork(st, who, plans, planner) {
   const open = Object.values(st.tasks).some((t) => !['passed', 'dropped'].includes(t.status)), wave = plans ?? (who ? null : openWave(st));
   if (st.waves[plans]?.closed || (open && !plans)) return [];
   const round = wave || who || !roundDue(st) ? [] : [['A round of work toward a goal', 'ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>']];
-  return [...filing(st, who, open ? `More work for ${wave}` : null, wave), ...round, ...(open ? [] : learnt(st))];
+  return [...filing(st, who, open ? `More work for ${wave}` : null, wave, planner), ...round, ...(open ? [] : learnt(st))];
 }
 /** The lines that file a task. A module may add what such a task should name, and it goes into the wave that is open. */
-function filing(st, who, label, wave) {
-  const last = Object.keys(st.tasks).at(-1), also = [...st.on.map((m) => m.filed?.(st)).filter(Boolean), ...(wave ? [`--wave ${wave}`] : [])].map((x) => ` ${x}`).join('');
+function filing(st, who, label, wave, planner) {
+  const last = Object.keys(st.tasks).at(-1), also = [...st.on.map((m) => m.filed?.(st)).filter(Boolean), ...(wave ? [`--wave ${wave}`] : []), ...(planner ? ['--card <file> --send "<agent>: why"'] : [])].map((x) => ` ${x}`).join('');
   return [[label ?? (last ? 'New work, or a change to work that passed' : 'New work, or a goal to reach'), `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
     ...(last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : [])];
 }
@@ -130,9 +130,9 @@ function closing(st) {
 
 /** What fits whatever any one task stands at: a wave to close, what the modules add, and, with nothing open, new work. `plans` is the wave a
  *  planner has asked for: more work can go into it at any time. */
-export function otherMoves(st, who, plans) {
+export function otherMoves(st, who, plans, planner) {
   const close = closing(st), first = close.length && !onlyLooked(st, Object.keys(st.waves).find((w) => waveStatus(st, w) === 'completed'));
-  return filled([...(first ? close : []), ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans), ...(first ? [] : close)], who);
+  return filled([...(first ? close : []), ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans, planner), ...(first ? [] : close)], who);
 }
 
 /** What an agent with nothing in hand can type: the moves of one task for each state the work is in, then the ones that always fit. Nobody

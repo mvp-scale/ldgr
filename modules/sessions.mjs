@@ -345,6 +345,9 @@ function closedParts(st, ctx) {
   return [...part(1, `${w.id} ${w.title} (closed${end ? ` ${String(end.ts).slice(0, 10)}` : ''})`, rows), ...(at < 0 ? [] : sections(2, took.slice(at)))];
 }
 
+/** Under a ready task: who to send it, and why, as the task names them; or that nobody has been named. Nothing else says who takes it. */
+const sendRow = (st, t) => (!ready(st).some((r) => r.task === t.id) ? '' : `\n    ${t.send ? `send ${t.send.who}: ${t.send.why}` : 'send: not said'}`);
+
 function plannerParts(st, ctx) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
   const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
@@ -352,8 +355,8 @@ function plannerParts(st, ctx) {
   return [
     ...stagePart(st, 1), ...sections(1, standards), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
     ...sections(4, knowledge), ...under(6, 'Where we stopped', stoppedRows(st)),
-    ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}`)),
-    ...sections(7, runs), ...sections(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave)),
+    ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}${ctx.sends === false ? '' : sendRow(st, t)}`)),
+    ...sections(7, runs), ...sections(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
   ];
 }
 
@@ -371,12 +374,18 @@ function levelOf(st, args, who) {
   return Object.hasOwn(st.waves, word) ? { level: 'planner', wave: word } : null;
 }
 
+/** Whether the parts, as printed whole, are over a screen's limit. */
+const overfull = (parts, limit) => parts.flatMap((p) => [...(p.head ? [p.head] : []), ...p.rows]).join('\n').length > limit * 4;
+
 function screen(st, ctx) {
   const { now, who, level, wave, config } = ctx;
   // With no module to say what is loose, nothing is known to be safe.
   const loose = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now }) ?? []) : null;
   const read = { loose, running: st.on.flatMap((m) => m.running?.(st, { now }) ?? []) };
-  const parts = [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...PARTS[level](st, ctx, read)];
+  const build = (sends) => [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...PARTS[level](st, { ...ctx, sends }, read)];
+  // A planner's send lines are the first to go: when the screen is full with them, it is shown without any, so no task row goes for them.
+  const withSends = build(true);
+  const parts = level === 'planner' && overfull(withSends, LIMITS[level]) ? build(false) : withSends;
   return fill(parts, LIMITS[level], REST[level]);
 }
 

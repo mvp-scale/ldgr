@@ -27,7 +27,7 @@ const PROSE = new Set(['text', 'why', 'did', 'next', 'blocked', 'what', 'where',
 /** What an agent writes in its own words, field by field: the characters that fit, and how that is said where the field is typed. A model counts
  *  words well and characters badly, so it is told words and held to characters. */
 const FORM = { title: [LIMITS.title, '2-5 words'], goal: [LIMITS.goal, 'max 12 words'], acceptance: [LIMITS.criterion, 'max 12 words'], steps: [LIMITS.step, 'max 8 words'], measure: [80, 'max 8 words'], target: [30, 'a number, like 0 of 200'],
-  check: [90, 'max 12 words'], tests: [100, 'max 12 words'], over: [100, 'max 12 words'], principles: [60, 'max 8 words'], why: [110, 'max 15 words'], model: [LIMITS.model, 'one name'], area: [30, '1 or 2 words'], areas: [30, '1 or 2 words'], pattern: [30, '1 or 2 words'], scope: [30, '1 or 2 words'], who: [40, 'one name'] };
+  check: [90, 'max 12 words'], tests: [100, 'max 12 words'], over: [100, 'max 12 words'], principles: [60, 'max 8 words'], why: [110, 'max 15 words'], send: [110, 'max 15 words'], model: [LIMITS.model, 'one name'], area: [30, '1 or 2 words'], areas: [30, '1 or 2 words'], pattern: [30, '1 or 2 words'], scope: [30, '1 or 2 words'], who: [40, 'one name'] };
 /** The kinds whose sentence is read again and again; a note or a handoff has LIMITS.text. */
 const SENTENCE = [110, 'max 15 words'], BRIEF = new Set(['aim', 'approach', 'practice', 'decision', 'lesson', 'assumption', 'block', 'postmortem', 'exception', 'opportunity']);
 const roomFor = (l, field) => (field === 'text' && BRIEF.has(l.kind) ? SENTENCE : FORM[field] ?? [PROSE.has(field) || field === 'text' ? LIMITS.text : LIMITS.field, 'one or two sentences']);
@@ -405,8 +405,15 @@ function checkBug({ l, soft, proven }) {
   if (['low', 'medium'].includes(l.severity)) soft('bug-not-pooled', `a ${l.severity} bug goes to the pool, not the work`, 'file it as an opportunity; only a high bug becomes a task');
 }
 
+/** Who is sent a task, and why: a name of 1 to 20 characters, then a reason. Only the typed line is judged, so an old one replays. */
+function checkSend({ l, replay }) {
+  if (replay || l.send === undefined) return;
+  if (!l.send.who || l.send.who.length > 20 || !l.send.why) bad('bad-send', '--send says who and why', 'ldgr task "title, 2-5 words" --accept "..." --send "H1: small, every case is in the card"');
+}
+
 function checkTask(line) {
   const { st, l, idOk, short, soft } = line;
+  checkSend(line);
   idOk('task', l.task);
   if (st.tasks[l.task]) bad('duplicate-task', `task "${l.task}" already exists`, 'use a new task id; to retry a task, start it again');
   short('title', LIMITS.title);
@@ -714,7 +721,7 @@ function commit(st, l) {
         status: 'open', needs: l.needs ?? [], wave: l.wave ?? null, budget: l.budget ?? null, attempts: 0, fails: 0, unexplained: 0,
         pendingRetry: false, who: null, workers: new Set(), writers: new Set(), evidence: l.evidence ?? [], verdict: null, steps: l.steps ?? [], step: 0, failed: null,
         validator: l.validator ?? null, notes: [], noted: new Map(), lastTs: l.ts, tried: new Set(), freed: false, used: { tokens: null, model: null, price: null },
-        stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null, touches: filesOf(l.touches) };
+        stage: l.stage ?? null, domain: l.domain ?? null, capability: l.capability ?? null, goal: l.goal ?? null, touches: filesOf(l.touches), card: l.card ?? null, send: l.send ?? null };
       if (l.from && st.opps[l.from]) st.opps[l.from].status = 'promoted';
       break;
     case 'step':
@@ -1016,6 +1023,9 @@ export function wrapped(label, text, most = LIMITS.text) {
 }
 
 const touchRows = (t) => (t.touches.length ? wrapped('touches', t.touches.join(', '), LIMITS.field) : []);
+/** The card the work is in, and who to send it, as the task named them. */
+/** The card and who to send, read the way every wrapped row reads: the whole text, in lines of the brief's width. */
+const cardRows = (t) => [...(t.card ? wrapped('card', t.card, LIMITS.field) : []), ...(t.send ? wrapped('send', `${t.send.who}: ${t.send.why}`, LIMITS.field) : [])];
 
 /** The latest notes; whose part comes next, since a note may say otherwise; and, to whoever grades, where their own check goes: one
  *  outside the project cannot be named as proof. Who cannot check has something to type too, so the next one knows. */
@@ -1037,7 +1047,7 @@ export function brief(st, id, asked) {
   if (wv) out.push(`goal     ${wv.goal}`);
   if (skills.length) out.push(`skills   ${skills.join(', ')}`);
   if (t.validator) out.push(`validate ${t.validator}`);
-  out.push(...touchRows(t));
+  out.push(...touchRows(t), ...cardRows(t));
   const told = answered(st, t);
   out.push(`state    ${told ? ANSWERED : stateSaid(stateNow(st, t))} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ''}`);
   if (t.status === 'blocked') out.push(...(told ? [] : [`blocker  ${t.blockType}`]), ...wrapped(told ? 'asked' : 'waits on', t.blockedBy));

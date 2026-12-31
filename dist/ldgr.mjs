@@ -134,6 +134,7 @@ var FORM = {
   over: [100, "max 12 words"],
   principles: [60, "max 8 words"],
   why: [110, "max 15 words"],
+  send: [110, "max 15 words"],
   model: [LIMITS.model, "one name"],
   area: [30, "1 or 2 words"],
   areas: [30, "1 or 2 words"],
@@ -504,8 +505,13 @@ function checkBug({ l, soft, proven: proven2 }) {
   if (!proven2(l.evidence)) soft("bug-no-evidence", "a bug cites the evidence that it fails", "add --evidence (the failing test, command output or file:line)");
   if (["low", "medium"].includes(l.severity)) soft("bug-not-pooled", `a ${l.severity} bug goes to the pool, not the work`, "file it as an opportunity; only a high bug becomes a task");
 }
+function checkSend({ l, replay: replay2 }) {
+  if (replay2 || l.send === void 0) return;
+  if (!l.send.who || l.send.who.length > 20 || !l.send.why) bad("bad-send", "--send says who and why", 'ldgr task "title, 2-5 words" --accept "..." --send "H1: small, every case is in the card"');
+}
 function checkTask(line) {
   const { st, l, idOk, short, soft } = line;
+  checkSend(line);
   idOk("task", l.task);
   if (st.tasks[l.task]) bad("duplicate-task", `task "${l.task}" already exists`, "use a new task id; to retry a task, start it again");
   short("title", LIMITS.title);
@@ -819,7 +825,9 @@ function commit(st, l) {
         domain: l.domain ?? null,
         capability: l.capability ?? null,
         goal: l.goal ?? null,
-        touches: filesOf(l.touches)
+        touches: filesOf(l.touches),
+        card: l.card ?? null,
+        send: l.send ?? null
       };
       if (l.from && st.opps[l.from]) st.opps[l.from].status = "promoted";
       break;
@@ -1102,6 +1110,7 @@ function wrapped(label, text2, most = LIMITS.text) {
   return out.map((s, i) => `${(i ? "" : label).padEnd(9)}${s}`);
 }
 var touchRows = (t) => t.touches.length ? wrapped("touches", t.touches.join(", "), LIMITS.field) : [];
+var cardRows = (t) => [...t.card ? wrapped("card", t.card, LIMITS.field) : [], ...t.send ? wrapped("send", `${t.send.who}: ${t.send.why}`, LIMITS.field) : []];
 var lastRows = (t) => [
   ...t.notes.slice(-3).flatMap((note2) => wrapped("note", note2)),
   ...t.status === "in_progress" ? wrapped("yours", "Whoever has it closes every step and types done, with their own test. Only then does another agent grade it.") : [],
@@ -1120,7 +1129,7 @@ function brief(st, id, asked) {
   if (wv) out.push(`goal     ${wv.goal}`);
   if (skills.length) out.push(`skills   ${skills.join(", ")}`);
   if (t.validator) out.push(`validate ${t.validator}`);
-  out.push(...touchRows(t));
+  out.push(...touchRows(t), ...cardRows(t));
   const told2 = answered(st, t);
   out.push(`state    ${told2 ? ANSWERED : stateSaid(stateNow(st, t))} · attempt ${t.attempts}${t.priority ? ` · ${t.priority} (${t.severity}, ${t.blast})` : ""}`);
   if (t.status === "blocked") out.push(...told2 ? [] : [`blocker  ${t.blockType}`], ...wrapped(told2 ? "asked" : "waits on", t.blockedBy));
@@ -1144,7 +1153,7 @@ function brief(st, id, asked) {
 }
 
 // core/store.mjs
-import { chmodSync, closeSync, existsSync as existsSync4, fsyncSync, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync2, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import { basename as basename2, dirname as dirname4, isAbsolute as isAbsolute3, join as join5, relative as relative2, resolve as resolve5, sep as sep2 } from "node:path";
@@ -10506,14 +10515,14 @@ function handMoves(st, t, who, checkedIn) {
     stopping: filled([["any other choice, or stopping", `ldgr note ${id} "what you chose, what is next" --who <you>`]], who)
   };
 }
-function newWork(st, who, plans) {
+function newWork(st, who, plans, planner) {
   const open2 = Object.values(st.tasks).some((t) => !["passed", "dropped"].includes(t.status)), wave = plans ?? (who ? null : openWave(st));
   if (st.waves[plans]?.closed || open2 && !plans) return [];
   const round2 = wave || who || !roundDue(st) ? [] : [["A round of work toward a goal", 'ldgr wave --title "2-4 words" --goal "what is true when it ends, max 15 words" --who <you>']];
-  return [...filing(st, who, open2 ? `More work for ${wave}` : null, wave), ...round2, ...open2 ? [] : learnt(st)];
+  return [...filing(st, who, open2 ? `More work for ${wave}` : null, wave, planner), ...round2, ...open2 ? [] : learnt(st)];
 }
-function filing(st, who, label, wave) {
-  const last = Object.keys(st.tasks).at(-1), also = [...st.on.map((m) => m.filed?.(st)).filter(Boolean), ...wave ? [`--wave ${wave}`] : []].map((x) => ` ${x}`).join("");
+function filing(st, who, label, wave, planner) {
+  const last = Object.keys(st.tasks).at(-1), also = [...st.on.map((m) => m.filed?.(st)).filter(Boolean), ...wave ? [`--wave ${wave}`] : [], ...planner ? ['--card <file> --send "<agent>: why"'] : []].map((x) => ` ${x}`).join("");
   return [
     [label ?? (last ? "New work, or a change to work that passed" : "New work, or a goal to reach"), `ldgr task "title, 2-5 words" --accept "what must be true, with its number, max 12 words"${also}`],
     ...last && !who ? [[`New work that must wait for ${last}`, `ldgr task "title, 2-5 words" --accept "what must be true, max 12 words" --needs ${last}${also}`]] : []
@@ -10529,9 +10538,9 @@ function closing(st) {
   const wave = Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed");
   return wave ? [[onlyLooked(st, wave) ? `${wave} was for research only, and you close it` : `All the work of ${wave} has passed, and you close it`, `ldgr ceremony --closes ${wave} --who <you> "what was learned"`]] : [];
 }
-function otherMoves(st, who, plans) {
+function otherMoves(st, who, plans, planner) {
   const close = closing(st), first2 = close.length && !onlyLooked(st, Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed"));
-  return filled([...first2 ? close : [], ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans), ...first2 ? [] : close], who);
+  return filled([...first2 ? close : [], ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans, planner), ...first2 ? [] : close], who);
 }
 function moves(st, first2, who) {
   const taken2 = (t) => ["in_progress", "blocked"].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
@@ -13626,6 +13635,8 @@ function closedParts(st, ctx) {
   const took2 = saidBy(st, ctx).spend ?? [], at = took2.findIndex((l) => l.includes(` ${w.id}:`));
   return [...part(1, `${w.id} ${w.title} (closed${end ? ` ${String(end.ts).slice(0, 10)}` : ""})`, rows), ...at < 0 ? [] : sections(2, took2.slice(at))];
 }
+var sendRow = (st, t) => !ready(st).some((r) => r.task === t.id) ? "" : `
+    ${t.send ? `send ${t.send.who}: ${t.send.why}` : "send: not said"}`;
 function plannerParts(st, ctx) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
   const { standards = [], runs = [], spend = [], knowledge = [], ...others } = saidBy(st, ctx);
@@ -13637,11 +13648,11 @@ function plannerParts(st, ctx) {
     ...part(3, "Active decisions", decisionRows(st)),
     ...sections(4, knowledge),
     ...under(6, "Where we stopped", stoppedRows(st)),
-    ...under(5, "Open tasks", open2.map((t) => `${openRow(st, t)}${t.who && t.status !== "open" ? ` · ${t.who}` : ""}${t.wave ? ` · ${t.wave}` : ""}`)),
+    ...under(5, "Open tasks", open2.map((t) => `${openRow(st, t)}${t.who && t.status !== "open" ? ` · ${t.who}` : ""}${t.wave ? ` · ${t.wave}` : ""}${ctx.sends === false ? "" : sendRow(st, t)}`)),
     ...sections(7, runs),
     ...sections(8, spend),
     ...sections(9, Object.values(others).flat()),
-    ...commands(9, otherMoves(st, ctx.who, ctx.wave))
+    ...commands(9, otherMoves(st, ctx.who, ctx.wave, true))
   ];
 }
 var PARTS = { lead: leadParts, worker: workerParts, planner: plannerParts };
@@ -13653,11 +13664,14 @@ function levelOf(st, args, who) {
   if (word === "all") return { level: "planner" };
   return Object.hasOwn(st.waves, word) ? { level: "planner", wave: word } : null;
 }
+var overfull = (parts3, limit) => parts3.flatMap((p) => [...p.head ? [p.head] : [], ...p.rows]).join("\n").length > limit * 4;
 function screen2(st, ctx) {
   const { now: now2, who, level, wave, config } = ctx;
   const loose2 = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now: now2 }) ?? []) : null;
   const read5 = { loose: loose2, running: st.on.flatMap((m) => m.running?.(st, { now: now2 }) ?? []) };
-  const parts3 = [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...PARTS[level](st, ctx, read5)];
+  const build = (sends) => [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...PARTS[level](st, { ...ctx, sends }, read5)];
+  const withSends = build(true);
+  const parts3 = level === "planner" && overfull(withSends, LIMITS2[level]) ? build(false) : withSends;
   return fill2(parts3, LIMITS2[level], REST[level]);
 }
 function go({ st, config, who, args = [] }) {
@@ -15043,6 +15057,16 @@ function unsignedContract(project, st) {
 function checkProof(project, l) {
   const lost = l.imported ? void 0 : missingProof(project.root, l.evidence);
   if (lost) throw new Violation("proof-missing", `${lost.type}:${lost.ref} is not there: looked for ${lost.looked}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
+  checkCard(project.root, l);
+}
+function checkCard(root, l) {
+  if (l.kind !== "task" || l.imported || l.card === void 0) return;
+  const outside2 = (rel) => rel === ".." || rel.startsWith(`..${sep2}`) || isAbsolute3(rel);
+  const path = resolve5(root, l.card);
+  if (outside2(relative2(root, path))) throw new Violation("card-outside", "the card is outside the project", "keep it in the project, so whoever is sent can read it");
+  if (!existsSync4(path)) throw new Violation("card-missing", `the card ${l.card} is not there`, "write it first, or name it by its path from the project's folder");
+  if (outside2(relative2(realpathSync2(root), realpathSync2(path)))) throw new Violation("card-outside", "the card is outside the project", "keep it in the project, so whoever is sent can read it");
+  if (statSync2(path).isDirectory()) throw new Violation("card-folder", `the card ${l.card} is a folder`, "name the file");
 }
 function judged(project, st, raw, said2) {
   const l = JSON.parse(raw);
@@ -16260,6 +16284,11 @@ var some2 = (list3) => list3.length ? list3 : void 0;
 var whoIs = (flag) => flag.one("--who") ?? (process.env.LDGR_WHO || "agent");
 var needId = (id, verb) => id && !/\s/.test(id) ? id : usage(`which task? ${verb} names one first`, `ldgr ${verb} ${/^[TB]\d+\b/.exec(id ?? "")?.[0] ?? "<id>"} ${["note", "block", "drop"].includes(verb) ? '"..."' : "..."}`);
 var OWN_ID = /^[A-Za-z]{1,2}\d+$/;
+var sendOf = (raw) => {
+  if (raw === void 0) return void 0;
+  const at = raw.indexOf(":");
+  return at < 0 ? { who: raw.trim(), why: "" } : { who: raw.slice(0, at).trim(), why: raw.slice(at + 1).trim() };
+};
 var LINES = {
   wave: {
     usage: 'wave [W1] --title "..." --goal "..." [--skill name]',
@@ -16271,8 +16300,8 @@ var LINES = {
     }
   },
   task: {
-    usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name] [--touches a.mjs,b.mjs]',
-    flags: ["--title", "--why", "--accept", "--acceptance", "--step", "--wave", "--needs", "--validator", "--severity", "--blast", "--from", "--skill", "--touches"],
+    usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name] [--touches a.mjs,b.mjs] [--card <file>] [--send "<agent>: why"]',
+    flags: ["--title", "--why", "--accept", "--acceptance", "--step", "--wave", "--needs", "--validator", "--severity", "--blast", "--from", "--skill", "--touches", "--card", "--send"],
     id: OWN_ID,
     line: ({ id, who, text: text2, ev, flag }) => {
       const title = flag.one("--title") ?? text2;
@@ -16293,7 +16322,9 @@ var LINES = {
         from: flag.one("--from"),
         skills: some2(flag("--skill")),
         touches: some2(flag.list("--touches")),
-        evidence: some2(ev)
+        evidence: some2(ev),
+        card: flag.one("--card"),
+        send: sendOf(flag.one("--send"))
       };
     }
   },

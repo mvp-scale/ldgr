@@ -1,7 +1,7 @@
 // Everything that touches a project's files: finding it, its settings, its released contract, and the ledger itself. This is the only
 // writer of ledger.jsonl: one writer at a time (a lock naming its process), each line checked by the engine and chained to the one
 // before, fsynced, and the head pin moved after it.
-import { chmodSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, realpathSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -592,6 +592,19 @@ function unsignedContract(project, st) {
 function checkProof(project, l) {
   const lost = l.imported ? undefined : missingProof(project.root, l.evidence);
   if (lost) throw new Violation('proof-missing', `${lost.type}:${lost.ref} is not there: looked for ${lost.looked}`, 'name a file that exists, from the project folder, or cite what you ran: --evidence command:"npm test"');
+  checkCard(project.root, l);
+}
+
+/** A card is a file in the project that whoever is sent can read: not outside it, not missing, not a folder. The engine reads no files. */
+function checkCard(root, l) {
+  if (l.kind !== 'task' || l.imported || l.card === undefined) return;
+  const outside = (rel) => rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+  const path = resolve(root, l.card);
+  if (outside(relative(root, path))) throw new Violation('card-outside', 'the card is outside the project', 'keep it in the project, so whoever is sent can read it');
+  if (!existsSync(path)) throw new Violation('card-missing', `the card ${l.card} is not there`, 'write it first, or name it by its path from the project\'s folder');
+  // The real paths, once links are followed: a link that leads out of the project is outside it, and one that stays in is not.
+  if (outside(relative(realpathSync(root), realpathSync(path)))) throw new Violation('card-outside', 'the card is outside the project', 'keep it in the project, so whoever is sent can read it');
+  if (statSync(path).isDirectory()) throw new Violation('card-folder', `the card ${l.card} is a folder`, 'name the file');
 }
 
 /** Puts one line to the engine's rules, then to what only the disk can tell. In that order a line wrong in a more telling way is refused for

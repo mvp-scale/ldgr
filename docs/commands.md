@@ -13,7 +13,7 @@ You, or a lead agent.
 
 | Command | What it does | Example |
 |---|---|---|
-| **task** | Says what you want and how it will be judged | `ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "fix the slow part"` |
+| **task** | Says what you want and how it will be judged; `--card <file>` names the detail, `--send "who: why"` names who takes it | `ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "fix the slow part"` |
 | foundation | Shows the five things the project stands on (pitch, domain, journey, goals, stack): not needed yet, missing, proposed or yours, and the next small question once the work needs one. An agent proposes, with where it saw it; the owner signs all that waits, goals and tools too, with one `ldgr foundation yes`, and is shown where each came from. What replaces something signed says `--why`, and lists what it touches. `ldgr foundation still` says nothing changed. With a signed journey, `task --phase` says where work sits | `ldgr foundation pitch "Riders lose no time"` |
 | wave | Groups tasks under one goal | `ldgr wave --title "Faster search" --goal "Every search feels instant"` |
 | focus | Puts something first, and says why | `ldgr focus --order T7 --evidence file:notes.txt "Customers asked for it first"` |
@@ -21,6 +21,8 @@ You, or a lead agent.
 | approach | Says how the work will be done and tested. `--principle`, at most three, is what settles an argument | `ldgr approach "Change one thing at a time" --tests "test first" --confidence new --principle "Boring tools before clever ones"` |
 | practice | Adds a rule to hold to, and how to check it | `ldgr practice "Round money once, at the end" --check "look for a second rounding" --area money` |
 | budget | Sets the spending limit. The owner's call. With a wave or a task first, moves its budget; the owner signs a wave's raise | `ldgr budget 50 "Enough for the first wave"` |
+
+A task may name its card, the file with the detail, and who to send it, with why: `--card notes/split.md --send "H1: small, every case is in the card"`. The planner's `go` shows who to send each ready task, or that nobody was named.
 
 A task may name the files it touches: add `--touches split.mjs,share.mjs` (a folder covers what is under it). The brief shows them, and taking a task whose files another agent has in hand warns, but never refuses: the list may be out of date.
 
@@ -66,7 +68,7 @@ One agent per task.
 | answer | Answers the question a blocked task waits on. Never typed by whoever asked, and never an approval | `ldgr answer T7 "The one we already use" --who sam` |
 | handoff | Says where you stopped, for the next session | `ldgr handoff T7 --did "Found the slow part" --next "Fix the date filter"` |
 | drop | Gives up on a task, and says why | `ldgr drop T7 "No longer wanted"` |
-| run | Records work running somewhere else | `ldgr run --what "Nightly import" --eta +2h` |
+| run | Records work running somewhere else; say `--state done` when it ends | `ldgr run --what "Nightly import" --eta +2h` |
 | source | Records a page or file you collected | `ldgr source --url https://example.org/page --file page.html` |
 | plan | Reserves money before spending. Refused over the limit | `ldgr plan --est 2.50 --task T7` |
 | cost | Records what was really spent. Takes `--tokens`, `--model`, `--price batch\|realtime` and `--vendor` as well. With `--wave W1` and no `--usd`, the lead records the tokens of what it read for the whole wave; `ldgr go W1` then shows the wave's whole cost | `ldgr cost --usd 1.90 --task T7` |

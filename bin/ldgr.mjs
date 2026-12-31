@@ -72,14 +72,20 @@ const needId = (id, verb) => (id && !/\s/.test(id) ? id : usage(`which task? ${v
 const OWN_ID = /^[A-Za-z]{1,2}\d+$/;
 
 /** The core's writing verbs: each makes one line, which the writer checks, chains and warns on. */
+/** `--send "who: why"` as the line keeps it: who before the first colon, why after. Nothing typed is nothing kept. */
+const sendOf = (raw) => {
+  if (raw === undefined) return undefined;
+  const at = raw.indexOf(':');
+  return at < 0 ? { who: raw.trim(), why: '' } : { who: raw.slice(0, at).trim(), why: raw.slice(at + 1).trim() };
+};
 const LINES = {
   wave: { usage: 'wave [W1] --title "..." --goal "..." [--skill name]', flags: ['--title', '--goal', '--skill'], id: OWN_ID,
     line: ({ id, who, text, flag }) => { const title = flag.one('--title') ?? text; return { kind: 'wave', who, wave: id, title, goal: flag.one('--goal'), text: title, skills: some(flag('--skill')) }; } },
-  task: { usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name] [--touches a.mjs,b.mjs]',
-    flags: ['--title', '--why', '--accept', '--acceptance', '--step', '--wave', '--needs', '--validator', '--severity', '--blast', '--from', '--skill', '--touches'], id: OWN_ID,
+  task: { usage: 'task [T1] "title" --accept "..." [--step "..."] [--why "..."] [--wave W1] [--needs T1] [--validator "cmd"] [--severity s --blast b --evidence type:ref] [--from I1] [--skill name] [--touches a.mjs,b.mjs] [--card <file>] [--send "<agent>: why"]',
+    flags: ['--title', '--why', '--accept', '--acceptance', '--step', '--wave', '--needs', '--validator', '--severity', '--blast', '--from', '--skill', '--touches', '--card', '--send'], id: OWN_ID,
     line: ({ id, who, text, ev, flag }) => { const title = flag.one('--title') ?? text; return { kind: 'task', who, task: id, title, text: title, why: flag.one('--why'),
       acceptance: [...flag('--accept'), ...flag('--acceptance')], steps: some(flag('--step')), wave: flag.one('--wave'), needs: some(flag.list('--needs')), validator: flag.one('--validator'),
-      severity: flag.one('--severity'), blast: flag.one('--blast'), from: flag.one('--from'), skills: some(flag('--skill')), touches: some(flag.list('--touches')), evidence: some(ev) }; } },
+      severity: flag.one('--severity'), blast: flag.one('--blast'), from: flag.one('--from'), skills: some(flag('--skill')), touches: some(flag.list('--touches')), evidence: some(ev), card: flag.one('--card'), send: sendOf(flag.one('--send')) }; } },
   start: { usage: 'start <id>', line: ({ id, who, text }) => ({ kind: 'start', who, task: needId(id, 'start'), text: text || `${id} started` }) },
   step: { usage: 'step <id> <number>', line: ({ id, who, text }) => {
     needId(id, 'step');
