@@ -7921,11 +7921,13 @@ td .chip{overflow-wrap:break-word}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink2);align-items:center}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.legend i.sdot{border-radius:50%;margin:0}
 
 /* board */
-.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));grid-template-rows:auto repeat(var(--rows,1),auto);gap:0 12px;overflow-x:auto;padding-bottom:6px}
-/* a lane runs down the whole board and shares its rows, so that the band of a wave runs straight across every lane */
-.col{grid-column:var(--at);grid-row:1/-1;display:grid;grid-template-rows:subgrid;align-content:start}.col .sr{grid-row:1}.cell{padding-top:8px;min-width:0}.bandname{display:none}
-.band{grid-column:1/-1;z-index:1;display:flex;align-items:center;gap:10px;margin-top:8px;padding:7px 12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;min-width:0}
-a.band:hover{border-color:var(--accent)}.band b{white-space:nowrap}.bandbar{width:90px}.bandbar .bar{margin:0}.band>.num:last-child{margin-left:auto}.bandtool{color:var(--ink3)}
+.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));gap:0 12px;overflow-x:auto;padding-bottom:6px}
+/* each wave is said once, above the lanes; in a lane its cards stand under its name, and the same edge ties the two */
+.wstrip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.witem{display:flex;flex:1 1 320px;align-items:center;gap:7px;max-width:max-content;min-width:0;padding:5px 9px;font-size:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px}
+.witem:hover{border-color:var(--accent)}.witem>*{flex:none}.witem b{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wbar{width:40px;margin-left:auto}.wbar .bar{margin:0}
+.wgroup+.wgroup{margin-top:10px}
+.wlabel{margin:0 0 6px;padding-left:6px;border-left:3px solid var(--accent);font-size:11.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wlabel.loose{border-color:var(--ink3)}
 .ctop{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}.col .tcard{padding:7px 10px;margin-bottom:6px}
 .cend{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
@@ -8056,7 +8058,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
   header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
-  .kan{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:12px}.col{grid-area:auto;display:block}.band{display:none}.bandname{display:block;margin:4px 4px 6px;font-weight:600}.cell.none{display:none}
+  .kan{grid-template-columns:minmax(0,1fr);gap:12px}.witem{flex-basis:100%;max-width:100%}.witem b{white-space:normal}
   /* a table of runs is stacked, so nothing is off to the side */
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked table,.stacked tbody,.stacked tr,.stacked td{display:block}
@@ -8709,8 +8711,8 @@ function footOf(S, t) {
   return badge || steps || usd ? \`<span class="cend num">\${badge}\${steps}\${usd ? \`<span>\${E(usd)}</span>\` : ''}</span>\` : '';
 }
 
-/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the band it stands in, and a tool all of the band is
- *  built on is said there. */
+/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the label it stands under, and a tool all of the wave is
+ *  built on is said in the strip above the lanes. */
 function taskCard(S, t, { shared = '', banded = true } = {}) {
   const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
   // Under Open a task that waits needs no more than what it waits for: the word is the colour's to say.
@@ -8725,15 +8727,14 @@ function taskCard(S, t, { shared = '', banded = true } = {}) {
   return answer ? \`<div>\${card}\${answer}</div>\` : card;
 }
 
-/** The band of a wave, across every lane: its name, how much of it has passed, what it spent, and the tool all of it is built on. */
-function bandHead(S, band, row) {
-  const { wave: w, shared } = band;
-  if (!w) return \`<div class="band" style="grid-row:\${row}"><b>Not in a wave</b></div>\`;
+/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal and the tool all of it is built on are in its tooltip. */
+function waveItem(S, { wave: w, shared }) {
   const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
   const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}">\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
-  return \`<a class="band" href="#/timeline/list" style="grid-row:\${row}" title="\${E(w.goal)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="bandbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total} passed</span>\${shared ? \`<span class="small bandtool">\${E(shared)}</span>\` : ''}\${cost}</a>\`;
+  const tip = [w.title, w.goal, shared ? \`built on \${shared}\` : ''].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
+  return \`<a class="witem" href="#/timeline/list" title="\${E(tip)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="wbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total}<span class="sr"> passed</span></span>\${cost}</a>\`;
 }
-/** The tool every task of a band is built on, where it is one and the same. */
+/** The tool every task of a wave is built on, where it is one and the same. */
 const sharedBy = (tasks) => { const all = [...new Set(tasks.map(toolsOf))]; return tasks.length > 1 && all.length === 1 ? all[0] : ''; };
 
 export default function board(S, ui) {
@@ -8747,24 +8748,26 @@ export default function board(S, ui) {
   const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
   const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : \`<div class="card note">\${empty('No tasks yet. File the first with', HINT.task)}</div>\`;
-  // One band for each wave that has work here, then what is in none. A project with no waves has no bands.
+  // One group for each wave that has work here, in the same order in every lane, then what is in none. A project with no waves has no strip and no labels.
   const known = arr(S.waves), of = (id) => live.filter((t) => (known.some((w) => w.id === t.wave) ? t.wave : null) === id);
   const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length).map((b) => ({ ...b, shared: sharedBy(b.tasks) }));
-  const banded = bands.some((b) => b.wave), rows = banded ? 2 : 1;
+  const banded = bands.some((b) => b.wave);
   const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
-  const cell = (lane, band, k) => {
+  const group = (lane, band) => {
     let ts = band.tasks.filter((t) => t.lane === lane.id), hidden = 0;
     if (lane.id === 'passed') { const most = bands.length > 1 ? 3 : 5; ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - most); ts = ts.slice(0, most); }
     if (lane.id === 'open') ts = [...ts].sort((a, b) => next(a) - next(b));
-    const name = banded ? \`<div class="small bandname">\${band.wave ? \`\${E(band.wave.id)} \${E(band.wave.title)}\` : 'Not in a wave'}</div>\` : '';
-    return \`<div class="cell\${ts.length ? '' : ' none'}" style="grid-row:\${2 + k * rows + (rows - 1)}">\${ts.length ? name : ''}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
+    if (!ts.length) return '';
+    const name = !banded ? '' : band.wave ? \`\${str(band.wave.id)} \${str(band.wave.title)}\` : 'Not in a wave';
+    const label = name ? \`<h5 class="wlabel\${band.wave ? '' : ' loose'}" title="\${E(name)}">\${E(name)}</h5>\` : '';
+    return \`<div class="wgroup">\${label}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
   };
-  const heads = banded ? bands.map((b, k) => bandHead(S, b, 2 + k * rows)).join('') : '';
-  return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1};--rows:\${Math.max(1, bands.length * rows)}">\${lanes.map((lane, i) => {
+  const strip = banded ? \`<div class="wstrip" role="group" aria-label="Waves on the board">\${bands.filter((b) => b.wave).map((b) => waveItem(S, b)).join('')}</div>\` : '';
+  return head + first + strip + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
     const n = live.filter((t) => t.lane === lane.id).length;
     const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return \`<section class="col" aria-label="\${E(lane.title)}" style="--at:\${i + 1}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${n ? bands.map((b, k) => cell(lane, b, k)).join('') : '<div class="empty">—</div>'}</section>\`;
-  }).join('')}\${heads}</div>\`;
+    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${n ? bands.map((b) => group(lane, b)).join('') : '<div class="empty">—</div>'}</section>\`;
+  }).join('')}</div>\`;
 }
 `,
   "pages/decisions.js": `// Decisions, newest first: plain ones, the picks that say what an area is built on, and the owner's yes. Assumptions sit below, since

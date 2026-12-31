@@ -276,15 +276,35 @@ test('a wave keeps only the counts a page reads', (t) => {
   for (const [id, counts] of Object.entries(S.counts.waves)) assert.deepEqual(Object.keys(counts), ['passed', 'total'], id);
 });
 
-test('the Board shows each open wave as a band across the lanes, and a card does not repeat what its band says', (t) => {
+test('the Board names each wave once in a strip above the lanes, and each lane packs its cards under their wave', (t) => {
   const p = project(t); p.ok('module', 'off', 'standards');
-  for (const w of ['W1', 'W2']) p.ok('wave', w, '--title', `Round ${w}`, '--goal', 'it works');
+  for (const w of ['W1', 'W2']) p.ok('wave', w, '--title', `Round ${w}`, '--goal', `${w} works`);
   for (const [id, w] of [['T1', 'W1'], ['T2', 'W2'], ['T3', 'W1'], ['T4', null]]) p.ok('task', id, `Task ${id}`, '--accept', 'ok', '--step', 'a', ...(w ? ['--wave', w] : []), ...(id === 'T3' ? ['--needs', 'T1'] : []));
-  const S = view(openProject(p.dir)), html = renderPage(S, 'board', still()), bands = [...html.matchAll(/<(a|div) class="band"[^>]*?grid-row:(\d+)[^>]*>(.*?)<\/\1>/gs)].map((m) => [m[0], m[2], m[3]]);
-  assert.deepEqual(bands.map((b) => /W1|W2|Not in a wave/.exec(b[2])[0]), ['W1', 'W2', 'Not in a wave']);
-  assert.match(text(bands[0][2]), /W1 Round W1 .*0 of 2 passed/);
-  // Each card stands in the row under its own band.
-  for (const [id, k] of [['T1', 0], ['T3', 0], ['T2', 1], ['T4', 2]]) { const cell = html.split('<div class="cell').find((c) => c.includes(`#/task/${id}"`)); assert.match(cell, new RegExp(`grid-row:${Number(bands[k][1]) + 1}"`), id); }
-  const card = text(html.split('<a class="tcard"').find((c) => c.includes('#/task/T3"')).split('</a>')[0]); assert.match(card, /T3 waits for T1 Task T3\s*$/, 'two lines: the id with what it waits for, and the title'); assert.doesNotMatch(card, /W1/);
-  assert.doesNotMatch(renderPage(view(openProject(project(t).dir)), 'board', still()), /class="band/, 'no waves, no bands');
+  p.ok('start', 'T2', '--who', 'a');
+  const S = view(openProject(p.dir));
+  // One wave is over its budget, and all of it is built on one tool.
+  S.modules_on = [...new Set([...S.modules_on, 'spend'])]; Object.assign(S.waves.find((w) => w.id === 'W1'), { budget: 1, usd: 2 });
+  for (const x of S.tasks) if (x.wave === 'W1') x.parts = [{ area: 'core', pick: 'Node', current: true }];
+  const html = renderPage(S, 'board', still()), at = html.indexOf('<div class="kan"'), [strip, lanes] = [html.slice(0, at), html.slice(at)];
+  assert.doesNotMatch(html, /class="band[" ]|grid-row/, 'no row runs across the lanes, and no lane leaves a hole for another');
+  const items = [...strip.matchAll(/<a class="witem"[^>]*>.*?<\/a>/gs)].map((m) => m[0]);
+  assert.equal(items.length, 2, 'one item for each wave, none for work in no wave');
+  assert.match(strip, /<div class="wstrip" role="group" aria-label="Waves on the board">/);
+  assert.match(items[0], /href="#\/timeline\/list" title="Round W1 · W1 works · built on Node"/);
+  assert.match(text(items[0]), /^ ?W1 Round W1 0 of 2 passed \$2\.00 of \$1\.00 ?$/);
+  assert.match(items[0], /class="num t-stop txt">\$2\.00 of \$1\.00</, 'over budget is marked');
+  assert.match(items[0], /class="wbar"/); assert.match(text(items[1]), /W2 Round W2 0 of 1 passed/);
+  // Every lane: the waves in one order, a label only where the wave has a card there, the cards under it, none lost.
+  const groups = lanes.split('<section class="col"').slice(1).map((lane) => lane.split('<div class="wgroup">').slice(1).map((g) => {
+    const [, title, label] = /^<h5 class="wlabel[^"]*" title="([^"]*)">(.*?)<\/h5>/.exec(g);
+    assert.equal(text(label).trim(), title, 'the whole label is in its tooltip');
+    return [title, [...g.matchAll(/class="tcard" href="#\/task\/([^"]+)"/g)].map((c) => c[1])];
+  }));
+  assert.deepEqual(groups.filter((g) => g.length), [[['W1 Round W1', ['T1', 'T3']], ['Not in a wave', ['T4']]], [['W2 Round W2', ['T2']]]]);
+  const card = text(html.split('<a class="tcard"').find((c) => c.includes('#/task/T3"')).split('</a>')[0]); assert.match(card, /T3 waits for T1 Task T3\s*$/, 'two lines: the id with what it waits for, and the title'); assert.doesNotMatch(card, /W1|Node/);
+  const none = renderPage(view(openProject(project(t).dir)), 'board', still());
+  assert.doesNotMatch(none, /class="(wstrip|witem|wlabel)/, 'no waves, no strip and no labels');
+  const css = readFileSync(join(KIT, 'console', 'app.css'), 'utf8');
+  assert.match(css, /\.wstrip\{display:flex;flex-wrap:wrap/, 'the strip wraps by whole items');
+  assert.match(css, /\.wlabel[^{]*\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/, 'a long title is cut, not wrapped');
 });
