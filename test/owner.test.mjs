@@ -137,7 +137,9 @@ test('the key is set in a terminal only, and the passphrase is in no file and no
 test('a short passphrase, two that differ and a second key are refused', (t) => {
   const p = project(t);
   const before = p.read();
-  assert.match(typed(p, ['too short', 'too short'], 'key').out, /at least 15 characters/);
+  assert.match(typed(p, ['five5', 'five5'], 'key').out, /at least 6 characters/);
+  const short = project(t);
+  assert.equal(typed(short, ['six666', 'six666'], 'key').code, 0, 'six are enough');
   assert.match(typed(p, [PASS, `${PASS}!`], 'key').out, /differ/);
   assert.equal(p.read(), before);
   setKey(p);

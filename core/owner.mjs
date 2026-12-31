@@ -15,7 +15,7 @@ const signer = (key) => (bytes) => sign(null, bytes, key).toString('base64');
 export const METHODS = [{
   id: 'passphrase',
   /** The least length of a passphrase. No other rule. */
-  min: 15,
+  min: 6,
   /** A new key: what its line holds, and how to sign with it. */
   create(passphrase) {
     const k = { salt: randomBytes(16).toString('hex'), ...COST }, key = privateOf(passphrase, k);

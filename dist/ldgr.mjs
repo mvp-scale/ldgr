@@ -29,7 +29,7 @@ var signer = (key) => (bytes) => sign(null, bytes, key).toString("base64");
 var METHODS = [{
   id: "passphrase",
   /** The least length of a passphrase. No other rule. */
-  min: 15,
+  min: 6,
   /** A new key: what its line holds, and how to sign with it. */
   create(passphrase) {
     const k = { salt: randomBytes(16).toString("hex"), ...COST }, key = privateOf(passphrase, k);
@@ -16264,8 +16264,8 @@ async function setKey(project, flag) {
   console.error("The owner key signs your approvals, so nobody can make one by typing your name.\nYour passphrase is kept nowhere and there is no reset. Never type it in a chat with an agent.");
   if (st.approvals.length) console.error(`Made before this key, kept and marked not signed:
 ${st.approvals.map((a) => `  ${a.id} by ${a.who}: ${a.said}`).join("\n")}`);
-  const first2 = await ask3(`New passphrase, at least ${method.min} characters (four or more random words): `);
-  if ([...first2.normalize("NFKC")].length < method.min) return refusal(`a passphrase has at least ${method.min} characters`, "run it again with four or more random words");
+  const first2 = await ask3(`New passphrase, at least ${method.min} characters: `);
+  if ([...first2.normalize("NFKC")].length < method.min) return refusal(`a passphrase has at least ${method.min} characters`, "run it again with a longer one");
   if (await ask3("Type it again: ") !== first2) return refusal("the two differ, so nothing was written", "run it again");
   const made = method.create(first2);
   signWith({ said: null, sign: made.sign });
