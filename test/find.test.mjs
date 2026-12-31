@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { project, run, start } from './helpers.mjs';
+import { project, run, start, tmp } from './helpers.mjs';
 
 const TWO = /holds two ledgers, \.ldgr\/ and \.ledger\//;
 
@@ -230,4 +230,18 @@ test('23: a shortcut into a project\'s own folder opens that project, as it alwa
     assert.equal(run(['task', 'Mine too', '--accept', 'ok', '--step', 'a', '--project', '../..'], { cwd: link, env }).code, 0);
     assert.equal(q.read(), before); assert.equal(readFileSync(join(p.dir, name, 'ledger.jsonl'), 'utf8').match(/"title":"Mine/g).length, 2);
   }
+});
+
+test('22: the program in the user\'s own home is passed over too, when LDGR_HOME names another; a damaged project never is', (t) => {
+  const user = tmp(t), other = join(user, 'other'), env = { HOME: user, LDGR_HOME: other }, low = join(user, 'work'), go = () => run(['go'], { cwd: low, env });
+  for (const at of [join(user, '.ldgr'), other, low]) mkdirSync(at);
+  for (const at of [join(user, '.ldgr'), other]) writeFileSync(join(at, 'ldgr.mjs'), '');
+  assert.match(go().out, /no \.ledger\/ here or above/);
+  // What holds a ledger, or a project's settings, is no install: it is never passed over.
+  writeFileSync(join(user, '.ldgr', 'ledger.jsonl.head'), 'L1 x 1\n');
+  assert.doesNotMatch(go().out, /no \.ledger\/ here or above/);
+  rmSync(join(user, '.ldgr', 'ledger.jsonl.head')); writeFileSync(join(user, '.ldgr', 'config.yaml'), 'name: x\n');
+  for (const home of [other, '']) { const r = run(['go'], { cwd: low, env: { HOME: user, LDGR_HOME: home } }); assert.notEqual(r.code, 0); assert.doesNotMatch(r.out, /no \.ledger\/ here or above/, `LDGR_HOME ${home}`); }
+  mkdirSync(join(low, '.ldgr'));
+  assert.match(go().out, /work\/\.ldgr\/ holds no ledger/);
 });

@@ -126,8 +126,10 @@ export function aboveLdgr(path) {
   }
   return null;
 }
-/** Whether this folder has a .ldgr/ of its own that is not the shared install: a project's, whole or damaged. What holds a ledger is no install. */
-export const ownsLdgr = (root) => there(join(root, NEW)) && (holdsLedger(join(root, NEW)) || realOf(join(root, NEW)) !== realOf(resolve(homeOf())));
+/** Where a shared install may be: the home, and the user's own .ldgr/ also while LDGR_HOME names another. */
+const installs = () => [homeOf(), homeOf({})].map((at) => realOf(resolve(at)));
+/** Whether this folder has a .ldgr/ of its own that is not the shared install: a project's, whole or damaged. What holds a ledger, or a project's settings, is no install. */
+export const ownsLdgr = (root) => there(join(root, NEW)) && (holdsLedger(join(root, NEW)) || has(join(root, NEW), 'config.yaml') || !installs().includes(realOf(join(root, NEW))));
 
 const noLedger = (dir) => new Refused(`${dir}${sep} holds no ledger`, 'name the folder that holds it, such as --project .ldgr/v0, or put it back from version control');
 /** The project in a .ldgr/, or in a folder of its own inside one, such as .ldgr/v0. With a second ledger beside or inside it, nobody can tell

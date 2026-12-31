@@ -14444,7 +14444,8 @@ function aboveLdgr(path) {
   }
   return null;
 }
-var ownsLdgr = (root) => there(join5(root, NEW)) && (holdsLedger(join5(root, NEW)) || realOf(join5(root, NEW)) !== realOf(resolve5(homeOf())));
+var installs = () => [homeOf(), homeOf({})].map((at) => realOf(resolve5(at)));
+var ownsLdgr = (root) => there(join5(root, NEW)) && (holdsLedger(join5(root, NEW)) || has(join5(root, NEW), "config.yaml") || !installs().includes(realOf(join5(root, NEW))));
 var noLedger = (dir) => new Refused(`${dir}${sep2} holds no ledger`, "name the folder that holds it, such as --project .ldgr/v0, or put it back from version control");
 function projectOf(above, dir) {
   const others = [dir, ...realOf(dir) === realOf(join5(above, NEW)) ? [above] : []].filter((at) => holdsLedger(join5(at, ".ledger")));
