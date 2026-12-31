@@ -96,7 +96,7 @@ test('the example can be written again from its script', (t) => {
 test('the view keeps the shape the console codes against', () => {
   const v = view(openProject(join(KIT, 'examples', 'fixit')));
   const same = (o, names, what) => assert.deepEqual(Object.keys(o).sort(), names.split(' ').sort(), what);
-  same(v, 'name built contract last chain north_star modules_on counts velocity attention next left focus tasks lanes waves decisions exceptions failures feed rules modules owner', 'view');
+  same(v, 'name run built contract last chain north_star modules_on counts velocity attention next left focus tasks lanes waves decisions exceptions failures feed rules modules owner', 'view');
   same(v.owner, 'fingerprint since who unsigned', 'owner');
   same(v.chain, 'ok lines head error', 'chain');
   same(v.counts, 'passed live awaiting stuck needs_you waves goals ready total says', 'counts');

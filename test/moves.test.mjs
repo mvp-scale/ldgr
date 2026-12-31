@@ -56,7 +56,8 @@ test('a plain task is followed by one next step', (t) => {
 test('AGENTS.md asks nobody to remember a command', (t) => {
   const text = readFileSync(join(project(t).dir, 'AGENTS.md'), 'utf8');
   assert.deepEqual([...new Set(verbs(text))].filter((v) => v !== 'ready'), ['go']);
-  assert.ok(text.split(/\s+/).length < 260, `${text.split(/\s+/).length} words`);
+  // 260 words of how to work, and 20 for where the program is and the one line that installs it.
+  assert.ok(text.split(/\s+/).length < 280, `${text.split(/\s+/).length} words`);
 });
 
 test('go shows no command twice in one state, and every one it shows carries what it needs', (t) => {

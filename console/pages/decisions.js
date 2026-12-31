@@ -42,7 +42,7 @@ export default function decisions(S, ui) {
   const rows = list.map((d) => {
     const ev = evidenceList(d.evidence).join(', '), state = [standing(S, d), notSigned(d)].filter(Boolean).join(' · ');
     const theirs = d.signed === true || Boolean(d.rule || d.approved) || arr(d.approves).length > 0 || std(S).lock?.id === d.id;
-    const redo = d.superseded || d.proposed ? '' : replaceWith(ui, d.id, REPLACE.decision(S, d), theirs);
+    const redo = d.superseded || d.proposed ? '' : replaceWith(ui, d.id, REPLACE.decision(S, d), theirs, S);
     return `<tr class="${[d.superseded ? 'superseded' : '', d.id === ui.open ? 'on' : ''].filter(Boolean).join(' ')}"${at(d.id, ui.open)}><td>${rowId('decisions', d.id, ui)}${state ? `<div class="small">${state}</div>` : ''}</td><td class="wrap main">${said(S, d)}${redo}</td>${ruled ? `<td class="small">${d.rule ? `${E(d.rule)}${d.mode ? ` → <b>${E(d.mode)}</b>` : ''}` : '—'}</td>` : ''}<td class="small wrap" title="${E(ev)}">${E(short(ev, 70)) || '—'}</td><td class="small">${E(d.who ?? '')}</td><td class="small nw" title="${E(stamp(d.ts))}">${E(ago(d.ts, ui.now))}</td></tr>`;
   });
   // With standards off there is no page for what the project is built on, so the sources it kept show here.

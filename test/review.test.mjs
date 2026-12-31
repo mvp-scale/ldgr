@@ -12,7 +12,7 @@ import { view } from '../core/view.mjs';
 import { renderPage } from '../console/render.js';
 import { WARN_RULES } from '../core/engine.mjs';
 import { MODULES, append, openProject } from '../core/store.mjs';
-import { CLI, KIT, faulty, fillDraft, project, run, start, tmp, atTerminal, PASS } from './helpers.mjs';
+import { CLI, KIT, RUN, faulty, fillDraft, installed, project, run, start, tmp, atTerminal, PASS } from './helpers.mjs';
 
 const see = (p) => view(openProject(p.dir));
 const file = (p, ...parts) => join(ledgerIn(p.dir), ...parts);
@@ -321,7 +321,7 @@ test('6: enforcing needs a real rule and its warnings from three tasks; supersed
   assert.match(p.no(...enforce('no-acceptance', [warns[0], warns[1], warns[1]])), /unproven-rule/);
   assert.match(p.no(...enforce('no-acceptance', ['L2', warns[1], warns[2]])), /unproven-rule/, 'a task line is not a warning');
   // The command is the owner's: the Rules page gives it, and no agent is offered it by the command line.
-  const printed = /<code class="copy">node \.ledger\/ldgr\.mjs (decision [^<]+)<\/code>/.exec(renderPage(see(p), 'rules', { now: Date.now(), folds: {} }))[1].replaceAll('&quot;', '"');
+  const printed = new RegExp(`<code class="copy">${RUN} (decision [^<]+)</code>`).exec(renderPage(see(p), 'rules', { now: Date.now(), folds: {} }))[1].replaceAll('&quot;', '"');
   p.key();
   const sh = spawnSync('sh', ['-c', `ldgr() { "${process.execPath}" "${CLI}" "$@"; }; ldgr ${printed} --project "${p.dir}"`], { encoding: 'utf8', env: { ...process.env, ...atTerminal() } });
   assert.equal(sh.status, 0, `${printed}\n${sh.stdout}${sh.stderr}`);
@@ -492,15 +492,15 @@ test('a tiny cost is never shown as zero, and control characters never reach the
 });
 
 test('printed commands survive a folder name with spaces and quotes', (t) => {
-  const dir = join(tmp(t), "it's my $HOME `true` project");
-  const r = run(['init', '--project', dir, '--yes', '--runs', 'people']);
+  const dir = join(tmp(t), "it's my $HOME `true` project"), env = installed(t);
+  const r = run(['init', '--project', dir, '--yes', '--runs', 'people'], { env });
   assert.equal(r.code, 0, r.out);
-  const listed = [...r.out.matchAll(/^ {2}(cd .+|node \.ledger\/ldgr\.mjs .+)$/gm)].map((m) => m[1]).filter((c) => !c.endsWith(' serve'));
+  const listed = [...r.out.matchAll(new RegExp(`^ {2}(cd .+|${RUN} .+)$`, 'gm'))].map((m) => m[1]).filter((c) => !c.endsWith(' serve'));
   const next = [/own terminal: (cd .+ key)$/.exec(r.out.trimEnd())[1], ...listed];
   assert.ok(next.length >= 3 && next[0].startsWith('cd '));
   // The first of them is the person's, so it is typed at a terminal: it sets the owner key.
   assert.match(next[0], /^cd .*ldgr\.mjs key$/);
-  const sh = spawnSync('sh', ['-c', ['set -e', ...next].join('\n')], { encoding: 'utf8', env: { ...process.env, ...atTerminal([PASS, PASS]) } });
+  const sh = spawnSync('sh', ['-c', ['set -e', ...next].join('\n')], { encoding: 'utf8', env: { ...process.env, ...env, ...atTerminal([PASS, PASS]) } });
   assert.equal(sh.status, 0, `${next.join('\n')}\n${sh.stdout}${sh.stderr}`);
 });
 

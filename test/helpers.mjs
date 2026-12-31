@@ -1,5 +1,5 @@
 // Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
-import { ledgerIn } from './folder.mjs';
+import { asOld, ledgerIn } from './folder.mjs';
 import './own-home.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,10 +20,24 @@ export const PASS = 'four plain words on a shelf';
 /** The owner at their own terminal: a stand-in terminal (tty.mjs) that types these when asked. A real project has neither. */
 export const atTerminal = (words = [PASS]) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test', 'tty.mjs')).href}`, LDGR_TYPE: JSON.stringify(words) });
 
+/** How a command starts where it is printed for a test: the installed program, in the made-up home, or in ~/.ldgr/ on a page drawn
+ *  in the test's own process. As the source of a regular expression, and as the words a child process prints. */
+export const RUN = String.raw`node (?:~/\.ldgr|\S*ldgr-no-home-\d+)/ldgr\.mjs`;
+export const TYPED = `node ${join(process.env.LDGR_HOME, 'ldgr.mjs')}`;
+
 export function tmp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'ldgr-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/** A home holding the program under test, so that a printed command runs as it stands: the environment that names it. It is named
+ *  as the made-up home is, so RUN matches what is printed there. */
+export function installed(t) {
+  const home = join(tmp(t), 'ldgr-no-home-0');
+  mkdirSync(home);
+  writeFileSync(join(home, 'ldgr.mjs'), `import ${JSON.stringify(pathToFileURL(CLI).href)};\n`);
+  return { LDGR_HOME: home };
 }
 
 export function run(args, { cwd = tmpdir(), env = {}, input, timeout = 60000, cli = CLI } = {}) {
@@ -60,11 +74,13 @@ function writeProofs(dir) {
   }
 }
 
-/** A project set up by `ldgr init` in a temp folder, with the given modules answered for. */
-export function project(t, { runs = 'agents', recheck = 'no', research = 'no', journey = 'no', flags = [] } = {}) {
+/** A project set up by `ldgr init` in a temp folder, with the given modules answered for. `old` gives it the folder name of an older
+ *  version, .ledger/. */
+export function project(t, { runs = 'agents', recheck = 'no', research = 'no', journey = 'no', flags = [], old = false } = {}) {
   const dir = join(tmp(t), 'proj');
   const made = run(['init', '--project', dir, '--yes', '--runs', runs, '--recheck', recheck, '--research', research, '--journey', journey, ...flags]);
   assert.equal(made.code, 0, made.out);
+  if (old) asOld(dir);
   writeProofs(dir);
   const call = (args, opts) => run([...args, '--project', dir], opts);
   const ledger = join(ledgerIn(dir), 'ledger.jsonl');

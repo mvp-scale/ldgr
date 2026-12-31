@@ -973,8 +973,16 @@ export function say(st, t, staleIds = []) {
 
 /** The answer a blocked task has been given, from a module that takes answers; null while it still waits. */
 export const answered = (st, t) => st.on.map((m) => m.answered?.(st, t)).find(Boolean) ?? null;
-/** How the tool is run inside a project. Everything else says `ldgr` for short. */
-export const RUN = 'node .ledger/ldgr.mjs';
+/** How the one installed program is typed: in ~/.ldgr/, or in the folder LDGR_HOME names. */
+const INSTALLED = ((home) => {
+  if (!home?.startsWith('/')) return 'node ~/.ldgr/ldgr.mjs';
+  const file = `${home.replace(/\/+$/, '')}/ldgr.mjs`;
+  return `node ${/^[\w@%+=:,./-]+$/.test(file) ? file : `'${file.replace(/'/g, `'\\''`)}'`}`;
+})(process.env.LDGR_HOME);
+/** How a printed command types the tool; everything else says `ldgr` for short. */
+export let RUN = INSTALLED;
+/** Said once a command's project is found: its own copy's command, or null for the installed program. */
+export const runsBy = (own) => { RUN = own ?? INSTALLED; };
 /** An answer is what its writer typed, never an approval: beside one to a question of type decision, a project with an owner key says
  *  that nobody signed it. */
 export const answerMark = (st, type) => (st.owner && type === 'decision' ? ' (not signed)' : '');

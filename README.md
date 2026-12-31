@@ -14,10 +14,13 @@ You need Node 20 and nothing else.
 
 ```bash
 git clone https://github.com/mvp-scale/ldgr
-node ldgr/dist/ldgr.mjs init --project ~/my-project
+node ldgr/dist/ldgr.mjs install
+node ~/.ldgr/ldgr.mjs init --project ~/my-project
 ```
 
-Before any agent starts, set your key: in your own terminal, in that folder, type `node .ledger/ldgr.mjs key`. It signs your approvals, so no agent can approve as you.
+`install` is typed once, in your own terminal. It puts the one program in `~/.ldgr/`; your projects hold only their ledger.
+
+Before any agent starts, set your key: in your own terminal, in that folder, type `node ~/.ldgr/ldgr.mjs key`. It signs your approvals, so no agent can approve as you.
 
 Now open your agent in that project and say what you want:
 
@@ -70,7 +73,7 @@ One task, start to finish:
 
 ```bash
 cd ~/my-project
-alias ldgr='node .ledger/ldgr.mjs'
+alias ldgr='node ~/.ldgr/ldgr.mjs'
 ldgr task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"
 ldgr start T1 --who ana
 ldgr step T1 1 --who ana

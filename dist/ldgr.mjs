@@ -1066,7 +1066,15 @@ function say(st, t, staleIds = []) {
   return held ? { tone: "quiet", label: "Waiting", detail: held } : { tone: "ready", label: "Ready", detail: "" };
 }
 var answered = (st, t) => st.on.map((m) => m.answered?.(st, t)).find(Boolean) ?? null;
-var RUN = "node .ledger/ldgr.mjs";
+var INSTALLED = ((home) => {
+  if (!home?.startsWith("/")) return "node ~/.ldgr/ldgr.mjs";
+  const file = `${home.replace(/\/+$/, "")}/ldgr.mjs`;
+  return `node ${/^[\w@%+=:,./-]+$/.test(file) ? file : `'${file.replace(/'/g, `'\\''`)}'`}`;
+})(process.env.LDGR_HOME);
+var RUN = INSTALLED;
+var runsBy = (own2) => {
+  RUN = own2 ?? INSTALLED;
+};
 var answerMark = (st, type) => st.owner && type === "decision" ? " (not signed)" : "";
 var ANSWERED = "answered, ready to carry on";
 function attention(st, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
@@ -4423,11 +4431,11 @@ var prettifyError = (src, lc) => (error) => {
     if (end?.line === line && end.col > col) {
       count2 = Math.max(1, Math.min(end.col - col, 80 - ci));
     }
-    const pointer = " ".repeat(ci) + "^".repeat(count2);
+    const pointer2 = " ".repeat(ci) + "^".repeat(count2);
     error.message += `:
 
 ${lineStr}
-${pointer}
+${pointer2}
 `;
   }
 };
@@ -8585,8 +8593,10 @@ export function budget(S) {
 
 // The owner's signature, and correcting an entry. Approvals count only once signed; with no key yet, the pages say they are not protected.
 export const NOT_PROTECTED = 'Approvals are not protected: no owner key is set.';
+/** How \`ldgr\` is typed where the ledger is served from: the view says it. */
+export const runOf = (S) => str(obj(S).run) || 'node ~/.ldgr/ldgr.mjs';
 /** A command a person copies into their own terminal, where \`ldgr\` alone is not a command. One click selects all of it. */
-export const typed = (command) => \`<code class="copy">\${E(command.replace(/^ldgr /, 'node .ledger/ldgr.mjs '))}</code>\`;
+export const typed = (S, command) => \`<code class="copy">\${E(command.replace(/^ldgr /, \`\${runOf(S)} \`))}</code>\`;
 export const notSigned = (x) => (x?.signed === false ? 'not signed' : '');
 /** Whether a decision recorded the spending limit. */
 const setsLimit = (d) => arr(d?.evidence).some((e) => e?.type === 'config' && /^(budget=|guard )/.test(str(e.ref)));
@@ -8611,12 +8621,13 @@ export const REPLACE = {
   assumption: (S, a) => \`ldgr assumption "what is true instead" --supersedes \${shq(a.id)}\`,
 };
 /** The command that answers what a task asks, for whoever knows to copy. Only while it waits: once answered its state says so. */
-export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? \`<div class="small">Answer: \${typed(\`ldgr answer \${t.id} "your answer" --who owner\`)}</div>\` : '');
+export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? \`<div class="small">Answer: \${typed(S, \`ldgr answer \${t.id} "your answer" --who owner\`)}</div>\` : '');
 /** The id of an entry, which opens its row and, once open, shuts it. \`back\` is where shutting leads. */
 export const rowId = (page, id, ui, back = '') => (str(id) ? \`<a href="\${E(id === ui?.open ? hrefTo(page, back) : hrefTo(page, id))}"><b>\${E(id)}</b></a>\` : '');
-/** On the row that is open: the command that replaces the entry. \`owners\` says that only the owner can run it. */
-export const replaceWith = (ui, id, command, owners = false) => (command && str(id) && id === ui?.open
-  ? \`<div class="small">Replace it: \${owners ? \`\${typed(command)} the owner runs this in their own terminal\` : cmd(command)}</div>\` : '');
+/** On the row that is open: the command that replaces the entry. \`owners\` says that only the owner can run it; their command is typed
+ *  out whole, as the view \`S\` says. */
+export const replaceWith = (ui, id, command, owners = false, S = null) => (command && str(id) && id === ui?.open
+  ? \`<div class="small">Replace it: \${owners ? \`\${typed(S, command)} the owner runs this in their own terminal\` : cmd(command)}</div>\` : '');
 
 // Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
 export const std = (S) => (on(S, 'standards') ? mod(S, 'standards') : {});
@@ -8823,7 +8834,7 @@ export default function decisions(S, ui) {
   const rows = list.map((d) => {
     const ev = evidenceList(d.evidence).join(', '), state = [standing(S, d), notSigned(d)].filter(Boolean).join(' · ');
     const theirs = d.signed === true || Boolean(d.rule || d.approved) || arr(d.approves).length > 0 || std(S).lock?.id === d.id;
-    const redo = d.superseded || d.proposed ? '' : replaceWith(ui, d.id, REPLACE.decision(S, d), theirs);
+    const redo = d.superseded || d.proposed ? '' : replaceWith(ui, d.id, REPLACE.decision(S, d), theirs, S);
     return \`<tr class="\${[d.superseded ? 'superseded' : '', d.id === ui.open ? 'on' : ''].filter(Boolean).join(' ')}"\${at(d.id, ui.open)}><td>\${rowId('decisions', d.id, ui)}\${state ? \`<div class="small">\${state}</div>\` : ''}</td><td class="wrap main">\${said(S, d)}\${redo}</td>\${ruled ? \`<td class="small">\${d.rule ? \`\${E(d.rule)}\${d.mode ? \` → <b>\${E(d.mode)}</b>\` : ''}\` : '—'}</td>\` : ''}<td class="small wrap" title="\${E(ev)}">\${E(short(ev, 70)) || '—'}</td><td class="small">\${E(d.who ?? '')}</td><td class="small nw" title="\${E(stamp(d.ts))}">\${E(ago(d.ts, ui.now))}</td></tr>\`;
   });
   // With standards off there is no page for what the project is built on, so the sources it kept show here.
@@ -9023,7 +9034,7 @@ const drawn = (r) => \`\${r.people ? \`<div class="small">Who goes through it: <
 function ours(S, ui) {
   const p = partOf(S, 'journey');
   if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', \` \${cmd(HINT.foundation)}\`, p);
-  return \`<div class="stack">\${p.row ? drawn(p.row) : ''}\${proposed(p, drawn)}\${earlier(p, ui, drawn)}</div>\`;
+  return \`<div class="stack">\${p.row ? drawn(p.row) : ''}\${proposed(S, p, drawn)}\${earlier(p, ui, drawn)}</div>\`;
 }
 
 /** Work tied to a journey in the contract is drawn from there; else the journey is the foundation's. */
@@ -9227,15 +9238,15 @@ export default function overview(S, ui) {
 `,
   "pages/pitch.js": `// Pitch and Domain: why the project exists, and what world it is in. What nobody has given yet is one small question, never a guess; what
 // an agent proposed says who and where from, and how the owner makes it theirs.
-import { E, arr, obj, str, card, cmd, fold, mod, on, plural, HINT } from '../lib.js';
+import { E, arr, obj, str, card, cmd, fold, mod, on, plural, runOf, HINT } from '../lib.js';
 
 /** One of the five as the project has it: from the foundation, and null with that module off. */
 export const partOf = (S, id) => (on(S, 'foundation') ? arr(mod(S, 'foundation').parts).find((p) => p?.id === id) ?? null : null);
-const YES = 'node .ledger/ldgr.mjs foundation yes';
+const yes = (S) => \`\${runOf(S)} foundation yes\`;
 
 const source = (r) => \`<div class="small">\${E(\`\${str(r.id)}, by \${str(r.who)}\`)}\${arr(r.seen).length ? \`, seen in \${E(arr(r.seen).join(', '))}\` : ''}</div>\`;
 /** What waits for the owner's yes, with what it would take the place of already on the page above it. */
-export const proposed = (p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', \`\${body(p.proposal)}\${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>\${E(YES)}</code></div>\`) : '');
+export const proposed = (S, p, body) => (p?.proposal ? card(p.row ? 'Proposed instead' : 'Proposed', \`\${body(p.proposal)}\${source(p.proposal)}<div class="small foot-note">The owner says yes in their own terminal: <code>\${E(yes(S))}</code></div>\`) : '');
 /** What the owner once signed and has since replaced. */
 export const earlier = (p, ui, body) => (arr(p?.earlier).length ? fold(ui, \`was.\${p.id}\`, 'Earlier', plural(p.earlier.length, 'version'), arr(p.earlier).toReversed().map((r) => \`\${body(r)}\${source(r)}\`).join(''), false) : '');
 const EMPTY = { later: 'Not needed yet.', open: 'Missing.' };
@@ -9247,7 +9258,7 @@ const statement = (r) => \`<div class="statement">\${E(r.text)}</div>\`;
 function one(S, ui, id, held, ask) {
   const p = partOf(S, id);
   if (!p?.row && !p?.proposal) return held || ask;
-  return \`<div class="stack">\${p.row ? card('', statement(p.row)) : held}\${proposed(p, statement)}\${earlier(p, ui, statement)}</div>\`;
+  return \`<div class="stack">\${p.row ? card('', statement(p.row)) : held}\${proposed(S, p, statement)}\${earlier(p, ui, statement)}</div>\`;
 }
 
 export function pitch(S, ui) {
@@ -9266,7 +9277,7 @@ function lock(S) {
   const unsigned = l && notSigned(arr(S.decisions).find((d) => d?.id === l.id));
   if (l) return card('Lock', \`<div>Locked by <b>\${E(l.who ?? 'the owner')}</b> on \${E(day(l.ts))}\${l.id ? \` · decision \${decisionLink(l.id)}\` : ''}\${unsigned ? \` · \${unsigned}\` : ''}</div><div class="small">A locked project holds its rules: the goals, the approach, the practices and the stack. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it. The work goes on.</div>\`);
   // The command line gives an agent no locking command once there is a key, so this is where the owner finds it.
-  const turn = at.name === 'ready to lock' ? \`<div class="small">The owner locks it, in their own terminal: \${typed('ldgr decision "why it is locked" --lock on --evidence file:notes.txt')}</div>\` : '';
+  const turn = at.name === 'ready to lock' ? \`<div class="small">The owner locks it, in their own terminal: \${typed(S, 'ldgr decision "why it is locked" --lock on --evidence file:notes.txt')}</div>\` : '';
   return at.name ? card('Lock', \`<div>Not locked. Stage: <b>\${E(at.name)}</b></div>\${at.why ? \`<div class="small">\${E(at.why)}</div>\` : ''}\${turn}\`) : '';
 }
 
@@ -9292,7 +9303,7 @@ export default function rules(S, ui) {
   const five = card('The rules of the ledger', arr(r.five).length ? \`<ol class="five">\${arr(r.five).map((x) => \`<li>\${E(x)}</li>\`).join('')}</ol>\` : \`<div class="empty">No released contract holds the rules yet. Open one with \${cmd(HINT.draft)} then release it with \${cmd(HINT.release)}</div>\`);
   const chips = (list) => list.map((x) => \`<span class="chip">\${E(x)}</span>\`).join('');
   const hard = card('Enforced', \`<h4>From day one · \${dayOne.length}</h4>\${dayOne.length ? chips(dayOne) : '<div class="small">none listed</div>'}<h4>By decision · \${enforced.length}</h4>\${enforced.length ? chips(enforced) : '<div class="small">none yet: a decision citing warnings turns a rule on</div>'}\`);
-  const rows = warnings.map((w) => \`<tr><td><b>\${E(w.rule)}</b></td><td class="num">\${num(w.count)}</td><td class="wrap">\${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">\${E(w.text ?? '')}\${w.fix ? \`<div class="small">Fix: \${E(w.fix)}</div>\` : ''}</td><td>\${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}\${w.ready && arr(w.cite).length && !locked(S) ? \`<div class="small">The owner turns it on, in their own terminal: \${typed(enforce(w))}</div>\` : ''}</td></tr>\`);
+  const rows = warnings.map((w) => \`<tr><td><b>\${E(w.rule)}</b></td><td class="num">\${num(w.count)}</td><td class="wrap">\${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">\${E(w.text ?? '')}\${w.fix ? \`<div class="small">Fix: \${E(w.fix)}</div>\` : ''}</td><td>\${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}\${w.ready && arr(w.cite).length && !locked(S) ? \`<div class="small">The owner turns it on, in their own terminal: \${typed(S, enforce(w))}</div>\` : ''}</td></tr>\`);
   const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>'));
   return controls(dayOne.length + enforced.length ? \`\${plural(dayOne.length + enforced.length, 'rule')} enforced\` : '') + \`<div class="stack"><div class="grid halves">\${five}\${hard}</div><div class="grid halves">\${ownerKey(S)}\${lock(S)}</div>\${on(S, 'standards') ? approach(S) : ''}\${warn}\${exceptions(S, ui)}</div>\`;
 }
@@ -9480,7 +9491,7 @@ function hints(S, parts) {
 function stack(S, parts, open) {
   const [pick, none, yes] = hints(S, parts), rows = parts.filter((p) => p.state !== 'none'), first = parts.find((p) => p.state === 'open');
   if (!parts.length) return card('The stack', empty(\`Nothing is recorded yet about what \${str(S.name) || 'this project'} is built on.\${pick ? ' Say what one area is built on:' : ''}\`, pick) + (none ? \`<div class="small foot-note">An area that needs no tool says so too: \${cmd(none)}</div>\` : ''));
-  const notes = [pick ? \`Choose for \${E(first.area)}: \${cmd(pick)}\` : '', none ? \`Or say it needs no tool: \${cmd(none)}\` : '', yes ? \`One yes from the owner covers every part that waits, typed in their own terminal: \${typed(yes)}\` : ''].filter(Boolean).map((x) => \`<div class="small foot-note">\${x}</div>\`).join('');
+  const notes = [pick ? \`Choose for \${E(first.area)}: \${cmd(pick)}\` : '', none ? \`Or say it needs no tool: \${cmd(none)}\` : '', yes ? \`One yes from the owner covers every part that waits, typed in their own terminal: \${typed(S, yes)}\` : ''].filter(Boolean).map((x) => \`<div class="small foot-note">\${x}</div>\`).join('');
   return card('The stack', (rows.length ? labelled(['Part', 'Built on', 'For', 'Researched', 'Practices', 'Approved'], rows.map((p) => stackRow(S, p, open))) : '<div class="faint">No area needs a tool.</div>') + notes);
 }
 
@@ -12798,7 +12809,7 @@ function cardsTest(root, card, file) {
   const tested = nameOf(file).replace(/^test[_-]|[._-](test|spec|check)(?=\.[^.]+$)/, "");
   return tested !== nameOf(file) && card.some((name) => nameOf(fromRoot(root, name)) === tested);
 }
-var ELSEWHERE = /^(\.\.(\/|$)|\.ledger\/|\.claude\/worktrees\/)/;
+var ELSEWHERE = /^(\.\.(\/|$)|\.(ledger|ldgr)\/|\.claude\/worktrees\/)/;
 function sawChange(m, path, root) {
   if (!path || !m.card || m.card.some((name) => /[*?]|\{.*\}/.test(name))) return;
   const file = fromRoot(root, path);
@@ -14595,6 +14606,11 @@ function projectAt(root) {
   const r = whole(root);
   return projectIn(r, join5(r, ".ledger"));
 }
+var folderOf = (p) => `${relative2(p.root, p.dir) || "."}/`;
+function programOf(p) {
+  const folder2 = folderOf(p);
+  return { folder: folder2, copy: existsSync4(join5(p.dir, "ldgr.mjs")) ? `${folder2}ldgr.mjs` : null };
+}
 var NEW = ".ldgr";
 var there = (path) => {
   try {
@@ -14607,6 +14623,7 @@ var there = (path) => {
 var has = (dir, ...files) => files.some((f) => existsSync4(join5(dir, f)));
 var holdsLedger = (dir) => has(dir, "ledger.jsonl", "ledger.jsonl.head");
 var isLedgerFolder = (dir) => has(dir, "ledger.jsonl.head");
+var isWholeLedgerFolder = (dir) => isLedgerFolder(dir) && has(dir, "config.yaml");
 function whereWeAre() {
   const now2 = process.cwd(), typed4 = process.env.PWD ?? "";
   return isAbsolute3(typed4) && typed4.split(sep2).includes(NEW) && realOf(typed4) === realOf(now2) ? typed4 : now2;
@@ -14620,7 +14637,8 @@ function aboveLdgr(path) {
   return null;
 }
 var installs = () => [homeOf(), homeOf({})].map((at) => realOf(resolve5(at)));
-var ownsLdgr = (root) => there(join5(root, NEW)) && (holdsLedger(join5(root, NEW)) || has(join5(root, NEW), "config.yaml") || !installs().includes(realOf(join5(root, NEW))));
+var isInstall = (dir) => installs().includes(realOf(dir));
+var ownsLdgr = (root) => there(join5(root, NEW)) && (holdsLedger(join5(root, NEW)) || has(join5(root, NEW), "config.yaml") || !isInstall(join5(root, NEW)));
 var noLedger = (dir) => new Refused(`${dir}${sep2} holds no ledger`, "name the folder that holds it, such as --project .ldgr/v0, or put it back from version control");
 function projectOf(above, dir) {
   const others = [dir, ...realOf(dir) === realOf(join5(above, NEW)) ? [above] : []].filter((at) => holdsLedger(join5(at, ".ledger")));
@@ -14638,8 +14656,10 @@ function projectHere(path) {
 function openProject(root) {
   const p = projectHere(root);
   if (!p && aboveLdgr(root)) throw noLedger(whole(root));
-  if (!p) throw new Refused(`no .ledger/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
+  if (!p) throw new Refused(`no .ldgr/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
   if (!existsSync4(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
+  const { copy } = programOf(p);
+  runsBy(copy && `node ${shellQuote(copy)}`);
   return p;
 }
 function nearestProject(from = whereWeAre()) {
@@ -14655,7 +14675,7 @@ function findProject(from = whereWeAre()) {
   return nearestProject(from) ?? throwNone(from);
 }
 var throwNone = (from) => {
-  throw new Refused(`no .ledger/ here or above ${resolve5(from)}`, "run ldgr init, or name the project with --project <dir>");
+  throw new Refused(`no .ldgr/ here or above ${resolve5(from)}`, "run ldgr init, or name the project with --project <dir>");
 };
 function readConfig(project) {
   const c = parseYaml(project.config);
@@ -14746,8 +14766,8 @@ function verify2(project, releases = null) {
 var draftProblems = (on, dir) => modules_default.filter((m) => on.includes(m.id)).flatMap((m) => m.problems?.(dir) ?? []);
 var counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? "s" : ""} in its files
   ${wrong.join("\n").replaceAll("\n", "\n  ")}`;
-function checkDraft(v, files, on) {
-  const refuse3 = (why2, fix = `fix .ledger/contract/${v.name}/ and release again`) => {
+function checkDraft(v, files, on, folder2) {
+  const refuse3 = (why2, fix = `fix ${folder2}contract/${v.name}/ and release again`) => {
     throw new Refused(`not releasing ${v.name}: ${why2}`, fix);
   };
   const wrong = draftProblems(on, v.dir);
@@ -14787,7 +14807,7 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
     files = v.release.files ?? {};
   } else {
     const names = filesOf2(v.dir);
-    checkDraft(v, names, config.modules);
+    checkDraft(v, names, config.modules, folderOf(project));
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join5(v.dir, f))]));
     writeFileSync(join5(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).
 ${browser_default.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`, { flag: "wx" });
@@ -14866,19 +14886,19 @@ function split(buf) {
   const tail = lines.pop();
   return { lines, torn: tail !== "" };
 }
-var RESTORE = "restore .ledger/ from version control (a person runs that, in their own terminal)";
+var restore = (folder2) => `restore ${folder2} from version control (a person runs that, in their own terminal)`;
 function halfLine(buf, pin) {
   const size3 = Number(pin?.split(" ")[2]), good = Number.isInteger(size3) && size3 < buf.length ? buf.subarray(0, size3) : null;
   return good && !buf.subarray(size3).includes(10) && judgePin(good, pin).ok ? buf.subarray(size3).toString("utf8") : null;
 }
-function judgePin(buf, pin, intent = null) {
-  const { lines, torn } = split(buf);
+function judgePin(buf, pin, intent = null, folder2 = ".ldgr/") {
+  const { lines, torn } = split(buf), RESTORE = restore(folder2);
   if (torn) {
     const half = halfLine(buf, pin);
     return { ok: false, torn: true, half, why: "the last line is cut off (a write did not finish, or the file was truncated)", fix: half ? "take the half line off, and keep every whole one: ldgr pin-head" : RESTORE };
   }
   if (pin === null) {
-    return { ok: false, why: "the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)", fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
+    return { ok: false, why: `the head pin ${folder2}ledger.jsonl.head is missing (every ledger has one from the start)`, fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
   }
   const n = lines.length;
   const want = pinText(n, n ? hashOf(lines[n - 1]) : null, buf.length);
@@ -14890,7 +14910,7 @@ function judgePin(buf, pin, intent = null) {
   return {
     ok: false,
     why: `head pin mismatch: the pin says "${pin.slice(0, 80)}" but the file is "${want}" (a line was removed, added or edited outside ldgr)`,
-    fix: `${RESTORE}; only if the file is right, delete .ledger/ledger.jsonl.head by hand and run ldgr pin-head --adopt`
+    fix: `${RESTORE}; only if the file is right, delete ${folder2}ledger.jsonl.head by hand and run ldgr pin-head --adopt`
   };
 }
 function snapshot(p) {
@@ -14898,7 +14918,7 @@ function snapshot(p) {
     const pin = readPin(p);
     const intent = readIntent(p);
     const buf = readLedger(p);
-    const s = judgePin(buf, pin, intent);
+    const s = judgePin(buf, pin, intent, folderOf(p));
     if (s.ok) return { buf, ...s };
     const holder = lockPid(p.lock);
     const writing = holder !== null && holder !== process.pid && alive2(holder);
@@ -15066,9 +15086,9 @@ function unsignedContract(project, st) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v || !Object.keys(st.releases).length) return null;
   const record5 = st.releases[v.name];
-  if (!record5) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove .ledger/contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
+  if (!record5) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove ${folderOf(project)}contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
   const [changed2] = differences(v, record5.files);
-  return changed2 ? { why: `the contract in use was not released by the owner: ${changed2}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
+  return changed2 ? { why: `the contract in use was not released by the owner: ${changed2}`, fix: `restore ${folderOf(project)}contract/${v.name}/ from version control` } : null;
 }
 function checkProof(project, l) {
   const lost = l.imported ? void 0 : missingProof(project.root, l.evidence);
@@ -15218,14 +15238,14 @@ function pinHead(project, { adopt = false } = {}) {
     const config = readConfig(project);
     const buf = readLedger(project);
     const pin = readPin(project);
-    const s = judgePin(buf, pin, readIntent(project));
+    const s = judgePin(buf, pin, readIntent(project), folderOf(project));
     if (s.torn && !s.half) throw new Refused(`not pinning: ${s.why}`, s.fix);
     let st;
     try {
       st = replay(buf.subarray(0, buf.length - Buffer.byteLength(s.half ?? "")).toString("utf8"), { modules: modules_default, enabled: config.modules, config, contract: contract(project) });
     } catch (e) {
       if (!(e instanceof Violation)) throw e;
-      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
+      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, restore(folderOf(project)));
     }
     if (s.half) return mend(project, s.half, buf.length, pin);
     const want = pinText(st.n, st.last, buf.length);
@@ -15243,7 +15263,7 @@ function pinHead(project, { adopt = false } = {}) {
     }
     if (!adopt) throw new Refused(s.why, s.fix);
     const head = committed(project);
-    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused("not pinning: the committed ledger is not the start of this file, so history was rewritten", RESTORE);
+    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused("not pinning: the committed ledger is not the start of this file, so history was rewritten", restore(folderOf(project)));
     write3();
     return `pinned ${st.n} lines; ${head ? "they continue the copy committed in git" : "git could not confirm this history (there is no committed copy to compare)"}`;
   });
@@ -15457,6 +15477,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
   const marked = (rows) => st.owner ? rows.map((r) => ({ ...r, signed: r.signed ?? null })) : rows;
   return {
     name: config.name,
+    run: RUN,
     built: now2,
     contract: contract2?.version ?? null,
     last: newest[0]?.l.ts ?? null,
@@ -15644,7 +15665,13 @@ var WORKING = `- A choice that touches a goal, the stack or another package's fi
 - Checking? In a new file here, run cases the author did not use. Fail a proof that does not answer the question.
 - Paid work: record what it cost, or say you do not know.`;
 var AGENTS = "AGENTS.md";
-var POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;
+var INSTALL = "git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install";
+var written = ({ copy, folder: folder2 } = { copy: null, folder: ".ldgr/" }) => ({ folder: folder2, ...copy ? { run: `\`node ${copy}\``, missing: "" } : { run: '`node ~/.ldgr/ldgr.mjs` (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`)', missing: ` Not installed? A person runs, in a terminal: \`${INSTALL}\`` } });
+var pointer = (program) => {
+  const { run, missing: missing3 } = written(program);
+  return `This project keeps its work in a ledger. Where you read \`ldgr\`, run ${run} from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).${missing3}`;
+};
+var POINTER = pointer();
 var agentsText = () => `# Working in this project
 
 ${POINTER}
@@ -15659,9 +15686,10 @@ ${WORKING}
 ## What to write
 ${WRITING}
 
-Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
+Never edit \`.ldgr/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
 `;
-function skillText(ids) {
+function skillText(ids, program) {
+  const { run, folder: folder2, missing: missing3 } = written(program);
   const on = modules_default.filter((m) => ids.includes(m.id));
   const added2 = on.flatMap((m) => Object.entries(m.verbs ?? {}).filter(([, v]) => !v.unsaid).map(([name]) => name));
   const flow = few((v) => added2.includes(v) || !modules_default.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== "Setup");
@@ -15669,11 +15697,11 @@ function skillText(ids) {
   const rest = added2.filter((v) => !shownVerbs.has(v));
   return `---
 name: ldgr
-description: Record and read this project's work in its ledger (.ledger/). Use at the start of a session, and whenever work is planned, started, finished or judged.
+description: Record and read this project's work in its ledger (${folder2}). Use at the start of a session, and whenever work is planned, started, finished or judged.
 ---
 # Ledger
 
-Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledger only with it. Never edit \`.ledger/ledger.jsonl\` or a released contract version.
+Where you read \`ldgr\`, run ${run} from the project folder. Write the ledger only with it. Never edit \`${folder2}ledger.jsonl\` or a released contract version.${missing3}
 
 ## Learn, Do, Grade, Repeat
 \`\`\`
@@ -15749,9 +15777,13 @@ function withHook(text2, event, entry3) {
   const list3 = hooks.entries.get(event);
   return list3 ? insert(text2, list3, "", entry3) : insert(text2, hooks, `${JSON.stringify(event)}: `, [entry3]);
 }
-var reportHook = (h) => `node "$CLAUDE_PROJECT_DIR/.ledger/ldgr.mjs" ${h.run} --project "$CLAUDE_PROJECT_DIR" || true`;
-var wanted = (ids) => [
-  ...modules_default.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.("claude-code") ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h) })),
+var reportHook = (h, copy) => {
+  const report = (file) => `node ${file} ${h.run} --project "$CLAUDE_PROJECT_DIR" || true`;
+  if (copy) return report(`"$CLAUDE_PROJECT_DIR/${copy}"`);
+  return `L="\${LDGR_HOME:-$HOME/.ldgr}/ldgr.mjs"; [ -f "$L" ] || { echo "LDGR is not installed. Once, in your own terminal: ${INSTALL}" >&2; exit 1; }; ${report('"$L"')}`;
+};
+var wanted = (ids, program) => [
+  ...modules_default.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.("claude-code") ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h, program?.copy) })),
   { event: "PreToolUse", matcher: GUARD_MATCHER, command: GUARD_COMMAND }
 ];
 function mustBeWritable(root, rel) {
@@ -15768,7 +15800,7 @@ function mustBeWritable(root, rel) {
   let dir = dirname5(file);
   while (!existsSync6(dir) && dir !== dirname5(dir)) dir = dirname5(dir);
   try {
-    if (found2?.isDirectory() && rel !== ".ledger") refuse3("is a folder, not a file");
+    if (found2?.isDirectory() && rel !== ".ldgr") refuse3("is a folder, not a file");
     if (found2 && !found2.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
     if (!statSync4(dir).isDirectory()) refuse3("cannot be made: a file is in the way of its folder");
     accessSync(dir, constants.W_OK | constants.X_OK);
@@ -15777,7 +15809,7 @@ function mustBeWritable(root, rel) {
     refuse3(`cannot be written (${e.code})`);
   }
 }
-function planClaude(root, ids, recorded = {}) {
+function planClaude(root, ids, recorded = {}, program) {
   for (const rel of [GUARD, SKILL, SETTINGS]) mustBeWritable(root, rel);
   const old = readText(join7(root, SETTINGS));
   const refuse3 = (why2) => {
@@ -15793,7 +15825,7 @@ function planClaude(root, ids, recorded = {}) {
   }
   if (!isObject(settings) || settings.hooks !== void 0 && !isObject(settings.hooks)) refuse3("does not hold settings as an object");
   const missing3 = [];
-  for (const h of wanted(ids)) {
+  for (const h of wanted(ids, program)) {
     const list3 = settings.hooks?.[h.event];
     if (list3 !== void 0 && !Array.isArray(list3)) refuse3(`has a ${h.event} that is not a list`);
     if (!(list3 ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => x?.command === h.command))) missing3.push(h);
@@ -15808,7 +15840,7 @@ function planClaude(root, ids, recorded = {}) {
     if (JSON.stringify(JSON.parse(merged2)) !== JSON.stringify(expected)) refuse3("cannot be changed in one place without altering something else; add the hooks by hand");
   }
   const added2 = missing3.length === 1 && missing3[0].command === GUARD_COMMAND ? "one guard hook" : `${missing3.length} hooks`;
-  const files = [["guard", GUARD, TEMPLATE.read("claude/guard.mjs")], ["skill", SKILL, skillText(ids)]].map(([key, path, text2]) => {
+  const files = [["guard", GUARD, TEMPLATE.read("claude/guard.mjs")], ["skill", SKILL, skillText(ids, program)]].map(([key, path, text2]) => {
     const current = readText(join7(root, path));
     const write3 = current === null || current !== text2 && (sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current))));
     return { key, path, text: text2, current, write: write3 };
@@ -15835,7 +15867,7 @@ function writeClaude(root, plan) {
 }
 function claudeOn(project) {
   return reconfigure(project, ({ config, commit: commit3 }) => {
-    const plan = planClaude(project.root, config.modules, config.claude ?? {});
+    const plan = planClaude(project.root, config.modules, config.claude ?? {}, programOf(project));
     const out = writeClaude(project.root, plan);
     ignoreKept(project);
     commit3({ claude: plan.record });
@@ -15946,10 +15978,10 @@ function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in .ledger/contract/${name}/`, ...draftProblems(config.modules, join8(project.dir, "contract", name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
+    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, ...draftProblems(config.modules, join8(project.dir, "contract", name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
-var ATTRIBUTES = "* -text\nldgr.mjs linguist-generated\n";
+var ATTRIBUTES = "* -text\n";
 function theTool() {
   const text2 = toolText();
   if (text2 === null) throw new Refused("the one-file tool has not been built yet", "npm run bundle");
@@ -15965,25 +15997,37 @@ var older = (a, b) => {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
   return false;
 };
+function toldToo(project, program) {
+  const line = pointer(program), told2 = readText(join8(project.root, AGENTS));
+  return [...told2 === null || told2.includes(line) ? [] : [`Add this line to your ${AGENTS}, so agents start right:
+  ${line}`], ...offered2(readConfig(project))];
+}
+function upgradeBare(project) {
+  const installed = join8(homeOf(), "ldgr.mjs"), more = toldToo(project, programOf(project));
+  const newer = exists(installed) && realOf(TOOL) === realOf(installed) ? [] : [`To put this ${VERSION} in its place, in your own terminal: node ${shellQuote(TOOL)} install`];
+  return withLock(project.lock, () => {
+    ignoreKept(project);
+    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...newer, ...more];
+  });
+}
 function upgrade(project) {
   const file = join8(project.dir, "ldgr.mjs");
+  if (!exists(file) && basename3(project.dir) !== ".ledger") return upgradeBare(project);
   if (resolve6(TOOL) === resolve6(file)) throw new Refused("this is the project's own copy of the tool", `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
-  const text2 = theTool();
-  const told2 = readText(join8(project.root, AGENTS)), agents = told2 === null || told2.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:
-  ${POINTER}`];
-  const parts3 = offered2(readConfig(project));
+  const text2 = theTool(), copy = relative3(project.root, file), more = toldToo(project, { folder: folderOf(project), copy });
   return withLock(project.lock, () => {
     const now2 = readText(file);
     ignoreKept(project);
-    if (now2 === text2) return [`already ${VERSION}`, ...agents, ...parts3];
+    if (now2 === text2) return [`already ${VERSION}`, ...more];
     const have = now2 === null ? null : versionIn(now2);
-    if (now2 !== null && !have) throw new Refused(".ledger/ldgr.mjs is not a copy of this tool; nothing was changed", "move it away first");
+    if (now2 !== null && !have) throw new Refused(`${copy} is not a copy of this tool; nothing was changed`, "move it away first");
     if (have && older(versionIn(text2), have)) throw new Refused(`the project has ${have.join(".")}, which is newer than this ${VERSION}; nothing was changed`, "upgrade with the newer tool");
     const { chain } = load(project);
     if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, pinFix(project, chain));
     writeAtomic(file, text2);
-    if (!existsSync7(join8(project.dir, ".gitattributes"))) writeFileSync2(join8(project.dir, ".gitattributes"), ATTRIBUTES);
-    return [`${have ? `${have.join(".")} -> ` : ""}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts3];
+    if (!existsSync7(join8(project.dir, ".gitattributes"))) writeFileSync2(join8(project.dir, ".gitattributes"), `${ATTRIBUTES}ldgr.mjs linguist-generated
+`);
+    return [`${have ? `${have.join(".")} -> ` : ""}${VERSION}: ${copy} is in place; the ledger was not touched`, ...more];
   });
 }
 var isLink = (p) => {
@@ -16085,7 +16129,6 @@ ${browser_default.stringify(config)}`);
     writeFileSync2(join8(tmp, ".gitignore"), ["ledger.jsonl.lock*", "ledger.jsonl.next", "*.tmp-*", ...ignoredKept()].map((l) => `${l}
 `).join(""));
     writeFileSync2(join8(tmp, ".gitattributes"), ATTRIBUTES);
-    writeFileSync2(join8(tmp, "ldgr.mjs"), theTool());
     copyTemplate("contract-v1.0/rules/ledger.yaml", join8(tmp, "contract", "v1.0", "rules", "ledger.yaml"));
     release(at, "v1.0", { by });
     for (const id of config.modules) {
@@ -16097,7 +16140,6 @@ ${browser_default.stringify(config)}`);
       if (!r.ok) throw new Refused(r.why, r.fix);
     }
     const drafts = seeds.map((s) => draftFor(at, s, {})).filter(Boolean);
-    rmSync2(project.dir, { recursive: true, force: true });
     renameSync2(tmp, project.dir);
     return drafts.at(-1) ?? null;
   } finally {
@@ -16105,7 +16147,6 @@ ${browser_default.stringify(config)}`);
   }
 }
 var filesToCreate = (seeds) => [
-  "ldgr.mjs (the tool, in one file)",
   "config.yaml",
   "ledger.jsonl",
   "ledger.jsonl.head",
@@ -16113,25 +16154,38 @@ var filesToCreate = (seeds) => [
   ".gitattributes",
   "contract/v1.0/ (rules, released)",
   ...seeds.length ? ["contract/v1.1/ (placeholders to fill in, not released)"] : []
-].map((f) => `.ledger/${f}`);
-var present = (path) => {
-  try {
-    lstatSync2(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
+].map((f) => `.ldgr/${f}`);
+var ledgerBelow = (dir) => isFolder(dir) === true ? readdirSync7(dir).find((name) => !name.startsWith(".") && isWholeLedgerFolder(join8(dir, name))) : void 0;
 function toBegin(root) {
-  const project = projectAt(root), above = aboveLdgr(project.root);
-  if (above || isLedgerFolder(project.root) || project.root.split(sep3).includes(".ledger")) throw new Refused(`${project.root} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
-  if (ownsLdgr(project.root)) throw new Refused(`${project.root} holds a project already, in .ldgr/`, "change modules with ldgr module on|off <id>");
+  const old = projectAt(root), top = old.root, another = "make it in another folder: ldgr init --project <dir>";
+  if (aboveLdgr(top) || isLedgerFolder(top) || top.split(sep3).includes(".ledger")) throw new Refused(`${top} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
+  const below = ledgerBelow(top);
+  if (below) throw new Refused(`${join8(top, below)} holds a ledger, so no project is made beside it`, another);
+  if (ownsLdgr(top)) throw new Refused(`${top} holds a project already, in .ldgr/`, "change modules with ldgr module on|off <id>");
+  const project = projectIn(top, join8(top, ".ldgr"));
+  if (isInstall(project.dir)) throw new Refused(`${project.dir} is where the program is installed, so no project is made in ${top}`, another);
+  if (exists(old.dir)) throw new Refused(`${old.dir} already exists; nothing was changed`, exists(old.config) ? "change modules with ldgr module on|off <id>" : "move it away first, then run ldgr init again");
   return project;
+}
+function sayNext(root, ids, draftName) {
+  const at = relative3(process.cwd(), root), verbs = ids.map(moduleById).map((m) => m.verbs ?? {});
+  const next = [
+    ...draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ldgr/contract/${draftName}/`] : [],
+    ...verbs.some((v) => v.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : [],
+    `${RUN} task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"`,
+    verbs.some((v) => v.go) ? `${RUN} go` : `${RUN} ready`,
+    `${RUN} serve`
+  ].slice(0, 3);
+  if (!exists(join8(homeOf(), "ldgr.mjs"))) console.log(`
+LDGR is not installed yet. Before the commands below, once, in your own terminal: node ${shellQuote(TOOL)} install`);
+  console.log("\nNext:");
+  if (at) console.log(`  cd ${shellQuote(root)}`);
+  for (const n of next) console.log(`  ${n}`);
+  console.log(`
+Now, before any agent starts, set your owner key yourself, in your own terminal: cd ${shellQuote(root)} && ${RUN} key`);
 }
 async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, dryRun = false, tty = false, ask: ask3 = null }) {
   const project = toBegin(dir ?? whereWeAre());
-  const onlyTool = present(project.dir) && lstatSync2(project.dir).isDirectory() && readdirSync7(project.dir).join() === "ldgr.mjs" && versionIn(readText(join8(project.dir, "ldgr.mjs")) ?? "");
-  if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, "change modules with ldgr module on|off <id>");
   if (existsSync7(project.root) && !statSync5(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
   if (!yes2 && !answersFile && !tty) throw new Unanswered("init needs answers and this is not a terminal", "pass --yes (with flags such as --runs agents) or --answers <file.yaml>");
   let given = {};
@@ -16148,8 +16202,8 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   const seeds = ids.map((id) => moduleById(id).seeds).filter(Boolean);
   const agents = answers2.runs.includes("agents");
   const agentsFile = join8(project.root, AGENTS);
-  const hasAgents = present(agentsFile);
-  mustBeWritable(project.root, ".ledger");
+  const hasAgents = exists(agentsFile);
+  mustBeWritable(project.root, ".ldgr");
   if (agents && !hasAgents) mustBeWritable(project.root, AGENTS);
   const claude = answers2.claude === "yes" ? planClaude(project.root, ids) : null;
   const config = {
@@ -16172,8 +16226,6 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   if (given.claude !== void 0 && !ctx.hasClaude) console.log("No .claude/ folder here, so the skill and guard were skipped.");
   if (given.budget !== void 0 && !answers2.runs.includes("paid-models")) console.log("The spending limit was not used: it applies when what runs includes paid-models.");
   if (dryRun) return { answers: answers2, modules: ids, written: false };
-  const at = relative3(process.cwd(), project.root);
-  theTool();
   mkdirSync2(project.root, { recursive: true });
   const draftName = createLedger(project, config, seeds, "ldgr init");
   try {
@@ -16184,18 +16236,7 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   } catch (e) {
     throw new Refused(`the ledger is set up, but not every other file was written: ${e.message}`, `repair that, then run ${RUN} claude on`);
   }
-  const next = [
-    ...draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ledger/contract/${draftName}/`] : [],
-    ...ids.map(moduleById).some((m) => m.verbs?.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : [],
-    `${RUN} task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"`,
-    ...ids.map(moduleById).some((m) => m.verbs?.go) ? [`${RUN} go`] : [`${RUN} ready`],
-    `${RUN} serve`
-  ].slice(0, 3);
-  console.log("\nNext:");
-  if (at) console.log(`  cd ${shellQuote(project.root)}`);
-  for (const n of next) console.log(`  ${n}`);
-  console.log(`
-Now, before any agent starts, set your owner key yourself, in your own terminal: cd ${shellQuote(project.root)} && ${RUN} key`);
+  sayNext(project.root, ids, draftName);
   return { answers: answers2, modules: ids, written: true };
 }
 function setModule(project, state, id, { budget, who = "agent" } = {}) {
@@ -16221,12 +16262,12 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
     });
     const out = [`${id} is ${state} (recorded as ${r.lines[0].decision})`];
     const name = on ? draftFor(project, m.seeds, st.releases) : null;
-    if (name) out.push(`fill in .ledger/contract/${name}/, then the owner, in their own terminal: ${RUN} release ${name} --by owner`);
+    if (name) out.push(`fill in ${folderOf(project)}contract/${name}/, then the owner, in their own terminal: ${RUN} release ${name} --by owner`);
     const skill = join8(project.root, SKILL);
     const current = readText(skill);
     if (config.claude?.skill && current !== null) {
       if (sha(current) === config.claude.skill) {
-        const text2 = skillText(ids);
+        const text2 = skillText(ids, programOf(project));
         writeAtomic(skill, text2);
         commit3({ claude: { ...config.claude, skill: sha(text2) } });
         out.push(`updated ${SKILL}`);
@@ -16235,7 +16276,7 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
     if (on && (m.files || m.agentHooks)) ignoreKept(project);
     if (on && m.agentHooks && config.claude) {
       const record5 = readConfig(project).claude;
-      const plan = planClaude(project.root, ids, record5);
+      const plan = planClaude(project.root, ids, record5, programOf(project));
       out.push(...writeClaude(project.root, plan));
       commit3({ claude: plan.record });
     }
@@ -16448,7 +16489,7 @@ var READERS = [
   "module [on|off <id>]",
   "claude on    add the Claude Code skill and guard",
   "install [--project <dir>]    put this version of the tool in your home, for every project",
-  "upgrade [--project <dir>]    put this version of the tool in the project",
+  "upgrade [--project <dir>]    bring an older project's own copy of the tool up to date",
   "ready    next tasks, in order",
   "brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave",
   "check    the ledger replays and the released contract is intact",
@@ -16617,12 +16658,12 @@ var ownersOwn = (words4) => `the owner runs in their own terminal: ${RUN} ${word
 async function setKey(project, flag) {
   const { st } = replayed(project);
   if (st.owner) {
-    const { key, since: since2, who } = st.owner, at = String(since2);
+    const { key, since: since2, who } = st.owner, at = String(since2), folder2 = folderOf(project);
     return refusal(
       `this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who} (line ${key.id}, key ${fingerprintOf(key)})`,
       `yours? nothing to do. To change your passphrase: ${RUN} key --change
-  If that was not you, put .ledger/ back from before that line, then set yours (from version control or a backup: there is no reset).
-  Find the line: grep -n '"kind":"key"' .ledger/ledger.jsonl    When it came in: git log -p .ledger/ledger.jsonl`
+  If that was not you, put ${folder2} back from before that line, then set yours (from version control or a backup: there is no reset).
+  Find the line: grep -n '"kind":"key"' ${folder2}ledger.jsonl    When it came in: git log -p ${folder2}ledger.jsonl`
     );
   }
   const ask3 = secretAsker();

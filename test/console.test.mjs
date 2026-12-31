@@ -324,7 +324,7 @@ test('what it is built on: each part with its pick, goals, research, practices a
   // The commands it offers: a pick and no tool for the open area, one yes for what waits. None of them under a lock.
   assert.ok(plain(html).includes('ldgr decision "why this one" --pick "its name" --area sms --evidence url:https://example.org/page'));
   assert.ok(plain(html).includes('ldgr decision "why no tool is needed" --pick none --area sms --evidence file:notes.txt'));
-  assert.ok(plain(html).includes('node .ledger/ldgr.mjs decision "the owner\'s words" --approves payments --evidence file:notes.txt'));      // the owner copies this one
+  assert.ok(plain(html).includes('node ~/.ldgr/ldgr.mjs decision "the owner\'s words" --approves payments --evidence file:notes.txt'));      // the owner copies this one
   S.modules.standards.stage = { name: 'locked', why: 'the owner locked it' };
   assert.doesNotMatch(page(S, 'built'), /--pick|--approves/);
   const chosen = all();
@@ -581,7 +581,7 @@ test('no part, eight parts and long names all render', () => {
   }
   // One yes line names every part that waits, and an area is typed as a shell would take it.
   std.parts = eight.map((p) => ({ ...p, area: p.area.replace('a-very', 'a very'), approved: null }));
-  const yes = /node \.ledger\/ldgr\.mjs decision "the owner's words" --approves (\S+|'[^']*') --evidence/.exec(plain(page(S, 'built')));
+  const yes = /node ~\/\.ldgr\/ldgr\.mjs decision "the owner's words" --approves (\S+|'[^']*') --evidence/.exec(plain(page(S, 'built')));
   assert.ok(yes && yes[1].startsWith('\'') && yes[1].split(',').length === std.parts.filter((p) => p.state === 'chosen').length, yes?.[1]);
 });
 

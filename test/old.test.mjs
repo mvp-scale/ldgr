@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { KIT, run, tmp } from './helpers.mjs';
+import { KIT, TYPED, run, tmp } from './helpers.mjs';
 
 const OLD = join(KIT, 'test', 'fixtures', 'old');
 
@@ -34,5 +34,5 @@ test('a ledger written before the rules changed still checks, and reads as it di
   assert.equal(checked.code, 0, checked.out);
   const seen = run(['view', '--project', dir], { env: stoodAt(saved.built) });
   assert.equal(seen.code, 0, seen.out);
-  assert.deepEqual(JSON.parse(seen.stdout), renamed(saved));
+  assert.deepEqual(JSON.parse(seen.stdout), { ...renamed(saved), run: TYPED });      // the view since says how the program is typed
 });

@@ -42,7 +42,7 @@ const partsOf = (l) => (Array.isArray(l.message?.content) ? l.message.content : 
 export function typedIn(lines) {
   const calls = new Map();
   for (const p of lines.flatMap(partsOf)) {
-    const m = p.type === 'tool_use' && /(?:^|&& |; )node \.ledger\/ldgr\.mjs ([\s\S]*)$/.exec(p.input?.command ?? '');
+    const m = p.type === 'tool_use' && /(?:^|&& |; )node (?:"[^"]*ldgr\.mjs"|'[^']*ldgr\.mjs'|\S*ldgr\.mjs) ([\s\S]*)$/.exec(p.input?.command ?? '');
     if (m && !calls.has(p.id)) calls.set(p.id, { verb: m[1].split(/\s/)[0], task: /^\S+\s+([A-Z]+\d+)\b/.exec(m[1])?.[1] ?? null, command: `ldgr ${m[1].trim()}`, refused: false });
     if (p.type !== 'tool_result' || !calls.has(p.tool_use_id)) continue;
     const text = typeof p.content === 'string' ? p.content : (p.content ?? []).map((x) => x.text ?? '').join('\n'), why = /^(?:refused|usage): (.*)$/m.exec(text)?.[1];

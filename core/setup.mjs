@@ -4,11 +4,11 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renam
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, readText, sha, skillText, writeClaude } from './agents.mjs';
+import { AGENTS, POINTER, RUN, SETTINGS, SKILL, agentsText, mustBeWritable, planClaude, pointer, readText, sha, skillText, writeClaude } from './agents.mjs';
 import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
-import { homeToWrite, realOf } from './home.mjs';
-import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, ignoreKept, ignoredKept, isLedgerFolder, isObject, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, projectAt, projectIn, readConfig, reconfigure, release,
+import { homeOf, homeToWrite, realOf } from './home.mjs';
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, folderOf, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, release,
   shellQuote, versions, whereWeAre, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
@@ -123,14 +123,14 @@ export function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in .ledger/contract/${name}/`, ...draftProblems(config.modules, join(project.dir, 'contract', name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
+    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, ...draftProblems(config.modules, join(project.dir, 'contract', name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
 
 // ---------- the tool, in one file ----------
 
 /** Git must not touch line endings here: the head pin counts bytes, and released files are fingerprinted. */
-const ATTRIBUTES = '* -text\nldgr.mjs linguist-generated\n';
+const ATTRIBUTES = '* -text\n';
 
 function theTool() {
   const text = toolText();
@@ -146,26 +146,41 @@ const MINE = VERSION.split('.').map(Number);
 const versionIn = (text) => /^\/\/ ldgr (\d+)\.(\d+)\.(\d+)$/m.exec(text.slice(0, 300))?.slice(1).map(Number) ?? null;
 const older = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 
-/** `ldgr upgrade`: puts this tool in the project in place of the one there, once it has shown it can read that project's ledger. */
+/** What `upgrade` has to say beside the program. AGENTS.md is the project's own, so it is never rewritten: only the line that sends
+ *  agents to the right start is offered. */
+function toldToo(project, program) {
+  const line = pointer(program), told = readText(join(project.root, AGENTS));
+  return [...(told === null || told.includes(line) ? [] : [`Add this line to your ${AGENTS}, so agents start right:\n  ${line}`]), ...offered(readConfig(project))];
+}
+
+/** A project that holds no program gets none: the one installed program runs it, and `install` is what brings that up to date. */
+function upgradeBare(project) {
+  const installed = join(homeOf(), 'ldgr.mjs'), more = toldToo(project, programOf(project));
+  const newer = exists(installed) && realOf(TOOL) === realOf(installed) ? [] : [`To put this ${VERSION} in its place, in your own terminal: node ${shellQuote(TOOL)} install`];
+  return withLock(project.lock, () => {
+    ignoreKept(project);
+    return [`${folderOf(project)} holds no program, so none was put in it: the installed one runs this project`, ...newer, ...more];
+  });
+}
+
+/** `ldgr upgrade`: puts this tool in place of an older project's own copy, once it has shown it can read that project's ledger. */
 export function upgrade(project) {
   const file = join(project.dir, 'ldgr.mjs');
+  if (!exists(file) && basename(project.dir) !== '.ledger') return upgradeBare(project);
   if (resolve(TOOL) === resolve(file)) throw new Refused('this is the project\'s own copy of the tool', `run the newer one: node <newer>/ldgr.mjs upgrade --project ${shellQuote(project.root)}`);
-  const text = theTool();
-  // The file is the project's own, so it is never rewritten: only the line that sends agents to the right start is offered.
-  const told = readText(join(project.root, AGENTS)), agents = told === null || told.includes(POINTER) ? [] : [`Add this line to your ${AGENTS}, so agents start right:\n  ${POINTER}`];
-  const parts = offered(readConfig(project));
+  const text = theTool(), copy = relative(project.root, file), more = toldToo(project, { folder: folderOf(project), copy });
   return withLock(project.lock, () => {
     const now = readText(file);
     ignoreKept(project);
-    if (now === text) return [`already ${VERSION}`, ...agents, ...parts];
+    if (now === text) return [`already ${VERSION}`, ...more];
     const have = now === null ? null : versionIn(now);
-    if (now !== null && !have) throw new Refused('.ledger/ldgr.mjs is not a copy of this tool; nothing was changed', 'move it away first');
+    if (now !== null && !have) throw new Refused(`${copy} is not a copy of this tool; nothing was changed`, 'move it away first');
     if (have && older(versionIn(text), have)) throw new Refused(`the project has ${have.join('.')}, which is newer than this ${VERSION}; nothing was changed`, 'upgrade with the newer tool');
     const { chain } = load(project);
     if (!chain.ok) throw new Refused(`this version cannot read the ledger, so nothing was changed: ${chain.error}`, pinFix(project, chain));
     writeAtomic(file, text);
-    if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), ATTRIBUTES);
-    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: .ledger/ldgr.mjs is in place; the ledger was not touched`, ...agents, ...parts];
+    if (!existsSync(join(project.dir, '.gitattributes'))) writeFileSync(join(project.dir, '.gitattributes'), `${ATTRIBUTES}ldgr.mjs linguist-generated\n`);
+    return [`${have ? `${have.join('.')} -> ` : ''}${VERSION}: ${copy} is in place; the ledger was not touched`, ...more];
   });
 }
 
@@ -262,7 +277,6 @@ function createLedger(project, config, seeds, by) {
     createEmptyLedger(at);
     writeFileSync(join(tmp, '.gitignore'), ['ledger.jsonl.lock*', 'ledger.jsonl.next', '*.tmp-*', ...ignoredKept()].map((l) => `${l}\n`).join(''));
     writeFileSync(join(tmp, '.gitattributes'), ATTRIBUTES);
-    writeFileSync(join(tmp, 'ldgr.mjs'), theTool());
     copyTemplate('contract-v1.0/rules/ledger.yaml', join(tmp, 'contract', 'v1.0', 'rules', 'ledger.yaml'));
     release(at, 'v1.0', { by });
     // What the settings decided is on the record from the first day, so a later change to it shows.
@@ -275,7 +289,6 @@ function createLedger(project, config, seeds, by) {
       if (!r.ok) throw new Refused(r.why, r.fix);
     }
     const drafts = seeds.map((s) => draftFor(at, s, {})).filter(Boolean);
-    rmSync(project.dir, { recursive: true, force: true });       // at most a copy of the tool: init has checked
     renameSync(tmp, project.dir);
     return drafts.at(-1) ?? null;
   } finally {
@@ -284,24 +297,46 @@ function createLedger(project, config, seeds, by) {
 }
 
 /** The files a fresh project gets, for the person to see before they exist. */
-const filesToCreate = (seeds) => ['ldgr.mjs (the tool, in one file)', 'config.yaml', 'ledger.jsonl', 'ledger.jsonl.head', '.gitignore', '.gitattributes', 'contract/v1.0/ (rules, released)',
-  ...(seeds.length ? ['contract/v1.1/ (placeholders to fill in, not released)'] : [])].map((f) => `.ledger/${f}`);
+const filesToCreate = (seeds) => ['config.yaml', 'ledger.jsonl', 'ledger.jsonl.head', '.gitignore', '.gitattributes', 'contract/v1.0/ (rules, released)',
+  ...(seeds.length ? ['contract/v1.1/ (placeholders to fill in, not released)'] : [])].map((f) => `.ldgr/${f}`);
 
-const present = (path) => { try { lstatSync(path); return true; } catch { return false; } };
+/** A folder in this one that is a ledger's: a .ldgr kept elsewhere and linked to leads to such a folder, and nothing in it says so. */
+const ledgerBelow = (dir) => (isFolder(dir) === true ? readdirSync(dir).find((name) => !name.startsWith('.') && isWholeLedgerFolder(join(dir, name))) : undefined);
 
-/** Where a new project goes: never inside a .ldgr/, and never beside one, whole or damaged, for a second ledger would stop both. */
+/** Where a new project goes: .ldgr/, never inside one, never beside a ledger, whole or damaged, for a second would stop both, and
+ *  never where the program is installed. */
 function toBegin(root) {
-  const project = projectAt(root), above = aboveLdgr(project.root);
-  if (above || isLedgerFolder(project.root) || project.root.split(sep).includes('.ledger')) throw new Refused(`${project.root} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
-  if (ownsLdgr(project.root)) throw new Refused(`${project.root} holds a project already, in .ldgr/`, 'change modules with ldgr module on|off <id>');
+  const old = projectAt(root), top = old.root, another = 'make it in another folder: ldgr init --project <dir>';
+  if (aboveLdgr(top) || isLedgerFolder(top) || top.split(sep).includes('.ledger')) throw new Refused(`${top} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
+  const below = ledgerBelow(top);
+  if (below) throw new Refused(`${join(top, below)} holds a ledger, so no project is made beside it`, another);
+  if (ownsLdgr(top)) throw new Refused(`${top} holds a project already, in .ldgr/`, 'change modules with ldgr module on|off <id>');
+  const project = projectIn(top, join(top, '.ldgr'));
+  if (isInstall(project.dir)) throw new Refused(`${project.dir} is where the program is installed, so no project is made in ${top}`, another);
+  if (exists(old.dir)) throw new Refused(`${old.dir} already exists; nothing was changed`, exists(old.config) ? 'change modules with ldgr module on|off <id>' : 'move it away first, then run ldgr init again');
   return project;
+}
+
+/** What a person does next in a new project, and first of all the install, where there is none. */
+function sayNext(root, ids, draftName) {
+  const at = relative(process.cwd(), root), verbs = ids.map(moduleById).map((m) => m.verbs ?? {});
+  const next = [
+    ...(draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ldgr/contract/${draftName}/`] : []),
+    ...(verbs.some((v) => v.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : []),
+    `${RUN} task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"`,
+    verbs.some((v) => v.go) ? `${RUN} go` : `${RUN} ready`,
+    `${RUN} serve`,
+  ].slice(0, 3);
+  if (!exists(join(homeOf(), 'ldgr.mjs'))) console.log(`\nLDGR is not installed yet. Before the commands below, once, in your own terminal: node ${shellQuote(TOOL)} install`);
+  console.log('\nNext:');
+  if (at) console.log(`  cd ${shellQuote(root)}`);
+  for (const n of next) console.log(`  ${n}`);
+  // Last and plain: whoever sets the key first holds it.
+  console.log(`\nNow, before any agent starts, set your owner key yourself, in your own terminal: cd ${shellQuote(root)} && ${RUN} key`);
 }
 
 export async function init({ dir, flags = {}, answersFile, yes = false, dryRun = false, tty = false, ask = null }) {
   const project = toBegin(dir ?? whereWeAre());
-  // A folder holding only the tool is someone about to begin; anything else there is left alone.
-  const onlyTool = present(project.dir) && lstatSync(project.dir).isDirectory() && readdirSync(project.dir).join() === 'ldgr.mjs' && versionIn(readText(join(project.dir, 'ldgr.mjs')) ?? '');
-  if (present(project.dir) && !onlyTool) throw new Refused(`${project.dir} already exists; nothing was changed`, 'change modules with ldgr module on|off <id>');
   if (existsSync(project.root) && !statSync(project.root).isDirectory()) throw new Refused(`${project.root} is not a folder`);
   if (!yes && !answersFile && !tty) throw new Unanswered('init needs answers and this is not a terminal', 'pass --yes (with flags such as --runs agents) or --answers <file.yaml>');
   let given = {};
@@ -318,9 +353,9 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
   const seeds = ids.map((id) => moduleById(id).seeds).filter(Boolean);
   const agents = answers.runs.includes('agents');
   const agentsFile = join(project.root, AGENTS);
-  const hasAgents = present(agentsFile);
+  const hasAgents = exists(agentsFile);
   // Every place that will be written is checked before the first one is.
-  mustBeWritable(project.root, '.ledger');
+  mustBeWritable(project.root, '.ldgr');
   if (agents && !hasAgents) mustBeWritable(project.root, AGENTS);
   const claude = answers.claude === 'yes' ? planClaude(project.root, ids) : null;
   const config = {
@@ -344,8 +379,6 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
   if (given.budget !== undefined && !answers.runs.includes('paid-models')) console.log('The spending limit was not used: it applies when what runs includes paid-models.');
   if (dryRun) return { answers, modules: ids, written: false };
 
-  const at = relative(process.cwd(), project.root);
-  theTool();
   mkdirSync(project.root, { recursive: true });
   const draftName = createLedger(project, config, seeds, 'ldgr init');
   try {
@@ -356,18 +389,7 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
     throw new Refused(`the ledger is set up, but not every other file was written: ${e.message}`, `repair that, then run ${RUN} claude on`);
   }
 
-  const next = [
-    ...(draftName ? [`${RUN} release ${draftName} --by owner    # after filling in .ledger/contract/${draftName}/`] : []),
-    ...(ids.map(moduleById).some((m) => m.verbs?.goal) ? [`${RUN} goal "what must be true" --measure "what is counted" --target "0 of 200"`] : []),
-    `${RUN} task "First piece of work" --accept "what must be true" --step "build it" --step "prove it"`,
-    ...(ids.map(moduleById).some((m) => m.verbs?.go) ? [`${RUN} go`] : [`${RUN} ready`]),
-    `${RUN} serve`,
-  ].slice(0, 3);
-  console.log('\nNext:');
-  if (at) console.log(`  cd ${shellQuote(project.root)}`);
-  for (const n of next) console.log(`  ${n}`);
-  // Last and plain: whoever sets the key first holds it.
-  console.log(`\nNow, before any agent starts, set your owner key yourself, in your own terminal: cd ${shellQuote(project.root)} && ${RUN} key`);
+  sayNext(project.root, ids, draftName);
   return { answers, modules: ids, written: true };
 }
 
@@ -393,14 +415,14 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
       evidence: [{ type: 'config', ref: `modules=${ids.join(',') || 'none'}` }] });
     const out = [`${id} is ${state} (recorded as ${r.lines[0].decision})`];
     const name = on ? draftFor(project, m.seeds, st.releases) : null;
-    if (name) out.push(`fill in .ledger/contract/${name}/, then the owner, in their own terminal: ${RUN} release ${name} --by owner`);
+    if (name) out.push(`fill in ${folderOf(project)}contract/${name}/, then the owner, in their own terminal: ${RUN} release ${name} --by owner`);
 
     // The skill lists the verbs that are on; it is rewritten only when it is still exactly what the kit wrote.
     const skill = join(project.root, SKILL);
     const current = readText(skill);
     if (config.claude?.skill && current !== null) {
       if (sha(current) === config.claude.skill) {
-        const text = skillText(ids);
+        const text = skillText(ids, programOf(project));
         writeAtomic(skill, text);
         commit({ claude: { ...config.claude, skill: sha(text) } });
         out.push(`updated ${SKILL}`);
@@ -410,7 +432,7 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
     // A module that reports through the program's own hooks adds them where the kit set Claude Code up.
     if (on && m.agentHooks && config.claude) {
       const record = readConfig(project).claude;
-      const plan = planClaude(project.root, ids, record);
+      const plan = planClaude(project.root, ids, record, programOf(project));
       out.push(...writeClaude(project.root, plan));
       commit({ claude: plan.record });
     }

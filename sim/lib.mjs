@@ -1,7 +1,7 @@
 // What run.mjs is built from: typing a command and keeping what it printed, sorting what was read into new words, repeated words, how-to
 // and state, plain notes of the same facts, and a browser to read a console page. `plainOf`, `words` and the owner's terminal are copied
 // from ldgr/test/harness (play.mjs, owner.mjs).
-import { ledgerIn } from '../test/folder.mjs';
+import { ledgerIn, programIn } from '../test/folder.mjs';
 import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -14,7 +14,7 @@ export const HERE = import.meta.dirname;
 export let KIT = join(HERE, '..'), TOOL = join(KIT, 'dist/ldgr.mjs'), SOURCE = false;
 export function useLdgr(path, source = false) { KIT = resolve(path); SOURCE = source; TOOL = join(KIT, source ? 'bin/ldgr.mjs' : 'dist/ldgr.mjs'); }
 /** The command a project is typed with: its own copy of the tool, or, where it holds none, the LDGR under test; never another one. */
-export const BIN = (dir) => { const own = join(ledgerIn(dir), 'ldgr.mjs'); return SOURCE || !existsSync(own) ? TOOL : own; };
+export const BIN = (dir) => (SOURCE ? TOOL : programIn(dir, TOOL));
 const preload = (f) => `--import=${pathToFileURL(f).href}`;
 export const PASS = 'four plain words on a shelf';
 export const tok = (s) => Math.ceil((typeof s === 'number' ? s : s.length) / 4);

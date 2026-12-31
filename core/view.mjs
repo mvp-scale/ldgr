@@ -1,6 +1,6 @@
 // The view JSON the console reads, built fresh from the ledger, the contract and the settings. It only reads:
 // no command recorded in the ledger is ever run from here.
-import { LANES, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, stale, stateNow, staleHours, tallied, waveStatus, wrapped } from './engine.mjs';
+import { LANES, RUN, answerMark, answered, NEEDS_YOU, needsSomeone, READY_AFTER, TALLY, attention, laneOf, readyToEnforce, ready, ruleIsOff, say, stale, stateNow, staleHours, tallied, waveStatus, wrapped } from './engine.mjs';
 import { fingerprintOf } from './owner.mjs';
 import { load, verify } from './store.mjs';
 
@@ -150,7 +150,7 @@ export function view(project, { now = new Date().toISOString() } = {}) {
   // With an owner key, every approval says whether it was signed: null where a line needed no owner.
   const marked = (rows) => (st.owner ? rows.map((r) => ({ ...r, signed: r.signed ?? null })) : rows);
   return {
-    name: config.name, built: now, contract: contract?.version ?? null, last: newest[0]?.l.ts ?? null,
+    name: config.name, run: RUN, built: now, contract: contract?.version ?? null, last: newest[0]?.l.ts ?? null,
     chain: { ok, lines: count, head, error },
     north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ''), positioning: String(star.positioning ?? '') },
     modules_on: st.on.map((m) => m.id),

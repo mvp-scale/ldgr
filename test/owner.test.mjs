@@ -12,7 +12,7 @@ import { apply, empty, hashOf, replay, serialise } from '../core/engine.mjs';
 import { METHODS, signedBy, signedBytes } from '../core/owner.mjs';
 import { MODULES, append, openProject, pinText, signWith } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
-import { CLI, KIT, PASS, atTerminal, project, run, tmp } from './helpers.mjs';
+import { CLI, KIT, PASS, RUN, TYPED, atTerminal, project, run, tmp } from './helpers.mjs';
 
 const EV = ['--evidence', 'file:notes.txt'];
 /** A command as the owner types it in a terminal, answering what is asked with `words`. */
@@ -30,7 +30,7 @@ function needsOwner(p, ...args) {
   const r = p.call(args);
   assert.equal(r.code, 1, `ldgr ${args.join(' ')} went through without the owner\n${r.out}`);
   assert.match(r.out, /refused: this needs the owner: /, r.out);
-  assert.match(r.out, /fix: the owner runs in their own terminal: node \.ledger\/ldgr\.mjs /, r.out);
+  assert.match(r.out, new RegExp(`fix: the owner runs in their own terminal: ${RUN} `), r.out);
   assert.equal(p.read(), before, 'nothing was written');
   assert.equal(readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8'), config, 'the settings are as they were');
   return r.out;
@@ -63,7 +63,7 @@ test('with no key nothing is approved, one line says how the owner sets one, and
   for (const args of [['decision', 'The owner said yes', '--approves', 'database', ...EV, '--who', 'owner'], ['decision', 'steps matter', '--rule', 'no-steps', '--mode', 'warn', ...EV],
     ['budget', '60'], ['module', 'on', 'spend', '--budget', '90'], ['exception', 'T1', '--rule', 'no-steps', ...EV, 'a trial'], ['release', '--by', 'owner']]) {
     const said = p.no(...args);
-    assert.match(said, /^refused: this needs the owner, and no owner key is set: .*\n  fix: the owner sets one, once, in their own terminal: node \.ledger\/ldgr\.mjs key\n$/, args.join(' '));
+    assert.match(said, new RegExp(`^refused: this needs the owner, and no owner key is set: .*\\n  fix: the owner sets one, once, in their own terminal: ${RUN} key\\n$`), args.join(' '));
     assert.equal(p.read(), before, args.join(' '));
   }
   assert.equal(readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8'), config);
@@ -94,7 +94,7 @@ test('an older project without a key reads as before, says it is not protected, 
   assert.match(p.ok('go'), /^Approvals are not protected: no owner key is set$/m);
   assert.match(page(p, 'overview'), /Approvals are not protected/);
   p.task(); p.ok('start', 'T1', '--who', 'ana');
-  assert.match(p.no('decision', 'not after all', '--supersedes', 'D2', ...EV), /no owner key is set[\s\S]*node \.ledger\/ldgr\.mjs key/);
+  assert.match(p.no('decision', 'not after all', '--supersedes', 'D2', ...EV), new RegExp(`no owner key is set[\\s\\S]*${RUN} key`));
   // The key is set: what was approved before stays and is marked.
   const said = setKey(p);
   assert.match(said, /Made before this key, kept and marked not signed:\n  L\d+ by eli: say yes to Postgres for database/);
@@ -111,7 +111,7 @@ test('init tells the person, not the agent, to set the key; help, go and the ski
   const dir = join(tmp(t), 'proj');
   mkdirSync(join(dir, '.claude'), { recursive: true });
   const made = run(['init', '--project', dir, '--yes', '--runs', 'agents', '--claude', 'yes']);
-  assert.match(made.out.trimEnd().split('\n').at(-1), /^Now, before any agent starts, set your owner key yourself, in your own terminal: cd \S+ && node \.ledger\/ldgr\.mjs key$/, made.out);
+  assert.match(made.out.trimEnd().split('\n').at(-1), new RegExp(`^Now, before any agent starts, set your owner key yourself, in your own terminal: cd \\S+ && ${RUN} key$`), made.out);
   for (const args of [['help'], ['help', 'all'], ['go']]) assert.doesNotMatch(run([...args, '--project', dir]).out, /ldgr(\.mjs)? key\b|^ {2}key\b/m, args.join(' '));
   assert.doesNotMatch(readFileSync(join(dir, '.claude', 'skills', 'ldgr', 'SKILL.md'), 'utf8'), /ldgr(\.mjs)? key\b/);
 });
@@ -122,7 +122,7 @@ test('the key is set in a terminal only, and the passphrase is in no file and no
   const p = project(t);
   const r = p.call(['key']);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /this needs the owner.*\n  fix: the owner runs in their own terminal: node \.ledger\/ldgr\.mjs key/);
+  assert.match(r.out, new RegExp(`this needs the owner.*\\n  fix: the owner runs in their own terminal: ${RUN} key`));
   const said = setKey(p);
   const k = p.lines().at(-1);
   assert.deepEqual([k.kind, k.key, k.method, k.sig.key], ['key', 'K1', 'passphrase', 'K1']);
@@ -140,7 +140,7 @@ test('the owner changes the key with the old passphrase: what it signed still ho
   setKey(p);
   p.ok('decision', 'Why', '--pick', 'Postgres', '--area', 'database', ...EV); signs(p, 'decision', 'yes', '--approves', 'database', ...EV);
   const before = p.read(), first = see(p).owner.fingerprint;
-  assert.match(p.no('key', '--change'), /needs the owner[^]*in their own terminal: node \.ledger\/ldgr\.mjs key --change/, 'not without a terminal');
+  assert.match(p.no('key', '--change'), new RegExp(`needs the owner[^]*in their own terminal: ${RUN} key --change`), 'not without a terminal');
   assert.match(typed(p, ['not the old one', NEW, NEW], 'key', '--change').out, /does not open the key/);
   assert.match(typed(p, [PASS, 'five5', 'five5'], 'key', '--change').out, /at least 6 characters/);
   assert.equal(p.read(), before, 'nothing is written');
@@ -154,7 +154,7 @@ test('the owner changes the key with the old passphrase: what it signed still ho
   p.ok('decision', 'Why', '--pick', 'Hono', '--area', 'api', ...EV);
   assert.match(typed(p, [PASS], 'decision', 'yes', '--approves', 'api', ...EV).out, /does not open the key/);
   assert.equal(typed(p, [NEW], 'decision', 'yes', '--approves', 'api', ...EV).code, 0);
-  assert.match(p.no('key'), /change your passphrase: node \.ledger\/ldgr\.mjs key --change/, 'typed again, key says how');
+  assert.match(p.no('key'), new RegExp(`change your passphrase: ${RUN} key --change`), 'typed again, key says how');
   assert.match(project(t).no('key', '--change'), /no owner key/);
 });
 
@@ -330,7 +330,7 @@ test('what is written is what was signed, or nothing is', (t) => {
 
 /** One more line at the end, chain and pin redone. */
 const handTyped = (p, line) => rewrite(p, (l) => [...l, { id: `L${l.length + 1}`, ts: new Date().toISOString(), who: 'ana', text: 'typed by hand', ...line }]);
-const commandRuns = (p, command, env = {}) => spawnSync('sh', ['-c', `ldgr() { node "${CLI}" "$@" --project "${p.dir}"; }\n${command.replace(/^node \.ledger\/ldgr\.mjs /, 'ldgr ')}`], { encoding: 'utf8', env: { ...process.env, ...env } });
+const commandRuns = (p, command, env = {}) => spawnSync('sh', ['-c', `ldgr() { node "${CLI}" "$@" --project "${p.dir}"; }\n${command.replace(new RegExp(`^${RUN} `), 'ldgr ')}`], { encoding: 'utf8', env: { ...process.env, ...env } });
 
 test('in a keyed project a line whose approval fields are not in exactly the right form is refused', (t) => {
   const p = project(t, { runs: 'agents,paid-models', flags: ['--budget', '100'] });
@@ -378,7 +378,7 @@ test('the Rules page gives the owner the command that locks, and it runs', (t) =
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
   assert.doesNotMatch(page(p, 'rules'), /--lock on/, 'nor while a goal is not signed');
   p.owner('foundation', 'yes');
-  const command = /node \.ledger\/ldgr\.mjs decision "why it is locked" --lock on --evidence file:notes\.txt/.exec(page(p, 'rules'))?.[0];
+  const command = new RegExp(`${RUN} decision "why it is locked" --lock on --evidence file:notes\\.txt`).exec(page(p, 'rules'))?.[0];
   assert.ok(command, page(p, 'rules'));
   assert.match(page(p, 'rules'), /The owner locks it, in their own terminal/);
   assert.match(commandRuns(p, command).stdout + commandRuns(p, command).stderr, /this needs the owner: lock the rules/);
@@ -436,7 +436,7 @@ test('ready no longer offers the enforce command; the Rules page gives it to the
   assert.match(said, /rules ready to enforce, if the owner approves: no-steps \(3 runs\)/);
   assert.doesNotMatch(said, /--mode enforce/);
   assert.doesNotMatch(p.ok('go'), /--mode enforce/);
-  const command = /node \.ledger\/ldgr\.mjs decision "why it must hold" --rule no-steps --mode enforce( --evidence line:L\d+){3}/.exec(page(p, 'rules'))?.[0];
+  const command = new RegExp(`${RUN} decision "why it must hold" --rule no-steps --mode enforce( --evidence line:L\\d+){3}`).exec(page(p, 'rules'))?.[0];
   assert.ok(command, page(p, 'rules'));
   p.key();
   const r = commandRuns(p, command, atTerminal());
@@ -479,7 +479,7 @@ test('each entry that can be corrected shows the one command that replaces it, a
   for (const [name, commands] of Object.entries(shown)) {
     for (const c of commands) {
       const html = page(p, name, { open: / --supersedes (\S+)/.exec(c)[1] });
-      const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( --evidence [a-z]+:\\S+)?`).exec(html)?.[0];
+      const full = new RegExp(`(ldgr|${RUN}) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( --evidence [a-z]+:\\S+)?`).exec(html)?.[0];
       assert.ok(full, `${name}: ${c}\n${html}`);
       const dir = join(tmp(t), 'p');
       cpSync(p.dir, dir, { recursive: true });
@@ -496,7 +496,7 @@ test('a rule, a lock and the spending limit each show a replacement that runs', 
   p.owner('decision', 'steps are wanted', '--rule', 'no-steps', '--mode', 'warn', ...EV);
   p.owner('foundation', 'yes'); p.owner('decision', 'ship it', '--lock', 'on', ...EV);
   const runs = (c, open) => {
-    const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(page(p, 'decisions', { open }))?.[0];
+    const full = new RegExp(`(ldgr|${RUN}) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(page(p, 'decisions', { open }))?.[0];
     assert.ok(full, `${c}\n${page(p, 'decisions')}`);
     const r = commandRuns(p, full, atTerminal());
     assert.equal(r.status, 0, `${full}\n${r.stdout}${r.stderr}`);
@@ -537,9 +537,9 @@ test('a key that is already there says when it was set, by whom, and what to do 
   for (const r of [p.call(['key']), typed(p, [PASS, PASS], 'key')]) {
     assert.equal(r.code, 1, r.out);
     assert.ok(r.out.startsWith(`refused: this project has its owner key already, set ${line.ts.slice(0, 10)} ${line.ts.slice(11, 16)} UTC by eli (line ${line.id}, key ${see(p).owner.fingerprint})\n  fix: `), r.out);
-    assert.match(r.out, /If that was not you, put \.ledger\/ back from before that line, then set yours/);
-    assert.ok(r.out.includes(`grep -n '"kind":"key"' .ledger/ledger.jsonl`), r.out);
-    assert.match(r.out, /git log -p \.ledger\/ledger\.jsonl/);
+    assert.match(r.out, /If that was not you, put \.ldgr\/ back from before that line, then set yours/);
+    assert.ok(r.out.includes(`grep -n '"kind":"key"' .ldgr/ledger.jsonl`), r.out);
+    assert.match(r.out, /git log -p \.ldgr\/ledger\.jsonl/);
   }
   assert.match(typed(p, ['some other passphrase here'], 'budget', '5').out + typed(p, ['some other passphrase here'], 'decision', 'x', '--rule', 'no-steps', '--mode', 'warn', ...EV).out, /ldgr\.mjs key says who set it and what to do/);
 });
@@ -548,7 +548,7 @@ test('a module that holds something the owner signed, or the spending limit, sta
   const p = project(t, { runs: 'agents,paid-models', flags: ['--budget', '50'] });
   const config = () => readFileSync(join(ledgerIn(p.dir), 'config.yaml'), 'utf8');
   let before = p.read(), was = config();
-  assert.equal(p.no('module', 'off', 'spend'), 'refused: spend stays on: a spending limit of $50.00 is recorded\n  fix: the owner removes it first, in their own terminal: node .ledger/ldgr.mjs budget none\n');
+  assert.equal(p.no('module', 'off', 'spend'), `refused: spend stays on: a spending limit of $50.00 is recorded\n  fix: the owner removes it first, in their own terminal: ${TYPED} budget none\n`);
   assert.deepEqual([p.read(), config()], [before, was]);
   setKey(p);
   assert.match(needsOwner(p, 'budget', 'none'), /this needs the owner: remove the spending limit of \$50\.00: /);
@@ -560,7 +560,7 @@ test('a module that holds something the owner signed, or the spending limit, sta
   signs(p, 'decision', 'yes', '--approves', 'database', ...EV);
   const yes = p.lines().at(-1).decision;
   before = p.read(); was = config();
-  assert.equal(p.no('module', 'off', 'standards'), `refused: standards stays on: the owner's signed yes to Postgres for database is on record (${yes})\n  fix: the owner takes it back first, in their own terminal: node .ledger/ldgr.mjs decision "why" --supersedes ${yes} --evidence file:<notes> --who owner\n`);
+  assert.equal(p.no('module', 'off', 'standards'), `refused: standards stays on: the owner's signed yes to Postgres for database is on record (${yes})\n  fix: the owner takes it back first, in their own terminal: ${TYPED} decision "why" --supersedes ${yes} --evidence file:<notes> --who owner\n`);
   assert.deepEqual([p.read(), config()], [before, was]);
   signs(p, 'decision', 'not after all', '--supersedes', yes, ...EV);
   p.ok('module', 'off', 'standards');
@@ -602,7 +602,7 @@ test('go puts the command that answers beside the question, for the owner', (t) 
   const p = project(t);
   p.task(); p.ok('start', 'T1', '--who', 'ana');
   p.ok('block', 'T1', 'Which shop first?', '--type', 'decision', '--who', 'ana');
-  assert.match(p.ok('go', '--who', 'ben'), /^ {2}T1 ana asks \(decision\): Which shop first\?\n {4}the owner answers: node \.ledger\/ldgr\.mjs answer T1 "your answer" --who owner$/m);
+  assert.match(p.ok('go', '--who', 'ben'), new RegExp(`^ {2}T1 ana asks \\(decision\\): Which shop first\\?\\n {4}the owner answers: ${RUN} answer T1 "your answer" --who owner$`, 'm'));
   p.ok('answer', 'T1', 'the near one', '--who', 'owner');
   assert.doesNotMatch(p.ok('go', '--who', 'ben'), /the owner answers/);
 });

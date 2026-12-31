@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { asOld } from './folder.mjs';
 import { KIT, run, tmp } from './helpers.mjs';
 
 function guarded(t) {
@@ -13,6 +14,7 @@ function guarded(t) {
   mkdirSync(join(dir, 'src'), { recursive: true });
   const r = run(['init', '--project', dir, '--yes', '--claude', 'yes', '--journey', 'yes']);
   assert.equal(r.code, 0, r.out);
+  asOld(dir);      // the cases name .ledger/; those for .ldgr/ rename it below
   const hook = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).hooks.PreToolUse.at(-1);
   /** As Claude Code does: the hook runs only when its matcher fits the tool, through a shell, with the project folder in the environment. */
   const call = (tool, input, cwd = dir) => new Promise((done) => {

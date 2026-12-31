@@ -13,7 +13,7 @@ import { CLI, KIT, faulty, fillDraft, project, run, tmp, atTerminal } from './he
 
 const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 /** Every command a page shows: an agent's as `ldgr ...`, and the owner's as they type it in their own terminal. */
-const hintsIn = (html) => [...html.matchAll(/<code(?: class="copy")?>((?:ldgr|node \.ledger\/ldgr\.mjs) [^<]*)<\/code>/g)].map((m) => unescape(m[1]).replace(/^node \.ledger\/ldgr\.mjs /, 'ldgr '));
+const hintsIn = (html) => [...html.matchAll(/<code(?: class="copy")?>((?:ldgr|node \S*ldgr\.mjs) [^<]*)<\/code>/g)].map((m) => unescape(m[1]).replace(/^node \S*ldgr\.mjs /, 'ldgr '));
 const UI = () => ({ now: Date.now(), open: {}, filter: {}, q: '', waveOpen: ['W1'], actOpen: [], tlOpen: [] });
 
 /** A shell in which `ldgr` is this kit's command. */
@@ -143,10 +143,12 @@ test('the README\'s first steps work, typed as written', (t) => {
   const first = blocks(readFileSync(join(KIT, 'README.md'), 'utf8')).slice(0, 2).flat();
   const home = tmp(t);
   // The clone is this folder, the shorthand is a function here, and the console would never end.
-  const steps = first.filter((l) => !l.startsWith('git clone') && !l.endsWith(' serve') && !l.startsWith('alias ')).map((l) => l.replace('ldgr/dist/ldgr.mjs init', `"${join(KIT, 'dist', 'ldgr.mjs')}" init --yes`).replaceAll('~/', '"$HOME"/'));
-  assert.ok(first.some((l) => l === "alias ldgr='node .ledger/ldgr.mjs'") && steps.length >= 6, String(steps));
-  const script = ['set -e', 'ldgr() { node .ledger/ldgr.mjs "$@"; }', ...steps].join('\n');
-  const r = spawnSync('sh', ['-c', script], { cwd: home, encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home, LDGR_WHO: '' } });
+  const steps = first.filter((l) => !l.startsWith('git clone') && !l.endsWith(' serve') && !l.startsWith('alias '))
+    .map((l) => l.replace('ldgr/dist/ldgr.mjs', `"${join(KIT, 'dist', 'ldgr.mjs')}"`).replace('ldgr.mjs init', 'ldgr.mjs init --yes').replaceAll('~/', '"$HOME"/'));
+  assert.ok(first.some((l) => l === "alias ldgr='node ~/.ldgr/ldgr.mjs'") && steps.length >= 7, String(steps));
+  const script = ['set -e', 'ldgr() { node "$HOME"/.ldgr/ldgr.mjs "$@"; }', ...steps].join('\n');
+  // The install is the reader's own, into their own home, so it is typed at a terminal.
+  const r = spawnSync('sh', ['-c', script], { cwd: home, encoding: 'utf8', timeout: 30000, env: { ...process.env, HOME: home, LDGR_HOME: '', LDGR_WHO: '', ...atTerminal() } });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   assert.match(r.stdout, /T1 verdict recorded/);
 });
@@ -172,7 +174,7 @@ function setUp(verb, p, command) {
   if (verb === 'cost') p.ok('plan', '--est', '2.50', '--task', 'T7');
   if (verb === 'release' && command.includes('v1.0')) {
     // A project from before releases were recorded: v1.0 is marked released and the ledger does not hold it.
-    store.createEmptyLedger(store.projectAt(p.dir));
+    store.createEmptyLedger(store.openProject(p.dir));
     return command;
   }
   if (verb === 'release') p.ok('draft');

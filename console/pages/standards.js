@@ -114,7 +114,7 @@ function hints(S, parts) {
 function stack(S, parts, open) {
   const [pick, none, yes] = hints(S, parts), rows = parts.filter((p) => p.state !== 'none'), first = parts.find((p) => p.state === 'open');
   if (!parts.length) return card('The stack', empty(`Nothing is recorded yet about what ${str(S.name) || 'this project'} is built on.${pick ? ' Say what one area is built on:' : ''}`, pick) + (none ? `<div class="small foot-note">An area that needs no tool says so too: ${cmd(none)}</div>` : ''));
-  const notes = [pick ? `Choose for ${E(first.area)}: ${cmd(pick)}` : '', none ? `Or say it needs no tool: ${cmd(none)}` : '', yes ? `One yes from the owner covers every part that waits, typed in their own terminal: ${typed(yes)}` : ''].filter(Boolean).map((x) => `<div class="small foot-note">${x}</div>`).join('');
+  const notes = [pick ? `Choose for ${E(first.area)}: ${cmd(pick)}` : '', none ? `Or say it needs no tool: ${cmd(none)}` : '', yes ? `One yes from the owner covers every part that waits, typed in their own terminal: ${typed(S, yes)}` : ''].filter(Boolean).map((x) => `<div class="small foot-note">${x}</div>`).join('');
   return card('The stack', (rows.length ? labelled(['Part', 'Built on', 'For', 'Researched', 'Practices', 'Approved'], rows.map((p) => stackRow(S, p, open))) : '<div class="faint">No area needs a tool.</div>') + notes);
 }
 

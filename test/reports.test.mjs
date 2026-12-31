@@ -8,6 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { view } from '../core/view.mjs';
 import { keep, load, openProject, tools } from '../core/store.mjs';
+import { RUN } from '../core/engine.mjs';
 import { ADAPTERS, hear } from '../modules/reports.mjs';
 import { planClaude } from '../core/agents.mjs';
 import overview from '../console/pages/overview.js';
@@ -455,7 +456,7 @@ test('claude on adds the report hooks, keeps every other byte, and a second run 
   assert.equal(hooks.Stop[0].hooks[0].command, 'echo bye');
   for (const e of hookEvents) {
     const ours = hooks[e].flatMap((g) => g.hooks).filter((h) => h.command.includes('report claude-code'));
-    assert.deepEqual(ours.map((h) => h.command), ['node "$CLAUDE_PROJECT_DIR/.ledger/ldgr.mjs" report claude-code --project "$CLAUDE_PROJECT_DIR" || true'], e);
+    assert.deepEqual(ours.map((h) => h.command), ['L="${LDGR_HOME:-$HOME/.ldgr}/ldgr.mjs"; [ -f "$L" ] || { echo "LDGR is not installed. Once, in your own terminal: git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install" >&2; exit 1; }; node "$L" report claude-code --project "$CLAUDE_PROJECT_DIR" || true'], e);
   }
   assert.equal(hooks.PreToolUse.find((g) => g.hooks[0].command.includes('report')).matcher, 'Bash');
   const ignored = readFileSync(join(ledgerIn(dir), '.gitignore'), 'utf8').split('\n');
@@ -479,7 +480,7 @@ test('with the module off, go, block, step and the Overview read as before', (t)
 
 // ---------- where a question is shown, and once it is answered ----------
 
-const COPY = 'node .ledger/ldgr.mjs answer T1 "your answer" --who owner';
+const COPY = `${RUN} answer T1 "your answer" --who owner`;
 const shownOn = (p, name, ui = {}) => renderPage(view(openProject(p.dir)), name, { now: Date.now(), folds: {}, ...ui });
 const drawerOf = (p) => { const S = view(openProject(p.dir)); return renderDrawer(S, { task: 'T1' }, { now: Date.now(), folds: {} }); };
 const words = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
@@ -498,7 +499,7 @@ test('where a blocked question is shown, the one command that answers it is ther
     assert.ok(html.includes(`<code class="copy">${COPY.replace(/"/g, '&quot;')}</code>`), `${where}: ${html}`);
   }
   // Typed as copied, with the answer put in.
-  const r = spawnSync('sh', ['-c', COPY.replace('your answer', 'the near one')], { cwd: p.dir, encoding: 'utf8' });
+  const r = spawnSync('sh', ['-c', `ldgr() { node "${CLI}" "$@"; }; ${COPY.replace(RUN, 'ldgr').replace('your answer', 'the near one')}`], { cwd: p.dir, encoding: 'utf8' });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
   for (const html of [shownOn(p, 'overview'), shownOn(p, 'board'), drawerOf(p)]) assert.ok(!html.includes('ldgr.mjs answer'), 'nothing left to answer');
 });

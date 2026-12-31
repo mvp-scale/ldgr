@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation } from '../core/engine.mjs';
-import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, load, openProject, pinHead, readConfig, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
+import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, pinHead, readConfig, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
 import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
 import { secretAsker } from '../core/terminal.mjs';
 import { lookup, view } from '../core/view.mjs';
@@ -132,7 +132,7 @@ const own = (o, key) => (o && key !== undefined && Object.hasOwn(o, key) ? o[key
 const READERS = [
   'init [--project <dir>] [--yes | --answers <file>] [--dry-run]    set a project up', 'module [on|off <id>]', 'claude on    add the Claude Code skill and guard',
   'install [--project <dir>]    put this version of the tool in your home, for every project',
-  'upgrade [--project <dir>]    put this version of the tool in the project',
+  'upgrade [--project <dir>]    bring an older project\'s own copy of the tool up to date',
   'ready    next tasks, in order',
   'brief <id>    everything to start one task; or the words of any goal, decision, lesson, practice or wave', 'check    the ledger replays and the released contract is intact', 'pin-head [--adopt]    repair the head pin',
   'serve [--port 18766]    the console on 127.0.0.1', 'view    the console\'s data as JSON', 'rules    the released rules as text',
@@ -315,9 +315,9 @@ const ownersOwn = (words) => `the owner runs in their own terminal: ${RUN} ${wor
 async function setKey(project, flag) {
   const { st } = replayed(project);
   if (st.owner) {
-    const { key, since, who } = st.owner, at = String(since);
+    const { key, since, who } = st.owner, at = String(since), folder = folderOf(project);
     return refusal(`this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who} (line ${key.id}, key ${fingerprintOf(key)})`,
-      `yours? nothing to do. To change your passphrase: ${RUN} key --change\n  If that was not you, put .ledger/ back from before that line, then set yours (from version control or a backup: there is no reset).\n  Find the line: grep -n '"kind":"key"' .ledger/ledger.jsonl    When it came in: git log -p .ledger/ledger.jsonl`);
+      `yours? nothing to do. To change your passphrase: ${RUN} key --change\n  If that was not you, put ${folder} back from before that line, then set yours (from version control or a backup: there is no reset).\n  Find the line: grep -n '"kind":"key"' ${folder}ledger.jsonl    When it came in: git log -p ${folder}ledger.jsonl`);
   }
   const ask = secretAsker();
   if (!ask) return refusal('this needs the owner: set the owner key', ownersOwn(['key']));

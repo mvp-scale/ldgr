@@ -32,7 +32,7 @@ function underWay(t) {
 }
 
 test('the guide says what a newcomer cannot guess: how to type ldgr, the key before the first release, and a goal for the wave', () => {
-  assert.match(guide, /node \.ledger\/ldgr\.mjs/);
+  assert.match(guide, /node ~\/\.ldgr\/ldgr\.mjs/);
   assert.ok(guide.indexOf('`ldgr key`') > 0 && guide.indexOf('`ldgr key`') < guide.indexOf('ldgr release --by'), 'the key comes before the release');
   assert.match(guide.slice(guide.indexOf('the dry run')), /ldgr goal [\s\S]*ldgr wave W1 [\s\S]*ldgr try W1/);
 });

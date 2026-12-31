@@ -6,7 +6,7 @@ import test from 'node:test';
 import sessions from '../modules/sessions.mjs';
 import { append, load, openProject, readConfig } from '../core/store.mjs';
 import { apply, hashOf, serialise } from '../core/engine.mjs';
-import { project } from './helpers.mjs';
+import { RUN, project } from './helpers.mjs';
 
 const LIMITS = { lead: 400, worker: 250, planner: 1200 };
 const tokens = (text) => Math.ceil(text.length / 4);
@@ -113,7 +113,7 @@ test('a lead sees what needs the owner, who is running, what to grade, what to h
   const out = p.ok('go');
   assert.match(out, /^proj · lead · safe to clear: no, 2 loose \(1 question, 1 to grade\)\n/);
   assert.match(out, /^Wave {3}W1 Split: 0 of 4 passed · 1 in hand · 1 asks · 1 to grade · 1 ready$/m);
-  assert.match(out, /^Needs the owner\n {2}T2 ben asks \(decision\): Round half up or to even\?\n {4}the owner answers: node \.ledger\/ldgr\.mjs answer T2 "your answer" --who owner$/m);
+  assert.match(out, new RegExp(`^Needs the owner\\n {2}T2 ben asks \\(decision\\): Round half up or to even\\?\\n {4}the owner answers: ${RUN} answer T2 "your answer" --who owner$`, 'm'));
   assert.match(out, /^Running · ledger lines only\n {2}ana {2}T1 Split a bill · step 1 of 2 · sure high · last word 0 min$/m);
   assert.match(out, /^To grade\n {2}T3 Show each share \(cy did it\): ldgr brief T3$/m);
   assert.match(out, /^Hand out next\n {2}T4 Share by link: ldgr brief T4$/m);

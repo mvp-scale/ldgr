@@ -7,7 +7,7 @@ import { replay, serialise } from '../core/engine.mjs';
 import { view } from '../core/view.mjs';
 import { MODULES, openProject, readConfig } from '../core/store.mjs';
 import { words } from '../modules/recheck.mjs';
-import { project } from './helpers.mjs';
+import { TYPED, project } from './helpers.mjs';
 
 const see = (p) => view(openProject(p.dir));
 const std = (p) => see(p).modules.standards;
@@ -26,7 +26,7 @@ const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('Next
 /** Types a command exactly as the tool printed it. */
 const type = (p, command) => p.ok(...words(command).slice(1));
 const RECON = '--accept "one goal, then for each area a tool, its source and at most 7 practices" --step "ask, look, propose"';
-const YES = 'node .ledger/ldgr.mjs foundation yes';
+const YES = `${TYPED} foundation yes`;
 const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('a pick answers one area and says what it was chosen over; a second is refused naming the first, unless it replaces it', (t) => {

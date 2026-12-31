@@ -228,7 +228,7 @@ function cardsTest(root, card, file) {
   return tested !== nameOf(file) && card.some((name) => nameOf(fromRoot(root, name)) === tested);
 }
 /** A file outside the project, the ledger's own, or a copy in a worktree is not the card's business. */
-const ELSEWHERE = /^(\.\.(\/|$)|\.ledger\/|\.claude\/worktrees\/)/;
+const ELSEWHERE = /^(\.\.(\/|$)|\.(ledger|ldgr)\/|\.claude\/worktrees\/)/;
 
 /** Files changed that the card does not name, the newest first, a few, each cut short. Nothing is said of a card that names files by a
  *  pattern, since what it takes in cannot be told. */

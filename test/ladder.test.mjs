@@ -115,7 +115,7 @@ test('rung 4: a write cut off half way is repaired by the one command the refusa
   assert.equal(p.read(), good); assert.equal(readFileSync(pin, 'utf8'), goodPin); p.ok('check');
   // The last whole line cut: the pin says it was recorded, so it is not thrown away.
   writeFileSync(at, good.slice(0, -5));
-  assert.match(p.no('check'), /cut off[^\n]*\n {2}fix: restore \.ledger\/ from version control/);
+  assert.match(p.no('check'), /cut off[^\n]*\n {2}fix: restore \.ldgr\/ from version control/);
   assert.match(p.no('pin-head'), /cut off/); assert.equal(p.read(), good.slice(0, -5));
   // A whole word changed above the half line is not hidden by the repair.
   writeFileSync(at, `${good.replace('it works', 'it wurks')}{"id"`);
@@ -134,8 +134,8 @@ test('rung 4: a line whose ending alone is missing is finished, not taken off', 
 });
 
 test('rung 4: upgrade on a ledger with a half line names the repair as the newer tool runs it', (t) => {
-  const p = project(t), at = join(ledgerIn(p.dir), 'ledger.jsonl');
-  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), readFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
+  const p = project(t, { old: true }), at = join(ledgerIn(p.dir), 'ledger.jsonl');      // only an older project holds a copy to upgrade
+  p.task(); appendFileSync(at, '{"id"'); writeFileSync(join(ledgerIn(p.dir), 'ldgr.mjs'), readFileSync(join(KIT, 'dist', 'ldgr.mjs'), 'utf8').replaceAll(VERSION, '1.9.0'));
   const fix = /fix: .*: node (\S+) pin-head --project (\S+)$/m.exec(p.no('upgrade'));
   assert.ok(fix, p.no('upgrade'));
   assert.equal(run(['pin-head', '--project', fix[2]], { cli: fix[1] }).code, 0);

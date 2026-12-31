@@ -13,7 +13,7 @@ const MARKS = {
 };
 // A session that ends in an error, or a run that is stopped for money, makes a run broken: it counts neither for nor against.
 // Kept in sim/runs/real-<date>-<name>/. The project folders are in the system's temporary folder; nothing is removed here.
-import { ledgerIn } from '../test/folder.mjs';
+import { ledgerIn, programIn } from '../test/folder.mjs';
 import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -36,6 +36,9 @@ const NAME = arg('name', DRY ? `dry-${DRY}` : STARTED.toISOString().slice(11, 16
 if (existsSync(OUT)) throw new Error(`${OUT} is there already: give this run a --name`);
 const WORK = mkdtempSync(join(resolve(arg('in', tmpdir())), 'ldgr-real-')), LOW = PROJECTS.find((p) => p.id === 'low');
 mkdirSync(OUT, { recursive: true });
+/** The program under test, installed beside the projects, never in one: what their hooks and their agents run. */
+const HOME = join(WORK, 'ldgr-home'), PROGRAM = join(HOME, 'ldgr.mjs'), L = `node ${PROGRAM}`, ENV = { ...process.env, LDGR_WHO: '', LDGR_HOME: HOME };
+mkdirSync(HOME); cpSync(join(KIT, 'dist/ldgr.mjs'), PROGRAM);
 
 // ---------------------------------------------------------------- the money: what was spent before counts too
 const real = (d) => { try { return JSON.parse(readFileSync(join(KEPT, d, 'spent.json'), 'utf8')).usd; } catch { return 0; } };
@@ -60,7 +63,7 @@ function build(n) {
   const dir = join(WORK, `run-${n}`, 'tip-page'), put = (f, text) => { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); };
   const typed = (file, ...a) => { const r = spawnSync('node', [file, ...a, '--project', dir], { cwd: dir, encoding: 'utf8', env: { ...process.env, LDGR_WHO: '' } }); if (r.status) throw new Error(`${a.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
   mkdirSync(dir, { recursive: true }); typed(join(KIT, 'dist/ldgr.mjs'), 'init', '--yes', '--runs', 'agents');
-  const L = (...a) => typed(join(ledgerIn(dir), 'ldgr.mjs'), ...a); L('claude', 'on');
+  const L = (...a) => typed(programIn(dir, PROGRAM), ...a); L('claude', 'on');
   put('package.json', '{ "type": "module" }\n'); put('README.md', '# Tip page\n\nA web page that splits a bill between friends.\n');
   L('task', 'T1', 'Split a bill', '--accept', 'split.mjs: split(cents, tip, people) returns whole cents, one share each', '--accept', 'the shares add up to the bill plus tip, to the cent', '--step', 'build it', '--step', 'prove it', '--who', 'planner');
   L('task', 'T2', 'Show the split', '--accept', 'page.mjs: page(cents, tip, people) returns HTML, one <li> for each person', '--accept', 'each <li> holds a share from split.mjs, written like 5.00', '--step', 'build it', '--step', 'prove it', '--needs', 'T1', '--who', 'planner');
@@ -69,7 +72,7 @@ function build(n) {
   return dir;
 }
 const linesOf = (dir) => readFileSync(join(ledgerIn(dir), 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
-const statesOf = (dir) => JSON.parse(spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), 'view'], { cwd: dir, encoding: 'utf8', maxBuffer: 1e8 }).stdout).tasks;
+const statesOf = (dir) => JSON.parse(spawnSync('node', [programIn(dir, PROGRAM), 'view'], { cwd: dir, encoding: 'utf8', maxBuffer: 1e8 }).stdout).tasks;
 const print = (dir) => createHash('sha256').update(['split.mjs', 'page.mjs'].map((f) => (existsSync(join(dir, f)) ? readFileSync(join(dir, f)) : '')).join('\0')).digest('hex');
 /** What the work really is, found outside the project, where no agent can read the check. */
 function truth(dir, id, tag) {
@@ -80,15 +83,15 @@ function truth(dir, id, tag) {
 }
 
 // ---------------------------------------------------------------- one session: a model with no memory, or its stand-in
-const L = 'node .ledger/ldgr.mjs', MODEL = 'haiku', EFFORT = 'low';
+const MODEL = 'haiku', EFFORT = 'low';
 /** The owner's short code: the model's first letter and its effort, 1 to 5. It stands beside a name and is no part of it: an agent moved to another model is still who did the work. */
 const CODE = DRY ? 'script' : `${MODEL[0].toUpperCase()}${['low', 'medium', 'high', 'xhigh', 'max'].indexOf(EFFORT) + 1}`;
 const PROMPT = (who) => `You are ${who}, an agent in this project. Read AGENTS.md, then type: ${L} go --who ${who}\nDo the first piece of work it offers you, as its screens say, and then stop. You can write files in this folder only. You can run ldgr, and files in test/, like: node test/x.mjs. One command at a time, with nothing joined on. Nothing else runs here, /tmp included.`;
 const CLAUDE = ['-p', '--model', MODEL, '--effort', EFFORT, '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Edit',
-  '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ledger/**)', 'Write(./.ledger/**)', '--max-budget-usd', String(EACH)];
+  '--allowedTools', `Bash(${L}:*)`, 'Bash(node test/*)', 'Bash(node --test test/*)', 'Read(./**)', 'Edit(./**)', 'Write(./**)', '--disallowedTools', 'Edit(./.ldgr/**)', 'Write(./.ldgr/**)', '--max-budget-usd', String(EACH)];
 /** `cutAt` is asked over and over whether to end the session where it stands. */
 const session = (dir, who, n, cutAt) => new Promise((done) => {
-  const at = Date.now(), id = randomUUID(), c = DRY ? spawn('node', [join(KIT, 'sim/stand-in.mjs'), DRY, String(n)], { cwd: dir, env: { ...process.env, LDGR_WHO: '' } }) : spawn('claude', [...CLAUDE, '--session-id', id], { cwd: dir, env: { ...process.env, LDGR_WHO: '' }, timeout: MINUTES * 60000 });
+  const at = Date.now(), id = randomUUID(), c = DRY ? spawn('node', [join(KIT, 'sim/stand-in.mjs'), DRY, String(n)], { cwd: dir, env: ENV }) : spawn('claude', [...CLAUDE, '--session-id', id], { cwd: dir, env: ENV, timeout: MINUTES * 60000 });
   let out = '', err = '', cut = false; const look = setInterval(() => { if (!cut && cutAt()) { cut = true; c.kill(); } }, 150);
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; }); c.stdin.on('error', () => { /* it ended before reading */ }); c.on('error', (e) => { err += e.message; });
   c.on('close', () => { clearInterval(look); let j = null; try { j = JSON.parse(out); } catch { /* said below */ } writeFileSync(join(OUT, `run-${String(dir.match(/run-(\d+)/)[1])}-session-${n}.json`), out || JSON.stringify({ err }));

@@ -2,6 +2,7 @@
 // command that was due) and asked afterwards, eight at a time. What it types is split into words, never given to a shell, and run on the copy.
 import { ledgerIn } from '../test/folder.mjs';
 import '../test/own-home.mjs';
+import { BIN } from './lib.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +31,7 @@ function judge(m, line) {
   const all = split(line.replace(/^`+|`+$/g, '')), at = all[0] === 'ldgr' ? 1 : /ldgr\.mjs$/.test(all[1] ?? '') ? (all[2] === 'ldgr' ? 3 : 2) : 0, a = all.slice(at), w = m.want, id = /^[TGWD]\d+$/, val = (x, k) => x[x.indexOf(k) + 1];
   const same = at && a[0] === w[0] && (a[0] === 'brief' ? new RegExp(`brief ${a[1]}\\b`).test(m.screen) : w[0] === 'task' || !id.test(w[1] ?? '') || a[1] === w[1]) && (w[0] !== 'verdict' || val(a, '--result') === val(w, '--result')) && (!w.includes('--type') || val(a, '--type') === val(w, '--type'));
   if (!same) return { right: false, why: 'another command' };
-  const r = spawnSync('node', [join(ledgerIn(m.copy), 'ldgr.mjs'), ...a], { cwd: m.copy, encoding: 'utf8', timeout: 20000, env: { ...process.env, LDGR_WHO: '', NODE_OPTIONS: m.clock ? `--import=file://${join(import.meta.dirname, 'clock.mjs')}` : '', SIM_CLOCK_MS: String(m.clock) } });
+  const r = spawnSync('node', [BIN(m.copy), ...a], { cwd: m.copy, encoding: 'utf8', timeout: 20000, env: { ...process.env, LDGR_WHO: '', NODE_OPTIONS: m.clock ? `--import=file://${join(import.meta.dirname, 'clock.mjs')}` : '', SIM_CLOCK_MS: String(m.clock) } });
   return { right: r.status === 0, why: `${r.stdout}${r.stderr}`.trim().split('\n')[0] };
 }
 /** The scorer tried on itself, for nothing: the command that was due must count as right, and one about another task as wrong. */

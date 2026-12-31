@@ -42,7 +42,7 @@ const drawn = (r) => `${r.people ? `<div class="small">Who goes through it: <b>$
 function ours(S, ui) {
   const p = partOf(S, 'journey');
   if (!p?.row && !p?.proposal) return notYet('What does the customer go through, from first step to last?', ` ${cmd(HINT.foundation)}`, p);
-  return `<div class="stack">${p.row ? drawn(p.row) : ''}${proposed(p, drawn)}${earlier(p, ui, drawn)}</div>`;
+  return `<div class="stack">${p.row ? drawn(p.row) : ''}${proposed(S, p, drawn)}${earlier(p, ui, drawn)}</div>`;
 }
 
 /** Work tied to a journey in the contract is drawn from there; else the journey is the foundation's. */

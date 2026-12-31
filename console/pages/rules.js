@@ -7,7 +7,7 @@ function lock(S) {
   const unsigned = l && notSigned(arr(S.decisions).find((d) => d?.id === l.id));
   if (l) return card('Lock', `<div>Locked by <b>${E(l.who ?? 'the owner')}</b> on ${E(day(l.ts))}${l.id ? ` · decision ${decisionLink(l.id)}` : ''}${unsigned ? ` · ${unsigned}` : ''}</div><div class="small">A locked project holds its rules: the goals, the approach, the practices and the stack. None of them changes, and no pick, swap or yes is taken, until the owner unlocks it. The work goes on.</div>`);
   // The command line gives an agent no locking command once there is a key, so this is where the owner finds it.
-  const turn = at.name === 'ready to lock' ? `<div class="small">The owner locks it, in their own terminal: ${typed('ldgr decision "why it is locked" --lock on --evidence file:notes.txt')}</div>` : '';
+  const turn = at.name === 'ready to lock' ? `<div class="small">The owner locks it, in their own terminal: ${typed(S, 'ldgr decision "why it is locked" --lock on --evidence file:notes.txt')}</div>` : '';
   return at.name ? card('Lock', `<div>Not locked. Stage: <b>${E(at.name)}</b></div>${at.why ? `<div class="small">${E(at.why)}</div>` : ''}${turn}`) : '';
 }
 
@@ -33,7 +33,7 @@ export default function rules(S, ui) {
   const five = card('The rules of the ledger', arr(r.five).length ? `<ol class="five">${arr(r.five).map((x) => `<li>${E(x)}</li>`).join('')}</ol>` : `<div class="empty">No released contract holds the rules yet. Open one with ${cmd(HINT.draft)} then release it with ${cmd(HINT.release)}</div>`);
   const chips = (list) => list.map((x) => `<span class="chip">${E(x)}</span>`).join('');
   const hard = card('Enforced', `<h4>From day one · ${dayOne.length}</h4>${dayOne.length ? chips(dayOne) : '<div class="small">none listed</div>'}<h4>By decision · ${enforced.length}</h4>${enforced.length ? chips(enforced) : '<div class="small">none yet: a decision citing warnings turns a rule on</div>'}`);
-  const rows = warnings.map((w) => `<tr><td><b>${E(w.rule)}</b></td><td class="num">${num(w.count)}</td><td class="wrap">${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">${E(w.text ?? '')}${w.fix ? `<div class="small">Fix: ${E(w.fix)}</div>` : ''}</td><td>${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}${w.ready && arr(w.cite).length && !locked(S) ? `<div class="small">The owner turns it on, in their own terminal: ${typed(enforce(w))}</div>` : ''}</td></tr>`);
+  const rows = warnings.map((w) => `<tr><td><b>${E(w.rule)}</b></td><td class="num">${num(w.count)}</td><td class="wrap">${arr(w.tasks).map((t) => taskLink(S, t)).join(', ') || '—'}</td><td class="wrap">${E(w.text ?? '')}${w.fix ? `<div class="small">Fix: ${E(w.fix)}</div>` : ''}</td><td>${w.ready ? badge('warn', 'ready to enforce') : badge('quiet', 'warn mode')}${w.ready && arr(w.cite).length && !locked(S) ? `<div class="small">The owner turns it on, in their own terminal: ${typed(S, enforce(w))}</div>` : ''}</td></tr>`);
   const warn = card('Warnings', (rows.length ? labelled(['Rule', 'Times', 'Tasks', 'What happened', 'Status'], rows) : '<div class="empty">✓ No rule has warned yet.</div>'));
   return controls(dayOne.length + enforced.length ? `${plural(dayOne.length + enforced.length, 'rule')} enforced` : '') + `<div class="stack"><div class="grid halves">${five}${hard}</div><div class="grid halves">${ownerKey(S)}${lock(S)}</div>${on(S, 'standards') ? approach(S) : ''}${warn}${exceptions(S, ui)}</div>`;
 }

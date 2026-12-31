@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { QUESTIONS, collect, modulesFor } from '../core/setup.mjs';
 import { view } from '../core/view.mjs';
 import { openProject } from '../core/store.mjs';
-import { project, run, tmp, PASS, atTerminal } from './helpers.mjs';
+import { project, run, tmp, PASS, RUN, atTerminal } from './helpers.mjs';
 
 const config = (dir) => readFileSync(join(ledgerIn(dir), 'config.yaml'), 'utf8');
 const modulesOf = (dir) => view(openProject(dir)).modules_on;
@@ -35,7 +35,7 @@ for (const [name, flags, want] of SETS) {
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(modulesOf(flagged), want);
     for (const id of want) assert.match(r.out, new RegExp(`${id} +because \\w+ = [\\w-]+`));
-    assert.match(r.out, /Next:\n {2}cd [^\n]+\n( {2}node \.ledger\/ldgr\.mjs [^\n]+\n){3}/);
+    assert.match(r.out, new RegExp(`Next:\\n {2}cd [^\\n]+\\n( {2}${RUN} [^\\n]+\\n){3}`));
 
     const answers = join(base, 'answers.yaml');
     writeFileSync(answers, flags.reduce((out, x, i) => (x.startsWith('--') ? `${out}${x.slice(2)}: ${flags[i + 1]}\n` : out), ''));
@@ -86,12 +86,12 @@ test('--dry-run says what it would create and writes nothing', (t) => {
   const dir = join(tmp(t), 'p');
   const r = run(['init', '--project', dir, '--yes', '--dry-run', '--journey', 'yes']);
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /Would create[\s\S]*\.ledger\/config\.yaml[\s\S]*v1\.1/);
+  assert.match(r.out, /Would create[\s\S]*\.ldgr\/config\.yaml[\s\S]*v1\.1/);
   assert.ok(!existsSync(dir));
 });
 
 test('an existing .ledger is never overwritten', (t) => {
-  const p = project(t);
+  const p = project(t, { old: true });
   p.task();
   const before = [config(p.dir), p.read()];
   const r = run(['init', '--project', p.dir, '--yes', '--runs', 'jobs']);
@@ -201,7 +201,7 @@ test('module on and off is recorded as a decision, updates an untouched skill an
 
 test('turning the journey on later puts placeholders in a new unreleased version', (t) => {
   const p = project(t);
-  assert.match(p.ok('module', 'on', 'journey'), /fill in \.ledger\/contract\/v1\.1\//);
+  assert.match(p.ok('module', 'on', 'journey'), /fill in \.ldgr\/contract\/v1\.1\//);
   assert.ok(existsSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'journey.yaml')));
   assert.ok(existsSync(join(ledgerIn(p.dir), 'contract', 'v1.1', 'rules', 'ledger.yaml')));
   p.ok('module', 'off', 'journey');

@@ -138,8 +138,10 @@ export function budget(S) {
 
 // The owner's signature, and correcting an entry. Approvals count only once signed; with no key yet, the pages say they are not protected.
 export const NOT_PROTECTED = 'Approvals are not protected: no owner key is set.';
+/** How `ldgr` is typed where the ledger is served from: the view says it. */
+export const runOf = (S) => str(obj(S).run) || 'node ~/.ldgr/ldgr.mjs';
 /** A command a person copies into their own terminal, where `ldgr` alone is not a command. One click selects all of it. */
-export const typed = (command) => `<code class="copy">${E(command.replace(/^ldgr /, 'node .ledger/ldgr.mjs '))}</code>`;
+export const typed = (S, command) => `<code class="copy">${E(command.replace(/^ldgr /, `${runOf(S)} `))}</code>`;
 export const notSigned = (x) => (x?.signed === false ? 'not signed' : '');
 /** Whether a decision recorded the spending limit. */
 const setsLimit = (d) => arr(d?.evidence).some((e) => e?.type === 'config' && /^(budget=|guard )/.test(str(e.ref)));
@@ -164,12 +166,13 @@ export const REPLACE = {
   assumption: (S, a) => `ldgr assumption "what is true instead" --supersedes ${shq(a.id)}`,
 };
 /** The command that answers what a task asks, for whoever knows to copy. Only while it waits: once answered its state says so. */
-export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? `<div class="small">Answer: ${typed(`ldgr answer ${t.id} "your answer" --who owner`)}</div>` : '');
+export const answerWith = (S, t) => (on(S, 'reports') && t?.status === 'blocked' ? `<div class="small">Answer: ${typed(S, `ldgr answer ${t.id} "your answer" --who owner`)}</div>` : '');
 /** The id of an entry, which opens its row and, once open, shuts it. `back` is where shutting leads. */
 export const rowId = (page, id, ui, back = '') => (str(id) ? `<a href="${E(id === ui?.open ? hrefTo(page, back) : hrefTo(page, id))}"><b>${E(id)}</b></a>` : '');
-/** On the row that is open: the command that replaces the entry. `owners` says that only the owner can run it. */
-export const replaceWith = (ui, id, command, owners = false) => (command && str(id) && id === ui?.open
-  ? `<div class="small">Replace it: ${owners ? `${typed(command)} the owner runs this in their own terminal` : cmd(command)}</div>` : '');
+/** On the row that is open: the command that replaces the entry. `owners` says that only the owner can run it; their command is typed
+ *  out whole, as the view `S` says. */
+export const replaceWith = (ui, id, command, owners = false, S = null) => (command && str(id) && id === ui?.open
+  ? `<div class="small">Replace it: ${owners ? `${typed(S, command)} the owner runs this in their own terminal` : cmd(command)}</div>` : '');
 
 // Standards: goals, practices and the parts the project is built on. With the module off every list is empty.
 export const std = (S) => (on(S, 'standards') ? mod(S, 'standards') : {});

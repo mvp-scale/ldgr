@@ -1,6 +1,6 @@
 # Add your own ways of working
 
-Learn, Do, Grade, Repeat stays as it is. What you add here is optional: until you switch it on, nothing is read and nothing changes. `ldgr` is short for `node .ledger/ldgr.mjs`, typed in the project's folder.
+Learn, Do, Grade, Repeat stays as it is. What you add here is optional: until you switch it on, nothing is read and nothing changes. `ldgr` is short for `node ~/.ldgr/ldgr.mjs`, typed in the project's folder.
 
 A **pattern** is a small file that says how this project likes its work done. There are five kinds. Switch them on once, and LDGR puts a few examples in a draft of the contract:
 
@@ -9,7 +9,7 @@ ldgr module on patterns
 ldgr draft
 ```
 
-`draft` names the folder, such as `.ledger/contract/v1.1/`. Change the files under its `patterns/`, then `ldgr draft` again lists every mistake with its file, its line and its fix. When it lists none, the owner releases it, in their own terminal. Before the first release they set their key there, once: `ldgr key`.
+`draft` names the folder, such as `.ldgr/contract/v1.1/`. Change the files under its `patterns/`, then `ldgr draft` again lists every mistake with its file, its line and its fix. When it lists none, the owner releases it, in their own terminal. Before the first release they set their key there, once: `ldgr key`.
 
 ```sh
 ldgr release --by owner

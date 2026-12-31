@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { load, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
 import reports from '../modules/reports.mjs';
-import { project, run } from './helpers.mjs';
+import { RUN, TYPED, project, run } from './helpers.mjs';
 
 const ASK = 'Round half up or to even?';
 /** A project with T1 started by ana, who then asks a question of this type. */
@@ -57,7 +57,7 @@ test('the owner\'s signed answer stands in place of an agent\'s, and both stay o
   assert.match(p.ok('brief', 'T1'), /^answer {3}by ben \(not signed\): half up$/m);
   for (const who of ['ben', 'cy', 'ana']) assert.match(refused(p, 'answer', 'T1', 'to even', '--who', who), /^refused: bad-answer: T1 is already answered by ben\n {2}fix: whoever asked goes on: ldgr start T1 --who ana$/m, who);
   // Anybody can type the owner's name; only the owner can sign.
-  assert.match(refused(p, 'answer', 'T1', 'to even', '--who', 'owner'), /this needs the owner: replace the answer of ben on T1: "to even"\n {2}fix: the owner runs in their own terminal: node \.ledger\/ldgr\.mjs answer T1 /);
+  assert.match(refused(p, 'answer', 'T1', 'to even', '--who', 'owner'), new RegExp(`this needs the owner: replace the answer of ben on T1: "to even"\\n {2}fix: the owner runs in their own terminal: ${RUN} answer T1 `));
   assert.match(p.owner('answer', 'T1', 'to even', '--who', 'owner'), /^T1 answer recorded/m);
   assert.deepEqual(replies(p).map((l) => [l.who, l.text, Boolean(l.sig)]), [['ben', 'half up', false], ['owner', 'to even', true]]);
   assert.match(p.ok('brief', 'T1'), /^answer {3}by owner: to even$/m);
@@ -75,7 +75,7 @@ test('with no owner key nobody can overrule an answer, and the refusal says to s
   const p = asked(t);
   p.ok('answer', 'T1', 'half up', '--who', 'ben');
   for (const who of ['owner', 'cy']) {
-    assert.match(refused(p, 'answer', 'T1', 'to even', '--who', who), /^refused: bad-answer: T1 is already answered by ben, and with no owner key nobody can overrule it\n {2}fix: the owner sets one, once, in their own terminal: node \.ledger\/ldgr\.mjs key$/m, who);
+    assert.match(refused(p, 'answer', 'T1', 'to even', '--who', who), new RegExp(`^refused: bad-answer: T1 is already answered by ben, and with no owner key nobody can overrule it\\n {2}fix: the owner sets one, once, in their own terminal: ${RUN} key$`, 'm'), who);
   }
   p.key();      // the fix, as typed
   p.owner('answer', 'T1', 'to even', '--who', 'owner');
@@ -87,7 +87,7 @@ test('a question that is the owner\'s to answer reads as waiting for the owner, 
   p.task();
   p.ok('start', 'T1', '--who', 'ana');
   const after = p.ok('block', 'T1', ASK, '--type', 'decision', '--who', 'ana');
-  const types = 'node .ledger/ldgr.mjs answer T1 "your answer" --who owner';
+  const types = `${TYPED} answer T1 "your answer" --who owner`;
   assert.match(after, /^next: Learn\. T1 waits for the owner\. Take other work: ldgr go$/m);
   assert.ok(after.includes(`      The owner types: ${types}\n`), after);
   assert.ok(p.ok('brief', 'T1').includes(`answer   none yet: T1 waits for the owner\n         ${types}\n`));

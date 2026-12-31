@@ -2,9 +2,9 @@
 //   node sim/team/run.mjs --model haiku|sonnet [--cap 0.4] [--name pilot]
 // Both arms run at the same time, so neither finds the other's opening in the cache. Haiku then grades each task with a check the workers
 // never see. Every session may only type ldgr, run its three tests and write in its own folder. `--cap` is the most each arm may spend.
-import { ledgerIn } from '../../test/folder.mjs';
+import { ledgerIn, programIn } from '../../test/folder.mjs';
 import '../../test/own-home.mjs';
-import { spawn, spawnSync } from 'node:child_process'; import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import claude from '../../adapters/claude-code.mjs';
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
@@ -29,8 +29,10 @@ const TASKS = [['Price of an order line', 'price.mjs: price(kind, count, member)
   ['Postage of an order', 'postage.mjs: postage(kg, zone, totalPence), by the rules', 'postage', [[[2, 'A', 8000], 350], [[2.1, 'A', 8999], 425], [[9, 'A', 9000], 0], [[4.5, 'B', 20000], 850], [[3, 'C', 100], 1176], [[1, 'C', 9500], 997]]],
   ['Refund for returned goods', 'refund.mjs: refund(paidPence, day, opened, kind), by the rules', 'refund', [[[999, 28, false, 'lamp'], 999], [[999, 29, false, 'lamp'], 499], [[1001, 5, true, 'rug'], 750], [[1001, 56, true, 'chair'], 425], [[5000, 57, false, 'chair'], 0], [[333, 40, true, 'rug'], 124]]]];
 
-const ENV = { ...process.env, LDGR_WHO: '' };
-const sh = (dir, args, env = {}) => { const r = spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), ...args], { cwd: dir, encoding: 'utf8', env: { ...ENV, ...env } }); if (r.status) throw new Error(`${args.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
+/** The program under test, installed beside the projects, never in one: what their hooks and their agents run. */
+const HOME = join(ROOT, 'ldgr-home'), PROGRAM = join(HOME, 'ldgr.mjs'), L = `node ${PROGRAM}`, ENV = { ...process.env, LDGR_WHO: '', LDGR_HOME: HOME };
+mkdirSync(HOME, { recursive: true }); cpSync(join(KIT, 'dist/ldgr.mjs'), PROGRAM);
+const sh = (dir, args, env = {}) => { const r = spawnSync('node', [programIn(dir, PROGRAM), ...args], { cwd: dir, encoding: 'utf8', env: { ...ENV, ...env } }); if (r.status) throw new Error(`${args.join(' ')}\n${r.stdout}${r.stderr}`); return r.stdout; };
 const PASS = 'a made up owner of a test', owner = (words) => ({ NODE_OPTIONS: `--import=${pathToFileURL(join(KIT, 'test/tty.mjs')).href}`, LDGR_TYPE: JSON.stringify(words) });
 function build(name) {
   const dir = join(ROOT, name); const r = spawnSync('node', [join(KIT, 'dist/ldgr.mjs'), 'init', '--project', dir, '--yes', '--runs', 'agents,paid-models', '--recheck', 'no', '--research', 'no', '--journey', 'no'], { encoding: 'utf8' }); if (r.status) throw new Error(r.stdout + r.stderr);
@@ -42,7 +44,6 @@ function build(name) {
 }
 
 // ---------- what each arm is asked ----------
-const L = 'node .ledger/ldgr.mjs';
 const each = (n, who, team) => `"${L} brief T${n}", "${L} start T${n} --who ${who}${team ? ` --team ${team}` : ''}", write the module and T${n}.test.mjs (which throws if a sum is wrong), "node T${n}.test.mjs", "${L} step T${n} 1 --who ${who}", "${L} done T${n} --who ${who} --evidence test:T${n}.test.mjs"`;
 const READ = `First type "${L} go W1". Then read rules/1.md, rules/2.md and rules/3.md, each whole, with the Read tool: later rules overrule earlier ones, so all of them matter.`;
 const HOW = 'Type one command in each call, exactly as written. Files go in this folder, by relative path. Write little: no summaries.';
@@ -51,7 +52,7 @@ const ASK = { solo: `${HOW}\n${READ}\nThen do the three tasks yourself, one afte
 const GRADE = `${HOW}\nYou grade the work of others and change none of it. For each of T1, T2 and T3, one after the other: type "${L} brief T1", then "node check/T1.mjs". If it prints PASS, type "${L} verdict T1 --result pass --who gus --evidence test:check/T1.mjs"; if not, "${L} verdict T1 --result fail --who gus --evidence test:check/T1.mjs". The same for T2 and T3. Then stop.`;
 
 const session = (dir, name, model, prompt, cap, minutes) => new Promise((done) => {
-  const at = Date.now(), c = spawn('claude', ['-p', '--model', model, '--effort', 'low', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Agent', '--allowedTools', 'Bash(node .ledger/ldgr.mjs:*)', ...[1, 2, 3].flatMap((n) => [`Bash(node T${n}.test.mjs)`, ...(name.startsWith('grade') ? [`Bash(node check/T${n}.mjs)`] : [])]), 'Read(./**)', ...(name.startsWith('grade') ? [] : ['Edit(./**)', 'Write(./**)', 'Agent']), '--max-budget-usd', String(cap)],
+  const at = Date.now(), c = spawn('claude', ['-p', '--model', model, '--effort', 'low', '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', 'Bash', 'Read', 'Write', 'Agent', '--allowedTools', `Bash(${L}:*)`, ...[1, 2, 3].flatMap((n) => [`Bash(node T${n}.test.mjs)`, ...(name.startsWith('grade') ? [`Bash(node check/T${n}.mjs)`] : [])]), 'Read(./**)', ...(name.startsWith('grade') ? [] : ['Edit(./**)', 'Write(./**)', 'Agent']), '--max-budget-usd', String(cap)],
     { cwd: dir, env: { ...ENV, CLAUDE_CODE_FORK_SUBAGENT: '1' }, timeout: minutes * 60000 }); let out = '', err = '';
   c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { err += d; });
   c.on('close', () => { writeFileSync(join(OUT, `${name}.json`), out || err); let j = null; try { j = JSON.parse(out); } catch { /* said below */ } done({ j, seconds: Math.round((Date.now() - at) / 1000), err }); }); c.stdin.end(prompt);

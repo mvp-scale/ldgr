@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, serialise } from './engine.mjs';
+import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, runsBy, serialise } from './engine.mjs';
 import { homeOf, realOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE } from './assets.mjs';
@@ -102,6 +102,14 @@ export function projectAt(root) {
   const r = whole(root);
   return projectIn(r, join(r, '.ledger'));
 }
+/** A project's ledger folder as it is typed from its root, so that what a message says to open or restore is there. */
+export const folderOf = (p) => `${relative(p.root, p.dir) || '.'}/`;
+/** Which program a project uses and what its ledger's folder is called, by what the project holds: never by the file that is running.
+ *  `copy` is its own program, which older versions gave each project, or null. Every printed command and written text asks here. */
+export function programOf(p) {
+  const folder = folderOf(p);
+  return { folder, copy: existsSync(join(p.dir, 'ldgr.mjs')) ? `${folder}ldgr.mjs` : null };
+}
 
 const NEW = '.ldgr';
 const there = (path) => { try { lstatSync(path); return true; } catch { return false; } };
@@ -110,6 +118,8 @@ const has = (dir, ...files) => files.some((f) => existsSync(join(dir, f)));
 const holdsLedger = (dir) => has(dir, 'ledger.jsonl', 'ledger.jsonl.head');
 /** Whether this is itself the folder a ledger is kept in. Its pin tells: others have files called ledger.jsonl too. */
 export const isLedgerFolder = (dir) => has(dir, 'ledger.jsonl.head');
+/** A ledger's folder beyond doubt, with its settings beside the pin: a stray file in somebody's backup/ is not one. */
+export const isWholeLedgerFolder = (dir) => isLedgerFolder(dir) && has(dir, 'config.yaml');
 /** The folder we are in. The system names only where a link led, and that hides a .ldgr/ gone into through one: then it is the way we came.
  *  Any other link is a shortcut, and we are where it leads. */
 export function whereWeAre() {
@@ -129,7 +139,8 @@ export function aboveLdgr(path) {
 /** Where a shared install may be: the home, and the user's own .ldgr/ also while LDGR_HOME names another. */
 const installs = () => [homeOf(), homeOf({})].map((at) => realOf(resolve(at)));
 /** Whether this folder has a .ldgr/ of its own that is not the shared install: a project's, whole or damaged. What holds a ledger, or a project's settings, is no install. */
-export const ownsLdgr = (root) => there(join(root, NEW)) && (holdsLedger(join(root, NEW)) || has(join(root, NEW), 'config.yaml') || !installs().includes(realOf(join(root, NEW))));
+export const isInstall = (dir) => installs().includes(realOf(dir));
+export const ownsLdgr = (root) => there(join(root, NEW)) && (holdsLedger(join(root, NEW)) || has(join(root, NEW), 'config.yaml') || !isInstall(join(root, NEW)));
 
 const noLedger = (dir) => new Refused(`${dir}${sep} holds no ledger`, 'name the folder that holds it, such as --project .ldgr/v0, or put it back from version control');
 /** The project in a .ldgr/, or in a folder of its own inside one, such as .ldgr/v0. With a second ledger beside or inside it, nobody can tell
@@ -153,8 +164,10 @@ function projectHere(path) {
 export function openProject(root) {
   const p = projectHere(root);
   if (!p && aboveLdgr(root)) throw noLedger(whole(root));
-  if (!p) throw new Refused(`no .ledger/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
+  if (!p) throw new Refused(`no .ldgr/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
   if (!existsSync(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, 'point --project at a folder set up with ldgr init');
+  const { copy } = programOf(p);
+  runsBy(copy && `node ${shellQuote(copy)}`);
   return p;
 }
 
@@ -173,7 +186,7 @@ export function nearestProject(from = whereWeAre()) {
 export function findProject(from = whereWeAre()) {
   return nearestProject(from) ?? throwNone(from);
 }
-const throwNone = (from) => { throw new Refused(`no .ledger/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>'); };
+const throwNone = (from) => { throw new Refused(`no .ldgr/ here or above ${resolve(from)}`, 'run ldgr init, or name the project with --project <dir>'); };
 
 export function readConfig(project) {
   const c = parseYaml(project.config);
@@ -220,7 +233,7 @@ export function filesOf(dir) {
 
 const versionNumbers = (v) => v.slice(1).split('.').map(Number);
 
-/** Every version folder under .ledger/contract/, oldest first, each with its release record when it has one. */
+/** Every version folder under the ledger's contract/, oldest first, each with its release record when it has one. */
 export function versions(project) {
   const dir = join(project.dir, 'contract');
   if (!existsSync(dir)) return [];
@@ -273,8 +286,8 @@ export const draftProblems = (on, dir) => MODULES.filter((m) => on.includes(m.id
 const counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? 's' : ''} in its files\n  ${wrong.join('\n').replaceAll('\n', '\n  ')}`;
 
 /** Refuses to lock a version that cannot be read back, is the wrong shape, or still holds the template's placeholders. */
-function checkDraft(v, files, on) {
-  const refuse = (why, fix = `fix .ledger/contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
+function checkDraft(v, files, on, folder) {
+  const refuse = (why, fix = `fix ${folder}contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
   // A module's own files come first: it says which line of one is wrong, and how to put it right.
   const wrong = draftProblems(on, v.dir);
   if (wrong.length) refuse(counted(wrong));
@@ -317,7 +330,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     files = v.release.files ?? {};
   } else {
     const names = filesOf(v.dir);
-    checkDraft(v, names, config.modules);
+    checkDraft(v, names, config.modules, folderOf(project));
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
     writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
   }
@@ -395,7 +408,7 @@ function split(buf) {
   return { lines, torn: tail !== '' };
 }
 
-const RESTORE = 'restore .ledger/ from version control (a person runs that, in their own terminal)';
+const restore = (folder) => `restore ${folder} from version control (a person runs that, in their own terminal)`;
 
 /** What follows the last line the pin covers, when all before it is as the pin says: a write that never finished, so nobody was told it
  *  was recorded. Null when a line that was recorded is itself cut or changed. */
@@ -408,14 +421,14 @@ function halfLine(buf, pin) {
  * Whether the pin agrees with the file: line count, last line's hash and byte size. `intent` is what the writer recorded before writing
  * its last line: a file one line ahead of its pin is a crash only when it is exactly the line the writer meant to write.
  */
-export function judgePin(buf, pin, intent = null) {
-  const { lines, torn } = split(buf);
+export function judgePin(buf, pin, intent = null, folder = '.ldgr/') {
+  const { lines, torn } = split(buf), RESTORE = restore(folder);
   if (torn) {
     const half = halfLine(buf, pin);
     return { ok: false, torn: true, half, why: 'the last line is cut off (a write did not finish, or the file was truncated)', fix: half ? 'take the half line off, and keep every whole one: ldgr pin-head' : RESTORE };
   }
   if (pin === null) {
-    return { ok: false, why: 'the head pin .ledger/ledger.jsonl.head is missing (every ledger has one from the start)', fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
+    return { ok: false, why: `the head pin ${folder}ledger.jsonl.head is missing (every ledger has one from the start)`, fix: `${RESTORE}; if the ledger file is right, check its history and run ldgr pin-head --adopt` };
   }
   const n = lines.length;
   const want = pinText(n, n ? hashOf(lines[n - 1]) : null, buf.length);
@@ -425,7 +438,7 @@ export function judgePin(buf, pin, intent = null) {
     return { ok: false, why: 'head pin mismatch: the file ends with a line ldgr was not writing, so it was added by hand', fix: RESTORE };
   }
   return { ok: false, why: `head pin mismatch: the pin says "${pin.slice(0, 80)}" but the file is "${want}" (a line was removed, added or edited outside ldgr)`,
-    fix: `${RESTORE}; only if the file is right, delete .ledger/ledger.jsonl.head by hand and run ldgr pin-head --adopt` };
+    fix: `${RESTORE}; only if the file is right, delete ${folder}ledger.jsonl.head by hand and run ldgr pin-head --adopt` };
 }
 
 /** The file and whether its pin holds. A reader that meets a writer mid-append reads what the pin already covers. */
@@ -434,7 +447,7 @@ function snapshot(p) {
     const pin = readPin(p);
     const intent = readIntent(p);
     const buf = readLedger(p);
-    const s = judgePin(buf, pin, intent);
+    const s = judgePin(buf, pin, intent, folderOf(p));
     if (s.ok) return { buf, ...s };
     const holder = lockPid(p.lock);
     const writing = holder !== null && holder !== process.pid && alive(holder);
@@ -583,9 +596,9 @@ function unsignedContract(project, st) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v || !Object.keys(st.releases).length) return null;        // a ledger that never recorded a release is read as before
   const record = st.releases[v.name];
-  if (!record) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove .ledger/contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
+  if (!record) return { why: `the contract in use was not released by the owner: ${v.name} has no release on record`, fix: `remove ${folderOf(project)}contract/${v.name}/, or the owner releases it: ldgr release ${v.name} --by <name>` };
   const [changed] = differences(v, record.files);
-  return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore .ledger/contract/${v.name}/ from version control` } : null;
+  return changed ? { why: `the contract in use was not released by the owner: ${changed}`, fix: `restore ${folderOf(project)}contract/${v.name}/ from version control` } : null;
 }
 
 /** A test or a file cited as proof is there when its line is written. Only the writer refuses: a file that goes later changes no history. */
@@ -755,14 +768,14 @@ export function pinHead(project, { adopt = false } = {}) {
     const config = readConfig(project);
     const buf = readLedger(project);
     const pin = readPin(project);
-    const s = judgePin(buf, pin, readIntent(project));
+    const s = judgePin(buf, pin, readIntent(project), folderOf(project));
     if (s.torn && !s.half) throw new Refused(`not pinning: ${s.why}`, s.fix);
     let st;
     try {
       st = replay(buf.subarray(0, buf.length - Buffer.byteLength(s.half ?? '')).toString('utf8'), { modules: MODULES, enabled: config.modules, config, contract: contract(project) });
     } catch (e) {
       if (!(e instanceof Violation)) throw e;
-      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, RESTORE);
+      throw new Refused(`not pinning a broken ledger: line ${e.line}: ${e.rule}: ${e.message}`, restore(folderOf(project)));
     }
     if (s.half) return mend(project, s.half, buf.length, pin);
     const want = pinText(st.n, st.last, buf.length);
@@ -776,7 +789,7 @@ export function pinHead(project, { adopt = false } = {}) {
     }
     if (!adopt) throw new Refused(s.why, s.fix);
     const head = committed(project);
-    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused('not pinning: the committed ledger is not the start of this file, so history was rewritten', RESTORE);
+    if (head && !buf.subarray(0, head.length).equals(head)) throw new Refused('not pinning: the committed ledger is not the start of this file, so history was rewritten', restore(folderOf(project)));
     write();
     return `pinned ${st.n} lines; ${head ? 'they continue the copy committed in git' : 'git could not confirm this history (there is no committed copy to compare)'}`;
   });

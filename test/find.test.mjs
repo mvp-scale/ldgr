@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { project, run, start, tmp } from './helpers.mjs';
+import { project as made, run, start, tmp } from './helpers.mjs';
+
+/** Every project here begins as an older version named it, .ledger/, and each test makes of it what it is about. */
+const project = (t) => made(t, { old: true });
 
 const TWO = /holds two ledgers, \.ldgr\/ and \.ledger\//;
 
@@ -48,7 +51,7 @@ test('7: a .ldgr/ that has lost its ledger is refused, and nothing is written to
   const p = project(t), low = join(p.dir, 'sub');
   mkdirSync(low);
   assert.equal(run(['init', '--project', low, '--yes', '--runs', 'agents']).code, 0);
-  renameSync(join(low, '.ledger'), join(low, '.ldgr')); rmSync(join(low, '.ldgr', 'ledger.jsonl'));
+  rmSync(join(low, '.ldgr', 'ledger.jsonl'));
   const before = p.read(), r = run(['task', 'Lost x', '--accept', 'ok', '--step', 'a'], { cwd: low });
   assert.equal(r.code, 1, r.out); assert.match(r.out, /head pin mismatch/);
   assert.equal(p.read(), before);
@@ -236,12 +239,12 @@ test('22: the program in the user\'s own home is passed over too, when LDGR_HOME
   const user = tmp(t), other = join(user, 'other'), env = { HOME: user, LDGR_HOME: other }, low = join(user, 'work'), go = () => run(['go'], { cwd: low, env });
   for (const at of [join(user, '.ldgr'), other, low]) mkdirSync(at);
   for (const at of [join(user, '.ldgr'), other]) writeFileSync(join(at, 'ldgr.mjs'), '');
-  assert.match(go().out, /no \.ledger\/ here or above/);
+  assert.match(go().out, /no \.ldgr\/ here or above/);
   // What holds a ledger, or a project's settings, is no install: it is never passed over.
   writeFileSync(join(user, '.ldgr', 'ledger.jsonl.head'), 'L1 x 1\n');
-  assert.doesNotMatch(go().out, /no \.ledger\/ here or above/);
+  assert.doesNotMatch(go().out, /no \.ldgr\/ here or above/);
   rmSync(join(user, '.ldgr', 'ledger.jsonl.head')); writeFileSync(join(user, '.ldgr', 'config.yaml'), 'name: x\n');
-  for (const home of [other, '']) { const r = run(['go'], { cwd: low, env: { HOME: user, LDGR_HOME: home } }); assert.notEqual(r.code, 0); assert.doesNotMatch(r.out, /no \.ledger\/ here or above/, `LDGR_HOME ${home}`); }
+  for (const home of [other, '']) { const r = run(['go'], { cwd: low, env: { HOME: user, LDGR_HOME: home } }); assert.notEqual(r.code, 0); assert.doesNotMatch(r.out, /no \.ldgr\/ here or above/, `LDGR_HOME ${home}`); }
   mkdirSync(join(low, '.ldgr'));
   assert.match(go().out, /work\/\.ldgr\/ holds no ledger/);
 });

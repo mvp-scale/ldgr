@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { TEMPLATE } from './assets.mjs';
 import { LIMITS, RUN } from './engine.mjs';
 import { few, shortOf } from './flow.mjs';
-import { MODULES, Refused, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic } from './store.mjs';
+import { MODULES, Refused, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic, programOf } from './store.mjs';
 
 export const SKILL = '.claude/skills/ldgr/SKILL.md';
 const GUARD = '.claude/skills/ldgr/guard.mjs';
@@ -35,7 +35,20 @@ const WORKING = `- A choice that touches a goal, the stack or another package's 
 
 export const AGENTS = 'AGENTS.md';
 export { RUN };
-export const POINTER = `This project keeps its work in a ledger. Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).`;
+/** The one line that installs the program, said wherever it may be missing. */
+export const INSTALL = 'git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install';
+
+/** What a project's files say of the program: the command, the ledger's folder, and what to do where the program is not there. The
+ *  same words on every computer, since these files are committed: no home is written into them. The default is a new project's. */
+const written = ({ copy, folder } = { copy: null, folder: '.ldgr/' }) => ({ folder, ...(copy ? { run: `\`node ${copy}\``, missing: '' }
+  : { run: '`node ~/.ldgr/ldgr.mjs` (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`)', missing: ` Not installed? A person runs, in a terminal: \`${INSTALL}\`` }) });
+
+export const pointer = (program) => {
+  const { run, missing } = written(program);
+  return `This project keeps its work in a ledger. Where you read \`ldgr\`, run ${run} from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).${missing}`;
+};
+/** The line offered for an AGENTS.md of the project's own, in a project that holds no program. */
+export const POINTER = pointer();
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
 export const agentsText = () => `# Working in this project
 
@@ -51,11 +64,12 @@ ${WORKING}
 ## What to write
 ${WRITING}
 
-Never edit \`.ledger/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
+Never edit \`.ldgr/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.
 `;
 
 /** The skill an agent reads: only the verbs of the modules that are on. */
-export function skillText(ids) {
+export function skillText(ids, program) {
+  const { run, folder, missing } = written(program);
   const on = MODULES.filter((m) => ids.includes(m.id));
   // An unsaid verb is the lead's or the owner's to type, so agents are not told of it.
   const added = on.flatMap((m) => Object.entries(m.verbs ?? {}).filter(([, v]) => !v.unsaid).map(([name]) => name));
@@ -64,11 +78,11 @@ export function skillText(ids) {
   const rest = added.filter((v) => !shownVerbs.has(v));
   return `---
 name: ldgr
-description: Record and read this project's work in its ledger (.ledger/). Use at the start of a session, and whenever work is planned, started, finished or judged.
+description: Record and read this project's work in its ledger (${folder}). Use at the start of a session, and whenever work is planned, started, finished or judged.
 ---
 # Ledger
 
-Where you read \`ldgr\`, run \`${RUN}\` from the project folder. Write the ledger only with it. Never edit \`.ledger/ledger.jsonl\` or a released contract version.
+Where you read \`ldgr\`, run ${run} from the project folder. Write the ledger only with it. Never edit \`${folder}ledger.jsonl\` or a released contract version.${missing}
 
 ## Learn, Do, Grade, Repeat
 \`\`\`
@@ -143,10 +157,15 @@ function withHook(text, event, entry) {
   return list ? insert(text, list, '', entry) : insert(text, hooks, `${JSON.stringify(event)}: `, [entry]);
 }
 
-/** A module's hook as this project's settings hold it. It ends well whatever the tool says, so it never stops the agent's own work. */
-const reportHook = (h) => `node "$CLAUDE_PROJECT_DIR/.ledger/ldgr.mjs" ${h.run} --project "$CLAUDE_PROJECT_DIR" || true`;
+/** A module's hook as this project's settings hold it. It ends well whatever the tool says, so it never stops the agent's own work.
+ *  With no program installed it ends with 1 and the line that installs: the person sees it, and the work goes on. */
+const reportHook = (h, copy) => {
+  const report = (file) => `node ${file} ${h.run} --project "$CLAUDE_PROJECT_DIR" || true`;
+  if (copy) return report(`"$CLAUDE_PROJECT_DIR/${copy}"`);
+  return `L="\${LDGR_HOME:-$HOME/.ldgr}/ldgr.mjs"; [ -f "$L" ] || { echo "LDGR is not installed. Once, in your own terminal: ${INSTALL}" >&2; exit 1; }; ${report('"$L"')}`;
+};
 /** Every hook the settings should hold: each module's that is on, then the guard. */
-const wanted = (ids) => [...MODULES.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.('claude-code') ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h) })),
+const wanted = (ids, program) => [...MODULES.filter((m) => ids.includes(m.id)).flatMap((m) => m.agentHooks?.('claude-code') ?? []).map((h) => ({ event: h.event, matcher: h.matcher, command: reportHook(h, program?.copy) })),
   { event: 'PreToolUse', matcher: GUARD_MATCHER, command: GUARD_COMMAND }];
 
 /** Refuses a place that cannot be written, before anything anywhere has been. */
@@ -158,7 +177,7 @@ export function mustBeWritable(root, rel) {
   let dir = dirname(file);
   while (!existsSync(dir) && dir !== dirname(dir)) dir = dirname(dir);
   try {
-    if (found?.isDirectory() && rel !== '.ledger') refuse('is a folder, not a file');
+    if (found?.isDirectory() && rel !== '.ldgr') refuse('is a folder, not a file');
     if (found && !found.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
     if (!statSync(dir).isDirectory()) refuse('cannot be made: a file is in the way of its folder');
     accessSync(dir, constants.W_OK | constants.X_OK);
@@ -171,8 +190,9 @@ export function mustBeWritable(root, rel) {
 /**
  * What adding the skill and guard would write. Refuses, before anything is written, a settings file it cannot merge into or a place
  * it cannot write. `recorded` holds the fingerprints of files the kit wrote earlier: those, unchanged since, are brought up to date.
+ * `program` is what programOf says of the project; a new one is not yet there to ask.
  */
-export function planClaude(root, ids, recorded = {}) {
+export function planClaude(root, ids, recorded = {}, program) {
   for (const rel of [GUARD, SKILL, SETTINGS]) mustBeWritable(root, rel);
   const old = readText(join(root, SETTINGS));
   const refuse = (why) => { throw new Refused(`${SETTINGS} ${why}; nothing was written`, 'repair the file, or answer no to the Claude Code question'); };
@@ -183,7 +203,7 @@ export function planClaude(root, ids, recorded = {}) {
   if (!isObject(settings) || (settings.hooks !== undefined && !isObject(settings.hooks))) refuse('does not hold settings as an object');
   // Each hook that is missing is put in one at a time, so every other byte stays.
   const missing = [];
-  for (const h of wanted(ids)) {
+  for (const h of wanted(ids, program)) {
     const list = settings.hooks?.[h.event];
     if (list !== undefined && !Array.isArray(list)) refuse(`has a ${h.event} that is not a list`);
     if (!(list ?? []).some((g) => Array.isArray(g?.hooks) && g.hooks.some((x) => x?.command === h.command))) missing.push(h);
@@ -198,7 +218,7 @@ export function planClaude(root, ids, recorded = {}) {
     if (JSON.stringify(JSON.parse(merged)) !== JSON.stringify(expected)) refuse('cannot be changed in one place without altering something else; add the hooks by hand');
   }
   const added = missing.length === 1 && missing[0].command === GUARD_COMMAND ? 'one guard hook' : `${missing.length} hooks`;
-  const files = [['guard', GUARD, TEMPLATE.read('claude/guard.mjs')], ['skill', SKILL, skillText(ids)]].map(([key, path, text]) => {
+  const files = [['guard', GUARD, TEMPLATE.read('claude/guard.mjs')], ['skill', SKILL, skillText(ids, program)]].map(([key, path, text]) => {
     const current = readText(join(root, path));
     const write = current === null || (current !== text && (sha(current) === recorded[key] || Boolean(SHIPPED[key]?.includes(sha(current)))));
     return { key, path, text, current, write };
@@ -229,7 +249,7 @@ export function writeClaude(root, plan) {
 /** Adds the skill and guard to a project that already has a ledger, or brings the kit's own copies up to date. */
 export function claudeOn(project) {
   return reconfigure(project, ({ config, commit }) => {
-    const plan = planClaude(project.root, config.modules, config.claude ?? {});
+    const plan = planClaude(project.root, config.modules, config.claude ?? {}, programOf(project));
     const out = writeClaude(project.root, plan);
     ignoreKept(project);
     commit({ claude: plan.record });

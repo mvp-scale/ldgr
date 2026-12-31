@@ -1,7 +1,7 @@
 // Scripted agents finish five made-up projects knowing NO command: each types `go`, matches the words before the colon to what is true for it, and
 // types what follows. OLD is the older build that one of the projects starts on. With CLEAR set, an agent is cleared after every command: it
 // knows its name and what the screens print, and before it acts on a task it reads that task's brief (test/clear.test.mjs).
-import { ledgerIn } from '../folder.mjs';
+import { ledgerIn, programIn } from '../folder.mjs';
 import '../own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { dirname, join, resolve } from 'node:path';
 import { asOwner } from './owner.mjs'; import { tmpdir } from 'node:os';
@@ -26,7 +26,7 @@ async function play(p) {
   const node = (f) => { const r = spawnSync('node', [join(dir, f)], { cwd: dir, encoding: 'utf8' }); return { ok: r.status === 0, why: /Error: (.*)/.exec(r.stderr)?.[1] ?? '' }; };
   // What one agent reads after a clear: its screen, and the briefs it opens.
   const read = { turns: 0, go: 0, brief: 0, briefs: 0, longest: '' }; let opened = [], stage = 0;
-  const ldgr = (...a) => { const r = spawnSync('node', [join(ledgerIn(dir), 'ldgr.mjs'), ...a], { cwd: dir, encoding: 'utf8', env }); calls++; const out = (r.stdout + r.stderr).trim(); return { ok: r.status === 0, out }; };
+  const ldgr = (...a) => { const r = spawnSync('node', [programIn(dir, tool), ...a], { cwd: dir, encoding: 'utf8', env }); calls++; const out = (r.stdout + r.stderr).trim(); return { ok: r.status === 0, out }; };
   const OLD = resolve(process.env.OLD ?? '.');
   mkdirSync(dir, { recursive: true }); const made = spawnSync('node', [p.old ? OLD : tool, 'init', '--project', dir, '--yes'], { encoding: 'utf8', env }); if (made.status) throw new Error(made.stdout + made.stderr);
   put('package.json', '{ "type": "module" }\n'); put('notes.md', `# ${p.name}\n${p.about}\n`); for (const [f, x] of Object.entries(p.files ?? {})) put(f, x);
@@ -58,7 +58,7 @@ async function play(p) {
   const type = async (who, text, fill = {}, fact = '', screen = '') => {
     if (process.env.BRAIN) await think(who, text, fill, fact, screen); let c = plainOf(text).replaceAll('<you>', who); for (const [a, b] of Object.entries(fill)) c = c.replace(a, b); const a = words(c).slice(1), r = ldgr(...a); if (a[0] === 'brief') opened.push(r.out); log.push(`${who}: ${c}${r.ok ? '' : `   -> ${r.out.split('\n')[0]}`}`); if (!r.ok) found.push(`${who} typed what the ledger printed and was refused: ${c} -> ${r.out.replace(/\n/g, ' ')}`); return r; };
   // What only the owner may do is never offered to an agent: the owner types it at their own terminal, and signs.
-  const owner = (...a) => { const r = asOwner(dir, [...a, '--evidence', 'file:notes.md', '--who', 'pam']); calls++; log.push(`pam, at their terminal: ldgr ${a.join(' ')}${r.ok ? '' : `   -> ${r.out.split('\n')[0]}`}`); if (!r.ok) found.push(`the owner was refused: ${a.join(' ')} -> ${r.out.replace(/\n/g, ' ')}`); return r; };
+  const owner = (...a) => { const r = asOwner(dir, [...a, '--evidence', 'file:notes.md', '--who', 'pam'], tool); calls++; log.push(`pam, at their terminal: ldgr ${a.join(' ')}${r.ok ? '' : `   -> ${r.out.split('\n')[0]}`}`); if (!r.ok) found.push(`the owner was refused: ${a.join(' ')} -> ${r.out.replace(/\n/g, ' ')}`); return r; };
   // The model reads the screen and one fact, and types. What it types is tried on a copy and compared with the move that is due.
   // It gets one more try, with the tool's answer in front of it. Copies are left in the working folder; nothing is removed.
   const think = async (who, text, fill, fact, screen) => {
@@ -72,7 +72,7 @@ async function play(p) {
       const got = await ask(`This is the project's AGENTS.md:\n\n${readFileSync(join(dir, 'AGENTS.md'), 'utf8')}\n\n${screen}${more}\n\nYou are ${who}. ${fact}\n\nWhat is the one command you type next?`); haiku.usd += got.usd;
       const line = got.text.replace(/^```\w*\n?|```$/g, '').trim().split('\n')[0], all = split(line), at = all[0] === 'ldgr' ? 1 : /ldgr\.mjs$/.test(all[1] ?? '') ? 2 : 0, a = all.slice(at + (at && all[at] === 'ldgr' ? 1 : 0));
       const copy = join(root, `try-${p.id}-${haiku.asked}-${k}`); cpSync(dir, copy, { recursive: true }); const was = readFileSync(join(ledgerIn(copy), 'ledger.jsonl'), 'utf8');
-      const res = at ? spawnSync('node', [join(ledgerIn(copy), 'ldgr.mjs'), ...a], { cwd: copy, encoding: 'utf8', env, timeout: 20000 }) : { status: 127, stdout: 'command not found', stderr: '' }, out = (res.stdout + res.stderr).trim();
+      const res = at ? spawnSync('node', [programIn(copy, tool), ...a], { cwd: copy, encoding: 'utf8', env, timeout: 20000 }) : { status: 127, stdout: 'command not found', stderr: '' }, out = (res.stdout + res.stderr).trim();
       const wrote = readFileSync(join(ledgerIn(copy), 'ledger.jsonl'), 'utf8') !== was;
       if (at && same(a) && res.status === 0) { haiku[k]++; return; }
       if (wrote) haiku.wrongWritten++;
