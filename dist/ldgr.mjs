@@ -15886,7 +15886,7 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
 }
 
 // bin/ldgr.mjs
-var BOOLEAN = /* @__PURE__ */ new Set(["--yes", "--dry-run", "--adopt", "--help", "--dev", ...modules_default.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
+var BOOLEAN = /* @__PURE__ */ new Set(["--yes", "--dry-run", "--adopt", "--help", "--dev", "--change", ...modules_default.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
 var clean = (s) => String(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "");
 for (const stream of ["log", "error"]) {
   const print2 = console[stream].bind(console);
@@ -16251,29 +16251,44 @@ var ownersOwn = (words4) => `the owner runs in their own terminal: ${RUN} ${word
 async function setKey(project, flag) {
   const { st } = replayed(project);
   if (st.owner) {
-    const { key, since: since2, who: who2 } = st.owner, at = String(since2);
+    const { key, since: since2, who } = st.owner, at = String(since2);
     return refusal(
-      `this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who2} (line ${key.id}, key ${fingerprintOf(key)})`,
-      `yours? nothing to do. If that was not you, put .ledger/ back from before that line, then set yours (from version control or a backup: there is no reset).
+      `this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who} (line ${key.id}, key ${fingerprintOf(key)})`,
+      `yours? nothing to do. To change your passphrase: ${RUN} key --change
+  If that was not you, put .ledger/ back from before that line, then set yours (from version control or a backup: there is no reset).
   Find the line: grep -n '"kind":"key"' .ledger/ledger.jsonl    When it came in: git log -p .ledger/ledger.jsonl`
     );
   }
   const ask3 = secretAsker();
   if (!ask3) return refusal("this needs the owner: set the owner key", ownersOwn(["key"]));
-  const method = METHODS[0];
   console.error("The owner key signs your approvals, so nobody can make one by typing your name.\nYour passphrase is kept nowhere and there is no reset. Never type it in a chat with an agent.");
   if (st.approvals.length) console.error(`Made before this key, kept and marked not signed:
 ${st.approvals.map((a) => `  ${a.id} by ${a.who}: ${a.said}`).join("\n")}`);
-  const first2 = await ask3(`New passphrase, at least ${method.min} characters: `);
-  if ([...first2.normalize("NFKC")].length < method.min) return refusal(`a passphrase has at least ${method.min} characters`, "run it again with a longer one");
-  if (await ask3("Type it again: ") !== first2) return refusal("the two differ, so nothing was written", "run it again");
-  const made = method.create(first2);
-  signWith({ said: null, sign: made.sign });
-  const who = flag.one("--who") ?? "owner";
-  const r = append(project, { kind: "key", who, key: "K1", project: randomBytes2(16).toString("hex"), method: method.id, ...made.fields, text: "owner key set" }, { who });
+  const made = await newKey(ask3);
+  return made.refused ?? writeKey(project, flag, made, { key: "K1", project: randomBytes2(16).toString("hex"), sign: made.sign, text: "owner key set" });
+}
+async function newKey(ask3) {
+  const method = METHODS[0], first2 = await ask3(`New passphrase, at least ${method.min} characters: `);
+  if ([...first2.normalize("NFKC")].length < method.min) return { refused: refusal(`a passphrase has at least ${method.min} characters`, "run it again with a longer one") };
+  if (await ask3("Type it again: ") !== first2) return { refused: refusal("the two differ, so nothing was written", "run it again") };
+  return { method: method.id, ...method.create(first2) };
+}
+function writeKey(project, flag, made, { key, project: of, sign: sign4, text: text2 }) {
+  signWith({ said: null, sign: sign4 });
+  const who = flag.one("--who") ?? "owner", r = append(project, { kind: "key", who, key, project: of, method: made.method, ...made.fields, text: text2 }, { who });
   if (!r.ok) return refusal(r.why, r.fix);
-  console.log(`owner key ${fingerprintOf(r.lines[0])} set (${r.ids.join(", ")}); approvals are now signed`);
+  console.log(`owner key ${fingerprintOf(r.lines[0])} set (${r.ids.join(", ")}); approvals are ${key === "K1" ? "now signed" : "signed with it from now on, and those before it hold"}`);
   return 0;
+}
+async function changeKey(project, flag) {
+  const { st } = replayed(project), had = st.owner;
+  if (!had) return refusal("this project has no owner key to change", `set one: ${RUN} key`);
+  const ask3 = secretAsker();
+  if (!ask3) return refusal("this needs the owner: change the owner key", ownersOwn(["key", "--change"]));
+  const sign4 = methodOf(had.key.method)?.open(had.key, await ask3("Your passphrase now: "));
+  if (!sign4) return refusal("that passphrase does not open the key in this ledger, so nothing was written", "run it again");
+  const made = await newKey(ask3);
+  return made.refused ?? writeKey(project, flag, made, { key: `K${Number(had.key.key.slice(1)) + 1}`, project: had.project, sign: sign4, text: "owner key changed" });
 }
 async function asOwner(refused, argv2) {
   if (!refused.key) return refusal(`this needs the owner, and no owner key is set: ${refused.said}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
@@ -16401,9 +16416,9 @@ async function main(argv2) {
       return 0;
     }
     case "key":
-      onlyFlags(flag, ["--who"], cmd);
+      onlyFlags(flag, ["--who", "--change"], cmd);
       if (words4.length) usage(`key takes no "${words4[0]}"`, `${RUN} key`);
-      return setKey(project, flag);
+      return flag("--change").length ? changeKey(project, flag) : setKey(project, flag);
     case "pin-head":
       onlyFlags(flag, ["--adopt"], cmd);
       console.log(pinHead(project, { adopt: Boolean(flag.one("--adopt")) }));

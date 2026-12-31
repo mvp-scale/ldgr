@@ -39,7 +39,7 @@ Money, reruns and lessons come with modules, which `init` turns on from your ans
 
 ## The owner's signature
 
-Set a key once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase of at least 6 characters, keeps it nowhere, and has no reset. Never type it in a chat with an agent.
+Set a key once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase of at least 6 characters, keeps it nowhere, and has no reset. To change it while you still know it: `node .ledger/ldgr.mjs key --change`. Never type it in a chat with an agent.
 
 Nothing can be approved without it. These need your passphrase, asked for when you run the command yourself: a decision that sets a rule, saying yes to tools, replacing what you approved or signed, lock and unlock, raising the spending limit or taking it away, exceptions, and releasing a contract. To approve, type the command the console shows or the refusal prints, such as `node .ledger/ldgr.mjs decision "yes, use it" --approves database --evidence file:notes.txt`. An agent that types one is refused and told the command for you to run. Ordinary work never needs the key.
 

@@ -134,6 +134,29 @@ test('the key is set in a terminal only, and the passphrase is in no file and no
   assert.doesNotMatch(page(p, 'overview'), /not protected/);
 });
 
+test('the owner changes the key with the old passphrase: what it signed still holds, and only the new one signs from then on', (t) => {
+  const p = project(t), NEW = 'six666';
+  setKey(p);
+  p.ok('decision', 'Why', '--pick', 'Postgres', '--area', 'database', ...EV); signs(p, 'decision', 'yes', '--approves', 'database', ...EV);
+  const before = p.read(), first = see(p).owner.fingerprint;
+  assert.match(p.no('key', '--change'), /needs the owner[^]*in their own terminal: node \.ledger\/ldgr\.mjs key --change/, 'not without a terminal');
+  assert.match(typed(p, ['not the old one', NEW, NEW], 'key', '--change').out, /does not open the key/);
+  assert.match(typed(p, [PASS, 'five5', 'five5'], 'key', '--change').out, /at least 6 characters/);
+  assert.equal(p.read(), before, 'nothing is written');
+  const r = typed(p, [PASS, NEW, NEW], 'key', '--change');
+  assert.equal(r.code, 0, r.out); assert.doesNotMatch(r.out + p.read(), /six666/);
+  const k = p.lines().at(-1);
+  assert.deepEqual([k.kind, k.key, k.sig.key], ['key', 'K2', 'K1'], 'the old key signs the new one');
+  assert.notEqual(see(p).owner.fingerprint, first);
+  p.ok('check');
+  assert.ok(see(p).modules.standards.parts[0].approved, 'the yes given with the old key holds');
+  p.ok('decision', 'Why', '--pick', 'Hono', '--area', 'api', ...EV);
+  assert.match(typed(p, [PASS], 'decision', 'yes', '--approves', 'api', ...EV).out, /does not open the key/);
+  assert.equal(typed(p, [NEW], 'decision', 'yes', '--approves', 'api', ...EV).code, 0);
+  assert.match(p.no('key'), /change your passphrase: node \.ledger\/ldgr\.mjs key --change/, 'typed again, key says how');
+  assert.match(project(t).no('key', '--change'), /no owner key/);
+});
+
 test('a short passphrase, two that differ and a second key are refused', (t) => {
   const p = project(t);
   const before = p.read();
