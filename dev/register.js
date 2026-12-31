@@ -3,10 +3,11 @@
 import { addPage } from '../console/render.js';
 import page from './page.js';
 import sims, { played } from './sims.js';
-import { PACE, SPEEDS, clampAt } from './replay.js';
+import { BEAT, PACE, SPEEDS, clampAt, verbOf } from './replay.js';
+import { lastOf } from './screen.js';
 
 const DEV = { id: 'dev', title: 'Dev', icon: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>' };
-const play = { at: 0, playing: false, speed: 1, picked: null, tab: 'replay' };
+const play = { at: 0, n: 0, playing: false, speed: 1, picked: null, tab: 'replay' };
 let screen = {}, timer = null, map = null, failed = '', results = null, unread = '';
 addPage('dev', { title: 'Architecture', group: 'dev', levels: true, fn: (S, ui) => page(map, ui.open, { narrow: ui.narrow, failed, ui }) }, DEV);
 addPage('sims', { title: 'Simulations', group: 'dev', fn: (S, ui) => { screen = ui; return sims(results, { failed: unread, ui, play }); } }, DEV);
@@ -26,22 +27,27 @@ setInterval(() => { if (location.hash.startsWith('#/sims')) read(); }, 5000);
 window.addEventListener('hashchange', (e) => { if (e.isTrusted && location.hash.startsWith('#/sims')) read(); });
 
 // ---------- the replay: it moves its own part of the page, so the rest stands still ----------
+/** One command on or back; on a phone, which shows a whole step at once, one step. */
+function moved(r, by) {
+  const n = play.n + by; if (!screen.narrow && n >= 0 && n <= lastOf(r, play.at)) return { n };
+  const at = clampAt(r, play.at + by); return at === play.at ? {} : { at, n: by < 0 ? lastOf(r, at) : 0 };
+}
 const run = () => (results ?? []).find((r) => r.route)?.route;
 function show(change = {}) {
   const r = run(), box = document.getElementById('replay'); if (!r || !box) return;
   Object.assign(play, { picked: null }, change); play.at = clampAt(r, play.at); if (play.at === r.scenes.length - 1) play.playing = false;
   const was = document.activeElement?.dataset?.replay; box.innerHTML = played(r, play, screen);
   if (was) box.querySelector(`[data-replay="${was}"]${was === 'at' ? '.on' : ''}`)?.focus({ preventScroll: true });
-  clearTimeout(timer); if (play.playing) timer = setTimeout(() => (document.getElementById('replay') ? show({ at: play.at + 1 }) : Object.assign(play, { playing: false })), PACE / play.speed);
+  clearTimeout(timer); if (play.playing) timer = setTimeout(() => (document.getElementById('replay') ? show(moved(r, 1)) : Object.assign(play, { playing: false })), (screen.narrow ? PACE : BEAT) / play.speed);
 }
 const DO = {
-  play: (r) => show({ playing: !play.playing, at: !play.playing && play.at === r.scenes.length - 1 ? 0 : play.at }), back: () => show({ playing: false, at: play.at - 1 }), next: () => show({ playing: false, at: play.at + 1 }),
+  play: (r) => show({ playing: !play.playing, ...(!play.playing && play.at === r.scenes.length - 1 ? { at: 0, n: 0 } : {}) }), back: (r) => show({ playing: false, ...moved(r, -1) }), next: (r) => show({ playing: false, ...moved(r, 1) }),
   // The other tab changes the rest of the page too.
   tab: (r, el) => { Object.assign(play, { tab: el.dataset.n, playing: false }); redraw('#/sims'); },
-  speed: () => show({ speed: SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length] }), at: (r, el) => show({ playing: false, at: Number(el.dataset.n) }),
+  speed: () => show({ speed: SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length] }), at: (r, el) => show({ playing: false, at: Number(el.dataset.n), n: 0 }),
 };
 /** A call on the map goes to where the run first typed it; one it never used says what it is for. */
-function call(r, id) { const at = r.scenes.findIndex((s) => s.calls.includes(id)); show(at < 0 ? { playing: false, picked: id } : { playing: false, at, picked: id }); document.querySelector(`#replay [data-act=call][data-id="${id}"]`)?.focus({ preventScroll: true }); }
+function call(r, id) { const at = r.scenes.findIndex((s) => s.calls.includes(id)); show(at < 0 ? { playing: false, picked: id } : { playing: false, at, n: Math.max(0, r.scenes[at].typed.findIndex((c) => verbOf(c) === id)), picked: id }); document.querySelector(`#replay [data-act=call][data-id="${id}"]`)?.focus({ preventScroll: true }); }
 function act(e) {
   const box = e.target.closest?.('#replay'), r = run(); if (!box || !r) return; const el = e.target.closest('[data-replay],[data-act=call]'); if (!el) return;
   if (e.type === 'keydown' && (!['Enter', ' '].includes(e.key) || el.tagName === 'BUTTON')) return;

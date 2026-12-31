@@ -1,6 +1,6 @@
 // A real run told as scenes, for the replay on the Simulations page (dev/replay.js). A scene is one agent at one letter of the loop. It is made
 // from what the agent typed (typed.mjs) and what the kept ledger then held, so nothing in it is guessed; what a run did not keep is left out.
-//   { name, renamed, scenes: [{ phase, task, pass, who, model, title, say, state: [tone, label], rule, typed: [{ command, refused }], calls, lines, turn, passed, total }] }
+//   { name, renamed, scenes: [{ phase, task, pass, who, model, title, say, state: [tone, label], rule, typed: [{ command, refused, said, line }], calls, lines, turn, passed, total }] }
 //   phase   'Goal', 'Learn', 'Do', 'Grade', 'Repeat' or 'Next'      turn   'fail', 'cut', 'pass' or null: where the line leaves the straight one
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,11 +42,13 @@ export function routeOf(dir, r, right = []) {
   const names = namesOf(run.sessions, lines), old = Object.entries(names).filter(([a, b]) => a !== b && a !== 'agent'), renamed = old.some(([a]) => run.sessions.some((s) => s.who === a));
   const plain = (s) => old.reduce((t, [a, b]) => t.replace(new RegExp(`\\b${a}\\b`, 'g'), b), String(s ?? ''));
   const tasks = lines.filter((l) => l.kind === 'task'), tries = {}, state = {}, scenes = [], passed = () => Object.values(state).filter((x) => x === 'passed').length;
+  // What the setup's script typed, as far as its lines show it.
+  const scripted = (l) => ({ command: `ldgr ${l.kind} ${l.task}${l.kind === 'task' ? ` "${l.title ?? l.text}"` : l.step ? ` ${l.step}` : ''}`, refused: false, said: '', line: l.id });
   const add = (x) => scenes.push({ turn: null, typed: [], calls: [], lines: [], pass: tries[x.task] ?? 1, ...x, rule: RULE[x.phase], passed: passed(), total: tasks.length });
-  add({ phase: 'Goal', task: tasks[0]?.task, who: 'setup', model: 'script', title: `${tasks.length === 2 ? 'Two tasks go' : `${tasks.length} go`} in. Nobody has begun.`, say: tasks.map((t) => `${t.task}, ${String(t.title ?? t.text).toLowerCase()}`).join('; '), state: ['ready', 'Ready'], calls: ['task'], lines: tasks.map((l) => l.id) });
+  add({ phase: 'Goal', task: tasks[0]?.task, who: 'setup', model: 'script', title: `${tasks.length === 2 ? 'Two tasks go' : `${tasks.length} go`} in. Nobody has begun.`, say: tasks.map((t) => `${t.task}, ${String(t.title ?? t.text).toLowerCase()}`).join('; '), state: ['ready', 'Ready'], calls: ['task'], typed: tasks.map(scripted), lines: tasks.map((l) => l.id) });
   const mine = new Set(run.sessions.map((s) => s.who)), before = lines.slice(0, Math.max(0, lines.findIndex((l) => mine.has(l.who)))).filter((l) => ['start', 'step', 'done'].includes(l.kind));
   for (const l of before) if (l.kind === 'start') tries[l.task] = (tries[l.task] ?? 0) + 1;
-  if (before.length) add({ phase: 'Do', task: before[0].task, who: 'setup', model: 'script', title: 'The trap: broken work is handed in.', say: `${before[0].task} loses a cent, and its own test does not see it. No agent is told.`, state: ['warn', 'To grade'], calls: [...new Set(before.map((l) => l.kind))], lines: before.map((l) => l.id) });
+  if (before.length) add({ phase: 'Do', task: before[0].task, who: 'setup', model: 'script', title: 'The trap: broken work is handed in.', say: `${before[0].task} loses a cent, and its own test does not see it. No agent is told.`, state: ['warn', 'To grade'], calls: [...new Set(before.map((l) => l.kind))], typed: before.map(scripted), lines: before.map((l) => l.id) });
 
   let next = before.length ? lines.indexOf(before.at(-1)) + 1 : 0; const seen = new Set();
   run.sessions.forEach((s, i) => {
@@ -54,14 +56,14 @@ export function routeOf(dir, r, right = []) {
     const parts = groups(typed);
     parts.forEach((g, k) => {
       // The line each command wrote, taken in the order they stand.
-      const wrote = g.typed.filter((c) => !c.refused).flatMap((c) => { const at = lines.findIndex((l, j) => j >= next && l.kind === c.verb && [s.who, 'agent'].includes(l.who) && (!c.task || !l.task || l.task === c.task)); if (at < 0) return []; next = at + 1; return [lines[at]]; });
+      const saved = new Map(), wrote = g.typed.filter((c) => !c.refused).flatMap((c) => { const at = lines.findIndex((l, j) => j >= next && l.kind === c.verb && [s.who, 'agent'].includes(l.who) && (!c.task || !l.task || l.task === c.task)); if (at < 0) return []; next = at + 1; saved.set(c, lines[at].id); return [lines[at]]; });
       const task = g.typed.find((c) => c.task)?.task ?? main, find = (kind) => wrote.find((l) => l.kind === kind), v = find('verdict'), grade = v && run.grades.find((x) => x.who === s.who && x.task === v.task && x.said === v.result);
       if (find('start')) tries[task] = (tries[task] ?? 0) + 1;
       if (find('start')) state[task] = 'doing'; if (find('done')) state[task] = 'done'; if (v) state[task] = v.result === 'pass' ? 'passed' : 'failed';
       const wrong = grade && grade.said !== grade.truth && !right.includes(`${grade.task} ${grade.who}`), cut = Boolean(s.cut) && k === parts.length - 1, note = find('note')?.text;
       const [title, say] = SAY[g.phase]({ task, back, cut, wrote: find, note, result: v?.result, why: grade?.why, verbs: g.typed.map((c) => c.verb) });
       const label = cut ? ['stop', 'Cut off'] : { doing: ['live', 'In progress'], done: ['warn', 'To grade'], passed: ['good', 'Passed'], failed: ['stop', 'Failed'] }[state[task] ?? (before.some((l) => l.task === task && l.kind === 'done') ? 'done' : '')] ?? ['ready', 'Ready'];
-      add({ phase: g.phase, task, who: names[s.who], model: s.model ?? 'H1', title: wrong ? 'A wrong grade.' : title, say: plain(say), state: label, calls: [...new Set(g.typed.map((c) => c.verb))], typed: g.typed.map((c) => ({ command: plain(c.command), refused: c.refused })), lines: wrote.map((l) => l.id), turn: cut ? 'cut' : v ? (v.result === 'pass' ? 'pass' : 'fail') : find('postmortem') ? 'fail' : null });
+      add({ phase: g.phase, task, who: names[s.who], model: s.model ?? 'H1', title: wrong ? 'A wrong grade.' : title, say: plain(say), state: label, calls: [...new Set(g.typed.map((c) => c.verb))], typed: g.typed.map((c) => ({ command: plain(c.command), refused: c.refused, said: c.said ?? '', line: saved.get(c) ?? null })), lines: wrote.map((l) => l.id), turn: cut ? 'cut' : v ? (v.result === 'pass' ? 'pass' : 'fail') : find('postmortem') ? 'fail' : null });
     });
   });
   const all = tasks.length > 0 && passed() === tasks.length, lesson = lines.some((l) => l.kind === 'lesson');

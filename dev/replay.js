@@ -5,7 +5,8 @@ import { LINES, STOPS, callMap } from '../console/callmap.js';
 import { loop } from '../console/pages/how.js';
 
 const LETTERS = ['Learn', 'Do', 'Grade', 'Repeat'], ORDER = ['Goal', ...LETTERS, 'Next'];
-export const PACE = 2400, SPEEDS = [1, 2, 4];
+/** How long a scene stands on a phone, and one command on the wide screen. */
+export const PACE = 2400, BEAT = 1100, SPEEDS = [1, 2, 4];
 export const clampAt = (r, at) => Math.min(r.scenes.length - 1, Math.max(0, at));
 
 /** The line of the loop. It is straight until something happens: a fail goes back under it in red, a lost memory in grey. */
@@ -35,8 +36,8 @@ const cut = (ps, a, b) => { const part = ps.slice(Math.min(a, b), Math.max(a, b)
 
 /** The stretches travelled: from one call to the next one used on the same line, where it was typed after the first. A side line is travelled only
  *  by a call of its own; the loop closes once work has passed and somebody typed go again. */
-function travelled(r, at) {
-  const seq = r.scenes.slice(0, at + 1).flatMap((s) => s.calls.filter((id) => STOPS[id]).map((id) => ({ id, pass: s.turn === 'pass' }))), paths = {};
+function travelled(r, at, here) {
+  const seq = r.scenes.slice(0, at + 1).flatMap((s, i) => (i === at ? here : s.calls).filter((id) => STOPS[id]).map((id) => ({ id, pass: s.turn === 'pass' }))), paths = {};
   const then = (a, b, only = () => true) => { const i = seq.findIndex((x) => x.id === a && only(x)); return i >= 0 && seq.findIndex((x, j) => j > i && x.id === b) >= 0; };
   for (const l of LINES) {
     const ps = points(l.path), loop = l.id === 'loop', calls = loop ? l.calls.slice(0, -1) : l.calls;
@@ -51,10 +52,12 @@ function travelled(r, at) {
   return { paths, round: then('lesson', 'go') || then('verdict', 'go', (x) => x.pass), has: (id) => seq.some((x) => x.id === id) };
 }
 
-/** Each call: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does; and the tracks and letters passed. */
-export function went(r, at) {
-  const first = {}; r.scenes.forEach((s, i) => s.calls.forEach((c) => { first[c] ??= i; }));
-  const stops = Object.fromEntries(Object.keys(STOPS).map((id) => [id, r.scenes[at].calls.includes(id) ? 'now' : !(id in first) ? 'no' : first[id] < at ? 'ok' : 'later'])), { paths, round, has } = travelled(r, at);
+export const verbOf = (c) => c.command.split(' ')[1];
+/** With `n`, only as far as that command of the scene. Each call: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does; and the tracks and letters passed. */
+export function went(r, at, n = null) {
+  const s = r.scenes[at], here = n === null ? s.calls : s.typed.slice(0, n + 1).map(verbOf), now = n === null ? here : here.slice(-1);
+  const been = new Set([...r.scenes.slice(0, at).flatMap((x) => x.calls), ...here]), ever = new Set(r.scenes.flatMap((x) => x.calls)), { paths, round, has } = travelled(r, at, here);
+  const stops = Object.fromEntries(Object.keys(STOPS).map((id) => [id, now.includes(id) ? 'now' : been.has(id) ? 'ok' : ever.has(id) ? 'later' : 'no']));
   return { stops, paths, letters: [['Learn', has('go')], ['Do', has('start')], ['Grade', has('verdict')], ['Repeat', round || has('lesson')]].filter(([, on]) => on).map(([n]) => n) };
 }
 

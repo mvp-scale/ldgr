@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { KIT, tmp } from './helpers.mjs';
 import { SIMS, latest } from '../sim/results.mjs';
 import sims from '../dev/sims.js';
-import screen from '../dev/screen.js';
+import screen, { lastOf } from '../dev/screen.js';
 import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
 import { typedIn } from '../sim/typed.mjs';
@@ -113,19 +113,23 @@ test('a run is told scene by scene from what was typed and written, and the map 
   assert.match(sims([{ ...SIMS[0], state: 'held', ok: 1, of: 1, unit: 'runs', misses: [], route: r }]), /id="replay"/);
 });
 
-test('the Replay on one screen: Stack, Loop and Map show the same step, and a call the run never used says what it is for', (t) => {
+test('the Replay on one screen: one command at a time, its stop on the Map, and what is decided told only once it is typed', (t) => {
   const { dir, kept } = rehearse(t, 'good'), r = routeOf(dir, kept);
-  for (const [i, s] of r.scenes.entries()) {
-    const html = screen(r, { at: i }); assert.doesNotMatch(html, /undefined|NaN|\[object/, String(i + 1)); assert.match(html, new RegExp(`now at ${s.phase}`)); if (s.phase !== 'Goal' && s.phase !== 'Next') assert.match(html, new RegExp(`Now showing ${s.phase}\\.`));
-    for (const id of s.calls) assert.match(html, new RegExp(`w-now[^>]*data-id="${id}"`), `${i + 1}: ${id}`); for (const name of ['The Map', 'The Record']) assert.ok(html.includes(`aria-label="${name}"`));
+  for (const [i, s] of r.scenes.entries()) for (let n = 0; n <= lastOf(r, i); n++) {
+    const html = screen(r, { at: i, n }), c = s.typed[n]; assert.doesNotMatch(html, /undefined|NaN|\[object/, `${i + 1}.${n}`); assert.match(html, new RegExp(`now at ${s.phase}`));
+    assert.equal(html.match(/class="rscmd now/g).length, 1); if (!c) continue;
+    const [, call] = c.command.split(' '); assert.deepEqual([...html.matchAll(/w-now[^>]*data-id="(\w+)"/g)].map((m) => m[1]), [call]); assert.match(html, new RegExp(`rscmd now[^]*<b>ldgr ${call}</b>`)); if (c.line) assert.ok(html.includes(`Saved as ${c.line}`));
+    assert.ok(html.indexOf('aria-label="The Record') < html.indexOf('aria-label="The Map"'), 'the commands stand between the step and the map');
   }
+  const cut = r.scenes.findIndex((s) => s.turn === 'cut'), two = r.scenes.findIndex((s) => s.typed.length > 1 && s.calls.includes('postmortem') === false && s.calls.includes('done') && s.who !== 'setup');
+  assert.match(screen(r, { at: cut, n: 9 }), /Memory gone/); assert.match(screen(r, { at: two, n: 0 }), /Under way/); assert.doesNotMatch(screen(r, { at: two, n: 9 }), /Under way/);
   assert.match(screen(r, { at: 3, picked: 'lock' }), /Not used in this run/); assert.doesNotMatch(screen(r, { tab: 'results' }), /<svg/);
 });
 
 test('the commands of a transcript are read once each, the refused ones marked', () => {
   const use = (id, command) => ({ message: { content: [{ type: 'tool_use', id, input: { command } }] } }), said = (id, content, is_error) => ({ message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] } });
   const lines = [use('a', 'node .ledger/ldgr.mjs go --who ben'), said('a', 'ben', false), use('a', 'node .ledger/ldgr.mjs go --who ben'), use('b', 'node .ledger/ldgr.mjs note "x"'), said('b', 'refused: which task?', true), use('b', 'node .ledger/ldgr.mjs note "x"'), use('c', 'cd /tmp/x && node .ledger/ldgr.mjs note T1 "x"'), use('d', 'node test/x.mjs'), { message: { content: 'words' } }];
-  assert.deepEqual(typedIn(lines).map((c) => [c.verb, c.task, c.refused]), [['go', null, false], ['note', null, true], ['note', 'T1', false]]); assert.equal(typedIn(lines)[0].command, 'ldgr go --who ben');
+  assert.deepEqual(typedIn(lines).map((c) => [c.verb, c.task, c.refused]), [['go', null, false], ['note', null, true], ['note', 'T1', false]]); assert.equal(typedIn(lines)[0].command, 'ldgr go --who ben'); assert.equal(typedIn(lines)[1].said, 'which task?');
 });
 
 test('an older run is read by what each agent did, and takes a correction written beside it', (t) => {

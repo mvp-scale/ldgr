@@ -1,5 +1,5 @@
 // The ldgr commands an agent typed in one session, read from the transcript Claude Code keeps: go and brief leave no line in the ledger, so
-// nothing else knows of them. Each is { verb, task, command, refused }.
+// nothing else knows of them. Each is { verb, task, command, refused, said }: `said` is LDGR's reason, where it refused.
 //   node sim/typed.mjs <run folder>    for a run of before this was kept: writes typed.json beside its result, a list for each session in order
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,7 +14,9 @@ export function typedIn(lines) {
   for (const p of lines.flatMap(partsOf)) {
     const m = p.type === 'tool_use' && /(?:^|&& |; )node \.ledger\/ldgr\.mjs ([\s\S]*)$/.exec(p.input?.command ?? '');
     if (m && !calls.has(p.id)) calls.set(p.id, { verb: m[1].split(/\s/)[0], task: /^\S+\s+([A-Z]+\d+)\b/.exec(m[1])?.[1] ?? null, command: `ldgr ${m[1].trim()}`, refused: false });
-    if (p.type === 'tool_result' && calls.has(p.tool_use_id)) calls.get(p.tool_use_id).refused = Boolean(p.is_error) || /^(refused|usage):/m.test(JSON.stringify(p.content ?? '').replace(/\\n/g, '\n').replace(/"/g, '\n'));
+    if (p.type !== 'tool_result' || !calls.has(p.tool_use_id)) continue;
+    const text = typeof p.content === 'string' ? p.content : (p.content ?? []).map((x) => x.text ?? '').join('\n'), why = /^(?:refused|usage): (.*)$/m.exec(text)?.[1];
+    if (p.is_error || why) Object.assign(calls.get(p.tool_use_id), { refused: true, said: why ?? '' });
   }
   return [...calls.values()];
 }

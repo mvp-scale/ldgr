@@ -46,7 +46,7 @@
 .crow.dim{border-left-color:var(--line)}.crow.dim>div:first-child{opacity:.5}
 .cchip.w-now,.cchip.w-ok{border-color:var(--accent)}.cchip.w-now{background:var(--btn);color:#fff}.cchip.w-no,.cchip.w-later{opacity:.45}
 /* The Replay on one screen: 49px is the bar on top, the rest the page's own margins. Only the Record scrolls, inside itself. */
-.rs{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;height:calc(100dvh - 49px - 28px);min-height:480px;margin-bottom:-16px}
+.rs{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:8px;height:calc(100dvh - 49px - 28px);min-height:480px;margin-bottom:-16px}
 .rsband,.rsmap,.rsrecord{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0}.rsgrow{flex:1}
 .rsband{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;padding:10px 16px 10px 14px;align-items:center}.rsstack{height:176px}.rsstack .hloop{height:100%;width:auto}.rsmain{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0}
 .rsline{display:block;width:100%;height:auto;max-height:58px}.rsline .rstop text{font-size:13px}.rsline .rstop .rname{text-anchor:start}.rsline .rturn{font-size:12.5px}.rsgap{fill:var(--panel)}
@@ -55,7 +55,9 @@
 .rspick{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex:none;margin-left:8px}.rspick button{border:0;border-radius:0;background:none;padding:4px 11px;font-size:12.5px}.rspick [aria-pressed=true]{background:var(--btn);color:#fff}
 .rswho{display:flex;align-items:center;gap:10px;height:22px}.rsstep .hsay{font-size:19px;line-height:1.25;margin:0}.rsstep .hsay,.rsstep p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rsstep p{margin:1px 0 0;color:var(--ink2);font-size:13px}
 .rsmap{position:relative;min-height:0;padding:5px 8px}.rsmap .cmap,.rsmap .cmap svg{height:100%}.rsused{position:absolute;left:14px;top:9px}
-.rsrecord{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:start;padding:7px 14px}.rsrecord h4{margin:4px 0 0;font-size:12px}.rstyped{height:58px;overflow-y:auto}.rstyped .hcmd{margin:0 0 4px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rslines{font-size:12.5px;margin-top:4px;min-width:130px;max-width:190px}
+.rsrecord{padding:6px 16px;font:13px/26px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2)}
+.rscmd{display:flex;gap:10px;height:26px;color:var(--ink3);white-space:nowrap}.rswhom,.rscame{flex:none}.rstext{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.rscmd b{font-weight:750}.rscmd i{font-style:normal;font-weight:650}.rscmd.past{opacity:.6;font-size:12px}
+.rscmd.now b{color:var(--accent);font-size:15px}.rscmd.now i,.rscmd.now .rscame{color:var(--ink)}.rscmd.no b,.rscmd.no .rscame{color:var(--amber-ink)}.rscmd.now .rstext{animation:rstype .35s steps(24)}@keyframes rstype{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @media (max-height:859px){.rsmap .cst .cl{font-size:15px}.rsmap .cst.main .cl{font-size:16.5px}.rsmap .cname{font-size:15.5px}.rsmap .cwhen{display:none}}
-@media (max-height:719px){.rs{gap:6px}.rsband{padding-block:6px}.rsstack{height:140px}.rsmain{gap:4px}.rsline{max-height:48px}.rsstep p{display:none}.rstyped{height:27px}.rsrecord{padding-block:4px}.rsmap .cst .cl{font-size:16px}}
-@media (prefers-reduced-motion:reduce){.rsline .new{animation:none}}
+@media (max-height:719px){.rs{gap:6px}.rsband{padding-block:6px}.rsstack{height:140px}.rsmain{gap:4px}.rsline{max-height:48px}.rsstep p{display:none}.rsrecord{padding-block:3px}.rscmd.past{display:none}.rsmap .cst .cl{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.rsline .new,.rscmd.now .rstext{animation:none}}
