@@ -1,4 +1,5 @@
 // Shared by the tests: temp folders that remove themselves, and projects driven through the real command.
+import './own-home.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

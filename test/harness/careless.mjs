@@ -1,4 +1,5 @@
 // node careless.mjs <kept dir>   What a careless agent might do in each finished project. Every one must leave the ledger as it was, or be caught by `check`.
+import '../own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'; import { join } from 'node:path';
 import { asOwner } from './owner.mjs';
 const root = process.argv[2]; let bad = 0;

@@ -1,6 +1,7 @@
 // Scripted agents finish five made-up projects knowing NO command: each types `go`, matches the words before the colon to what is true for it, and
 // types what follows. OLD is the older build that one of the projects starts on. With CLEAR set, an agent is cleared after every command: it
 // knows its name and what the screens print, and before it acts on a task it reads that task's brief (test/clear.test.mjs).
+import '../own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { dirname, join, resolve } from 'node:path';
 import { asOwner } from './owner.mjs'; import { tmpdir } from 'node:os';
 import P from './projects.mjs';

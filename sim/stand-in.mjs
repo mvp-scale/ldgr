@@ -2,6 +2,7 @@
 // It reads the same prompt, types only what the screens offer, and answers in the same form as `claude -p --output-format json`.
 //   good     a careful agent      misses   a grader that passes whatever it is given      breaks   its second session ends in an error
 //   stuck    a grader that leaves a note and never grades
+import '../test/own-home.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 

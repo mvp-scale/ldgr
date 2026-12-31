@@ -40,7 +40,7 @@ const FIVE = { where: /^\S.* · (?:lead|worker|planner)/m, mine: /in hand|\bYou\
 
 /** One command, as this agent types it: kept with what LDGR answered, how long that was and what it told. */
 function type(s, a, { owner = false, on = DIR } = {}) {
-  const was = ledger(on), tool = existsSync(BIN(on)) ? BIN(on) : TOOL, r = exec(tool, a, { cwd: on, clock, ...(owner ? { type: a[0] === 'key' ? [PASS, PASS] : [PASS] } : {}) }), now = ledger(on), limit = LIMIT(a);
+  const was = ledger(on), tool = BIN(on), r = exec(tool, a, { cwd: on, clock, ...(owner ? { type: a[0] === 'key' ? [PASS, PASS] : [PASS] } : {}) }), now = ledger(on), limit = LIMIT(a);
   s.typed.push({ verb: a[0], task: /^[TW]\d+$/.test(a[1] ?? '') ? a[1] : null, command: `ldgr ${quote(a)}`, refused: !r.ok, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: tok(r.out), told: toldBy(r.out), load: loadOf(r.out), ...(on === DIR ? { lines: now.startsWith(was) ? now.slice(was.length).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((l) => l.kind !== 'warning').map((l) => l.id) : [] } : { wrong: true, lines: [] }) });
   if (limit && r.ok) check('go', `${s.title} ldgr ${quote(a)} within ${limit}`, tok(r.out) <= limit, tok(r.out));
   return { ...r, wrote: was !== now };
@@ -68,6 +68,9 @@ const owner = (title, say, a) => { if (!/"kind":"key"/.test(ledger())) stop('own
 
 // ---------------------------------------------------------------- 1. from nothing to a plan
 stop('planner-1', 'There is no ledger.', 'An agent in an empty folder types ldgr go. It is told how to begin.', { read: [['go']], due: /ldgr init/, type: ['init', '--yes', '--runs', 'agents'] });
+/** The project runs the LDGR under test, and no other: looked at once it has a program, and again at the end. */
+const rightOne = () => { if (readFileSync(BIN(DIR), 'utf8') !== readFileSync(TOOL, 'utf8')) throw new Error(`the chain ran ${BIN(DIR)}, which is not the LDGR under test, ${TOOL}`); };
+rightOne();
 const P = 'planner-1', F = [['go'], ['foundation']];
 stop(P, 'Nothing is needed yet.', 'The ledger is empty. go asks for one thing: a goal with a number that can be counted.', { read: [['go']], due: /ldgr goal/, type: ['goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200', '--who', P], asks: ['where', 'next'], wrong: { what: 'a goal with nothing to count', type: ['goal', 'It works well', '--who', P] } });
 stop(P, 'A first wave toward the goal.', 'A round of work small enough to finish. Nothing is filed yet, so go has to say how.', { read: [['go'], ['go', 'all']], due: /ldgr wave/, type: ['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split and shown', '--who', P], asks: ['where', 'next'], wrong: { what: 'a wave with no goal', type: ['wave', 'W1', '--title', 'Split', '--who', P], warned: /warned: no-goal/ } });
@@ -167,7 +170,7 @@ const BUDGET = { shown: 'every screen of a wave with a budget says tokens, cost,
 const budget = [], hold = (id, what, ok, seen = '') => budget.push({ id, what, ok: Boolean(ok), seen: String(seen).slice(0, 200) });
 {
   const copy = (from) => { const to = join(mkdtempSync(join(tmpdir(), 'ldgr-chain-budget-')), 'tip-page'); cpSync(from, to, { recursive: true }); return to; };
-  const at = (dir, a, yes = false) => exec(existsSync(BIN(dir)) ? BIN(dir) : TOOL, a, { cwd: dir, clock, ...(yes ? { type: [PASS] } : {}) });
+  const at = (dir, a, yes = false) => exec(BIN(dir), a, { cwd: dir, clock, ...(yes ? { type: [PASS] } : {}) });
   const must = (dir, a, yes) => { const r = at(dir, a, yes); if (!r.ok) throw new Error(`budget: ldgr ${quote(a)}\n${r.out}`); return r.out; };
   const wave = (dir) => JSON.parse(at(dir, ['view']).stdout).waves.find((w) => w.id === 'W3'), offers = (out, id) => new RegExp(`ldgr (?:start|brief) ${id}\\b`).test(out), row = (out, re) => out.split('\n').filter((l) => re.test(l));
   /** A budget that `ldgr budget` cannot move at all says so, and is not taken for a budget the owner has to move. */
@@ -190,6 +193,7 @@ const budget = [], hold = (id, what, ok, seen = '') => budget.push({ id, what, o
 owner('The owner locks it.', 'The goal is met. The rules stay as they are until they say otherwise.', ['decision', 'all goals met', '--lock', 'on', '--evidence', TEST]);
 
 // ---------------------------------------------------------------- what came of it
+rightOne();
 const end = exec(BIN(DIR), ['check'], { cwd: DIR, clock }); check('broken', 'The ledger still replays from its first line', end.ok, end.out.split('\n')[0]);
 const opts = { modules: MODULES, enabled: /^modules: *\[([^\]]*)\]|^modules:\n((?: *- .*\n)+)/m.exec(readFileSync(join(DIR, '.ledger/config.yaml'), 'utf8'))?.slice(1).join('').match(/[a-z]+/g) ?? [] };
 for (const s of sessions) { const st = replay(ledger().slice(0, s.at), opts); s.foundation = Object.fromEntries(MODULES.find((m) => m.id === 'foundation').view(st).parts.map((p) => [p.title, { later: 'not needed yet', open: 'missing' }[p.state] ?? p.state])); }

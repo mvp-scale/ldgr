@@ -1,5 +1,6 @@
 // The seven gaps known before the simulation, as checks that can be rerun. Written by the lead after round one: Fable did not see them.
 // node gaps.mjs [--ldgr <folder>]   Each project is made clean in a temporary folder and removed.
+import '../test/own-home.mjs';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

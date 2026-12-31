@@ -1,4 +1,5 @@
 // node old.mjs <older ldgr.mjs> <new ldgr.mjs> <project>   A project the older build wrote must check, and say the same about its work, in the new one.
+import '../own-home.mjs';
 import { spawnSync } from 'node:child_process';
 const [, , was, now, project] = process.argv;
 const run = (tool, ...a) => spawnSync('node', [tool, ...a, '--project', project], { encoding: 'utf8', maxBuffer: 1e8 });

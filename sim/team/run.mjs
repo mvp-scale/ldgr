@@ -2,6 +2,7 @@
 //   node sim/team/run.mjs --model haiku|sonnet [--cap 0.4] [--name pilot]
 // Both arms run at the same time, so neither finds the other's opening in the cache. Haiku then grades each task with a check the workers
 // never see. Every session may only type ldgr, run its three tests and write in its own folder. `--cap` is the most each arm may spend.
+import '../../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process'; import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 import claude from '../../adapters/claude-code.mjs';

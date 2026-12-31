@@ -1,6 +1,7 @@
 // npm run check                 every free check, one line each; the full output of each is kept in a folder it names
 // npm run check -- --haiku      the same, then a small model types the commands in the five projects (costs about 10 cents; needs the claude command)
 // npm run check:proof           puts five old faults back in a copy, one at a time, and shows that the tests go red for each
+import '../own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

@@ -1,6 +1,7 @@
 // A pretend year of work, written through LDGR's own writer, then every screen timed and sized. Free; kept in memory, in /dev/shm/ldgr-year-<tasks>, where a safe write is quick.
 //   node sim/year.mjs [--tasks 1000] [--built]
 // Ten tasks to a wave, five agents, a lesson every fifth task, a decision every tenth, one task in eight fails once. Each wave is closed.
+import '../test/own-home.mjs';
 import { spawnSync } from 'node:child_process'; import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, resolve } from 'node:path';
 import { append, openProject } from '../core/store.mjs';
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; }, N = Number(arg('--tasks', 1000));

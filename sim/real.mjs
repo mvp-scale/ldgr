@@ -13,6 +13,7 @@ const MARKS = {
 };
 // A session that ends in an error, or a run that is stopped for money, makes a run broken: it counts neither for nor against.
 // Kept in sim/runs/real-<date>-<name>/. The project folders are in the system's temporary folder; nothing is removed here.
+import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';

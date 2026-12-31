@@ -1,5 +1,6 @@
 // The owner of a practice project at their own terminal: a stand-in terminal (../tty.mjs) types the passphrase, and the key is set the
 // first time it is needed. A real project has neither: there is only the person and their terminal.
+import '../own-home.mjs';
 import { spawnSync } from 'node:child_process'; import { readFileSync } from 'node:fs'; import { join, resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
 const TTY = `--import=${pathToFileURL(resolve(import.meta.dirname, '../tty.mjs')).href}`, PASS = 'four plain words on a shelf';
 export function asOwner(dir, args) {

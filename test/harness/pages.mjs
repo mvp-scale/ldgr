@@ -1,5 +1,6 @@
 // node pages.mjs <browser> <ldgr.mjs> <project> <folder for pictures>   Opens every page, light, dark and on a phone. Each must draw, without an error,
 // without a stray "undefined", and without the page itself scrolling sideways.
+import '../own-home.mjs';
 import { spawn } from 'node:child_process'; import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 import { PAGES } from '../../console/render.js';
 const [, , browser, tool, project, out] = process.argv, wait = (ms) => new Promise((r) => setTimeout(r, ms)); mkdirSync(out, { recursive: true });

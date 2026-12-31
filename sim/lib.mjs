@@ -1,6 +1,7 @@
 // What run.mjs is built from: typing a command and keeping what it printed, sorting what was read into new words, repeated words, how-to
 // and state, plain notes of the same facts, and a browser to read a console page. `plainOf`, `words` and the owner's terminal are copied
 // from ldgr/test/harness (play.mjs, owner.mjs).
+import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -11,8 +12,8 @@ export const HERE = import.meta.dirname;
 /** The LDGR under test: its folder, the file that starts it, and whether projects are driven by its source instead of the one-file tool each project gets. */
 export let KIT = join(HERE, '..'), TOOL = join(KIT, 'dist/ldgr.mjs'), SOURCE = false;
 export function useLdgr(path, source = false) { KIT = resolve(path); SOURCE = source; TOOL = join(KIT, source ? 'bin/ldgr.mjs' : 'dist/ldgr.mjs'); }
-/** The command a project is typed with: its own copy of the tool, or the source. */
-export const BIN = (dir) => (SOURCE ? TOOL : join(dir, '.ledger/ldgr.mjs'));
+/** The command a project is typed with: its own copy of the tool, or, where it holds none, the LDGR under test; never another one. */
+export const BIN = (dir) => { const own = join(dir, '.ledger/ldgr.mjs'); return SOURCE || !existsSync(own) ? TOOL : own; };
 const preload = (f) => `--import=${pathToFileURL(f).href}`;
 export const PASS = 'four plain words on a shelf';
 export const tok = (s) => Math.ceil((typeof s === 'number' ? s : s.length) / 4);

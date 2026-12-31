@@ -1,5 +1,6 @@
 // A small model types what a rung's agents type. Moments are saved while a rung plays (its project copied, the screen, one fact, the
 // command that was due) and asked afterwards, eight at a time. What it types is split into words, never given to a shell, and run on the copy.
+import '../test/own-home.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
