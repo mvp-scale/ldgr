@@ -62,6 +62,8 @@ function sections(rank, lines) {
   }
   return out;
 }
+/** What spend says: a wave's budget row is cut last, with the goals and the wave. */
+const spendParts = (rank, lines) => sections(rank, lines).map((p) => (p.name.startsWith('Budget ') ? { ...p, rank: 0 } : p));
 /** What each module says on this level, by its id. */
 const saidBy = (st, ctx) => Object.fromEntries(st.on.map((m) => [m.id, m.go?.(st, ctx) ?? []]));
 
@@ -232,7 +234,7 @@ function leadParts(st, ctx, f) {
     ...under(4, 'To grade', grade),
     ...under(7, 'Hand out next', toHandOut(st).map((t) => `  ${t.id} ${cut(t.title, 40)}: ldgr brief ${t.id}`)),
     ...under(3, 'Loose', looseRows(f, signed)), ...under(9, 'Where we stopped', handoffRows(st, 60)),
-    ...sections(11, spend), ...sections(12, Object.values(others).flat()), ...commands(8, otherMoves(st, ctx.who)),
+    ...spendParts(11, spend), ...sections(12, Object.values(others).flat()), ...commands(8, otherMoves(st, ctx.who)),
   ];
 }
 
@@ -356,7 +358,7 @@ function plannerParts(st, ctx) {
     ...stagePart(st, 1), ...sections(1, standards), ...under(2, 'Waves', waveRows(st, ctx.wave)), ...part(3, 'Active decisions', decisionRows(st)),
     ...sections(4, knowledge), ...under(6, 'Where we stopped', stoppedRows(st)),
     ...under(5, 'Open tasks', open.map((t) => `${openRow(st, t)}${t.who && t.status !== 'open' ? ` · ${t.who}` : ''}${t.wave ? ` · ${t.wave}` : ''}${ctx.sends === false ? '' : sendRow(st, t)}`)),
-    ...sections(7, runs), ...sections(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
+    ...sections(7, runs), ...spendParts(8, spend), ...sections(9, Object.values(others).flat()), ...commands(9, otherMoves(st, ctx.who, ctx.wave, true)),
   ];
 }
 

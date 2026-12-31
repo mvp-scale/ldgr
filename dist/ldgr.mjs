@@ -8739,7 +8739,7 @@ function taskCard(S, t, { shared = '', banded = true } = {}) {
 /** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal and the tool all of it is built on are in its tooltip. */
 function waveItem(S, { wave: w, shared }) {
   const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
-  const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}">\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
+  const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}"\${tells(w.said)}>\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
   const tip = [w.title, w.goal, shared ? \`built on \${shared}\` : ''].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
   return \`<a class="witem" href="#/timeline/list" title="\${E(tip)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="wbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total}<span class="sr"> passed</span></span>\${cost}</a>\`;
 }
@@ -9657,7 +9657,7 @@ function row(S, ui, w, kind) {
   const moves = arr(w.moves).map((id) => \`\${goalLink(id)} \${E(goals.find((g) => g?.id === id)?.text)}\`).join(' · ');
   const held = arr(w.practices).map((id) => practiceLink(S, id)).join(' · ');
   const line = (name, body, cls = '') => (body ? \`<div class="small\${cls}"><b>\${name}:</b> \${body}</div>\` : '');
-  return head + \`<div class="wvb">\${line('Goal', E(w.goal))}\${line('Built on', built)}\${line('Held to', held)}\${line('Moves', moves)}\${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}\${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>\`;
+  return head + \`<div class="wvb">\${line('Goal', E(w.goal))}\${line('Budget', E(w.said))}\${line('Built on', built)}\${line('Held to', held)}\${line('Moves', moves)}\${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}\${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>\`;
 }
 
 /** Many closed waves as one row: how many, their tasks and their spend. Opening it lists them; so does an address that names one. */
@@ -13385,6 +13385,7 @@ function sections(rank, lines) {
   }
   return out;
 }
+var spendParts = (rank, lines) => sections(rank, lines).map((p) => p.name.startsWith("Budget ") ? { ...p, rank: 0 } : p);
 var saidBy = (st, ctx) => Object.fromEntries(st.on.map((m) => [m.id, m.go?.(st, ctx) ?? []]));
 var named = (all2) => all2.length > 3 ? `${all2.slice(0, 2).join(", ")} and ${all2.length - 2} more` : all2.join(", ");
 function safeToClear(loose2) {
@@ -13537,7 +13538,7 @@ function leadParts(st, ctx, f) {
     ...under(7, "Hand out next", toHandOut(st).map((t) => `  ${t.id} ${cut(t.title, 40)}: ldgr brief ${t.id}`)),
     ...under(3, "Loose", looseRows(f, signed)),
     ...under(9, "Where we stopped", handoffRows(st, 60)),
-    ...sections(11, spend),
+    ...spendParts(11, spend),
     ...sections(12, Object.values(others).flat()),
     ...commands(8, otherMoves(st, ctx.who))
   ];
@@ -13650,7 +13651,7 @@ function plannerParts(st, ctx) {
     ...under(6, "Where we stopped", stoppedRows(st)),
     ...under(5, "Open tasks", open2.map((t) => `${openRow(st, t)}${t.who && t.status !== "open" ? ` · ${t.who}` : ""}${t.wave ? ` · ${t.wave}` : ""}${ctx.sends === false ? "" : sendRow(st, t)}`)),
     ...sections(7, runs),
-    ...sections(8, spend),
+    ...spendParts(8, spend),
     ...sections(9, Object.values(others).flat()),
     ...commands(9, otherMoves(st, ctx.who, ctx.wave, true))
   ];
@@ -13940,6 +13941,21 @@ function warnCost(st, l, soft) {
   const plan = S2(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft("over-estimate", `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, "estimate the next plan from this real figure");
 }
+var LEAD_WAVES = 3;
+function waveSaid(st, w) {
+  const rows = S2(st).rows.filter((r) => r.wave === w.id), paid = rows.filter((r) => r.usd !== null), tokens = sumOrNull(rows, "tokens");
+  const none = unpaidTasks(st, (t) => t.wave === w.id).length, short = (key) => none > 0 || rows.some((r) => r[key] === null);
+  if (!rows.length && !none) return `nothing spent yet · ${usd(w.budget)} left of ${usd(w.budget)}`;
+  const counted3 = tokens === null ? "tokens unknown" : `${short("tokens") ? "at least " : ""}${many(tokens)} tokens`;
+  if (!paid.length) return `${counted3} · cost unknown`;
+  const x = total(paid), room = round(w.budget - x), by = paid.every((r) => r.vendor === "subscription") ? ", subscription" : "", [least, most] = short("usd") ? ["at least ", "at most "] : ["", ""];
+  return `${counted3} · ${least}${usd(x)} spent of ${usd(w.budget)} (calculated${by}) · ${room < -EPS ? `${least}${usd(-room)} over` : `${most}${usd(Math.max(room, 0))} left`}`;
+}
+function budgetRows(st, level, wave) {
+  const all2 = (wave ? [st.waves[wave]] : Object.values(st.waves).filter((w) => !w.closed)).filter((w) => w?.budget != null);
+  const shown2 = level === "lead" ? all2.slice(0, LEAD_WAVES) : all2, more = all2.length - shown2.length;
+  return [...shown2.map((w) => `Budget ${w.id}: ${waveSaid(st, w)}`), ...more ? [`  and ${more} more with a budget: ldgr go all`] : []];
+}
 function wholeCost(st, wave) {
   const uses = st.uses.filter((u) => u.wave === wave);
   if (!uses.length) return [];
@@ -14113,7 +14129,7 @@ var spend_default = {
     }
   },
   task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
-  wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
+  wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id), ...w.budget == null ? {} : { said: waveSaid(st, w) } }),
   /** Why work is offered to nobody new: the owner says whether a wave gets more, whoever leads whether a task does. */
   holds: outOfMoney,
   brief: (st, t) => t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? "unknown" : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ""}`] : [],
@@ -14121,7 +14137,7 @@ var spend_default = {
     if (level === "worker") return [];
     const sum2 = knownSpend(st), guard = guardOf(st), none = uncosted(st);
     const paid = sum2 === null ? `unknown${guard != null ? `, guard ${usd(guard)}` : ""}` : `${usd(sum2)}${guard != null ? ` of ${usd(guard)} guard` : ""}`;
-    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? " has" : "s have"} no recorded cost` : ""}`, ...wave ? wholeCost(st, wave) : []];
+    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? " has" : "s have"} no recorded cost` : ""}`, ...budgetRows(st, level, wave), ...wave ? wholeCost(st, wave) : []];
   },
   view(st, { now: now2 }) {
     const money = entries(st);

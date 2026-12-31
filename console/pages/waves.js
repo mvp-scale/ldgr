@@ -25,7 +25,7 @@ function row(S, ui, w, kind) {
   const moves = arr(w.moves).map((id) => `${goalLink(id)} ${E(goals.find((g) => g?.id === id)?.text)}`).join(' · ');
   const held = arr(w.practices).map((id) => practiceLink(S, id)).join(' · ');
   const line = (name, body, cls = '') => (body ? `<div class="small${cls}"><b>${name}:</b> ${body}</div>` : '');
-  return head + `<div class="wvb">${line('Goal', E(w.goal))}${line('Built on', built)}${line('Held to', held)}${line('Moves', moves)}${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>`;
+  return head + `<div class="wvb">${line('Goal', E(w.goal))}${line('Budget', E(w.said))}${line('Built on', built)}${line('Held to', held)}${line('Moves', moves)}${word === 'Waiting' ? line('Waiting', E(arr(w.waits).join('; ') || 'the wave says no more'), ' txt t-warn') : ''}${ts.length ? taskRows(S, ts) : empty('No tasks in this wave yet. Add one with', taskIn('wave', w.id))}</div>`;
 }
 
 /** Many closed waves as one row: how many, their tasks and their spend. Opening it lists them; so does an address that names one. */

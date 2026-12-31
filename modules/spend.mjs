@@ -175,6 +175,25 @@ function warnCost(st, l, soft) {
   if (plan && l.usd > plan.est * 1.2 + EPS) soft('over-estimate', `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, 'estimate the next plan from this real figure');
 }
 
+/** How many waves' budgets the lead's screen names. */
+const LEAD_WAVES = 3;
+/** A wave's money in one sentence: tokens, what was recorded as spent of its budget, what is left. A sum that misses something says so. */
+function waveSaid(st, w) {
+  const rows = S(st).rows.filter((r) => r.wave === w.id), paid = rows.filter((r) => r.usd !== null), tokens = sumOrNull(rows, 'tokens');
+  const none = unpaidTasks(st, (t) => t.wave === w.id).length, short = (key) => none > 0 || rows.some((r) => r[key] === null);
+  if (!rows.length && !none) return `nothing spent yet · ${usd(w.budget)} left of ${usd(w.budget)}`;
+  const counted = tokens === null ? 'tokens unknown' : `${short('tokens') ? 'at least ' : ''}${many(tokens)} tokens`;
+  if (!paid.length) return `${counted} · cost unknown`;
+  const x = total(paid), room = round(w.budget - x), by = paid.every((r) => r.vendor === 'subscription') ? ', subscription' : '', [least, most] = short('usd') ? ['at least ', 'at most '] : ['', ''];
+  return `${counted} · ${least}${usd(x)} spent of ${usd(w.budget)} (calculated${by}) · ${room < -EPS ? `${least}${usd(-room)} over` : `${most}${usd(Math.max(room, 0))} left`}`;
+}
+/** The budget rows of go: the wave asked for, or else every open wave with a budget; the lead is shown the first few. */
+function budgetRows(st, level, wave) {
+  const all = (wave ? [st.waves[wave]] : Object.values(st.waves).filter((w) => !w.closed)).filter((w) => w?.budget != null);
+  const shown = level === 'lead' ? all.slice(0, LEAD_WAVES) : all, more = all.length - shown.length;
+  return [...shown.map((w) => `Budget ${w.id}: ${waveSaid(st, w)}`), ...(more ? [`  and ${more} more with a budget: ldgr go all`] : [])];
+}
+
 /** Everything a wave used, by what it was for: the work, the grading, and what its lead read for all of it. A part nobody counted is named,
  *  so the sum is then at least that. */
 function wholeCost(st, wave) {
@@ -320,7 +339,7 @@ export default {
     },
   },
   task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
-  wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
+  wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id), ...(w.budget == null ? {} : { said: waveSaid(st, w) }) }),
   /** Why work is offered to nobody new: the owner says whether a wave gets more, whoever leads whether a task does. */
   holds: outOfMoney,
   brief: (st, t) => (t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? 'unknown' : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
@@ -328,7 +347,7 @@ export default {
     if (level === 'worker') return [];
     const sum = knownSpend(st), guard = guardOf(st), none = uncosted(st);
     const paid = sum === null ? `unknown${guard != null ? `, guard ${usd(guard)}` : ''}` : `${usd(sum)}${guard != null ? ` of ${usd(guard)} guard` : ''}`;
-    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`, ...(wave ? wholeCost(st, wave) : [])];
+    return [`Spend: ${paid}, ${usd(reserved(st))} reserved${none ? `, ${none} finished task${none === 1 ? ' has' : 's have'} no recorded cost` : ''}`, ...budgetRows(st, level, wave), ...(wave ? wholeCost(st, wave) : [])];
   },
   view(st, { now }) {
     const money = entries(st);
