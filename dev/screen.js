@@ -30,15 +30,22 @@ function player(r, at, n, { playing, speed }, tab) {
 
 /** One line of the prompt: `ldgr <call>` stands out, its task is plain, the rest is quiet, and what came of it stands at the end. Pointing at it
  *  shows it whole. The name is left out of the command, since the prompt has it. */
-function command({ command: c, refused, said, line: id }, who, cls) {
-  const [, call, task = '', rest = ''] = /^(ldgr \S+)(?: ([A-Z]+\d+)\b)?\s*([^]*)$/.exec(c) ?? [null, c], came = refused ? `Refused: ${said || 'it says how to put it right'}` : id ? `Saved as ${id}` : cls.includes('why') ? '' : 'Only read';
-  return `<div class="rscmd ${cls}${refused ? ' no' : ''}" title="${E(c)}"><span class="rswhom">${E(who)} ❯</span><span class="rstext"><b>${E(call)}</b>${task ? ` <i>${E(task)}</i>` : ''} ${E(rest.replace(/\s*--who \S+/, '').trim())}</span><span class="rscame">${E(came)}</span></div>`;
+function command({ command: c, refused, wrong, said, line: id }, who, cls) {
+  const [, call, task = '', rest = ''] = /^(ldgr \S+)(?: ([A-Z]+\d+)\b)?\s*([^]*)$/.exec(c) ?? [null, c], came = refused ? `Refused: ${said || 'it says how to put it right'}` : wrong ? 'Let through, with a warning' : id ? `Saved as ${id}` : cls.includes('why') ? '' : 'Only read';
+  return `<div class="rscmd ${cls}${refused || wrong ? ' no' : ''}" title="${E(c)}"><span class="rswhom">${E(who)} ❯</span><span class="rstext"><b>${E(call)}</b>${task ? ` <i>${E(task)}</i>` : ''} ${E(rest.replace(/\s*--who \S+/, '').trim())}</span><span class="rscame">${E(came)}</span></div>`;
 }
 /** The prompt, as a terminal shows it: the command being typed at the foot, and the one before it above. */
 function prompt(r, at, n) {
   const all = r.scenes.slice(0, at + 1).flatMap((s, i) => s.typed.slice(0, i === at ? n + 1 : undefined).map((c) => [c, s.who])), here = r.scenes[at].typed.length > 0, last = here ? all.slice(-2) : all.slice(-1);
   const rows = last.map(([c, who], i) => command(c, who, here && i === last.length - 1 ? 'now' : 'past')); if (!here) rows.push('<div class="rscmd now"><span class="rswhom">❯</span><span class="rstext">The run ends here.</span></div>');
   return `${rows.length < 2 ? '<div class="rscmd past"></div>' : ''}${rows.join('')}`;
+}
+
+/** What this agent knows by now: how much LDGR has told it since it was cleared, and of what. The newest stands out. */
+function knows(s, n) {
+  const k = s.typed[n]?.knows, words = (list, cls) => list.map((x) => `<span class="${cls}">${E(x)}</span>`).join('');
+  if (!k) return `<div class="rsknows"><b>Knows</b><span>${s.who === 'setup' || s.model === 'script' && !s.typed.length ? 'nothing to know: a script' : s.phase === 'Next' ? '—' : 'not kept for this one'}</span></div>`;
+  return `<div class="rsknows" title="What LDGR has told it since it was cleared. Estimated: four letters to a token."><b>Knows</b><strong class="num">${k.tokens}</strong><span>tokens</span><i>+${s.typed[n].tokens}</i>${words(k.fresh, 'new')}${words(k.had, '')}</div>`;
 }
 
 /** Where a step is decided: until that command is typed, the state and the way back are not told. */
@@ -52,12 +59,15 @@ function told(s, picked) {
   return { head: `${s.task ? `${E(s.task)} · try ${s.pass} · ` : ''}${E(s.phase)}${s.who ? ` · <b>${E(s.who)}</b> ${E(s.model)}` : ''}`, title: s.title, say: s.say, state: badge(...s.state) };
 }
 
-export default function screen(r, { tab = 'replay', at: asked = 0, n: nth = 0, playing = false, speed = 1, picked = null } = {}) {
+/** The runs that can be played, to choose from. */
+const chooser = (runs, on) => (runs.length < 2 ? '' : `<span class="rspick" role="group" aria-label="Which run plays">${runs.map(({ id, say }) => `<button type="button" data-replay="run" data-n="${E(id)}" aria-pressed="${id === on}">${E(say)}</button>`).join('')}</span>`);
+
+export default function screen(r, { tab = 'replay', at: asked = 0, n: nth = 0, playing = false, speed = 1, picked = null, run = '' } = {}, runs = []) {
   if (tab === 'results') return `<div class="rsbar"><span class="rsgrow"></span>${tabs(tab)}</div>`;
   const at = clampAt(r, asked), n = Math.min(nth, lastOf(r, at)), whole = r.scenes[at], before = r.scenes[at - 1], settled = !before || n >= settledAt(whole), s = settled ? whole : { ...whole, turn: null, passed: before.passed, state: ['live', 'Under way'] };
   const on = went(r, at, n), unused = picked && on.stops[picked] === 'no' ? picked : null, x = told(s, unused), used = Object.values(on.stops).filter((v) => v !== 'no').length;
   return `<div class="rs"><section class="rsband" aria-label="The Stack, the Loop, the Player and the Step">${stack(s)}<div class="rsmain">${line(s, n === 0, n === settledAt(whole))}${player(r, at, n, { playing, speed }, tab)}
 <div class="rsstep"><div class="small rswho"><span>${x.head}</span>${x.state}<span class="rsgrow"></span><span>${s.passed} of ${s.total} tasks proven</span></div><h2 class="hsay">${E(x.title)}</h2><p title="${E(x.say)}">${E(x.say)}</p></div></div></section>
-<section class="rsrecord" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n)}</section>
-<section class="rsmap" aria-label="The Map">${callMap({}, { call: unused ?? Object.keys(on.stops).find((id) => on.stops[id] === 'now') ?? 'go', went: on, bare: true })}<span class="small rsused">${E(r.name)}<br>${used} of ${Object.keys(on.stops).length} calls used</span></section></div>`;
+<section class="rsrecord" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n) + knows(whole, n)}</section>
+<section class="rsmap" aria-label="The Map">${callMap({}, { call: unused ?? Object.keys(on.stops).find((id) => on.stops[id] === 'now') ?? 'go', went: on, bare: true })}<span class="small rsused">${chooser(runs, run) || `${E(r.name)}<br>`}${used} of ${Object.keys(on.stops).length} calls used</span></section></div>`;
 }

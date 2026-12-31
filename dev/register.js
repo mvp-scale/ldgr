@@ -2,12 +2,12 @@
 // before the app starts.
 import { addPage } from '../console/render.js';
 import page from './page.js';
-import sims, { played } from './sims.js';
+import sims, { chosen, playable, played } from './sims.js';
 import { BEAT, PACE, SPEEDS, clampAt, verbOf } from './replay.js';
 import { lastOf } from './screen.js';
 
 const DEV = { id: 'dev', title: 'Dev', icon: '<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>' };
-const play = { at: 0, n: 0, playing: false, speed: 1, picked: null, tab: 'replay' };
+const play = { at: 0, n: 0, playing: false, speed: 1, picked: null, tab: 'replay', run: 'chain' };
 let screen = {}, timer = null, map = null, failed = '', results = null, unread = '';
 addPage('dev', { title: 'Architecture', group: 'dev', levels: true, fn: (S, ui) => page(map, ui.open, { narrow: ui.narrow, failed, ui }) }, DEV);
 addPage('sims', { title: 'Simulations', group: 'dev', fn: (S, ui) => { screen = ui; return sims(results, { failed: unread, ui, play }); } }, DEV);
@@ -32,11 +32,11 @@ function moved(r, by) {
   const n = play.n + by; if (!screen.narrow && n >= 0 && n <= lastOf(r, play.at)) return { n };
   const at = clampAt(r, play.at + by); return at === play.at ? {} : { at, n: by < 0 ? lastOf(r, at) : 0 };
 }
-const run = () => (results ?? []).find((r) => r.route)?.route;
+const run = () => chosen(results, play.run)?.route;
 function show(change = {}) {
   const r = run(), box = document.getElementById('replay'); if (!r || !box) return;
   Object.assign(play, { picked: null }, change); play.at = clampAt(r, play.at); if (play.at === r.scenes.length - 1) play.playing = false;
-  const was = document.activeElement?.dataset?.replay; box.innerHTML = played(r, play, screen);
+  const was = document.activeElement?.dataset?.replay; box.innerHTML = played(r, { ...play, run: chosen(results, play.run).id }, screen, playable(results));
   if (was) box.querySelector(`[data-replay="${was}"]${was === 'at' ? '.on' : ''}`)?.focus({ preventScroll: true });
   clearTimeout(timer); if (play.playing) timer = setTimeout(() => (document.getElementById('replay') ? show(moved(r, 1)) : Object.assign(play, { playing: false })), (screen.narrow ? PACE : BEAT) / play.speed);
 }
@@ -44,6 +44,7 @@ const DO = {
   play: (r) => show({ playing: !play.playing, ...(!play.playing && play.at === r.scenes.length - 1 ? { at: 0, n: 0 } : {}) }), back: (r) => show({ playing: false, ...moved(r, -1) }), next: (r) => show({ playing: false, ...moved(r, 1) }),
   // The other tab changes the rest of the page too.
   tab: (r, el) => { Object.assign(play, { tab: el.dataset.n, playing: false }); redraw('#/sims'); },
+  run: (r, el) => show({ run: el.dataset.n, playing: false, at: 0, n: 0 }),
   speed: () => show({ speed: SPEEDS[(SPEEDS.indexOf(play.speed) + 1) % SPEEDS.length] }), at: (r, el) => show({ playing: false, at: Number(el.dataset.n), n: 0 }),
 };
 /** A call on the map goes to where the run first typed it; one it never used says what it is for. */

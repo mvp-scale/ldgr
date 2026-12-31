@@ -11,6 +11,7 @@ import { routeOf } from './route.mjs';
 /** What each simulation is, and what it can prove. `how`: real agents at work, a real model typing, or a script. */
 export const SIMS = [
   { id: 'real', title: 'Real agents, start to finish', proves: 'Real agents carry on from ldgr go alone', how: 'Real agents' },
+  { id: 'chain', title: 'From nothing to a second wave', proves: 'A cleared agent is told what to do next at every stop', how: 'Script' },
   { id: '8', title: 'Haiku types', proves: 'A small model can follow the screens', how: 'Haiku, one command at a time' },
   { id: '1', title: 'One small bug', proves: 'What LDGR costs when there is nothing to remember', how: 'Script' },
   { id: '2', title: 'Tip page, 18 tasks', proves: 'Every stage, each move checked against what should happen', how: 'Script' },
@@ -29,6 +30,7 @@ const known = (x) => (Number.isFinite(x) ? x : null);
 /** Which simulation a folder holds, and the name its run was given. */
 function folder(name) {
   let m = /^real-(\d{4}-\d\d-\d\d)-(.+)$/.exec(name); if (m) return { id: 'real', day: m[1], name: m[2] };
+  m = /^chain-(\d{4}-\d\d-\d\d)-(.+)$/.exec(name); if (m) return { id: 'chain', day: m[1], name: m[2] };
   m = /^rung-(\d+)-(\d{4}-\d\d-\d\d)(?:-(.+))?$/.exec(name); if (m) return { id: m[1], day: m[2], name: m[3] ?? '' };
   m = /^(\d{4}-\d\d-\d\d)-(\d{6})-(.+)$/.exec(name); return m ? { id: '2', day: m[1], name: m[3], time: m[2] } : null;
 }
@@ -46,7 +48,7 @@ function read(dir, f) {
   const over = f.id === '1' && r.read && r.notes && r.test ? [{ what: 'cheaper to read than plain notes and one test run', ok: r.read < r.notes + r.test, seen: `${r.read} tokens against ${r.notes + r.test}` }] : [];
   const all = [...rows, ...over], ok = all.filter((x) => x.ok).length; if (!all.length) return null;
   const pass = f.id === '8' ? ok / all.length >= 0.9 : ok === all.length;
-  return { ...base, ok, of: all.length, unit: f.id === '8' ? 'commands' : 'checks', broken: 0, state: pass ? 'held' : 'missed', misses: all.filter((x) => !x.ok).map(({ what, seen }) => ({ what, seen })) };
+  return { ...base, ...(f.id === 'chain' ? { route: routeOf(dir, r) } : {}), ok, of: all.length, unit: f.id === '8' ? 'commands' : 'checks', broken: 0, state: pass ? 'held' : 'missed', misses: all.filter((x) => !x.ok).map(({ what, seen }) => ({ what, seen })) };
 }
 /** The latest run of each simulation, in the order of SIMS. Rung 5 is told twice where it also ran on a real disk, which is slower. */
 export function latest(runs) {

@@ -1,9 +1,21 @@
 // The ldgr commands an agent typed in one session, read from the transcript Claude Code keeps: go and brief leave no line in the ledger, so
-// nothing else knows of them. Each is { verb, task, command, refused, said }: `said` is LDGR's reason, where it refused.
+// nothing else knows of them. Each is { verb, task, command, refused, said, tokens, told }: `said`
+// is LDGR's reason, where it refused; `tokens` how long its answer was, and `told` what that told.
 //   node sim/typed.mjs <run folder>    for a run of before this was kept: writes typed.json beside its result, a list for each session in order
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+
+/** What an answer told, by the names its rows go by, so a person sees at a glance what the agent now knows. */
+const ROWS = { goal: 'the goal', aim: 'the goal', accept: 'the rule to pass', steps: 'the steps', failed: 'what failed', because: 'why it failed', note: 'the last notes', 'hold to': 'a practice', lesson: 'a lesson', decided: 'a decision', 'built on': 'what it is built on', approach: 'the approach', touches: 'its files', asked: 'the question', grade: 'who did it', check: 'how to check' };
+const HEADS = { Next: 'what to type', 'Open tasks': 'the open tasks', Foundation: 'the foundation', Goals: 'the goals', Goal: 'the goal', Wave: 'the wave', Waves: 'the waves', 'Needs the owner': 'what the owner owes', 'Active decisions': 'the decisions', Practices: 'the practices' };
+export function toldBy(out) {
+  const found = [];
+  for (const l of out.split('\n')) { const row = /^([a-z]+(?: [a-z]+)?) {2,}\S/.exec(l)?.[1], head = /^([A-Z][a-z]+(?: [a-z]+)*)(?:$|:| {2,})/.exec(l)?.[1], x = ROWS[row] ?? ROWS[/^(built on|hold to) /.exec(l)?.[1]] ?? HEADS[head] ?? (/^ {2}in hand/.test(l) ? 'the work in hand' : null); if (x && !found.includes(x)) found.push(x); }
+  return found;
+}
+/** An estimate, four letters to a token, as everywhere in the simulations. */
+const tok = (s) => Math.ceil(s.length / 4);
 
 const HOME = join(homedir(), '.claude/projects');
 const linesOf = (file) => readFileSync(file, 'utf8').split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } });
@@ -16,6 +28,7 @@ export function typedIn(lines) {
     if (m && !calls.has(p.id)) calls.set(p.id, { verb: m[1].split(/\s/)[0], task: /^\S+\s+([A-Z]+\d+)\b/.exec(m[1])?.[1] ?? null, command: `ldgr ${m[1].trim()}`, refused: false });
     if (p.type !== 'tool_result' || !calls.has(p.tool_use_id)) continue;
     const text = typeof p.content === 'string' ? p.content : (p.content ?? []).map((x) => x.text ?? '').join('\n'), why = /^(?:refused|usage): (.*)$/m.exec(text)?.[1];
+    Object.assign(calls.get(p.tool_use_id), { tokens: tok(text), told: toldBy(text) });
     if (p.is_error || why) Object.assign(calls.get(p.tool_use_id), { refused: true, said: why ?? '' });
   }
   return [...calls.values()];

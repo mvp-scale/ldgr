@@ -52,10 +52,10 @@ function travelled(r, at, here) {
   return { paths, round: then('lesson', 'go') || then('verdict', 'go', (x) => x.pass), has: (id) => seq.some((x) => x.id === id) };
 }
 
-export const verbOf = (c) => c.command.split(' ')[1];
+export const verbOf = (c) => c.call;
 /** With `n`, only as far as that command of the scene. Each call: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does; and the tracks and letters passed. */
 export function went(r, at, n = null) {
-  const s = r.scenes[at], here = n === null ? s.calls : s.typed.slice(0, n + 1).map(verbOf), now = n === null ? here : here.slice(-1);
+  const s = r.scenes[at], here = n === null ? s.calls : s.typed.slice(0, n + 1).filter((c) => !c.wrong).map(verbOf), now = n === null ? here : s.typed[n] ? [verbOf(s.typed[n])] : [];
   const been = new Set([...r.scenes.slice(0, at).flatMap((x) => x.calls), ...here]), ever = new Set(r.scenes.flatMap((x) => x.calls)), { paths, round, has } = travelled(r, at, here);
   const stops = Object.fromEntries(Object.keys(STOPS).map((id) => [id, now.includes(id) ? 'now' : been.has(id) ? 'ok' : ever.has(id) ? 'later' : 'no']));
   return { stops, paths, letters: [['Learn', has('go')], ['Do', has('start')], ['Grade', has('verdict')], ['Repeat', round || has('lesson')]].filter(([, on]) => on).map(([n]) => n) };

@@ -11,7 +11,7 @@ import sims from '../dev/sims.js';
 import screen, { lastOf } from '../dev/screen.js';
 import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
-import { typedIn } from '../sim/typed.mjs';
+import { toldBy, typedIn } from '../sim/typed.mjs';
 
 /** One rehearsal: what it printed, and what it kept. */
 function rehearse(t, how, ...more) {
@@ -143,4 +143,26 @@ test('an older run is read by what each agent did, and takes a correction writte
   assert.ok(!r.route.scenes.some((s) => s.calls.includes('go')), 'nobody saw it typed, so it is not said');
   writeFileSync(join(dir, 'correction.json'), JSON.stringify({ say: 'the hidden check was wrong', checks: ['agree'], right: ['T1 gil'] }));
   [r] = latest(box); assert.deepEqual(r.misses.map((m) => m.what), ['a lesson']); assert.match(grade().title, /T1 passes/); for (const [ui, play] of [[{ narrow: true }, {}], [{}, { tab: 'results' }]]) assert.match(sims([r], { ui, play }), /Corrected afterwards: the hidden check was wrong/);
+});
+
+// ---------- the chain, from no ledger at all ----------
+
+test('the chain goes from no ledger to the lock, every agent cleared before every command: it uses all 22 calls, and nothing breaks for good', (t) => {
+  const out = tmp(t), r = spawnSync('node', [join(KIT, 'sim/chain.mjs'), '--out', out, '--in', out, '--name', 'x'], { encoding: 'utf8', timeout: 110000 }), dir = join(out, readdirSync(out).find((d) => /^chain-/.test(d)));
+  const kept = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')), missed = (id) => kept.checks.filter((c) => c.id === id && !c.ok).map((c) => `${c.what}: ${c.seen}`);
+  for (const id of ['broken', 'five', 'go']) assert.deepEqual(missed(id), [], r.stdout);
+  const [chain] = latest(out).filter((x) => x.id === 'chain'), { scenes } = chain.route, end = went(chain.route, scenes.length - 1);
+  assert.deepEqual(Object.entries(end.stops).filter(([, s]) => s === 'no').map(([id]) => id), [], 'every call of the map is used');
+  assert.equal(scenes.length, kept.runs[0].sessions.length, 'one scene to a stop'); assert.equal(scenes.filter((s) => /^Gap/.test(s.state[1])).length, missed('found').length, 'each gap is shown where it is');
+  // Cleared each time, an agent begins at nothing, and knows what it has been told since.
+  for (const s of scenes) { let sum = 0; for (const c of s.typed) { sum += c.tokens; assert.equal(c.knows.tokens, sum); } }
+  const start = scenes.find((s) => s.title === 'A second try.'); assert.ok(['the rule to pass', 'why it failed'].every((x) => start.typed[1].knows.fresh.includes(x)));
+  for (const [i, s] of scenes.entries()) for (const n of s.typed.keys()) assert.doesNotMatch(screen(chain.route, { at: i, n }), /undefined|NaN|\[object/, `${i + 1}.${n}`);
+  assert.match(sims([chain]), /The chain|Knows/);
+});
+
+test('what an answer told is read from the names of its rows, and an answer nobody kept is not shown as nothing', () => {
+  assert.deepEqual(toldBy('T1  Split\nstate    ready\naccept   1. to the cent\nnote     half way\nhold to  S1 whole cents'), ['the rule to pass', 'the last notes', 'a practice']); assert.deepEqual(toldBy('recorded'), []);
+  const r = { name: 'x', scenes: [{ phase: 'Do', task: 'T1', pass: 1, who: 'worker-1', model: 'H1', title: 'a', say: '', state: ['ready', 'Ready'], calls: ['start'], turn: null, lines: [], passed: 0, total: 1, typed: [{ command: 'ldgr start T1', call: 'start', knows: null }] }] };
+  assert.match(screen(r), /not kept for this one/);
 });
