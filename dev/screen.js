@@ -50,7 +50,7 @@ function memory(s, n) {
   // The elements that are the owner's are the most: they are counted when all are, and named only where one stands apart.
   const all = Object.entries(s.foundation ?? {}), named = (state) => all.filter(([, x]) => x === state).map(([name]) => name), states = [...new Set(all.map(([, state]) => state))];
   const says = states.map((state) => `<b>${E(state)}</b> ${E(named(state).length === all.length ? 'all five' : named(state).join(', '))}`).join(' · ');
-  return `<div class="rsknows" title="How much of each layer it has loaded since it was cleared: full; focus, the part this round needs; link, only the command to get it; or none. Estimated: four letters to a token."><b>Memory</b>${levels}${chip('had', `Session <strong class="num">${k.tokens}</strong>`)}<i>+${s.typed[n].tokens}</i>${says ? `<span class="rsfive">${says}</span>` : ''}</div>`;
+  return `<div class="rsknows" title="How much of each layer it has loaded since it was cleared: full; focus, the part this round needs; link, only the command to get it; or none. Estimated: four letters to a token."><b>Memory</b>${levels}<span class="had" title="About how much LDGR has told this agent since it was cleared, and how much of that the command above added. Four letters count as one token.">Read <b class="num">${k.tokens}</b> tokens, <i>+${s.typed[n].tokens}</i></span>${says ? `<span class="rsfive">${says}</span>` : ''}</div>`;
 }
 
 /** Where a step is decided: until that command is typed, the state and the way back are not told. */

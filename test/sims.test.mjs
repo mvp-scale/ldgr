@@ -160,8 +160,8 @@ test('the chain goes from no ledger to the lock, every agent cleared before ever
   const start = scenes.find((s) => s.title === 'A second try.'); assert.ok(['the rule to pass', 'why it failed'].every((x) => start.typed[1].knows.fresh.includes(x)));
   for (const [i, s] of scenes.entries()) for (const n of s.typed.keys()) assert.doesNotMatch(screen(chain.route, { at: i, n }), /undefined|NaN|\[object/, `${i + 1}.${n}`);
   const memory = (title, n) => { const at = scenes.findIndex((s) => s.title === title); return screen(chain.route, { at, n: n ?? scenes[at].typed.length - 1 }).match(/<div class="rsknows".*?<\/div>/s)[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '); };
-  assert.match(memory('A worker takes the first task.', 0), /Memory Foundation \w+ Wave \w+ Task link Lessons none Session \d+ /);
-  assert.match(memory('A worker takes the first task.', 1), /Foundation focus Wave focus Task full Lessons none Session \d+ \+\d+ yours Pitch, Domain, Goals, Stack · not needed yet Journey/);
+  assert.match(memory('A worker takes the first task.', 0), /Memory Foundation \w+ Wave \w+ Task link Lessons none Read \d+ tokens/);
+  assert.match(memory('A worker takes the first task.', 1), /Foundation focus Wave focus Task full Lessons none Read \d+ tokens, \+\d+ yours Pitch, Domain, Goals, Stack · not needed yet Journey/);
   assert.match(memory('Nothing is needed yet.'), /proposed Goals|not needed yet/);
   assert.match(sims([chain]), /The chain|Memory/);
 });
