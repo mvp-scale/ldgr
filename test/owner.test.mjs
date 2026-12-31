@@ -585,7 +585,10 @@ test('an answer is not an approval: it says who typed it, and in a keyed project
   assert.match(panel(p), /answered by ana-helper \(not signed\): the near one/);
   assert.match(panel(p), /answer the near one \(not signed\)/, 'the history says so too');
   assert.match(page(p, 'overview'), /ana-helper answered \(not signed\): the near one/);
-  assert.match(page(p, 'activity'), /the near one \(not signed\)/);
+  // Activity is one row a task: the answer is inside the row, and in the list of every line. Both say it is not signed.
+  const activity = (ui) => plain(renderPage(see(p), 'activity', { now: Date.now(), folds: {}, waveOpen: [], tlOpen: [], actOpen: [], ...ui }));
+  assert.match(activity({ actOpen: ['T1'] }), /the near one \(not signed\)/);
+  assert.match(activity({ filters: { activity: 'lines' } }), /the near one \(not signed\)/);
   // Once the work goes on, the history still says it.
   p.ok('start', 'T1', '--who', 'ana');
   assert.match(panel(p), /answer the near one \(not signed\)/);
