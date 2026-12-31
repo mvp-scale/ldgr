@@ -98,9 +98,10 @@ ldgr task "Recon: money" --recon money ...</pre></div></section>
 
 <section class="green" id="start"><div class="wrap two"><div><h2>Start a ledger</h2><p class="lead">You need Node 20 and nothing else. No account, no server. LDGR adds a short note for agents to your project, and they take it from there.</p></div>
 <pre>git clone https://github.com/mvp-scale/ldgr
-node ldgr/dist/ldgr.mjs init --project ~/my-project
+node ldgr/dist/ldgr.mjs install
+node ~/.ldgr/ldgr.mjs init --project ~/my-project
 cd ~/my-project
-node .ledger/ldgr.mjs go</pre></div></section>
+node ~/.ldgr/ldgr.mjs go</pre></div></section>
 <footer><div class="wrap"><a href="https://github.com/mvp-scale/ldgr">GitHub</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/how-ldgr-works.md">How it works</a><a href="https://github.com/mvp-scale/ldgr/blob/main/docs/reference.md">Reference</a></div></footer>
 <script src="assets/ledger-loop.js"></script>
 <script>

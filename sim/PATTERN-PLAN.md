@@ -45,7 +45,7 @@ Every step maps to a call except `share`. LDGR can see a share only by its effec
 
 ## 2. The language, on one page
 
-`.ledger/contract/<version>/patterns/` holds three folders. The file name is the id. At most 30 lines a file.
+`.ldgr/contract/<version>/patterns/` holds three folders. The file name is the id. At most 30 lines a file.
 
 | Kind | Field | Allowed | Who uses it |
 |---|---|---|---|

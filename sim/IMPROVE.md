@@ -85,7 +85,7 @@ To prove any item: `node run.mjs --ldgr <changed copy> --source --name <item>`, 
 
 ## 7. The owner's answer wins
 
-- **Problem** (rows O5, O1, O7; fault F3): `go` prints the owner's command on every agent's screen (`the owner answers: node .ledger/ldgr.mjs answer T4 "your answer" --who owner`). Any agent can type an answer to a question of type "decision". The owner's own answer is then refused: "already answered by cy".
+- **Problem** (rows O5, O1, O7; fault F3): `go` prints the owner's command on every agent's screen (`the owner answers: ldgr answer T4 "your answer" --who owner`). Any agent can type an answer to a question of type "decision". The owner's own answer is then refused: "already answered by cy".
 - **Cost today**: the owner cannot overrule; the only way left is a separate decision. The lines about the owner are 148 tokens of a 525-token `go`.
 - **Smallest change**: a signed answer replaces an unsigned one instead of being refused. For the kinds of question only a person clears, `go` says `T4 waits for the owner` to agents and keeps the command for the console, which already shows it.
 - **Files**: `modules/reports.mjs` (lines 262 to 266), `modules/sessions.mjs` (the line under Blocked).

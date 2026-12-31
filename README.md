@@ -63,9 +63,9 @@ An agent that is not sure stops and asks. You answer with one line, and it carri
 
 ## One folder, and it is yours
 
-No server to run, no account, no telemetry. Commit the folder and it travels with your code.
+No server to run, no account, no telemetry. `init` adds `.ldgr/`, the ledger, and `AGENTS.md`, a note for your agents: commit both and they travel with your code.
 
-![Your agents write to one folder, .ledger, in your project, and you watch the console](docs/assets/inside.png)
+![Your agents write to one folder in your project, and you watch the console](docs/assets/inside.png)
 
 ## Drive it by hand
 

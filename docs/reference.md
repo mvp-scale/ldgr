@@ -1,6 +1,6 @@
 # Reference
 
-The detail behind the [README](../README.md). `ldgr` is short for `node .ledger/ldgr.mjs`.
+The detail behind the [README](../README.md). `ldgr` is short for `node ~/.ldgr/ldgr.mjs`, the one installed program (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`), typed in the project's folder.
 
 ## Goals, principles and best practices
 
@@ -39,9 +39,9 @@ Money, reruns and lessons come with modules, which `init` turns on from your ans
 
 ## The owner's signature
 
-Set a key once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase of at least 6 characters, keeps it nowhere, and has no reset. To change it while you still know it: `node .ledger/ldgr.mjs key --change`. Never type it in a chat with an agent.
+Set a key once, in your own terminal, in the project's folder: `node ~/.ldgr/ldgr.mjs key`. It asks for a passphrase of at least 6 characters, keeps it nowhere, and has no reset. To change it while you still know it: `node ~/.ldgr/ldgr.mjs key --change`. Never type it in a chat with an agent.
 
-Nothing can be approved without it. These need your passphrase, asked for when you run the command yourself: a decision that sets a rule, saying yes to tools, replacing what you approved or signed, lock and unlock, raising the spending limit or taking it away, exceptions, and releasing a contract. To approve, type the command the console shows or the refusal prints, such as `node .ledger/ldgr.mjs decision "yes, use it" --approves database --evidence file:notes.txt`. An agent that types one is refused and told the command for you to run. Ordinary work never needs the key.
+Nothing can be approved without it. These need your passphrase, asked for when you run the command yourself: a decision that sets a rule, saying yes to tools, replacing what you approved or signed, lock and unlock, raising the spending limit or taking it away, exceptions, and releasing a contract. To approve, type the command the console shows or the refusal prints, such as `node ~/.ldgr/ldgr.mjs decision "yes, use it" --approves database --evidence file:notes.txt`. An agent that types one is refused and told the command for you to run. Ordinary work never needs the key.
 
 An older project with no key reads as before, and `go` says approvals are not protected; the key is asked for at its next approval. What was approved before the key stays and is marked not signed. `ldgr check` prints the key's fingerprint, when it was set and by whom.
 
@@ -55,7 +55,9 @@ decision, access, dependency, defect or unknown. A project can name its own list
 
 ## A newer version
 
-Run `git pull` in the clone, then `node ldgr/dist/ldgr.mjs upgrade --project ~/my-project`. Only the tool changes, and only if it can read your ledger.
+Run `git pull` in the clone, then, in your own terminal, `node ldgr/dist/ldgr.mjs install`. One program serves every project, so this updates them all. Only the program changes: typed in a project, `install` refuses if it cannot read that project's ledger, and it keeps the program before it as `ldgr.before.mjs`.
+
+A project made by an older LDGR keeps its work in `.ledger/`, with its own copy of the program. It is still read through all of 3.x. To move it, type `node ~/.ldgr/ldgr.mjs upgrade` in that project: the folder becomes `.ldgr/`, its copy of the program goes, and the ledger is not rewritten.
 
 ## The questions
 
@@ -84,7 +86,7 @@ What a block can be stuck on is `decision`, `access`, `dependency`, `defect` or 
 
 ## Agents report, ask and wait
 
-With the `reports` module on (it is, when agents run here), `.ledger/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or what was written to a file. The only file names in it are those a task's `--touches` lists and, where a program is heard, the last few files it changed outside that list.
+With the `reports` module on (it is, when agents run here), `.ldgr/now.json` holds one current state for each agent, in A2A 1.0's task format with LDGR's own facts in `metadata`. It is replaced, never appended, git ignores it, and it is not part of the record. It never holds a command, its output, an error or what was written to a file. The only file names in it are those a task's `--touches` lists and, where a program is heard, the last few files it changed outside that list.
 
 An agent's state is written when it starts, at each step (`ldgr step T7 1 --who <you> --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
 
@@ -192,12 +194,12 @@ The hash chain and pin detect accidents and careless edits. They are not a signa
 
 ## The ledger and git
 
-- `git checkout`, `git restore`, `git reset --hard` and `git stash` roll the ledger back together with its pin, so lines that were never committed are gone and `check` still passes. Commit `.ledger/` often, and before any of these.
-- Two branches that both add lines cannot be merged: each line is chained to the one before it. Keep one branch writing the ledger, or take one side's `.ledger/` whole and record the other side's work again.
+- `git checkout`, `git restore`, `git reset --hard` and `git stash` roll the ledger back together with its pin, so lines that were never committed are gone and `check` still passes. Commit `.ldgr/` often, and before any of these.
+- Two branches that both add lines cannot be merged: each line is chained to the one before it. Keep one branch writing the ledger, or take one side's `.ldgr/` whole and record the other side's work again.
 
 ## The contract
 
-`.ledger/contract/v<n>/` holds what is true: the rules, and with the journey, the north star, journey, capabilities and experience. A released version is never edited. To change it, run `ldgr draft` (it copies the newest version to the next number), edit that, and `ldgr release v1.1 --by <who>`. With the journey on, `init` leaves placeholders in an unreleased `v1.1/` for you to fill in first; placeholders left as they were are not released.
+`.ldgr/contract/v<n>/` holds what is true: the rules, and with the journey, the north star, journey, capabilities and experience. A released version is never edited. To change it, run `ldgr draft` (it copies the newest version to the next number), edit that, and `ldgr release v1.1 --by <who>`. With the journey on, `init` leaves placeholders in an unreleased `v1.1/` for you to fill in first; placeholders left as they were are not released.
 
 Each release is also written into the ledger with the fingerprint of every file, and `check` compares against that record, so a removed `release.yaml`, an edit or a deleted folder shows. A version released before this record existed is added to it with `ldgr release v1.0 --by <who>`.
 
@@ -234,7 +236,7 @@ The source is split into small files; a project never sees them.
 bin/  core/  modules/     the tool
 adapters/                 one file for each agent program that reports by itself
 console/  template/       what it carries: the live view, and the starting rules
-dist/ldgr.mjs             all of it folded into one file, which is what projects get
+dist/ldgr.mjs             all of it folded into one file, which is what install puts in your home
 examples/fixit/           a finished example: node bin/ldgr.mjs serve --project examples/fixit
 ```
 

@@ -117,7 +117,7 @@ People, now and then.
 | verify | Confirms released rules are unedited. `check` does this too | `ldgr verify` |
 | release | Locks a version of the rules. The owner's call | `ldgr release v1.1 --by owner` |
 
-**Your key.** Before any agent starts, set it once, in your own terminal, in the project's folder: `node .ledger/ldgr.mjs key`. It asks for a passphrase and signs your approvals, so typing your name is not enough. The help does not list it, because agents read the help.
+**Your key.** Before any agent starts, set it once, in your own terminal, in the project's folder: `node ~/.ldgr/ldgr.mjs key`. It asks for a passphrase and signs your approvals, so typing your name is not enough. The help does not list it, because agents read the help.
 
 Two older names also work: `add` is the same as `task`, and `readme` is the same as `rules`.
 
