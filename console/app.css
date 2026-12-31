@@ -131,15 +131,16 @@ td .chip{overflow-wrap:break-word}
 
 /* board */
 .kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));gap:0 12px;overflow-x:auto;padding-bottom:6px}
-/* each wave is said once, above the lanes; in a lane its cards stand under its name, and the same edge ties the two */
-.wstrip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.witem{display:flex;flex:1 1 320px;align-items:center;gap:7px;max-width:max-content;min-width:0;padding:5px 9px;font-size:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px}
-.witem:hover{border-color:var(--accent)}.witem>*{flex:none}.witem b{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wbar{width:40px;margin-left:auto}.wbar .bar{margin:0}
+/* a wave is said on its own label in the lanes: its name, and once a board how much has passed and what was spent; neither line wraps */
 .wgroup+.wgroup{margin-top:10px}
-.wlabel{margin:0 0 6px;padding-left:6px;border-left:3px solid var(--accent);font-size:11.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wlabel.loose{border-color:var(--ink3)}
+.wlabel{container-type:inline-size;margin:0 0 6px;padding-left:6px;border-left:3px solid var(--accent);font-size:11.5px;color:var(--ink2)}.wlabel.loose{border-color:var(--ink3)}
+.wlabel a{display:block;color:inherit}.wlabel a:hover{color:var(--accent)}
+.wname,.wsum{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wsum{font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink3)}
+.wsum .narrow{display:none}
+@container (max-width:180px){.wsum .wide{display:none}.wsum .narrow{display:inline}}
 .ctop{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}.col .tcard{padding:7px 10px;margin-bottom:6px}
 .cend{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
-.col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
+.col{position:relative;background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
 .col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
 .col .empty{padding:12px 0 6px;color:var(--ink3)}
 .tcard{display:block;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:var(--shadow);overflow-wrap:anywhere}
@@ -267,7 +268,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
   header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
-  .kan{grid-template-columns:minmax(0,1fr);gap:12px}.witem{flex-basis:100%;max-width:100%}.witem b{white-space:normal}
+  .kan{grid-template-columns:minmax(0,1fr);gap:12px}
   /* a table of runs is stacked, so nothing is off to the side */
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked table,.stacked tbody,.stacked tr,.stacked td{display:block}

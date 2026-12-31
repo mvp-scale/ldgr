@@ -9,7 +9,7 @@ import sessions from '../modules/sessions.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TILES } from '../console/pages/overview.js';
-import { needing, needs } from '../console/lib.js';
+import { money, needing, needs } from '../console/lib.js';
 import { openProject } from '../core/store.mjs';
 import { parseRoute, renderDrawer, renderPage } from '../console/render.js';
 import { KIT, fillDraft, project } from './helpers.mjs';
@@ -276,35 +276,65 @@ test('a wave keeps only the counts a page reads', (t) => {
   for (const [id, counts] of Object.entries(S.counts.waves)) assert.deepEqual(Object.keys(counts), ['passed', 'total'], id);
 });
 
-test('the Board names each wave once in a strip above the lanes, and each lane packs its cards under their wave', (t) => {
-  const p = project(t); p.ok('module', 'off', 'standards');
-  for (const w of ['W1', 'W2']) p.ok('wave', w, '--title', `Round ${w}`, '--goal', `${w} works`);
-  for (const [id, w] of [['T1', 'W1'], ['T2', 'W2'], ['T3', 'W1'], ['T4', null]]) p.ok('task', id, `Task ${id}`, '--accept', 'ok', '--step', 'a', ...(w ? ['--wave', w] : []), ...(id === 'T3' ? ['--needs', 'T1'] : []));
-  p.ok('start', 'T2', '--who', 'a');
+test('the Board says each wave on its label: the totals once, in the leftmost lane with its cards, and no strip', (t) => {
+  const p = project(t, { runs: 'agents,paid-models' }), EV = ['--evidence', 'test:a']; p.ok('module', 'off', 'standards');
+  p.ok('wave', 'W1', '--title', 'Round one', '--goal', 'W1 works', '--budget', '1', '--agents', '2');
+  p.ok('wave', 'W2', '--title', 'Round two', '--goal', 'W2 works');
+  p.ok('wave', 'W3', '--title', 'Round three', '--goal', 'W3 works', '--budget', '5');
+  const task = (id, w) => p.ok('task', id, `Task ${id}`, '--accept', 'ok', '--step', 'a', ...(w ? ['--wave', w] : []), ...(id === 'T3' ? ['--needs', 'T1'] : []));
+  for (const [id, w] of [['T1', 'W1'], ['T2', 'W1'], ['T3', 'W1'], ['T10', 'W2'], ['T4', 'W2'], ['T5', 'W3'], ['T6', 'W3'], ['T7', 'W3'], ['T8', 'W3'], ['T9', null]]) task(id, w);
+  for (const id of ['T10', 'T5', 'T6', 'T7', 'T8']) { p.ok('start', id, '--who', 'ana'); p.ok('step', id, '1', '--who', 'ana'); p.ok('done', id, '--who', 'ana', ...EV); p.ok('verdict', id, '--result', 'pass', '--who', 'ben', ...EV); }
+  p.ok('start', 'T2', '--who', 'ana'); p.ok('start', 'T4', '--who', 'cy'); p.ok('cost', '--usd', '2', '--task', 'T1');
   const S = view(openProject(p.dir));
-  // One wave is over its budget, and all of it is built on one tool.
-  S.modules_on = [...new Set([...S.modules_on, 'spend'])]; Object.assign(S.waves.find((w) => w.id === 'W1'), { budget: 1, usd: 2 });
+  for (const x of S.tasks) x.last = `2026-01-01T00:00:${x.id.slice(1).padStart(2, '0')}Z`;   // which passed card is the older one
   for (const x of S.tasks) if (x.wave === 'W1') x.parts = [{ area: 'core', pick: 'Node', current: true }];
-  const html = renderPage(S, 'board', still()), at = html.indexOf('<div class="kan"'), [strip, lanes] = [html.slice(0, at), html.slice(at)];
-  assert.doesNotMatch(html, /class="band[" ]|grid-row/, 'no row runs across the lanes, and no lane leaves a hole for another');
-  const items = [...strip.matchAll(/<a class="witem"[^>]*>.*?<\/a>/gs)].map((m) => m[0]);
-  assert.equal(items.length, 2, 'one item for each wave, none for work in no wave');
-  assert.match(strip, /<div class="wstrip" role="group" aria-label="Waves on the board">/);
-  assert.match(items[0], /href="#\/timeline\/list" title="Round W1 · W1 works · built on Node"/);
-  assert.match(text(items[0]), /^ ?W1 Round W1 0 of 2 passed \$2\.00 of \$1\.00 ?$/);
-  assert.match(items[0], /class="num t-stop txt">\$2\.00 of \$1\.00</, 'over budget is marked');
-  assert.match(items[0], /class="wbar"/); assert.match(text(items[1]), /W2 Round W2 0 of 1 passed/);
-  // Every lane: the waves in one order, a label only where the wave has a card there, the cards under it, none lost.
-  const groups = lanes.split('<section class="col"').slice(1).map((lane) => lane.split('<div class="wgroup">').slice(1).map((g) => {
-    const [, title, label] = /^<h5 class="wlabel[^"]*" title="([^"]*)">(.*?)<\/h5>/.exec(g);
-    assert.equal(text(label).trim(), title, 'the whole label is in its tooltip');
-    return [title, [...g.matchAll(/class="tcard" href="#\/task\/([^"]+)"/g)].map((c) => c[1])];
+  const html = renderPage(S, 'board', still());
+  assert.doesNotMatch(html, /wstrip|witem|wbar|class="band[" ]|grid-row/);
+  assert.match(html, /<\/select><\/div><\/div><div class="kan"/, 'nothing stands between the bar and the lanes');
+  const groups = (page) => page.split('<section class="col"').slice(1).flatMap((lane) => lane.split('<div class="wgroup">').slice(1).map((g) => {
+    const label = /^<h5 class="wlabel[^"]*">(.*?)<\/h5>/.exec(g)[1], sum = /<span class="wsum" aria-hidden="true"[^>]*>(.*?)<\/span><span class="sr">/.exec(label)?.[1];
+    return { lane: /aria-label="([^"]*)"/.exec(lane)[1], name: /<span class="wname"[^>]*>([^<]*)<\/span>/.exec(label)[1], label, sum, cards: [...g.matchAll(/class="tcard" href="#\/task\/([^"]+)"/g)].map((c) => c[1]) };
   }));
-  assert.deepEqual(groups.filter((g) => g.length), [[['W1 Round W1', ['T1', 'T3']], ['Not in a wave', ['T4']]], [['W2 Round W2', ['T2']]]]);
+  const all = groups(html), of = (id) => all.filter((g) => g.name.startsWith(`${id} `));
+  const lanes = S.lanes.map((l) => [l.title, all.filter((g) => g.lane === l.title).map((g) => [g.name, g.cards])]);
+  assert.deepEqual(lanes, [['Stuck', []], ['Open', [['W1 Round one', ['T1', 'T3']], ['Not in a wave', ['T9']]]], ['In progress', [['W1 Round one', ['T2']], ['W2 Round two', ['T4']]]],
+    ['To grade', []], ['Passed', [['W2 Round two', ['T10']], ['W3 Round three', ['T8', 'T7', 'T6']]]]], 'in each lane, the cards of a wave stand under its label');
   const card = text(html.split('<a class="tcard"').find((c) => c.includes('#/task/T3"')).split('</a>')[0]); assert.match(card, /T3 waits for T1 Task T3\s*$/, 'two lines: the id with what it waits for, and the title'); assert.doesNotMatch(card, /W1|Node/);
-  const none = renderPage(view(openProject(project(t).dir)), 'board', still());
-  assert.doesNotMatch(none, /class="(wstrip|witem|wlabel)/, 'no waves, no strip and no labels');
+  assert.match(html, />1 older passed →</);
+  // Each wave's totals: once, in the leftmost lane that has its cards, and the figures the view gives.
+  assert.equal(all.filter((g) => g.sum).length, 3);
+  const cost = (w) => (w.budget != null ? `${money(w.usd)} of ${money(w.budget)}` : w.usd > 0 ? money(w.usd) : '');
+  for (const w of S.waves) {
+    const mine = of(w.id), { passed, total } = S.counts.waves[w.id];
+    const leftmost = S.lanes.find((l) => S.tasks.some((x) => x.wave === w.id && x.lane === l.id)).title;
+    assert.deepEqual(mine.filter((g) => g.sum).map((g) => g.lane), [leftmost], w.id);
+    assert.equal(mine[0].lane, leftmost);
+    const sum = mine[0].sum.replace(/<span class="narrow">\/<\/span>/g, ''), say = cost(w) ? ` · ${cost(w)}` : '';
+    assert.equal(text(sum).trim(), `${passed} of ${total}${say}`, w.id);
+    assert.equal(mine[0].sum.replace(/<span class="wide"> of <\/span>/g, '').replace(/<[^>]*>/g, ''), `${passed}/${total}${say}`.replaceAll(' of ', '/'), 'the short form, for a narrow lane: it cuts no figure');
+  }
+  assert.equal(of('W3')[0].lane, 'Passed'); assert.equal(of('W2')[0].lane, 'In progress'); assert.ok(of('W1').length > 1 && of('W2').length > 1);
+  assert.match(of('W1')[0].sum, /<span class="t-stop txt">\$2\.00<span class="wide"> of <\/span><span class="narrow">\/<\/span>\$1\.00<\/span>/, 'over budget is marked');
+  assert.doesNotMatch(of('W2')[0].sum + of('W3')[0].sum, /t-stop/); assert.doesNotMatch(of('W2')[0].sum, /\$/, 'no money where the wave has none');
+  // Every label of a wave carries the whole on hover and leads to the Timeline; the first alone has it read out, so the totals are heard once.
+  const [one, two] = S.waves, crew = S.modules.sessions.crew.W1, whole = [one.goal, '0 of 3 passed', one.said, 'built on Node', crew];
+  assert.ok(one.said && crew);
+  for (const [id, title, words] of [['W1', 'Round one', whole], ['W2', 'Round two', [two.goal, '1 of 2 passed']]]) {
+    const say = words.join(' · ').replace(/&/g, '&amp;').replace(/"/g, '&quot;'), hover = ` title="${title} · ${say}"`, [first, ...rest] = of(id);
+    assert.ok(first.label.startsWith(`<a href="#/timeline/list"><span class="wname"${hover}>`), first.label);
+    assert.ok(first.label.includes(`<span class="wsum" aria-hidden="true"${hover}>`), 'the second line hovers too');
+    assert.ok(first.label.endsWith(`<span class="sr">${say}</span></a>`), first.label);
+    assert.ok(rest.length);
+    for (const g of rest) assert.equal(g.label, `<a href="#/timeline/list"><span class="wname"${hover}>${id} ${title}</span></a>`, 'another label reads out its id and title');
+  }
+  const loose = all.find((g) => g.name === 'Not in a wave'); assert.doesNotMatch(loose.label, /<a |wsum/);
+  // One wave shown by the filter still says itself once; a project with no waves has no labels.
+  const only = groups(renderPage(S, 'board', still({ filters: { board: 'W2' } })));
+  assert.deepEqual(only.map((g) => [g.lane, Boolean(g.sum)]), [['In progress', true], ['Passed', false]]);
+  assert.doesNotMatch(renderPage(view(openProject(project(t).dir)), 'board', still()), /wlabel|wsum|wstrip/);
   const css = readFileSync(join(KIT, 'console', 'app.css'), 'utf8');
-  assert.match(css, /\.wstrip\{display:flex;flex-wrap:wrap/, 'the strip wraps by whole items');
-  assert.match(css, /\.wlabel[^{]*\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/, 'a long title is cut, not wrapped');
+  assert.doesNotMatch(css, /\.wstrip|\.witem|\.wbar/);
+  assert.match(css, /\.wname,\.wsum\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/, 'neither line wraps');
+  assert.match(css, /@container[^{]*\{\.wsum \.wide\{display:none\}/, 'a narrow lane says the count and the money the short way');
+  assert.match(css, /\.col\{position:relative;/, 'what is read out stays inside its lane, and widens no page');
 });

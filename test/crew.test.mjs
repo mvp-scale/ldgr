@@ -145,7 +145,7 @@ test('a worker reads the same with a most or without one', (t) => {
   assert.doesNotMatch(p.ok('go', '--who', 'ana'), /Agents /);
 });
 
-test('the console says it where a wave is opened, and on hover in the board strip', (t) => {
+test('the console says it where a wave is opened, and on hover on the board label', (t) => {
   const p = made(t, { flags: ['--agents', '2'] });
   p.start('T1', 'ana');
   const S = p.seen(), said = '1 working (ana T1), most 2 · free now: T2, T3';
@@ -153,7 +153,7 @@ test('the console says it where a wave is opened, and on hover in the board stri
   assert.deepEqual(made(t).seen().modules.sessions, {}, 'no most said: the view is as it was');
   const ui = { waveOpen: ['W1'], now: Date.now(), filters: {}, folds: {} };
   assert.ok(waves(S, ui, 'all').includes(`<div class="small"><b>Agents:</b> ${said}</div>`));
-  assert.ok(board(S, ui).includes(`title="One · it works · ${said}"`));
+  assert.ok(board(S, ui).includes(`title="One · it works · 0 of 3 passed · ${said}"`));
 });
 
 test('waiting beside more than two: the first two are named and the rest counted', (t) => {

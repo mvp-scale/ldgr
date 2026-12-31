@@ -7943,15 +7943,16 @@ td .chip{overflow-wrap:break-word}
 
 /* board */
 .kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));gap:0 12px;overflow-x:auto;padding-bottom:6px}
-/* each wave is said once, above the lanes; in a lane its cards stand under its name, and the same edge ties the two */
-.wstrip{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.witem{display:flex;flex:1 1 320px;align-items:center;gap:7px;max-width:max-content;min-width:0;padding:5px 9px;font-size:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px}
-.witem:hover{border-color:var(--accent)}.witem>*{flex:none}.witem b{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wbar{width:40px;margin-left:auto}.wbar .bar{margin:0}
+/* a wave is said on its own label in the lanes: its name, and once a board how much has passed and what was spent; neither line wraps */
 .wgroup+.wgroup{margin-top:10px}
-.wlabel{margin:0 0 6px;padding-left:6px;border-left:3px solid var(--accent);font-size:11.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wlabel.loose{border-color:var(--ink3)}
+.wlabel{container-type:inline-size;margin:0 0 6px;padding-left:6px;border-left:3px solid var(--accent);font-size:11.5px;color:var(--ink2)}.wlabel.loose{border-color:var(--ink3)}
+.wlabel a{display:block;color:inherit}.wlabel a:hover{color:var(--accent)}
+.wname,.wsum{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wsum{font-weight:400;font-variant-numeric:tabular-nums;color:var(--ink3)}
+.wsum .narrow{display:none}
+@container (max-width:180px){.wsum .wide{display:none}.wsum .narrow{display:inline}}
 .ctop{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}.col .tcard{padding:7px 10px;margin-bottom:6px}
 .cend{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
-.col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
+.col{position:relative;background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
 .col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
 .col .empty{padding:12px 0 6px;color:var(--ink3)}
 .tcard{display:block;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;box-shadow:var(--shadow);overflow-wrap:anywhere}
@@ -8079,7 +8080,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
   header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
-  .kan{grid-template-columns:minmax(0,1fr);gap:12px}.witem{flex-basis:100%;max-width:100%}.witem b{white-space:normal}
+  .kan{grid-template-columns:minmax(0,1fr);gap:12px}
   /* a table of runs is stacked, so nothing is off to the side */
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked table,.stacked tbody,.stacked tr,.stacked td{display:block}
@@ -8716,7 +8717,7 @@ export default function activity(S, ui) {
   return controls(feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '', picker('activity', ui, 'Show entries of', options)) + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
 }
 `,
-  "pages/board.js": `import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
+  "pages/board.js": `import { tally, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -8738,7 +8739,7 @@ function footOf(S, t) {
 }
 
 /** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the label it stands under, and a tool all of the wave is
- *  built on is said in the strip above the lanes. */
+ *  built on is said on the wave's label. */
 function taskCard(S, t, { shared = '', banded = true } = {}) {
   const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
   // Under Open a task that waits needs no more than what it waits for: the word is the colour's to say.
@@ -8753,12 +8754,17 @@ function taskCard(S, t, { shared = '', banded = true } = {}) {
   return answer ? \`<div>\${card}\${answer}</div>\` : card;
 }
 
-/** One wave in the strip above the lanes: its name, how much of it has passed and what it spent. Its goal, the tool all of it is built on and its agents are in its tooltip. */
-function waveItem(S, { wave: w, shared }) {
-  const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
-  const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}"\${tells(w.said)}>\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
-  const tip = [w.title, w.goal, shared ? \`built on \${shared}\` : '', crewOf(S, w.id)].filter(Boolean).join(' · ');   // the title too: a narrow strip cuts it
-  return \`<a class="witem" href="#/timeline/list" title="\${E(tip)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="wbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total}<span class="sr"> passed</span></span>\${cost}</a>\`;
+/** What the label of a wave says of it. \`first\` is its label on the leftmost lane with its cards: it alone has the second line, how much has passed and
+ *  what was spent, and reads out the whole, so both are seen and heard once. Every label has the whole, its goal, tool and agents too, on hover. */
+function waveLabel(S, { wave: w, shared }, first) {
+  const { passed, total } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
+  const paid = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? [money(num(w.usd)), ...(isNum(w.budget) ? [money(w.budget)] : [])] : [], cost = paid.join(' of ');
+  const whole = [w.goal, \`\${passed} of \${total} passed\`, w.said || (cost && \`\${cost} spent\`), shared ? \`built on \${shared}\` : '', crewOf(S, w.id)].filter(Boolean).join(' · ');
+  // Both ways of writing "of": the style sheet shows the slash where the lane is too narrow for the word.
+  const of = '<span class="wide"> of </span><span class="narrow">/</span>';
+  const hover = tells([w.title, whole].filter(Boolean).join(' · '));   // on the lines, not the link: a link's title is read out too
+  const sum = first ? \`<span class="wsum" aria-hidden="true"\${hover}>\${passed}\${of}\${total}\${cost ? \` · <span\${over ? ' class="t-stop txt"' : ''}>\${paid.map(E).join(of)}</span>\` : ''}</span>\` : '';
+  return \`<a href="#/timeline/list"><span class="wname"\${hover}>\${E(w.id)} \${E(w.title)}</span>\${sum}\${first ? aside(whole) : ''}</a>\`;
 }
 /** The tool every task of a wave is built on, where it is one and the same. */
 const sharedBy = (tasks) => { const all = [...new Set(tasks.map(toolsOf))]; return tasks.length > 1 && all.length === 1 ? all[0] : ''; };
@@ -8774,9 +8780,10 @@ export default function board(S, ui) {
   const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
   const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : \`<div class="card note">\${empty('No tasks yet. File the first with', HINT.task)}</div>\`;
-  // One group for each wave that has work here, in the same order in every lane, then what is in none. A project with no waves has no strip and no labels.
+  // One group for each wave that has work here, in the same order in every lane, then what is in none. A project with no waves has no labels.
   const known = arr(S.waves), of = (id) => live.filter((t) => (known.some((w) => w.id === t.wave) ? t.wave : null) === id);
-  const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length).map((b) => ({ ...b, shared: sharedBy(b.tasks) }));
+  const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length)
+    .map((b) => ({ ...b, shared: sharedBy(b.tasks), first: lanes.find((l) => b.tasks.some((t) => t.lane === l.id))?.id }));
   const banded = bands.some((b) => b.wave);
   const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
   const group = (lane, band) => {
@@ -8784,12 +8791,10 @@ export default function board(S, ui) {
     if (lane.id === 'passed') { const most = bands.length > 1 ? 3 : 5; ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - most); ts = ts.slice(0, most); }
     if (lane.id === 'open') ts = [...ts].sort((a, b) => next(a) - next(b));
     if (!ts.length) return '';
-    const name = !banded ? '' : band.wave ? \`\${str(band.wave.id)} \${str(band.wave.title)}\` : 'Not in a wave';
-    const label = name ? \`<h5 class="wlabel\${band.wave ? '' : ' loose'}" title="\${E(name)}">\${E(name)}</h5>\` : '';
+    const label = !banded ? '' : band.wave ? \`<h5 class="wlabel">\${waveLabel(S, band, lane.id === band.first)}</h5>\` : '<h5 class="wlabel loose"><span class="wname">Not in a wave</span></h5>';
     return \`<div class="wgroup">\${label}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
   };
-  const strip = banded ? \`<div class="wstrip" role="group" aria-label="Waves on the board">\${bands.filter((b) => b.wave).map((b) => waveItem(S, b)).join('')}</div>\` : '';
-  return head + first + strip + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
+  return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
     const n = live.filter((t) => t.lane === lane.id).length;
     const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
     return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${n ? bands.map((b) => group(lane, b)).join('') : '<div class="empty">—</div>'}</section>\`;

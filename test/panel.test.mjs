@@ -67,7 +67,7 @@ test('a pitch or a domain nobody has given says so, and asks one small question'
   assert.match(text(page(S, 'domain')), /Not defined yet\. What world is this project in\?/);
 });
 
-const barOf = (html) => /<div class="title">([\s\S]*?)(?=<div class="(?:stack|card|kan|grid|wstrip)|$)/.exec(html)?.[1] ?? '';
+const barOf = (html) => /<div class="title">([\s\S]*?)(?=<div class="(?:stack|card|kan|grid)|$)/.exec(html)?.[1] ?? '';
 test('every page has the same bar: a count, then a filter and the views, and nothing else', () => {
   const S = all();
   for (const [id, p] of Object.entries(PAGES)) for (const view of Object.keys(p.views ?? { '': '' })) {
