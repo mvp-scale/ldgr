@@ -162,6 +162,31 @@ stop(W, 'It is handed in.', 'With its test.', { due: new RegExp(`ldgr done ${T4}
 stop(G, 'And it passes.', 'First time.', { read: brief(G, T4), due: new RegExp(`ldgr verdict ${T4}`), type: ['verdict', T4, '--result', 'pass', '--who', G, '--evidence', MORE] });
 stop(C, 'The second wave is closed.', 'Two rounds, and no agent remembered anything.', { read: [['go']], due: /ldgr ceremony --closes W2/, type: ['ceremony', '--closes', 'W2', '--who', C, 'a rule from one wave saved a fail in the next'] });
 stop(C, 'The goal is counted again.', 'Work has passed since the last count, so that count no longer holds.', { read: [['go']], due: /ldgr goal G1 --now/, type: ['goal', 'G1', '--now', '0 of 200', '--evidence', MORE, '--who', C] });
+// ---------------------------------------------------------------- 8. a budget, played on copies, so that the chain itself stays as it is
+const BUDGET = { shown: 'every screen of a wave with a budget says tokens, cost, spent and left', over: 'a plan for more than is left is refused or warned about', held: 'overspent work is offered to no worker', why: 'the captain reads one line: the task, who decides, what to type', raise: 'only the owner raises a wave; the raised task is offered again', dropped: 'dropped work is never over budget, and what it spent still counts' };
+const budget = [], hold = (id, what, ok, seen = '') => budget.push({ id, what, ok: Boolean(ok), seen: String(seen).slice(0, 200) });
+{
+  const copy = (from) => { const to = join(mkdtempSync(join(tmpdir(), 'ldgr-chain-budget-')), 'tip-page'); cpSync(from, to, { recursive: true }); return to; };
+  const at = (dir, a, yes = false) => exec(existsSync(BIN(dir)) ? BIN(dir) : TOOL, a, { cwd: dir, clock, ...(yes ? { type: [PASS] } : {}) });
+  const must = (dir, a, yes) => { const r = at(dir, a, yes); if (!r.ok) throw new Error(`budget: ldgr ${quote(a)}\n${r.out}`); return r.out; };
+  const wave = (dir) => JSON.parse(at(dir, ['view']).stdout).waves.find((w) => w.id === 'W3'), offers = (out, id) => new RegExp(`ldgr (?:start|brief) ${id}\\b`).test(out), row = (out, re) => out.split('\n').filter((l) => re.test(l));
+  /** A budget that `ldgr budget` cannot move at all says so, and is not taken for a budget the owner has to move. */
+  const unmoved = (r, id) => `${/bad-amount/.test(r.out) ? `the budget of ${id} cannot be moved at all: ` : ''}${r.out.split('\n')[0]}`;
+  const one = copy(DIR), task = (title, ...more) => { must(one, ['task', title, '--accept', 'it is paid', '--step', 'build it', '--wave', 'W3', '--area', 'money', '--who', P, ...more]); return linesOf(one).findLast((l) => l.kind === 'task').task; };
+  must(one, ['module', 'on', 'spend', '--budget', '20', '--who', P]);
+  must(one, ['wave', 'W3', '--title', 'Pay', '--goal', 'Friends can pay their share', '--budget', '1', '--who', P]);
+  const T = task('Pay a share', '--budget', '0.30');
+  must(one, ['cost', '--usd', '0.10', '--tokens', '1200000', '--vendor', 'subscription', '--task', T, '--who', C]);
+  for (const a of [['go'], ['go', 'W3']]) { const out = must(one, a), line = row(out, /1,200,000|1\.2 million/).join(' '); hold('shown', `ldgr ${quote(a)}`, /tokens/.test(line) && /calculated/.test(line) && /0\.10/.test(line) && /0\.90/.test(line), line || 'no line has the tokens'); }
+  { const r = at(copy(one), ['plan', '--est', '5', '--wave', 'W3', '--who', C, 'five more tries']); hold('over', 'a plan of $5 with $0.90 left', /^(?:refused|warned): .*W3.*(?:left|budget)/m.test(r.out), r.out.replaceAll('\n', ' ')); }
+  must(one, ['cost', '--usd', '0.40', '--task', T, '--who', C]);
+  for (const a of [['go', '--who', M], ['brief', T, '--who', M]]) { const out = must(one, a), next = row(out, a[0] === 'go' ? /ldgr / : /ldgr start/).join(' '); hold('held', `ldgr ${quote(a)}`, !(a[0] === 'go' ? offers(next, T) : /ldgr start/.test(next)), next || 'not offered'); }
+  { const said = row(must(one, ['go']), new RegExp(`\\b${T}\\b.*(?:budget|spent)|(?:budget|spent).*\\b${T}\\b`)); hold('why', 'the captain\'s go', said.length === 1 && /captain/.test(said[0]) && new RegExp(`ldgr budget ${T} `).test(said[0]), `${said.length} lines: ${said.join(' | ')}`); }
+  { const gone = copy(one), was = wave(gone).usd; must(gone, ['drop', T, 'not wanted now', '--who', C]); for (const a of [['go'], ['go', 'W3']]) { const said = row(must(gone, a), new RegExp(`\\b${T}\\b.*over budget`)); hold('dropped', `ldgr ${quote(a)}`, !said.length, said.join(' | ') || 'not called over budget'); } hold('dropped', 'what it spent still counts', wave(gone).usd === was, `${was}, then ${wave(gone).usd}`); }
+  { const no = at(one, ['budget', 'W3', '2', 'the page needs more tries', '--who', C]); hold('raise', 'a captain raises the wave', !no.ok && /needs the owner/.test(no.out) && wave(one).budget === 1, unmoved(no, 'W3')); }
+  { const yes = at(one, ['budget', 'W3', '2', 'the page needs more tries', '--who', 'owner'], true); hold('raise', 'the owner raises the wave', yes.ok && wave(one).budget === 2, unmoved(yes, 'W3')); }
+  { const more = at(one, ['budget', T, '0.90', 'one more try', '--who', C]), out = at(one, ['go', '--who', M]).out; hold('raise', 'the captain raises the task, and a worker is offered it', more.ok && offers(out, T), unmoved(more, T)); }
+}
 owner('The owner locks it.', 'The goal is met. The rules stay as they are until they say otherwise.', ['decision', 'all goals met', '--lock', 'on', '--evidence', TEST]);
 
 // ---------------------------------------------------------------- what came of it
@@ -173,7 +198,11 @@ check('once', 'one signature between the first wave and its first work', signed.
 const MARKS = { found: 'the command due is on a screen a cleared agent reads', broken: 'every wrong move is met, and nothing is lost', five: 'the screens answer the five questions', go: 'go keeps within its limits', quiet: 'before the first wave nobody is asked for anything', loaded: 'every layer due to a role is loaded', once: 'one signature before the first work', pitch: 'the pitch reaches the worker, and costs little', compare: 'a tool is weighed on one short screen, and the choice is on record' };
 const bad = checks.filter((c) => !c.ok);
 mkdirSync(OUT, { recursive: true }); cpSync(DIR, join(OUT, 'run-1'), { recursive: true });
-writeFileSync(join(OUT, 'results.json'), JSON.stringify({ rung: 'chain', at: STARTED.toISOString(), name: NAME, seconds: Math.round((Date.now() - STARTED) / 1000), usd: 0, checks, runs: [{ n: 1, grades: [], sessions: sessions.map(({ out, ...s }) => s) }] }, null, 1));
+writeFileSync(join(OUT, 'results.json'), JSON.stringify({ rung: 'chain', at: STARTED.toISOString(), name: NAME, seconds: Math.round((Date.now() - STARTED) / 1000), usd: 0, checks, budget, runs: [{ n: 1, grades: [], sessions: sessions.map(({ out, ...s }) => s) }] }, null, 1));
 for (const [id, what] of Object.entries(MARKS)) { const of = checks.filter((c) => c.id === id); console.log(`${String(of.filter((c) => c.ok).length).padStart(4)} of ${of.length}  ${what}`); }
+const lost = Object.keys(BUDGET).filter((id) => budget.some((c) => c.id === id && !c.ok));
+for (const [id, what] of Object.entries(BUDGET)) { const of = budget.filter((c) => c.id === id); console.log(`${String(of.filter((c) => c.ok).length).padStart(4)} of ${of.length}  budget, ${id}: ${what}`); }
+for (const c of budget.filter((x) => !x.ok)) console.log(`  ${c.id.padEnd(8)} ${c.what}\n         ${c.seen}`);
+console.log(`budget marks failing: ${lost.length} of ${Object.keys(BUDGET).length}`);
 for (const c of bad) console.log(`  ${c.id.padEnd(6)} ${c.what}\n         ${c.seen}`);
 console.log(`${sessions.length} sessions, ${sessions.flatMap((s) => s.typed).length} commands, ${Math.round((Date.now() - STARTED) / 1000)} s. Kept in ${OUT}`); process.exitCode = bad.length ? 1 : 0;
