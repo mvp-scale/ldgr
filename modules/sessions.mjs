@@ -99,7 +99,7 @@ function questionRow(st, t, loose) {
 }
 /** A failure with no reason written is told with the command that writes it. */
 function attentionRow(st, a) {
-  const t = st.tasks[a.id], how = a.type === 'Fix' && t?.status === 'failed' && t.unexplained > 0 ? `: ${movesFor(st, t).at(-1)[1]}` : '';
+  const t = st.tasks[a.id], how = a.type === 'Fix' && t?.status === 'failed' && t.unexplained > 0 ? `: ${movesFor(st, t).at(-1)[1]}` : a.see ? `: ${a.see}` : '';
   return `  ${cut(a.why)}${how}`;
 }
 /** What needs someone, split into the signs of trouble, what waits for the owner and what is stuck. `signed` holds what a sign is on, which
@@ -315,7 +315,7 @@ function workerParts(st, ctx, f) {
 /** Decisions in force, newest first. What an area is built on is said as such. The owner's yes to it is not a decision of its own here. */
 function decisionRows(st) {
   const built = (d) => (d.pick ? `${d.areas[0]}: ${d.pick === 'none' ? 'no tool needed' : d.pick}, because ` : '');
-  const held = st.decisionLog.filter((d) => !d.superseded && !d.proposed && !d.approves.length).reverse();
+  const held = st.decisionLog.filter((d) => !d.superseded && !d.proposed && !d.instead && !d.approves.length).reverse();
   return held.length ? held.map((d) => `  ${d.id} ${cut(built(d) + d.text)}`) : ['  none'];
 }
 const WAVE_STATE = { open: 'open', completed: 'complete', closed: 'closed' };

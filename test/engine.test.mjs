@@ -162,7 +162,7 @@ test('the brief carries the shared space, validator, steps and acceptance', () =
   assert.match(b, /space {4}run › D08 › running › running\.kickoff/);
   assert.match(b, /validate npm run validate/);
   assert.match(b, /steps {4}1\. one/);
-  assert.match(b, /accept {3}1\. it works/);
+  assert.match(b, /^T\d+ .*\naccept {3}1\. it works/, 'the pass rule comes first');
   for (const l of b.split('\n')) assert.ok(l.length <= 80, l);
 });
 

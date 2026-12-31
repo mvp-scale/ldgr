@@ -21,7 +21,7 @@ LEARN  the lead plans
 LEARN  research, only where an area needs it
   ldgr task "Recon: money" --recon money --wave W1 --accept … --step … --who lead   -> T3
   ldgr decision "why this one" --pick <tool>|none --area money --over "other: why not" --evidence url:<page> --from T3 --who rae
-  owner: ldgr decision "yes" --approves money --evidence file:<notes>
+  owner: ldgr foundation yes                                  the tool, and all else that waits
   only tasks in that area, or that need T3, wait
   pod: one agent holds T3, the others add ldgr note T3 "…", an agent outside the pod grades
 
@@ -65,6 +65,7 @@ REPEAT
   three on one tag: ldgr practice "the one rule" --check … --area money --from K1 --who lead
   wave done:        ldgr ceremony --closes W1 --who lead "what was learned"
   project done:     ldgr goal G1 --now "0 of 200" --evidence test:count.mjs --who cy
+                    owner: ldgr foundation yes                      first, if anything waits: nothing is locked unsigned
                     owner: ldgr decision "all goals met" --lock on --evidence test:count.mjs
 
 LEARN  again

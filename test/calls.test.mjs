@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { KIT, PASS, atTerminal, run, tmp } from './helpers.mjs';
+import { KIT, PASS, atTerminal, project, run, tmp } from './helpers.mjs';
 
 const tidy = (line) => line.trim().replace(/\s+/g, ' ');
 /** The lines of the menu that say something: everything in its block but the blank lines and the headings. */
@@ -121,14 +121,14 @@ const STEPS = {
     assert.match(s.p.ok(typed(line, ['<tool>|none', 'decimal.js'], page)), /^D1 /m);
     s.pod = s.p.copy();
   },
-  'owner: ldgr decision "yes" --approves money --evidence file:<notes>': (s, line) => {
-    const yes = typed(line, ['<notes>', 'notes.md']);
-    // The yes is taken only after the recon has passed, which the menu shows further down.
-    s.p.no(yes, /waits for a grade on T3/, { env: atTerminal() });
+  'owner: ldgr foundation yes the tool, and all else that waits': (s, line) => {
+    // The yes covers the tool only once the recon has passed, which the menu shows further down.
+    assert.doesNotMatch(s.p.ok(['foundation']), /decimal\.js for money/);
     s.p.ok(words('step T3 1 --who rae --sure high'));
     s.p.ok(words('done T3 --who rae --evidence file:notes.md'));
     pass(s.p, 'T3', 'cy');
-    assert.match(s.p.owner(yes), /yes is on record for decimal\.js/);
+    assert.match(s.p.owner(typed(line)), /^yes to [^\n]*Stack: recorded/m);
+    assert.match(s.p.ok(['foundation']), /Stack +yours: decimal\.js for money/);
   },
   'only tasks in that area, or that need T3, wait': (s) => {
     const p = s.recon.copy();
@@ -281,6 +281,9 @@ const STEPS = {
     s.measure = typed(line);
     assert.match(s.p.ok(s.measure), /^G1 goal recorded/m);
   },
+  'owner: ldgr foundation yes first, if anything waits: nothing is locked unsigned': (s, line) => {
+    assert.deepEqual(typed(line), ['foundation', 'yes']);
+  },
   'owner: ldgr decision "all goals met" --lock on --evidence test:count.mjs': (s, line) => {
     // The project is done only with T2 finished too, and the goal measured after it. That is on a copy, as the menu takes T2 up again below.
     const p = s.p.copy();
@@ -319,4 +322,17 @@ test('the menu, typed in order: each line works, and each + line still gets the 
       throw e;
     }
   }
+});
+
+test('the pass rule is the first row under the title, whatever state the work is in', (t) => {
+  const p = project(t), first = (why) => assert.match(p.ok('brief', 'T1'), /^T1 [^\n]*\naccept {3}1\. it works\n {9}2\. it lasts\n/, why);
+  p.ok('wave', '--title', 'First', '--goal', 'g');
+  p.ok('module', 'off', 'standards', '--who', 'owner');
+  p.ok('task', 'Split a bill', '--accept', 'it works', '--accept', 'it lasts', '--step', 'a', '--wave', 'W1', '--skill', 'build', '--touches', 'a.mjs'); first('ready');
+  p.ok('start', 'T1', '--who', 'ana'); first('in hand');
+  p.ok('block', 'T1', 'which?', '--who', 'ana'); first('asked');
+  p.ok('answer', 'T1', 'that one', '--who', 'ben'); first('answered');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); first('to grade');
+  p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b', 'it broke'); first('failed');
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why'); first('to try again');
 });

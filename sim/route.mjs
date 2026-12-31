@@ -10,7 +10,7 @@ const PHASE = { go: 'Learn', ready: 'Learn', brief: 'Learn', lessons: 'Learn', s
 const RULE = { Goal: 'Every task says what must be true. That does not change between tries.', Learn: 'An agent is shown its own work and the last words on it, not the whole ledger.', Do: 'No proof, no “done”. And done is a claim until another agent checks it.', Grade: 'Nobody grades work they had a hand in.', Repeat: 'No new try until the reason is written down.', Next: 'Work that waits opens only when what it needs has passed.' };
 
 /** The stop on the map a command belongs to: some calls have a stop of their own for one way of typing them. */
-const WAYS = [['task', '--recon', 'recon'], ['decision', '--pick', 'pick'], ['decision', '--approves', 'approve'], ['decision', '--lock', 'lock'], ['goal', '--now', 'measure']];
+const WAYS = [['task', '--recon', 'recon'], ['decision', '--pick', 'pick'], ['decision', '--approves', 'approve'], ['foundation', 'yes', 'approve'], ['decision', '--lock', 'lock'], ['goal', '--now', 'measure']];
 export const callOf = (command) => { const verb = command.split(' ')[1]; return WAYS.find(([v, flag]) => v === verb && command.includes(` ${flag} `))?.[2] ?? verb; };
 /** What an agent has been told by LDGR since it was last cleared: how much, and of what. Unknown where a run kept no answers. */
 function knowing(typed) { let sum = 0; const all = []; return typed.map((c) => { if (c.tokens === undefined) return { ...c, knows: null }; sum += c.tokens; const fresh = (c.told ?? []).filter((x) => !all.includes(x)); all.push(...fresh); return { ...c, knows: { tokens: sum, had: all.filter((x) => !fresh.includes(x)), fresh } }; }); }

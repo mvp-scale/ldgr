@@ -10,7 +10,7 @@ const stage = (p) => /^Stage\n {2}(.*)$/m.exec(p.ok('go'))?.[1];
 const finish = (p, id) => { p.ok('start', id, '--who', 'ana'); p.ok('done', id, '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', id, '--result', 'pass', '--who', 'ben', '--evidence', 'test:b'); };
 const GOAL = ['goal', 'No wrong balance', '--measure', 'wrong balances', '--target', '0 of 200'];
 const measure = (p, now) => p.ok('goal', 'G1', '--now', now, '--evidence', 'test:count');
-const ready = (t) => { const p = project(t); p.ok(...GOAL); p.task(); finish(p, 'T1'); measure(p, '0 of 200'); return p; };
+const ready = (t) => { const p = project(t); p.ok(...GOAL); p.task(); finish(p, 'T1'); measure(p, '0 of 200'); p.owner('foundation', 'yes'); return p; };
 
 test('a figure is held against its target only when both can be read', () => {
   for (const [now, target, want] of [['0 of 200', '0 of 200', true], ['3 of 200', '0 of 200', false], ['4 of 100', '5 of 100 or fewer', true], ['12 of 100', '5 of 100 or fewer', false], ['95 of 100', '95 of 100 or more', true], ['190 of 200', '95 of 100 or more', true],
@@ -29,6 +29,8 @@ test('the stage follows the goal: learning, proving, ready to lock', (t) => {
   finish(p, 'T2');
   assert.equal(stage(p), 'proving: G1 was measured before the last work passed');
   measure(p, '0 of 200');
+  assert.equal(stage(p), 'proving: the owner has not said yes to Goals');
+  p.owner('foundation', 'yes');
   assert.equal(stage(p), 'ready to lock: every goal is met and nothing is open');
 });
 
@@ -80,7 +82,7 @@ test('no way round a lock: a new goal filed with a count, or a decision that tak
   for (const id of ['T1', 'T2', 'T3']) finish(p, id);
   const warned = p.lines().filter((l) => l.kind === 'warning' && l.rule === 'no-steps').slice(0, 3).flatMap((l) => ['--evidence', `line:${l.id}`]);
   p.owner('decision', 'Steps are needed', '--rule', 'no-steps', '--mode', 'enforce', ...warned);
-  measure(p, '0 of 200'); p.owner('decision', 'Lock', '--lock', 'on', '--evidence', 'file:n');
+  measure(p, '0 of 200'); p.owner('foundation', 'yes'); p.owner('decision', 'Lock', '--lock', 'on', '--evidence', 'file:n');
   const D = p.lines().find((l) => l.rule === 'no-steps' && l.kind === 'decision').decision;
   assert.match(p.no('goal', 'Easy', '--measure', 'm', '--target', '0 of 1', '--now', '0 of 1', '--evidence', 'test:x', '--supersedes', 'G1'), /the project is locked/);
   assert.match(p.no('decision', 'Never mind', '--supersedes', D, '--evidence', 'file:n'), /the project is locked/);
@@ -94,7 +96,7 @@ test('a locked project refuses a pick, a swap and a yes', (t) => {
   p.ok(...GOAL); p.ok('standards', '--start', 'base');
   p.ok('decision', 'Why', '--pick', 'Postgres', '--area', 'database', ...E); p.ok('decision', 'Why', '--pick', 'Hono', '--area', 'api', ...E);
   p.owner('decision', 'The owner said yes', '--approves', 'database,api', '--evidence', 'file:n', '--who', 'owner');
-  p.task(); finish(p, 'T1'); measure(p, '0 of 200');
+  p.task(); finish(p, 'T1'); measure(p, '0 of 200'); p.owner('foundation', 'yes');
   p.owner('decision', 'It has held for a month', '--lock', 'on', '--who', 'owner', '--evidence', 'file:n');
   p.ok('task', 'Recon: cache', '--recon', 'cache', '--accept', 'x', '--step', 'look'); p.ok('start', 'T2', '--who', 'ana');
   const before = p.read(), pick = p.lines().find((l) => l.decision === 'D1').id;

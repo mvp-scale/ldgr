@@ -209,6 +209,7 @@ test('locking and unlocking need the owner', (t) => {
   p.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
   setKey(p);
+  signs(p, 'foundation', 'yes');
   needsOwner(p, 'decision', 'ship it', '--lock', 'on', ...EV);
   signs(p, 'decision', 'ship it', '--lock', 'on', ...EV);
   needsOwner(p, 'decision', 'open again', '--lock', 'off', ...EV);
@@ -336,7 +337,7 @@ test('with a key, the refusal of a locked project prints no command that unlocks
   p.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
   setKey(p);
-  signs(p, 'decision', 'ship it', '--lock', 'on', ...EV);
+  signs(p, 'foundation', 'yes'); signs(p, 'decision', 'ship it', '--lock', 'on', ...EV);
   for (const args of [['practice', 'Round once', '--check', 'add them up', '--area', 'all'], ['module', 'off', 'standards']]) {
     const said = p.no(...args);
     assert.match(said, /fix: ask the owner: only they unlock it, in their own terminal/, said);
@@ -349,11 +350,11 @@ test('the Rules page gives the owner the command that locks, and it runs', (t) =
   p.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
   assert.doesNotMatch(page(p, 'rules'), /--lock on/, 'not offered before the project is ready');
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
+  assert.doesNotMatch(page(p, 'rules'), /--lock on/, 'nor while a goal is not signed');
+  p.owner('foundation', 'yes');
   const command = /node \.ledger\/ldgr\.mjs decision "why it is locked" --lock on --evidence file:notes\.txt/.exec(page(p, 'rules'))?.[0];
   assert.ok(command, page(p, 'rules'));
   assert.match(page(p, 'rules'), /The owner locks it, in their own terminal/);
-  assert.match(commandRuns(p, command).stdout, /no owner key is set: lock the rules/);
-  setKey(p);
   assert.match(commandRuns(p, command).stdout + commandRuns(p, command).stderr, /this needs the owner: lock the rules/);
   const owner = commandRuns(p, command, atTerminal());
   assert.equal(owner.status, 0, `${owner.stdout}${owner.stderr}`);
@@ -467,7 +468,7 @@ test('a rule, a lock and the spending limit each show a replacement that runs', 
   p.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
   p.ok('goal', 'G1', '--now', '0 of 10', '--evidence', 'test:x');
   p.owner('decision', 'steps are wanted', '--rule', 'no-steps', '--mode', 'warn', ...EV);
-  p.owner('decision', 'ship it', '--lock', 'on', ...EV);
+  p.owner('foundation', 'yes'); p.owner('decision', 'ship it', '--lock', 'on', ...EV);
   const runs = (c, open) => {
     const full = new RegExp(`(ldgr|node \\.ledger\\/ldgr\\.mjs) ${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).exec(page(p, 'decisions', { open }))?.[0];
     assert.ok(full, `${c}\n${page(p, 'decisions')}`);

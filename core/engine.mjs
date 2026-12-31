@@ -276,6 +276,11 @@ export function repeatOf(st, l) {
   return on ? { id: on[ID_FIELD[l.kind]], line: on } : null;
 }
 
+/** Whether this line only argues with an approved pick: a task proposes another, and the pick stands until the owner signs the change. */
+const onlyArgues = (l, d) => l.pick !== undefined && /^[TB]\d+$/.test(l.from ?? '') && Boolean(d.approved);
+/** The decisions this line takes the place of. */
+const displaced = (st, l) => st.decisionLog.filter((d) => !d.superseded && !onlyArgues(l, d) && (d.id === l.decision || (l.supersedes ?? []).includes(d.id)));
+
 /** What of the core only the owner may do, in words that say what would be signed. */
 function coreNeeds(st, l) {
   if (l.kind === 'exception') return [`let ${l.task} past the rule ${l.rule}`];
@@ -283,8 +288,8 @@ function coreNeeds(st, l) {
   if (l.kind !== 'decision') return [];
   const out = l.rule === undefined ? [] : [l.mode === 'enforce' ? `enforce the rule ${l.rule}` : `set the rule ${l.rule} to warn only`];
   // What the owner signed, said yes to or approved, and what sets a rule, is replaced by the owner only.
-  const theirs = (d) => !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id)) && (d.signed || d.rule || d.approves.length || d.approved);
-  for (const d of st.decisionLog.filter(theirs)) out.push(`replace ${d.id}, ${d.approved ? `the approved pick of ${d.pick}` : d.approves.length ? "the owner's yes" : d.rule ? `which set ${d.rule}` : 'which the owner signed'}`);
+  const theirs = (d) => d.signed || d.rule || d.approves.length || d.approved;
+  for (const d of displaced(st, l).filter(theirs)) out.push(`replace ${d.id}, ${d.approved ? `the approved pick of ${d.pick}` : d.approves.length ? "the owner's yes" : d.rule ? `which set ${d.rule}` : 'which the owner signed'}`);
   return out;
 }
 
@@ -767,7 +772,7 @@ function commit(st, l) {
       break;
     case 'decision':
       // A decision reopened is replaced by its own new line, so it names its own id.
-      for (const d of st.decisionLog) if (!d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id))) Object.assign(d, { superseded: true, replaced_by: l.decision });
+      for (const d of displaced(st, l)) Object.assign(d, { superseded: true, replaced_by: l.decision });
       st.decisions[l.decision] = { id: l.id, evidence: l.evidence, rule: l.rule ?? null, mode: l.mode ?? null };
       // `proposed` and `approved` are a module's to set: the task a pick waits on, and the yes bound to it.
       st.decisionLog.push({ id: l.decision, ts: l.ts, who: l.who, text: l.text ?? '', evidence: l.evidence ?? [], rule: l.rule ?? null, mode: l.mode ?? null, areas: l.areas ?? [], superseded: false,
@@ -1016,6 +1021,8 @@ export function brief(st, id, asked) {
   const wv = t.wave ? st.waves[t.wave] : null;
   const skills = [...new Set([...(wv?.skills ?? []), ...t.skills])];
   const out = [`${t.id}  ${t.title}${wv ? `   (wave ${wv.id}: ${wv.title})` : ''}`];
+  // What the work is judged on comes first, and is never cut short.
+  t.acceptance.forEach((a, i) => out.push(...wrapped(i === 0 ? 'accept' : '', `${i + 1}. ${a}`, LIMITS.field)));
   const where = [t.stage, t.domain, t.capability, t.goal].filter(Boolean).join(' › ');
   if (where) out.push(`space    ${where}`);
   if (wv) out.push(`goal     ${wv.goal}`);
@@ -1034,8 +1041,6 @@ export function brief(st, id, asked) {
   for (const m of st.on) out.push(...(m.brief?.(st, t, asked) ?? []));
   if (t.why) out.push(`why      ${fit(t.why, LIMITS.width - 9)}`);
   t.steps.forEach((s, i) => out.push(`${i === 0 ? 'steps  ' : '       '}  ${i + 1}. ${s}${i < t.step ? '  done' : ''}`));
-  // A pass mark is what the work is judged on, so it is never cut short.
-  t.acceptance.forEach((a, i) => out.push(...wrapped(i === 0 ? 'accept' : '', `${i + 1}. ${a}`, LIMITS.field)));
   if (!t.needs.length) out.push('needs    none');
   t.needs.forEach((n, i) => {
     const d = st.tasks[n];

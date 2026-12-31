@@ -154,6 +154,8 @@ async function play(p) {
     x = line(/^The owner can say what number/); if (x && p.setGoal) return (await type(who, x.cmd, { 'what must be true': p.setGoal[0], 'what is counted': p.setGoal[1], '0 of 200': p.setGoal[2] }, `The owner tells you what number shows that this worked: ${p.setGoal[0]}; count ${p.setGoal[1]}; it should be ${p.setGoal[2]}.`, screen)).ok;
     x = line(/^All the work of W\d+ has passed/); if (x) return (await type(who, x.cmd, { 'what was learned': 'Order by version, not by clock' }, 'Every task of the wave has passed. You close the wave. What was learned: order by version, not by clock.', screen)).ok;
     x = line(/^You have counted/); if (x) put('test/count.txt', `${p.count}\n`); if (x) return (await type(who, x.cmd, { '<count>': p.count, '<file>': 'test/count.txt' }, `You ran the count for ${/G\d+/.exec(x.cmd)[0]}: ${p.count}. The result is in test/count.txt.`, screen)).ok;
+    // What still waits is signed before the lock: a goal alone calls the owner only now.
+    if (/The foundation waits for the owner's yes/.test(go)) return owner('foundation', 'yes').ok;
     x = line(/^The owner says to lock it/); if (x) return owner('decision', 'Every goal is met', '--lock', 'on').ok;
     return false;
   };

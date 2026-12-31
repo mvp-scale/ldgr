@@ -108,6 +108,8 @@ const hooks = [
   { hook: 'repeats', in: 'core/engine.mjs', holds: 'm.repeats?.(st, l)', say: 'whether one of its lines is already recorded' },
   { hook: 'answered', in: 'core/engine.mjs', holds: 'm.answered?.(st, t)', say: 'the answer a blocked task has been given' },
   { hook: 'unchosen', in: 'modules/foundation.mjs', holds: 'm.unchosen?.(st)', say: 'the areas work names that nothing is chosen for yet' },
+  { hook: 'weighed', in: 'modules/foundation.mjs', holds: 'm.weighed?.(st)', say: 'a tool proposed over an approved one, the two side by side' },
+  { hook: 'unsigned', in: 'modules/standards.mjs', holds: 'm.unsigned?.(st)', say: "what was proposed and waits for the owner's yes" },
   { hook: 'toward', in: 'core/flow.mjs', holds: 'm.toward?.(st)', say: 'whether another round of work can begin' },
   { hook: 'onlyLooked', in: 'core/engine.mjs', holds: 'm.onlyLooked?.(st, w)', say: 'whether a wave has done only its research' },
   { hook: 'stepped', in: 'core/flow.mjs', holds: 'm.stepped?.(st)', say: 'what closing a step also says' },

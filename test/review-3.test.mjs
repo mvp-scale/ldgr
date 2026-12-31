@@ -115,6 +115,7 @@ test('7: before the lock, go asks once for an area nothing was chosen for; an ar
   assert.match(p.ok('go'), /Stage\n {2}proving: nothing is chosen for booking/);
   assert.ok(typed(p).includes(ask) && !typed(p).includes('The owner says to lock it'), typed(p));
   p.ok('decision', 'A booking is a row under its slot; nothing is bought', '--pick', 'none', '--area', 'booking', ...N);
+  p.owner('foundation', 'yes');
   assert.ok(!typed(p).includes('is built on') && typed(p).includes('The owner says to lock it'));
 });
 
@@ -135,7 +136,7 @@ test('9: the words for a wave that waits for many yeses name three and count the
 test('10: a locked project keeps the module that holds the lock', (t) => {
   const p = project(t);
   p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 9'); p.task(); p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('goal', 'G1', '--now', '0 of 9', ...N);
-  p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
+  p.owner('foundation', 'yes'); p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
   const before = p.read();
   assert.equal(p.no('module', 'off', 'standards', '--who', 'ana'), 'refused: standards stays on: the project is locked, and the lock is kept here\n  fix: ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command\n');
   assert.equal(p.read(), before);
@@ -189,7 +190,7 @@ test('14: a grader can name any practice the brief shows, also one added after t
 test('16: in a locked project a recon is not told to choose what the lock would refuse', (t) => {
   const p = project(t);
   p.ok('goal', 'g', '--measure', 'm', '--target', '0 of 9'); p.task(); p.ok('start', 'T1', '--who', 'ana'); finish(p, 'T1'); p.ok('goal', 'G1', '--now', '0 of 9', ...N);
-  p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
+  p.owner('foundation', 'yes'); p.owner('decision', 'Lock it', '--lock', 'on', ...N, '--who', 'owner');
   recon(p, 'payments'); p.ok('start', 'T2', '--who', 'ana'); p.ok('step', 'T2', '1', '--who', 'ana');
   assert.doesNotMatch(p.ok('brief', 'T2'), /--pick|choose {3}/);
   const first = typed(p, 'ana');

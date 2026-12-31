@@ -74,7 +74,7 @@ function sourceLines(S, p) {
 function detail(S, ui, p) {
   const mine = inForce(std(S).practices).filter((x) => arr(p.practices).includes(x.id));
   const why = p.why ? `<div>${E(p.why)}</div><div class="small">${decisionLink(p.id)}${p.who ? ` · ${E(p.who)}` : ''}${p.ts ? ` · <span title="${E(stamp(p.ts))}">${E(day(p.ts))}</span>` : ''}</div>` : '';
-  const proposed = arr(p.proposed).map((id) => { const d = decisionOf(S, id); return `<b>${E(id)}</b> ${E(`${isNone(d.pick) ? 'no tool needed' : str(d.pick)}: ${str(d.text)}`)}<div class="small">in ${taskLink(S, d.proposed ?? d.from) || 'a task'}, waiting for a grade</div>${lines(turnedDown(d.over).map((x) => `<span class="small">not ${x}</span>`))}`; });
+  const proposed = arr(p.proposed).map((id) => { const d = decisionOf(S, id); return `<b>${E(id)}</b> ${E(`${isNone(d.pick) ? 'no tool needed' : str(d.pick)}: ${str(d.text)}`)}<div class="small">in ${taskLink(S, d.proposed ?? d.from) || 'a task'}, ${d.instead ? 'instead: it waits for the owner\'s yes' : 'waiting for a grade'}</div>${lines(turnedDown(d.over).map((x) => `<span class="small">not ${x}</span>`))}`; });
   const earlier = arr(p.earlier).map((id) => { const d = decisionOf(S, id); return `${decisionLink(id)} ${E(`${str(d.pick)}: ${str(d.text)}`)}${d.replaced_by ? ` <span class="small">replaced by ${E(d.replaced_by)}</span>` : ''}`; });
   const also = arr(S.decisions).filter((d) => d && !d.superseded && !d.pick && !arr(d.approves).length && arr(d.areas).includes(p.area)).map((d) => `${decisionLink(d.id)} ${E(d.text)}`);
   const tasks = tasksOf(S).filter((t) => arr(p.tasks).includes(t.id)).map((t) => { const started = arr(t.parts).find((x) => x?.area === p.area); return `${taskLink(S, t.id)} ${E(short(t.title, 70))} ${taskBadge(t)}${started && started.current === false ? ` <span class="small">started on ${E(builtOn(started))}</span>` : ''}`; });
@@ -96,7 +96,7 @@ function stackRow(S, p, open) {
   const researched = chosen ? `${p.from ? taskLink(S, p.from) : `recorded by ${E(p.who ?? 'nobody named')}`}${proof ? `<div class="small">${proof}</div>` : ''}` : '—';
   // The yes is the owner's, and it is a record of its own: whoever typed it only recorded it.
   const unsigned = notSigned(decisionOf(S, by.id));
-  const approved = !chosen ? '—' : p.approved ? `${by.id ? decisionLink(by.id) : 'yes'} <span class="small"${by.ts ? ` title="${E(stamp(by.ts))}"` : ''}>${E(['recorded by', by.who ?? 'nobody named', by.ts ? day(by.ts) : ''].filter(Boolean).join(' '))}${unsigned ? ` · ${unsigned}` : ''}</span>` : badge('warn', 'waits for the owner\'s yes');
+  const approved = !chosen ? '—' : p.approved ? `${by.id && !by.whole ? decisionLink(by.id) : 'yes'} <span class="small"${by.ts ? ` title="${E(stamp(by.ts))}"` : ''}>${E(['recorded by', by.who ?? 'nobody named', by.ts ? day(by.ts) : ''].filter(Boolean).join(' '))}${unsigned ? ` · ${unsigned}` : ''}</span>` : badge('warn', 'waits for the owner\'s yes');
   return `${rowHead(p, open)}<td class="wrap">${builtCell}</td><td>${goalsOf(S, p)}</td><td class="wrap">${researched}</td><td class="num">${arr(p.practices).length}</td><td>${approved}</td></tr>`;
 }
 

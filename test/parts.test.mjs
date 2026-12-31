@@ -26,7 +26,7 @@ const typed = (p, who) => p.ok('go', ...(who ? ['--who', who] : [])).split('Next
 /** Types a command exactly as the tool printed it. */
 const type = (p, command) => p.ok(...words(command).slice(1));
 const RECON = '--accept "one goal, then for each area a tool, its source and at most 7 practices" --step "ask, look, propose"';
-const YES = (areas) => `ldgr decision "the owner's words" --approves ${areas} --evidence file:<notes> --who <you>`;
+const YES = 'node .ledger/ldgr.mjs foundation yes';
 const rx = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test('a pick answers one area and says what it was chosen over; a second is refused naming the first, unless it replaces it', (t) => {
@@ -82,7 +82,7 @@ test('a wave waits at its first start until every area it touches has an answer 
   assert.equal(p.read(), before, 'nothing is written');
   assert.deepEqual((({ areas, gate, waits }) => ({ areas, gate, waits }))(see(p).waves[0]), { areas: ['database', 'api', 'queue'], gate: 'waiting', waits: ['no practices for queue', 'nothing chosen for database, api, queue'] });
   pick(p, 'Postgres', 'database'); pick(p, 'none', 'api'); pick(p, 'Kafka', 'queue'); practice(p, 'queue');
-  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres)\n  fix: the owner says yes, in their own terminal: ${YES('database')}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
+  assert.equal(p.no('start', 'T1', '--who', 'ana'), `refused: wave-not-ready: W1 is paused: no yes from the owner for database (Postgres)\n  fix: the owner says yes, in their own terminal: ${YES}; to go anyway, the owner says so: ldgr exception T1 --rule wave-not-ready --evidence type:ref "why"\n`);
   assert.match(p.no('start', 'T2', '--who', 'ana'), /^refused: wave-not-ready: T2 is paused: no yes from the owner for queue \(Kafka\)\n/);
   assert.deepEqual(see(p).waves[0].waits, ['no yes from the owner for database (Postgres), queue (Kafka)']);
   yes(p, 'database,queue');

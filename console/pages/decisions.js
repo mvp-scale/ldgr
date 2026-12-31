@@ -7,6 +7,7 @@ import { sourcesCard } from './standards.js';
 /** Where a decision stands, when that is more than "in force": replaced, struck with the task that proposed it, waiting, or the lock. */
 function standing(S, d) {
   if (d.superseded) return d.replaced_by ? `replaced by ${E(d.replaced_by)}` : d.proposed ? `proposed in ${taskLink(S, d.proposed)}, which did not pass` : 'superseded';
+  if (d.instead && !d.superseded) return `proposed instead of ${decisionLink(d.instead)}`;
   if (d.proposed) return `proposed in ${taskLink(S, d.proposed)}, waiting for a grade`;
   return d.id && std(S).lock?.id === d.id ? 'locked the project' : '';
 }
@@ -18,7 +19,7 @@ const named = (d) => `${str(arr(d.areas)[0])}: ${isNone(d.pick) ? 'no tool neede
 function said(S, d) {
   const areas = arr(d.areas), small = (x) => (x ? `<div class="small">${x}</div>` : '');
   if (d.pick) {
-    const yes = d.approved ? `the owner's yes is ${decisionLink(d.approved.id)}${d.approved.who ? `, recorded by ${E(d.approved.who)}` : ''}` : !d.superseded && !d.proposed && !isNone(d.pick) ? 'waits for the owner\'s yes' : '';
+    const yes = d.approved ? `${d.approved.whole ? 'the owner said yes' : `the owner's yes is ${decisionLink(d.approved.id)}`}${d.approved.who ? `, recorded by ${E(d.approved.who)}` : ''}` : !d.superseded && !d.proposed && !isNone(d.pick) ? 'waits for the owner\'s yes' : '';
     return `${on(S, 'standards') ? `<a href="${E(builtHref(areas[0]))}"><b>${E(named(d))}</b></a>` : `<b>${E(named(d))}</b>`}<div>${E(d.text)}</div>${small(arr(d.over).length ? `over ${E(arr(d.over).map((o) => `${str(o?.name)}: ${str(o?.why)}`).join('; '))}` : '')}${small(yes)}`;
   }
   if (arr(d.approves).length) {

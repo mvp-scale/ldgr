@@ -54,6 +54,7 @@ test('3: a project does not lock while a part has nothing chosen, and go says wh
   assert.match(typed(p), /The owner says what booking is built on: ldgr decision .*--pick "<tool or none>" --area booking/);
   assert.doesNotMatch(typed(p), /--lock on/);
   p.ok('decision', 'A row under its slot; nothing is bought', '--pick', 'none', '--area', 'booking', ...N);
+  p.owner('foundation', 'yes');
   assert.match(p.ok('go'), /ready to lock/);
   p.owner('decision', 'done', '--lock', 'on', ...N);
 });
