@@ -69,11 +69,6 @@
       "count": 1
     }
   },
-  "core/flow.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "core/setup.mjs": {
     "complexity": {
       "count": 2

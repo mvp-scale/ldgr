@@ -1,6 +1,6 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, onlyLooked, ready, shown, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, heldBy, needsSomeone, normWho, onlyLooked, ready, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -16,7 +16,7 @@ const setAside = (t) => t.status === 'failed' && !t.pendingRetry && t.unexplaine
 const fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ['step', 'done', 'verdict', 'drop'].includes(l.kind)));
 
 /** Work that can be handed to somebody: what is ready, and a failure whose reason is written, left to be taken. */
-const toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside(t) && !unmet(st, t).length)].filter((t) => !stuck(st, t.id));
+const toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside(t) && !unmet(st, t).length && !heldBy(st, t))].filter((t) => !stuck(st, t.id));
 
 // ---------- filling a screen ----------
 
@@ -168,10 +168,10 @@ const closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) 
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ['in_progress', 'blocked', 'completed'].includes(t.status) || (t.status === 'failed' && t.unexplained > 0)) || toHandOut(st).length;
   if (busy) return [];
-  // A task a module holds back (its budget is spent) is named, so the reader sees why nothing is handed out.
-  const held = tasksOf(st).find((t) => ['ready', 'retry'].includes(shown(st, t)) && st.on.some((m) => m.holds?.(st, t)));
-  const stuckRow = held ? `${held.id} has spent its budget: the captain decides` : null;
-  return [`  ${tasksOf(st).map((t) => heldBy(st, t)).find(Boolean) ?? stuckRow ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work'}`];
+  // A task whose budget is spent is named under Stuck, with what to type, and is not said twice.
+  const spent = (t) => st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits = held.find((t) => !spent(t));
+  if (held.length && !waits) return [];
+  return [`  ${(waits && heldBy(st, waits)) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? 'nothing is open: file the next piece of work'}`];
 }
 
 /** Who typed the answer a blocked task has, said beside it. */

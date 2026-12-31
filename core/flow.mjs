@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, shown, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
+import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, shown, spentOut, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -138,7 +138,9 @@ export function otherMoves(st, who, plans) {
 /** What an agent with nothing in hand can type: the moves of one task for each state the work is in, then the ones that always fit. Nobody
  *  has to know a command by heart. With a name, work it may grade comes before its own that waits. */
 export function moves(st, first, who) {
-  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t));
+  // Work whose money is spent is offered to nobody new, not even to take over: only whoever has it in hand goes on with it.
+  const taken = (t) => ['in_progress', 'blocked'].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
+  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t) && !taken(t));
   // Work its holder left is begun and waits for somebody: it comes before work nobody has begun.
   const passedOn = who && !open.some((t) => t.status === 'in_progress' && holds(t, who)) ? open.find((t) => t.status === 'in_progress' && !holds(t, who) && leftBehind(st, t, new Date().toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
@@ -166,10 +168,13 @@ const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause
 /** What a reader with nothing of this task to start is told: a decision the owner has yet to make, or work another holds. Else null. */
 function nothingToStart(st, t, who) {
   if (t.status === 'blocked' && t.blockType === 'decision' && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
+  // A question about failed work is nobody's in hand: whoever takes it up is new to it.
+  if (t.status === 'blocked' && t.asked && spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
   const hold = who && !holds(t, who) ? holdOf(st, t, new Date().toISOString()) : null;
   if (!hold) return null;
   // A question still waiting is its holder's to go on with, and nothing of it is another's to start.
   if (t.status === 'blocked' && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
+  if (spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
   if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
   return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
 }
@@ -201,7 +206,7 @@ export function nextFor(st, id, who) {
 /** After the reason is written: another try where one may start, the owner where it failed the same way twice, else whatever is next. */
 function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
-  if (stuck(st, id)) return nextFor(st, id);
+  if (stuck(st, id) || heldBy(st, t)) return nextFor(st, id);
   const again = line.resolution === 'retry' && t.status === 'failed' && !mustWait(st, t).length;
   return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
@@ -212,6 +217,11 @@ const afterPass = (st, id, lessons) => `Repeat. ${lessons ? `Learned something? 
 /** A note may be left with no name, as the owner does; an agent is told, since nobody can ask "agent" about it. */
 const afterNote = (line) => (normWho(line.who) === 'agent' ? 'Nobody is named on this note. Put --who <you> on every line you write.' : null);
 
+/** New work that may start is read first; new work that is held back says why. */
+function afterTask(st, t) {
+  if (heldBy(st, t)) return nextFor(st, t.id);
+  return shown(st, t) === 'ready' ? `Learn. ldgr brief ${t.id}, then ldgr start ${t.id} --who <you>` : null;
+}
 /** What to do after a line is written, in one sentence; null when the flow does not say. */
 export function nextAfter(st, line) {
   const has = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
@@ -220,7 +230,7 @@ export function nextAfter(st, line) {
   const id = line.task, t = id ? st.tasks[id] : null;
   const also = alsoOnStep(st);
   switch (line.kind) {
-    case 'task': return shown(st, t) === 'ready' ? `Learn. ldgr brief ${id}, then ldgr start ${id} --who <you>` : null;
+    case 'task': return afterTask(st, t);
     case 'start': return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>${also}), then` : 'When it works,'} ldgr done ${id} --who <you> --evidence test:<file>${endings(st, id).slice(1).map(([when, type]) => `\n      ${when}: ${type}`).join('')}`;
     case 'block': return `Learn. Take other work: ${go}`;
     // A module may have something to ask for once, when the work is finished.

@@ -637,7 +637,7 @@ function checkHeld({ st, l, t, replay }) {
   if (replay || l.imported || !t || !HOLDERS.includes(l.kind)) return;
   const hold = holdOf(st, t, l.ts);
   if (!hold || normWho(l.who) === normWho(hold.who) || (hold.free && TAKES.includes(l.kind))) return;
-  if (hold.free) bad('not-owner', `${hold.who} has ${l.task}, and it is free to take`, `take it first: ldgr start ${l.task} --who <you>`);
+  if (hold.free) bad('not-owner', `${hold.who} has ${l.task}, and it is free to take`, spentOut(st, t) ? `nothing to take: ${spentOut(st, t)}` : `take it first: ldgr start ${l.task} --who <you>`);
   bad('not-owner', hold.running ? `${hold.who} has ${l.task} and is running: it is not taken over` : `${hold.who} has ${l.task}: ${whenFree(hold)}`,
     `the owner can free it now: ldgr exception ${l.task} --rule not-owner --evidence command:why "why it is taken" --who owner`);
 }
@@ -902,8 +902,16 @@ export const laneOf = (st, t) => {
   const state = shown(st, t);
   return LANES.find((l) => l.holds.includes(state))?.id ?? state;
 };
-/** What holds back work that needs nothing more of its own, in a module's words: its wave may not start yet. */
-export const heldBy = (st, t) => (shown(st, t) === 'ready' ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) ?? null : null);
+/** Why work is offered to nobody new, whatever state it is in, in a module's words: the money for it is spent. Whoever has it in hand goes on. */
+export const spentOut = (st, t) => st.on.map((m) => m.holds?.(st, t)).find(Boolean) ?? null;
+/** The command that takes work up, as a reply or a refusal prints it; or, where its money is spent and nobody has it in hand, why not. */
+export const takeUp = (st, t, who = '<you>', more = '') => (spentOut(st, t) && t.status !== 'in_progress' && !(t.status === 'blocked' && !t.asked) ? `nothing to start: ${spentOut(st, t)}` : `ldgr start ${t.id} --who ${who}${more}`);
+/** What holds back work that needs nothing more of its own, in a module's words: its wave may not start yet, or its budget is spent,
+ *  which holds back another try as well. */
+export function heldBy(st, t) {
+  const state = shown(st, t), free = ['ready', 'retry'].includes(state) || setAside(t);
+  return (state === 'ready' ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) : null);
+}
 
 /** The state of a task as every screen says it: work its wave holds back is waiting, whatever its own needs say. */
 export const stateNow = (st, t) => (heldBy(st, t) ? 'waiting' : shown(st, t));
@@ -920,7 +928,7 @@ const byOrder = (st) => (a, b) => { const x = orderKey(st, a), y = orderKey(st, 
 
 export const ready = (st) =>
   Object.values(st.tasks)
-    .filter((t) => ['ready', 'retry'].includes(shown(st, t)) && !unmet(st, t).length && !st.on.some((m) => m.holds?.(st, t)) && !heldBy(st, t))
+    .filter((t) => ['ready', 'retry'].includes(shown(st, t)) && !unmet(st, t).length && !heldBy(st, t))
     .sort(byOrder(st))
     .map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
 
@@ -939,6 +947,7 @@ export function readyToEnforce(st) {
 const PRINTED = { in_progress: 'in progress', completed: 'to grade', retry: 'failed, try again' };
 export const stateSaid = (state) => PRINTED[state] ?? state;
 
+const retrySaid = (st, t) => { const held = heldBy(st, t); return held ? { tone: 'quiet', label: 'Failed, on hold', detail: held } : { tone: 'stop', label: 'Failed, try again', detail: '' }; };
 /** A task's state in words a person reads at a glance. */
 export function say(st, t, staleIds = []) {
   const s = shown(st, t);
@@ -947,7 +956,7 @@ export function say(st, t, staleIds = []) {
   if (s === 'blocked') return answered(st, t) ? { tone: 'ready', label: 'Answered, ready to carry on', detail: '' } : { tone: 'stop', label: 'Blocked', detail: t.blockedBy ?? '' };
   if (s === 'completed') return { tone: 'warn', label: 'To grade', detail: 'done, not graded yet' };
   if (s === 'passed') return { tone: 'good', label: 'Passed', detail: '' };
-  if (s === 'retry') return { tone: 'stop', label: 'Failed, try again', detail: '' };
+  if (s === 'retry') return retrySaid(st, t);
   if (s === 'failed') return setAside(t) ? { tone: 'quiet', label: 'Failed, set aside', detail: t.failed?.because ?? '' } : { tone: 'stop', label: 'Failed', detail: '' };
   if (s === 'waiting') return { tone: 'quiet', label: 'Waiting', detail: `on ${unmet(st, t).join(', ')}` };
   if (s === 'dropped') return { tone: 'quiet', label: 'Dropped', detail: '' };

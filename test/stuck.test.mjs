@@ -10,11 +10,11 @@ function setup(t) {
   return p;
 }
 
-test('case 1: an overspent task is held under Next step, not called nothing open', (t) => {
+test('case 1: an overspent task is named once, with who decides and what to type, and not called nothing open', (t) => {
   const p = setup(t);
   p.ok('cost', '--usd', '0.6', '--task', 'T1');
   const out = p.ok('go');
-  assert.match(out, /^ {2}T1 has spent its budget: the captain decides$/m);
+  assert.deepEqual(out.split('\n').filter((l) => /T1.*budget/.test(l)), ['  T1 is over budget, $0.600 of $0.500: the captain decides: ldgr budget T1 <usd> "why"']);
   assert.doesNotMatch(out, /nothing is open/);
 });
 

@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { Violation, bare, nextId, repeatOf, wrapped } from '../core/engine.mjs';
+import { Violation, bare, nextId, repeatOf, takeUp, wrapped } from '../core/engine.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
 const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
@@ -236,7 +236,7 @@ const CALLS = {
   'read wave': (t) => [`ldgr go ${t.wave ?? 'all'}`],
   'read task': (t) => [`ldgr brief ${t.id}`],
   'tell task': (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
-  'do task': (t, team) => [`ldgr start ${t.id} --who <you> --team ${team}`, `ldgr done ${t.id} --who <you> --evidence test:<file>`],
+  'do task': (t, team, st) => [takeUp(st, t, '<you>', ` --team ${team}`), `ldgr done ${t.id} --who <you> --evidence test:<file>`],
 };
 
 /** A team for this task: its roles, then its flow as calls, each under the role that types it. */
@@ -249,7 +249,7 @@ function teamRows(st, t, name) {
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(p, r)}`)];
   team.flow.forEach((s, i) => {
     const [[who, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name) ?? [share(p, what.slice('share '.length))];
+    const calls = CALLS[what]?.(t, name, st) ?? [share(p, what.slice('share '.length))];
     rows.push(...calls.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : who).padEnd(wide)}  ${c}`));
   });
   return rows;

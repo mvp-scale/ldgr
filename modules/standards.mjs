@@ -5,7 +5,7 @@
 // What an area is built on is a decision with a pick: a tool, or none needed. One answer stands for each area; a tool needs the owner's yes
 // once, and a task also waits until each of its areas has its answer and every tool its yes. An area is judged once for a wave.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, normWho, onRecordAs, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
+import { LIMITS, nextId, normWho, onRecordAs, shown, takeUp, wrapped, listOfWords, RUN } from '../core/engine.mjs';
 import { goOf } from '../core/flow.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
@@ -454,7 +454,7 @@ export default {
     if ((l.kind === 'aim' || picks) && l.from && !isTask(l.from) && !replay) wrong(`"${l.from}" is not a task`, 'name the task that proposes it, such as --from T7, or none');
     if ((['aim', 'practice'].includes(l.kind) || picks) && isTask(l.from) && !replay && st.tasks[l.from]?.status !== 'in_progress') {
       const from = st.tasks[l.from], over = from && !['open', 'failed', 'blocked'].includes(from.status);
-      wrong(`${l.from} ${from ? 'is not in progress' : 'does not exist'}, so it cannot propose anything`, from && !over ? `ldgr start ${l.from} --who <you>` : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : 'all')])}`);
+      wrong(`${l.from} ${from ? 'is not in progress' : 'does not exist'}, so it cannot propose anything`, from && !over ? takeUp(st, from) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : 'all')])}`);
     }
     if (picks) {
       // One answer stands for each area. A task proposes where there is none, changes its own mind or argues with an approved one; only the owner swaps one in force.

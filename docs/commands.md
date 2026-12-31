@@ -20,7 +20,7 @@ You, or a lead agent.
 | goal | Sets a target you can count | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` |
 | approach | Says how the work will be done and tested. `--principle`, at most three, is what settles an argument | `ldgr approach "Change one thing at a time" --tests "test first" --confidence new --principle "Boring tools before clever ones"` |
 | practice | Adds a rule to hold to, and how to check it | `ldgr practice "Round money once, at the end" --check "look for a second rounding" --area money` |
-| budget | Sets the spending limit. The owner's call | `ldgr budget 50 "Enough for the first wave"` |
+| budget | Sets the spending limit. The owner's call. With a wave or a task first, moves its budget; the owner signs a wave's raise | `ldgr budget 50 "Enough for the first wave"` |
 
 A task may name the files it touches: add `--touches split.mjs,share.mjs` (a folder covers what is under it). The brief shows them, and taking a task whose files another agent has in hand warns, but never refuses: the list may be out of date.
 

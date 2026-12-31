@@ -27,8 +27,57 @@ const paidFor = (st, id) => entries(st).some((e) => e.task === id);
 const reserved = (st, keep = () => true) => total(Object.values(S(st).plans).filter((p) => p.open && keep(p)), 'est');
 const taskSpent = (st, id) => spent(st, (e) => e.task === id);
 const exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
+/** Whether a wave has a budget and has spent it all. */
+const waveOut = (st, w) => w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
+/** Why work is offered to nobody new: its own budget is spent, or its wave's. */
+const outOfMoney = (st, t) => (exhausted(st, t) ? `${t.id} has spent its budget: the captain decides` : waveOut(st, st.waves[t.wave]) ? `${t.wave} has spent its budget: the owner decides` : null);
 /** The guard in force: what the ledger records, or the settings file of a ledger that never recorded one. */
 const guardOf = (st) => (S(st).guard !== undefined ? S(st).guard : st.config.budget ?? null);
+
+/** How a budget is moved: a wave's by the owner, a task's by whoever leads. */
+const toMove = (id) => `ldgr budget ${id} <usd> "why"`;
+const HAS_BUDGET = /^[WTB]\d+$/;
+const budgeted = (st, id) => (id[0] === 'W' ? st.waves[id] : st.tasks[id]);
+/** A task's budget grows only into what is left of its wave's, with what open plans hold back taken off. */
+function checkRoom(st, l, t, bad) {
+  const w = st.waves[t.wave];
+  if (w?.budget == null || l.budget <= (t.budget ?? 0)) return;
+  const room = round(w.budget - spent(st, (e) => e.wave === w.id) - reserved(st, (p) => p.wave === w.id && p.task !== t.id)), asks = round(l.budget - taskSpent(st, t.id));
+  if (asks > room + EPS) bad('plan-over-wave', `${t.id} would have ${usd(asks)} more to spend, and wave ${w.id} has ${usd(Math.max(room, 0))} left of ${usd(w.budget)}`, `give it less, or the owner raises the wave first: ${toMove(w.id)}`);
+}
+/** Judges a decision that moves the budget of a wave or a task. A task's may grow only into what its wave has left. */
+function checkBudget(st, l, bad, replay) {
+  if (l.budget_of === undefined) return;
+  const id = l.budget_of, x = budgeted(st, id), wave = id[0] === 'W';
+  if (!x) bad(wave ? 'unknown-wave' : 'unknown-task', `no ${wave ? 'wave' : 'task'} "${id}"`, 'name one that exists: ldgr go');
+  if (l.budget === undefined) bad('bad-amount', 'a budget is an amount', toMove(id));
+  if (replay) return;
+  if (wave ? x.closed : ['passed', 'dropped'].includes(x.status)) bad('bad-transition', `${id} is ${wave ? 'closed' : x.status}, so its budget no longer counts`, 'file new work, with a budget of its own');
+  if (!wave) checkRoom(st, l, x, bad);
+}
+
+const moveBudget = (st, l) => { if (l.kind === 'decision' && l.budget_of !== undefined) budgeted(st, l.budget_of).budget = l.budget; };
+/** What a line that raises a wave's budget asks of the owner, or null. */
+function raises(st, l) {
+  if (typeof l.budget_of !== 'string' || l.budget_of[0] !== 'W') return null;
+  const had = st.waves[l.budget_of]?.budget ?? null;
+  return had !== null && l.budget > had ? `raise the budget of wave ${l.budget_of} from ${usd(had)} to ${usd(l.budget)}` : null;
+}
+/** Every wave and task over its budget, with what to type. Dropped work is nobody's to pay for any more; what it spent stays in its wave's sum. */
+function overBudget(st) {
+  const out = [], fix = (why, more) => out.push({ type: 'Fix', tone: 'warn', why, ...more });
+  for (const w of Object.values(st.waves)) {
+    const x = spent(st, (e) => e.wave === w.id);
+    const over = share(x, w.budget).over, stops = !w.closed && waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !['passed', 'dropped'].includes(t.status));
+    if (over || stops) fix(`Wave ${w.id} ${over ? 'is over' : 'has spent its'} budget: ${usd(x)} of ${usd(w.budget)}`, { ...(w.closed ? {} : { see: `the owner raises it, ${toMove(w.id)}` }), href: '#/spend', id: w.id });
+  }
+  for (const t of Object.values(st.tasks).filter((x) => x.budget != null && x.status !== 'dropped')) {
+    const x = taskSpent(st, t.id), over = x > t.budget + EPS, sum = `${usd(x)} of ${usd(t.budget)}`, at = { href: `#/task/${t.id}`, id: t.id };
+    if (exhausted(st, t) && !['completed', 'passed'].includes(t.status)) fix(`${t.id} ${over ? 'is over' : 'has spent its'} budget, ${sum}: the captain decides`, { see: toMove(t.id), ...at });
+    else if (over) fix(`${t.id} is over budget: ${sum}`, at);
+  }
+  return out;
+}
 
 /** Work that is finished and has no recorded cost. */
 const unpaid = (st, t) => ['completed', 'passed', 'failed'].includes(t.status) && !paidFor(st, t.id);
@@ -120,8 +169,8 @@ function warnCost(st, l, soft) {
     if (limit != null && after(keep) > limit + EPS) soft(rule, `${what}: ${usd(after(keep))} spent and reserved is over ${usd(limit)}`, fix);
   };
   over('cost-over-guard', 'project guard', () => true, guardOf(st), 'stop paid work until the owner raises the guard');
-  if (o.wave) over('cost-over-wave', `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, 'stop paid work on this wave and tell the owner');
-  if (o.task) over('cost-over-task', `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, 'block the task with the cause and write a post-mortem');
+  if (o.wave) over('cost-over-wave', `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
+  if (o.task) over('cost-over-task', `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, `stop paid work on it; whoever leads may raise it: ${toMove(o.task)}`);
   const plan = S(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft('over-estimate', `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, 'estimate the next plan from this real figure');
 }
@@ -149,10 +198,12 @@ export default {
   dayOne: ['bad-amount', 'bad-tokens', 'bad-plan', 'wave-mismatch', 'guard-unrecorded', 'plan-over-guard', 'plan-over-wave', 'plan-over-task'],
   rules: ['budget-exhausted', 'over-budget', 'cost-over-guard', 'cost-over-wave', 'cost-over-task', 'over-estimate', 'cost-added'],
   init: () => ({ rows: [], plans: bare(), runTasks: bare(), guard: undefined }),
-  /** Raising the limit, or taking it away, is the owner's. Judged on the limit on record, not on today's settings. */
-  approvalForms: { guard: (v, l) => l.kind === 'decision' && (v === null || isAmount(v)) },
+  /** Raising the limit, or taking it away, is the owner's, and so is raising the budget of a wave. Judged on the limit on record, not on today's settings. */
+  approvalForms: { guard: (v, l) => l.kind === 'decision' && (v === null || isAmount(v)), budget_of: (v, l) => l.kind === 'decision' && typeof v === 'string' && HAS_BUDGET.test(v) && isAmount(l.budget) },
   needsOwner(st, l) {
-    if (l.kind !== 'decision' || l.guard === undefined) return null;
+    if (l.kind !== 'decision') return null;
+    const more = raises(st, l);
+    if (more || l.guard === undefined) return more;
     const was = S(st).guard ?? null;
     if (was === null || (l.guard !== null && l.guard <= was)) return null;
     return l.guard === null ? `remove the spending limit of ${usd(was)}` : `raise the spending limit from ${usd(was)} to ${usd(l.guard)}`;
@@ -175,6 +226,7 @@ export default {
     for (const f of MONEY) if (l[f] !== undefined && !isAmount(l[f])) bad('bad-amount', `${f} must be a number of zero or more, not ${JSON.stringify(l[f])}`, 'give a plain figure in USD, such as 0.25');
     if (l.guard !== undefined && l.guard !== null && !isAmount(l.guard)) bad('bad-amount', `the guard is a number of zero or more, or none, not ${JSON.stringify(l.guard)}`, 'ldgr budget <usd|none>');
     if (l.tokens !== undefined && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad('bad-tokens', `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, 'give --tokens as a count');
+    checkBudget(st, l, bad, replay);
     if (l.kind === 'cost' || l.kind === 'plan') {
       if (l.task && !st.tasks[l.task]) bad('unknown-task', `no task "${l.task}"`, 'name a task that exists, or none');
       if (l.wave && !st.waves[l.wave]) bad('unknown-wave', `no wave "${l.wave}"`, 'name a wave that exists, or none');
@@ -193,12 +245,13 @@ export default {
     if (['cost', 'done'].includes(l.kind) && l.usd !== undefined) warnCost(st, l, soft);
     if (l.kind === 'done' && l.usd !== undefined && paidFor(st, l.task)) soft('cost-added', `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, 'give done only what was not recorded with ldgr cost');
     const t = st.tasks[l.task];
-    if (l.kind === 'start' && t && exhausted(st, t)) soft('budget-exhausted', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, 'block it with the cause and write a post-mortem; do not keep spending');
-    if (l.kind === 'verdict' && l.result === 'pass' && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft('over-budget', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, 'fail a budget criterion, or record a decision that raises the budget');
+    if (l.kind === 'start' && t && exhausted(st, t)) soft('budget-exhausted', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `do not keep spending: whoever leads decides, ${toMove(l.task)}`);
+    if (l.kind === 'verdict' && l.result === 'pass' && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft('over-budget', `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `fail a budget criterion, or whoever leads raises it: ${toMove(l.task)}`);
   },
   commit(st, l) {
     const m = S(st);
     if (l.kind === 'decision' && l.guard !== undefined) m.guard = l.guard;
+    moveBudget(st, l);
     if (l.run && l.task && l.kind !== 'cost') m.runTasks[l.run] = l.task;
     if (l.kind === 'plan') {
       if (!isAmount(l.est_usd)) return;
@@ -241,10 +294,19 @@ export default {
         text: text || `plan ${flag.one('--est') ?? ''}` }),
     },
     budget: {
-      usage: 'budget <usd|none> ["why"]    set the spending guard, recorded as a decision (ask the owner first)',
+      usage: 'budget <usd|none> ["why"]    set the spending guard (ask the owner first)   |   budget <W1|T1> <usd> "why"    move the budget of a wave (the owner signs a raise) or a task',
       flags: ['--evidence'],
-      run: ({ args, who, evidence, reconfigure }) => {
+      run: ({ args, who, evidence, reconfigure, project, append }) => {
         const [value, ...why] = args;
+        if (HAS_BUDGET.test(value ?? '')) {
+          const [figure, ...said] = why, budget = toNumber(figure);
+          if (!isAmount(budget)) throw new Violation('bad-amount', `"${figure ?? ''}" is not an amount of zero or more`, toMove(value));
+          if (!said.length) throw new Violation('bad-amount', `say why the budget of ${value} moves`, toMove(value));
+          const r = append(project, { kind: 'decision', who, budget_of: value, budget, text: `budget of ${value} set to ${usd(budget)}: ${said.join(' ')}`, evidence: [{ type: 'config', ref: `budget ${value}=${budget}` }, ...evidence] }, { who });
+          if (!r.ok) throw new Violation(r.why.split(': ')[0], r.why.split(': ').slice(1).join(': '), r.fix);
+          console.log(`${r.lines[0].decision}: budget of ${value} set to ${usd(budget)}`);
+          return 0;
+        }
         const amount = value === 'none' ? null : toNumber(value);
         if (amount !== null && !isAmount(amount)) throw new Violation('bad-amount', `"${value ?? ''}" is not an amount of zero or more`, 'ldgr budget 50, or ldgr budget none');
         return reconfigure(({ commit }) => {
@@ -259,7 +321,8 @@ export default {
   },
   task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
-  holds: exhausted,
+  /** Why work is offered to nobody new: the owner says whether a wave gets more, whoever leads whether a task does. */
+  holds: outOfMoney,
   brief: (st, t) => (t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? 'unknown' : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ''}`] : []),
   go(st, { level, wave }) {
     if (level === 'worker') return [];
@@ -295,14 +358,6 @@ export default {
     const committed = round(spent(st) + reserved(st));
     if (guard != null && left(st) < 0) out.push({ type: 'Fix', owner: true, tone: 'stop', why: `Spend and reservations are over the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
     else if (guard > 0 && committed >= guard * 0.9) out.push({ type: 'Approve', tone: 'warn', why: `Spend and reservations are near the guard: ${usd(committed)} of ${usd(guard)}`, href: '#/spend' });
-    for (const w of Object.values(st.waves)) {
-      const x = spent(st, (e) => e.wave === w.id);
-      if (share(x, w.budget).over) out.push({ type: 'Fix', tone: 'warn', why: `Wave ${w.id} is over budget: ${usd(x)} of ${usd(w.budget)}`, href: '#/spend', id: w.id });
-    }
-    for (const t of Object.values(st.tasks)) {
-      const x = taskSpent(st, t.id);
-      if (t.budget != null && x > t.budget + EPS) out.push({ type: 'Fix', tone: 'warn', why: `${t.id} is over budget: ${usd(x)} of ${usd(t.budget)}`, href: `#/task/${t.id}`, id: t.id });
-    }
-    return out;
+    return [...out, ...overBudget(st)];
   },
 };

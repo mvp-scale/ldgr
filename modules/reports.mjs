@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import claude from '../adapters/claude-code.mjs';
-import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, takeUp, wrapped, RUN } from '../core/engine.mjs';
 import { goOf, shellWord } from '../core/flow.mjs';
 import { NOTHING, kindsOf, less, plus, within } from '../core/tokens.mjs';
 
@@ -477,7 +477,7 @@ async function waitFor(tools, { id, who }) {
     const { st, chain } = tools.load();
     if (chain.ok) {
       const t = st.tasks[id], q = st.mod.reports.asked[id];
-      if (q?.answer) { console.log(`answered by ${q.answer.who}${unsigned(st, t, q.answer)}: ${q.answer.text}\nnext: Do. Go on with it: ldgr start ${id} --who ${name}`); return 0; }
+      if (q?.answer) { console.log(`answered by ${q.answer.who}${unsigned(st, t, q.answer)}: ${q.answer.text}\nnext: Do. Go on with it: ${takeUp(st, t, name)}`); return 0; }
       if (t.status !== 'blocked') { console.log(`${id} is no longer waiting for an answer\nnext: Learn. ${goOf(st)}`); return 0; }
     }
     if (asker && !alive(asker)) { console.log('the program that asked has ended: the question is saved'); return 0; }
@@ -503,7 +503,7 @@ function checkStart(st, l, bad) {
 function checkOverrule(st, l, q, bad) {
   const had = `${l.task} is already answered by ${q.answer.who}`;
   if (!st.owner) bad('bad-answer', `${had}, and with no owner key nobody can overrule it`, `the owner sets one, once, in their own terminal: ${RUN} key`);
-  if (!namesOwner(st, l.who)) bad('bad-answer', had, `whoever asked goes on: ldgr start ${l.task} --who ${shellWord(q.who)}`);
+  if (!namesOwner(st, l.who)) bad('bad-answer', had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], shellWord(q.who))}`);
 }
 
 function checkReply(st, l, bad) {
@@ -612,7 +612,7 @@ export default {
     if (line.kind === 'step' && line.sure === 'low') return `Do. You are not sure, so ask one question and wait: ${ask(id, blockTypes(st.contract), line.who)}`;
     if (line.kind === 'block') return afterAsking(st, line);
     const q = line.kind === 'reply' && st.mod.reports.asked[id];
-    return q ? `Do. ${q.who} goes on: ldgr start ${id} --who ${shellWord(q.who)}` : null;
+    return q ? `Do. ${q.who} goes on: ${takeUp(st, st.tasks[id], shellWord(q.who))}` : null;
   },
   // Shown where a question waits, to anyone but the one who asked it.
   // A decision is the owner's to make, so an agent with a name is not offered it.

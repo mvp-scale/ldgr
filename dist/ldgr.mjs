@@ -711,7 +711,7 @@ function checkHeld({ st, l, t, replay: replay2 }) {
   if (replay2 || l.imported || !t || !HOLDERS.includes(l.kind)) return;
   const hold = holdOf(st, t, l.ts);
   if (!hold || normWho(l.who) === normWho(hold.who) || hold.free && TAKES.includes(l.kind)) return;
-  if (hold.free) bad("not-owner", `${hold.who} has ${l.task}, and it is free to take`, `take it first: ldgr start ${l.task} --who <you>`);
+  if (hold.free) bad("not-owner", `${hold.who} has ${l.task}, and it is free to take`, spentOut(st, t) ? `nothing to take: ${spentOut(st, t)}` : `take it first: ldgr start ${l.task} --who <you>`);
   bad(
     "not-owner",
     hold.running ? `${hold.who} has ${l.task} and is running: it is not taken over` : `${hold.who} has ${l.task}: ${whenFree(hold)}`,
@@ -1011,7 +1011,12 @@ var laneOf = (st, t) => {
   const state = shown(st, t);
   return LANES.find((l) => l.holds.includes(state))?.id ?? state;
 };
-var heldBy = (st, t) => shown(st, t) === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) ?? null : null;
+var spentOut = (st, t) => st.on.map((m) => m.holds?.(st, t)).find(Boolean) ?? null;
+var takeUp = (st, t, who = "<you>", more = "") => spentOut(st, t) && t.status !== "in_progress" && !(t.status === "blocked" && !t.asked) ? `nothing to start: ${spentOut(st, t)}` : `ldgr start ${t.id} --who ${who}${more}`;
+function heldBy(st, t) {
+  const state = shown(st, t), free = ["ready", "retry"].includes(state) || setAside(t);
+  return (state === "ready" ? st.on.map((m) => m.waits?.(st, t)).find(Boolean) : null) ?? (free ? spentOut(st, t) : null);
+}
 var stateNow = (st, t) => heldBy(st, t) ? "waiting" : shown(st, t);
 var PRIORITIES = ["P0", "P1", "P2", "P3"];
 var urgency = (t) => PRIORITIES.indexOf(t.priority ?? "P2");
@@ -1024,7 +1029,7 @@ var byOrder = (st) => (a, b) => {
   const x = orderKey(st, a), y = orderKey(st, b);
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || x[3] - y[3];
 };
-var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !unmet(st, t).length && !st.on.some((m) => m.holds?.(st, t)) && !heldBy(st, t)).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
+var ready = (st) => Object.values(st.tasks).filter((t) => ["ready", "retry"].includes(shown(st, t)) && !unmet(st, t).length && !heldBy(st, t)).sort(byOrder(st)).map((t) => ({ task: t.id, title: t.title, wave: t.wave, capability: t.capability, attempts: t.attempts }));
 var stale = (st, now2, hours = 48) => Object.values(st.tasks).filter((t) => t.status === "in_progress" && (Date.parse(now2) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
 var staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hours ?? 48;
 function readyToEnforce(st) {
@@ -1034,6 +1039,10 @@ function readyToEnforce(st) {
 }
 var PRINTED = { in_progress: "in progress", completed: "to grade", retry: "failed, try again" };
 var stateSaid = (state) => PRINTED[state] ?? state;
+var retrySaid = (st, t) => {
+  const held = heldBy(st, t);
+  return held ? { tone: "quiet", label: "Failed, on hold", detail: held } : { tone: "stop", label: "Failed, try again", detail: "" };
+};
 function say(st, t, staleIds = []) {
   const s = shown(st, t);
   if (staleIds.includes(t.id)) return { tone: "warn", label: "No update", detail: `since ${String(t.lastTs).slice(0, 10)}` };
@@ -1041,7 +1050,7 @@ function say(st, t, staleIds = []) {
   if (s === "blocked") return answered(st, t) ? { tone: "ready", label: "Answered, ready to carry on", detail: "" } : { tone: "stop", label: "Blocked", detail: t.blockedBy ?? "" };
   if (s === "completed") return { tone: "warn", label: "To grade", detail: "done, not graded yet" };
   if (s === "passed") return { tone: "good", label: "Passed", detail: "" };
-  if (s === "retry") return { tone: "stop", label: "Failed, try again", detail: "" };
+  if (s === "retry") return retrySaid(st, t);
   if (s === "failed") return setAside(t) ? { tone: "quiet", label: "Failed, set aside", detail: t.failed?.because ?? "" } : { tone: "stop", label: "Failed", detail: "" };
   if (s === "waiting") return { tone: "quiet", label: "Waiting", detail: `on ${unmet(st, t).join(", ")}` };
   if (s === "dropped") return { tone: "quiet", label: "Dropped", detail: "" };
@@ -7912,7 +7921,13 @@ td .chip{overflow-wrap:break-word}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink2);align-items:center}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}.legend i.sdot{border-radius:50%;margin:0}
 
 /* board */
-.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));gap:12px;align-items:start;overflow-x:auto;padding-bottom:6px}
+.kan{display:grid;grid-template-columns:repeat(var(--lanes,5),minmax(180px,1fr));grid-template-rows:auto repeat(var(--rows,1),auto);gap:0 12px;overflow-x:auto;padding-bottom:6px}
+/* a lane runs down the whole board and shares its rows, so that the band of a wave runs straight across every lane */
+.col{grid-column:var(--at);grid-row:1/-1;display:grid;grid-template-rows:subgrid;align-content:start}.col .sr{grid-row:1}.cell{padding-top:8px;min-width:0}.bandname{display:none}
+.band{grid-column:1/-1;z-index:1;display:flex;align-items:center;gap:10px;margin-top:8px;padding:7px 12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;min-width:0}
+a.band:hover{border-color:var(--accent)}.band b{white-space:nowrap}.bandbar{width:90px}.bandbar .bar{margin:0}.band>.num:last-child{margin-left:auto}.bandtool{color:var(--ink3)}
+.ctop{display:flex;flex-wrap:wrap;gap:0 8px;align-items:center}.col .tcard{padding:7px 10px;margin-bottom:6px}
+.cend{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .col{background:color-mix(in srgb,var(--line) 50%,var(--bg));border-radius:12px;padding:10px;min-width:0}
 .col h4{margin:2px 4px 10px;font-size:12px;color:var(--ink2);display:flex;justify-content:space-between}
 .col .empty{padding:12px 0 6px;color:var(--ink3)}
@@ -8041,7 +8056,7 @@ button.wv{cursor:pointer}button.wv:hover{background:var(--panel2)}button.wv:focu
   header{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
   header .spacer{display:none}#hproj,aside.rail~main #hproj{display:block;flex:1 1 0;font-weight:800;font-size:17px;line-height:1.2}
   .content{padding:12px 12px 28px}
-  .kan{grid-template-columns:minmax(0,1fr)}
+  .kan{grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:12px}.col{grid-area:auto;display:block}.band{display:none}.bandname{display:block;margin:4px 4px 6px;font-weight:600}.cell.none{display:none}
   /* a table of runs is stacked, so nothing is off to the side */
   .stacked thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .stacked table,.stacked tbody,.stacked tr,.stacked td{display:block}
@@ -8673,28 +8688,53 @@ export default function activity(S, ui) {
   return controls(feed.length ? \`latest \${plural(feed.length, 'entry', 'entries')}\` : '', picker('activity', ui, 'Show entries of', options)) + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
 }
 `,
-  "pages/board.js": `import { E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
+  "pages/board.js": `import { tally, bar, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
   return s.length ? \`<span class="pips" role="img" aria-label="\${s.filter((x) => x.done).length} of \${s.length} steps done">\${s.map((x) => \`<b class="\${x.done ? 'd' : ''}" title="\${E(x.text)}"></b>\`).join('')}</span>\` : '<span></span>';
 }
 
-function taskCard(S, t) {
-  const meta = [t.id, t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : '')].filter(Boolean).map(str);
-  const status = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready'
-    ? \`<div class="small cline t-\${tone(t.tone)} txt">\${E(short([stateWords(t), t.detail].filter(Boolean).join(' · '), 90))}</div>\` : '';
-  const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
-  const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
-  // the tool of each of its parts that has one, the first two by name; an area with no tool, or none chosen, is left for the drawer
+/** The tools a task is built on: the first two by name; an area with no tool, or none chosen, is left for the drawer. */
+function toolsOf(t) {
   const named = arr(t.parts).filter((p) => p?.pick).map((p) => \`\${str(p.pick)}\${p.current === false ? ', since replaced' : ''}\`);
-  const tools = [...named.slice(0, 2), ...(named.length > 2 ? [\`+\${named.length - 2} more\`] : [])];
-  const foot = arr(t.steps).length || usd || t.priority ? \`<div class="cfoot">\${pips(t.steps)}<span class="small num">\${t.priority ? \`<span class="badge t-\${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">\${E(t.priority)}</span> \` : ''}\${E(usd)}</span></div>\` : '';
-  const card = \`<a class="tcard" href="\${E(taskHref(t.id))}"><div class="small">\${E(meta.join(' · '))}</div><b>\${E(t.title)}</b>\${tools.length ? \`<div class="small cline">\${E(tools.join(' · '))}</div>\` : ''}\${status}\${runs}\${foot}</a>\`;
+  return [...named.slice(0, 2), ...(named.length > 2 ? [\`+\${named.length - 2} more\`] : [])].join(' · ');
+}
+
+/** What stands at the end of a card: a bug's priority, how far work in hand has come, and what it cost. */
+function footOf(S, t) {
+  const usd = on(S, 'spend') && isNum(t.usd) && num(t.usd) > 0 ? money(t.usd) : '';
+  const badge = t.priority ? \`<span class="badge t-\${tone(['P0', 'P1'].includes(t.priority) ? 'stop' : 'warn')}" title="bug priority">\${E(t.priority)}</span>\` : '';
+  const steps = ['in_progress', 'needs'].includes(t.lane) && arr(t.steps).length ? pips(t.steps) : '';
+  return badge || steps || usd ? \`<span class="cend num">\${badge}\${steps}\${usd ? \`<span>\${E(usd)}</span>\` : ''}</span>\` : '';
+}
+
+/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the band it stands in, and a tool all of the band is
+ *  built on is said there. */
+function taskCard(S, t, { shared = '', banded = true } = {}) {
+  const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
+  // Under Open a task that waits needs no more than what it waits for: the word is the colour's to say.
+  const loud = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready';
+  const says = !loud ? '' : t.label === 'Waiting' && t.detail ? str(t.detail).replace(/^on /, 'waits for ') : [stateWords(t), t.detail].filter(Boolean).join(' · ');
+  const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
+  // A few words stand beside the id; a sentence, such as why it failed, takes a line of its own.
+  const brief = says.length <= 24, state = says ? \`<span class="t-\${tone(t.label === 'Waiting' ? 'warn' : t.tone)} txt">\${E(short(says, 90))}</span>\` : '';
+  const card = \`<a class="tcard" href="\${E(taskHref(t.id))}"><div class="small ctop"><span>\${E(meta.join(' · '))}</span>\${brief ? state : ''}\${footOf(S, t)}</div><b>\${E(t.title)}</b>\${brief ? '' : \`<div class="small cline">\${state}</div>\`}\${runs}</a>\`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);
   return answer ? \`<div>\${card}\${answer}</div>\` : card;
 }
+
+/** The band of a wave, across every lane: its name, how much of it has passed, what it spent, and the tool all of it is built on. */
+function bandHead(S, band, row) {
+  const { wave: w, shared } = band;
+  if (!w) return \`<div class="band" style="grid-row:\${row}"><b>Not in a wave</b></div>\`;
+  const { passed, total, says } = tally(S, 'waves', w.id), over = isNum(w.budget) && num(w.usd) > num(w.budget);
+  const cost = on(S, 'spend') && (num(w.usd) > 0 || isNum(w.budget)) ? \`<span class="num\${over ? ' t-stop txt' : ''}">\${E(money(num(w.usd)))}\${isNum(w.budget) ? \` of \${E(money(w.budget))}\` : ''}</span>\` : '';
+  return \`<a class="band" href="#/timeline/list" style="grid-row:\${row}" title="\${E(w.goal)}"><span class="small">\${E(w.id)}</span><b>\${E(w.title)}</b><span class="bandbar"\${tells(says)}>\${bar([[total ? (100 * passed) / total : 0, 'var(--good)']])}</span><span class="small num">\${passed} of \${total} passed</span>\${shared ? \`<span class="small bandtool">\${E(shared)}</span>\` : ''}\${cost}</a>\`;
+}
+/** The tool every task of a band is built on, where it is one and the same. */
+const sharedBy = (tasks) => { const all = [...new Set(tasks.map(toolsOf))]; return tasks.length > 1 && all.length === 1 ? all[0] : ''; };
 
 export default function board(S, ui) {
   const lanes = arr(S.lanes);
@@ -8707,15 +8747,24 @@ export default function board(S, ui) {
   const filter = chosen('board', ui, options), live = filter === 'all' ? now : filter === '~closed' ? old : filter === '~none' ? loose : now.filter((t) => t.wave === filter);
   const head = controls(plural(live.length, 'task'), picker('board', ui, 'Show tasks of', options));
   const first = tasksOf(S).length ? '' : \`<div class="card note">\${empty('No tasks yet. File the first with', HINT.task)}</div>\`;
-  return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
-    let ts = live.filter((t) => t.lane === lane.id);
-    const n = ts.length;
-    let hidden = 0;
-    if (lane.id === 'passed') { ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - 5); ts = ts.slice(0, 5); }
-    if (lane.id === 'open') { const order = arr(S.next); const at = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length); ts = [...ts].sort((a, b) => at(a) - at(b)); }
+  // One band for each wave that has work here, then what is in none. A project with no waves has no bands.
+  const known = arr(S.waves), of = (id) => live.filter((t) => (known.some((w) => w.id === t.wave) ? t.wave : null) === id);
+  const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length).map((b) => ({ ...b, shared: sharedBy(b.tasks) }));
+  const banded = bands.some((b) => b.wave), rows = banded ? 2 : 1;
+  const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
+  const cell = (lane, band, k) => {
+    let ts = band.tasks.filter((t) => t.lane === lane.id), hidden = 0;
+    if (lane.id === 'passed') { const most = bands.length > 1 ? 3 : 5; ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - most); ts = ts.slice(0, most); }
+    if (lane.id === 'open') ts = [...ts].sort((a, b) => next(a) - next(b));
+    const name = banded ? \`<div class="small bandname">\${band.wave ? \`\${E(band.wave.id)} \${E(band.wave.title)}\` : 'Not in a wave'}</div>\` : '';
+    return \`<div class="cell\${ts.length ? '' : ' none'}" style="grid-row:\${2 + k * rows + (rows - 1)}">\${ts.length ? name : ''}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
+  };
+  const heads = banded ? bands.map((b, k) => bandHead(S, b, 2 + k * rows)).join('') : '';
+  return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1};--rows:\${Math.max(1, bands.length * rows)}">\${lanes.map((lane, i) => {
+    const n = live.filter((t) => t.lane === lane.id).length;
     const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${ts.map((t) => taskCard(S, t)).join('') || '<div class="empty">—</div>'}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</section>\`;
-  }).join('')}</div>\`;
+    return \`<section class="col" aria-label="\${E(lane.title)}" style="--at:\${i + 1}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${n ? bands.map((b, k) => cell(lane, b, k)).join('') : '<div class="empty">—</div>'}</section>\`;
+  }).join('')}\${heads}</div>\`;
 }
 `,
   "pages/decisions.js": `// Decisions, newest first: plain ones, the picks that say what an area is built on, and the owner's yes. Assumptions sit below, since
@@ -9767,21 +9816,50 @@ export function footer(S) {
 // Exit 2 blocks the call and shows the reason. It stops accidents, not a determined writer: code run by an interpreter is not read.
 // The hash chain, head pin and release records are what detect tampering.
 //
-// Protected: a .ledger/ folder and everything in it. Writable by hand: config.yaml and contract versions not yet released (but
-// neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+// Protected: a .ledger/ folder and everything in it, and the same of a .ldgr/ that holds a ledger, itself or one folder down (.ldgr/v0/). The
+// home, a .ldgr/ with only the program, is not. Writable by hand: config.yaml and contract versions not yet released (but neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 // ---------- which paths ----------
 
+const LEDGER_FILES = ['ledger.jsonl', 'ledger.jsonl.head', 'config.yaml'];
+/** A folder that holds a ledger: its own files, the ones a ledger keeps. */
+const holds = (dir) => LEDGER_FILES.some((f) => existsSync(join(dir, f)));
+/** A .ldgr/ folder that holds a ledger, itself or in a folder inside it (.ldgr/v0/). The home (~/.ldgr/) holds only programs. */
+const dotLdgrHolds = (dir) => {
+  if (holds(dir)) return true;
+  try { return readdirSync(dir, { withFileTypes: true }).some((e) => e.isDirectory() && holds(join(dir, e.name))); } catch { return false; }
+};
+/** Removing or moving a folder that holds a ledger takes the ledger with it. */
+const holdsInside = (path) => existsSync(join(path, '.ledger')) || dotLdgrHolds(join(path, '.ldgr')) || (basename(path) === '.ldgr' && dotLdgrHolds(path));
+
+const isDir = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const inside = (path) => { try { return readdirSync(path); } catch { return []; } };
+/** Whether a copy that comes to stand at \`at\` replaces a ledger. A .ldgr/ that keeps its ledger one folder down is looked into. */
+function landsOn(from, at) {
+  if (isProtected(at, false)) return true;
+  return basename(at) === '.ldgr' && dotLdgrHolds(at) && (!isDir(from) || inside(from).some((name) => landsOn(join(from, name), join(at, name))));
+}
+/** Whether copying \`from\` to \`to\` replaces a ledger; \`whole\` copies what is in the folder, and not the folder itself. */
+const replaces = (from, to, whole) => (whole ? ['.ledger', '.ldgr', ...inside(from)].some((name) => (inside(from).includes(name) || !isDir(from)) && landsOn(join(from, name), join(to, name))) : landsOn(from, isDir(to) ? join(to, basename(from)) : to));
+
 function judge(path, destructive) {
   const parts = path.replaceAll('\\\\', '/').split('/');
-  const at = parts.lastIndexOf('.ledger');
-  // Removing or moving a folder that holds a ledger takes the ledger with it.
-  if (at < 0) return destructive && existsSync(join(path, '.ledger'));
-  const rest = parts.slice(at + 1).filter(Boolean);
-  if (rest[0] === 'contract' && /^v\\d+\\.\\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(parts.slice(0, at + 3).join('/'), 'release.yaml'));
+  // The ledger's folder is the last .ledger, or the last .ldgr that holds a ledger (itself, or the folder under it that does).
+  let holder = -1;
+  for (let i = parts.length - 1; i >= 0 && holder < 0; i--) {
+    if (parts[i] === '.ledger') holder = i;
+    else if (parts[i] === '.ldgr') {
+      if (holds(parts.slice(0, i + 1).join('/'))) holder = i;
+      else if (i + 1 < parts.length && holds(parts.slice(0, i + 2).join('/'))) holder = i + 1;
+    }
+  }
+  if (holder < 0) return destructive && holdsInside(path);
+  const folder = parts.slice(0, holder + 1).join('/');
+  const rest = parts.slice(holder + 1).filter(Boolean);
+  if (rest[0] === 'contract' && /^v\\d+\\.\\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(folder, 'contract', rest[1], 'release.yaml'));
   if (rest.length === 1 && rest[0] === 'config.yaml') return destructive;
   return true;
 }
@@ -9953,7 +10031,7 @@ const target = (args) => {
   return t >= 0 ? args[t + 1] : eq ? eq.slice(eq.indexOf('=') + 1) : plain(args).at(-1);
 };
 
-const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (existsSync(join(d, '.ledger'))) return true; if (d === dirname(d)) return false; } };
+const ledgerAbove = (dir) => { for (let d = dir; ; d = dirname(d)) { if (holdsInside(d)) return true; if (d === dirname(d)) return false; } };
 
 /** 'restore' for a git command that would roll the ledger back, true for one that would write it, else false. */
 function git(args, cwd) {
@@ -10013,10 +10091,17 @@ function writes(script, cwd, depth = 0) {
     else if (name === 'mv') bad = change(plain(args).slice(0, -1), true) || change([target(args)]);
     else if (['cp', 'install', 'rsync', 'scp', 'ln'].includes(name)) {
       const to = target(args);
-      // Copying a .ledger folder onto a project that has one replaces its ledger.
-      bad = change([to], args.includes('--delete')) || (to !== undefined && plain(args).some((a) => basename(a) === '.ledger' && a !== to && existsSync(join(resolve(dir, to), '.ledger'))));
+      // What is copied is judged by where it lands: on a ledger's folder it replaces the ledger.
+      const from = plain(args).filter((a) => a !== to), whole = name === 'rsync' ? /\\/\\.?$/ : /\\/\\.$/;
+      // -T and its long form copy the folder itself onto the other, as a trailing /. does; rsync has several ways to delete what it does not find.
+      const onto = name === 'cp' && (args.includes('--no-target-directory') || args.some((a) => /^-[A-Za-z]*T/.test(a)));
+      bad = change([to], args.some((a) => /^--del(ete(-[a-z]+)?)?$/.test(a))) || (to !== undefined && paths(to, dir).some((t) => from.some((a) => paths(a, dir).some((p) => (onto ? landsOn(p, t) : replaces(p, t, whole.test(a)))))));
     } else if (name === 'tee' || name === 'truncate') bad = change(plain(args));
-    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') bad = change(plain(args).slice(1));
+    else if (name === 'chmod' || name === 'chown' || name === 'chgrp') {
+      // Through a whole folder it reaches a ledger one folder down; the project's own folder is let through, as it always was.
+      const whole = has(args, 'R', '--recursive') ? plain(args).slice(1).flatMap((a) => paths(a, dir)) : [];
+      bad = change(plain(args).slice(1)) || whole.some((p) => basename(p) === '.ldgr' && dotLdgrHolds(p));
+    }
     else if (name === 'dd') bad = change(args.filter((a) => a.startsWith('of=')).map((a) => a.slice(3)));
     else if (name === 'sed' || name === 'perl') {
       if (has(args, 'i', '--in-place')) {
@@ -10027,9 +10112,11 @@ function writes(script, cwd, depth = 0) {
     else if (name === 'find' && (args.includes('-delete') || args.some((a, i) => /^-(exec|ok)/.test(a) && /^(rm|mv|truncate|shred)$/.test(basename(args[i + 1] ?? ''))))) {
       const first = args.findIndex((a) => a.startsWith('-') || a === '!' || a === '(');
       const from = args.slice(0, first < 0 ? args.length : first);
-      const inside = from.filter((a) => resolve(dir, a).split('/').includes('.ledger'));
-      const named = args.some((a) => /ledger/.test(a)) && !args.includes('-prune');
-      bad = change(inside, true) || (named && from.some((a) => ledgerAbove(resolve(dir, a))));
+      // Start folders as a shell would give them: ~, braces and globs.
+      const starts = from.flatMap((a) => paths(a, dir));
+      const inside = starts.filter((p) => isProtected(p, true) && p.split('/').some((x) => x === '.ledger' || x === '.ldgr'));
+      const named = args.slice(from.length).some((a) => /ledger|\\.ldgr|\\*ldgr\\b/.test(a)) && !args.includes('-prune');
+      bad = change(inside, true) || (named && starts.some((p) => ledgerAbove(p)));
     } else if (name === 'git') {
       const kind = git(args, dir);
       if (kind === 'restore') return 'restoring from git would roll the ledger back. If that is what is wanted, a person runs it in their own terminal';
@@ -10067,7 +10154,7 @@ const ask = (why) => { console.log(JSON.stringify({ hookSpecificOutput: { hookEv
 
 const deny = (why) => {
   console.error(\`ldgr guard: \${why}. Write through ldgr (ldgr help); a released contract changes only as a new version (ldgr draft). \`
-    + 'Restoring .ledger/ from version control is for a person to run, not an agent.');
+    + 'Restoring the ledger from version control is for a person to run, not an agent.');
   process.exit(2);
 };
 
@@ -10444,7 +10531,8 @@ function otherMoves(st, who, plans) {
   return filled([...first2 ? close : [], ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans), ...first2 ? [] : close], who);
 }
 function moves(st, first2, who) {
-  const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t));
+  const taken2 = (t) => ["in_progress", "blocked"].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
+  const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t) && !taken2(t));
   const passedOn = who && !open2.some((t) => t.status === "in_progress" && holds(t, who)) ? open2.find((t) => t.status === "in_progress" && !holds(t, who) && leftBehind(st, t, (/* @__PURE__ */ new Date()).toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));
@@ -10465,9 +10553,11 @@ var goOf = (st) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "go")) ? "ldgr
 var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`;
 function nothingToStart(st, t, who) {
   if (t.status === "blocked" && t.blockType === "decision" && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
+  if (t.status === "blocked" && t.asked && spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
   const hold = who && !holds(t, who) ? holdOf(st, t, (/* @__PURE__ */ new Date()).toISOString()) : null;
   if (!hold) return null;
   if (t.status === "blocked" && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
+  if (spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
   if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
   return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
 }
@@ -10492,7 +10582,7 @@ function nextFor(st, id, who) {
 }
 function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
-  if (stuck(st, id)) return nextFor(st, id);
+  if (stuck(st, id) || heldBy(st, t)) return nextFor(st, id);
   const again = line.resolution === "retry" && t.status === "failed" && !mustWait(st, t).length;
   return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
@@ -10502,6 +10592,10 @@ var failedFirst = (st, id) => {
 };
 var afterPass = (st, id, lessons) => `Repeat. ${lessons ? `Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.${failedFirst(st, id)} Then` : "Carry on:"} ${goOf(st)}`;
 var afterNote = (line) => normWho(line.who) === "agent" ? "Nobody is named on this note. Put --who <you> on every line you write." : null;
+function afterTask(st, t) {
+  if (heldBy(st, t)) return nextFor(st, t.id);
+  return shown(st, t) === "ready" ? `Learn. ldgr brief ${t.id}, then ldgr start ${t.id} --who <you>` : null;
+}
 function nextAfter(st, line) {
   const has2 = (verb) => st.on.some((m) => m.verbs && Object.hasOwn(m.verbs, verb));
   const go2 = goOf(st);
@@ -10513,7 +10607,7 @@ function nextAfter(st, line) {
   const also = alsoOnStep(st);
   switch (line.kind) {
     case "task":
-      return shown(st, t) === "ready" ? `Learn. ldgr brief ${id}, then ldgr start ${id} --who <you>` : null;
+      return afterTask(st, t);
     case "start":
       return `Do. ${t.step < t.steps.length ? `Close each step (ldgr step ${id} ${t.step + 1} --who <you>${also}), then` : "When it works,"} ldgr done ${id} --who <you> --evidence test:<file>${endings(st, id).slice(1).map(([when, type]) => `
       ${when}: ${type}`).join("")}`;
@@ -11410,7 +11504,7 @@ var standards_default = {
     if ((l.kind === "aim" || picks) && l.from && !isTask(l.from) && !replay2) wrong(`"${l.from}" is not a task`, "name the task that proposes it, such as --from T7, or none");
     if ((["aim", "practice"].includes(l.kind) || picks) && isTask(l.from) && !replay2 && st.tasks[l.from]?.status !== "in_progress") {
       const from = st.tasks[l.from], over = from && !["open", "failed", "blocked"].includes(from.status);
-      wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? `ldgr start ${l.from} --who <you>` : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
+      wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? takeUp(st, from) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
     }
     if (picks) {
       const replaced = l.supersedes ?? [], own2 = isTask(l.from) ? offered(st, l.from) : [], now2 = answer(st, spot);
@@ -12127,7 +12221,7 @@ var CALLS = {
   "read wave": (t) => [`ldgr go ${t.wave ?? "all"}`],
   "read task": (t) => [`ldgr brief ${t.id}`],
   "tell task": (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
-  "do task": (t, team) => [`ldgr start ${t.id} --who <you> --team ${team}`, `ldgr done ${t.id} --who <you> --evidence test:<file>`]
+  "do task": (t, team, st) => [takeUp(st, t, "<you>", ` --team ${team}`), `ldgr done ${t.id} --who <you> --evidence test:<file>`]
 };
 function teamRows(st, t, name) {
   if (!known(st, "team", name)) throw new Violation("unknown-team", ...nameless(st, "team", name));
@@ -12140,7 +12234,7 @@ function teamRows(st, t, name) {
   ];
   team.flow.forEach((s, i) => {
     const [[who, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name) ?? [share(p, what.slice("share ".length))];
+    const calls = CALLS[what]?.(t, name, st) ?? [share(p, what.slice("share ".length))];
     rows.push(...calls.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : who).padEnd(wide)}  ${c}`));
   });
   return rows;
@@ -12935,7 +13029,7 @@ async function waitFor(tools2, { id, who }) {
       const t = st.tasks[id], q = st.mod.reports.asked[id];
       if (q?.answer) {
         console.log(`answered by ${q.answer.who}${unsigned2(st, t, q.answer)}: ${q.answer.text}
-next: Do. Go on with it: ldgr start ${id} --who ${name}`);
+next: Do. Go on with it: ${takeUp(st, t, name)}`);
         return 0;
       }
       if (t.status !== "blocked") {
@@ -12973,7 +13067,7 @@ function checkStart2(st, l, bad2) {
 function checkOverrule(st, l, q, bad2) {
   const had = `${l.task} is already answered by ${q.answer.who}`;
   if (!st.owner) bad2("bad-answer", `${had}, and with no owner key nobody can overrule it`, `the owner sets one, once, in their own terminal: ${RUN} key`);
-  if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ldgr start ${l.task} --who ${shellWord(q.who)}`);
+  if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], shellWord(q.who))}`);
 }
 function checkReply(st, l, bad2) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
@@ -13089,7 +13183,7 @@ var reports_default = {
     if (line.kind === "step" && line.sure === "low") return `Do. You are not sure, so ask one question and wait: ${ask2(id, blockTypes(st.contract), line.who)}`;
     if (line.kind === "block") return afterAsking(st, line);
     const q = line.kind === "reply" && st.mod.reports.asked[id];
-    return q ? `Do. ${q.who} goes on: ldgr start ${id} --who ${shellWord(q.who)}` : null;
+    return q ? `Do. ${q.who} goes on: ${takeUp(st, st.tasks[id], shellWord(q.who))}` : null;
   },
   // Shown where a question waits, to anyone but the one who asked it.
   // A decision is the owner's to make, so an agent with a name is not offered it.
@@ -13237,7 +13331,7 @@ var same3 = (a, b) => normWho(a) === normWho(b);
 var isOpen2 = (t) => !["passed", "dropped"].includes(t.status);
 var setAside2 = (t) => t.status === "failed" && !t.pendingRetry && t.unexplained === 0;
 var fresh = (st, h) => !!h && (!h.task || ![...st.lines.values()].slice(h.n).some((l) => l.task === h.task && ["step", "done", "verdict", "drop"].includes(l.kind)));
-var toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside2(t) && !unmet(st, t).length)].filter((t) => !stuck(st, t.id));
+var toHandOut = (st) => [...ready(st).map((r) => st.tasks[r.task]), ...tasksOf(st).filter((t) => setAside2(t) && !unmet(st, t).length && !heldBy(st, t))].filter((t) => !stuck(st, t.id));
 var part = (rank, head, rows, name = head) => rows.length || head ? [{ rank, head, rows, name }] : [];
 var size2 = (line) => line.length + 1;
 var MORE = 16;
@@ -13372,9 +13466,9 @@ var closeable = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) ==
 function idleStep(st) {
   const busy = tasksOf(st).some((t) => ["in_progress", "blocked", "completed"].includes(t.status) || t.status === "failed" && t.unexplained > 0) || toHandOut(st).length;
   if (busy) return [];
-  const held = tasksOf(st).find((t) => ["ready", "retry"].includes(shown(st, t)) && st.on.some((m) => m.holds?.(st, t)));
-  const stuckRow = held ? `${held.id} has spent its budget: the captain decides` : null;
-  return [`  ${tasksOf(st).map((t) => heldBy(st, t)).find(Boolean) ?? stuckRow ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
+  const spent2 = (t) => st.on.some((m) => m.holds?.(st, t)), held = tasksOf(st).filter((t) => heldBy(st, t)), waits2 = held.find((t) => !spent2(t));
+  if (held.length && !waits2) return [];
+  return [`  ${(waits2 && heldBy(st, waits2)) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
 }
 var answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${goesOn} on with it (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
 function handoffRows(st, most) {
@@ -13706,7 +13800,49 @@ var paidFor = (st, id) => entries(st).some((e) => e.task === id);
 var reserved = (st, keep2 = () => true) => total(Object.values(S2(st).plans).filter((p) => p.open && keep2(p)), "est");
 var taskSpent = (st, id) => spent(st, (e) => e.task === id);
 var exhausted = (st, t) => t.budget != null && taskSpent(st, t.id) >= t.budget;
+var waveOut = (st, w) => w?.budget != null && spent(st, (e) => e.wave === w.id) >= w.budget - EPS;
+var outOfMoney = (st, t) => exhausted(st, t) ? `${t.id} has spent its budget: the captain decides` : waveOut(st, st.waves[t.wave]) ? `${t.wave} has spent its budget: the owner decides` : null;
 var guardOf = (st) => S2(st).guard !== void 0 ? S2(st).guard : st.config.budget ?? null;
+var toMove = (id) => `ldgr budget ${id} <usd> "why"`;
+var HAS_BUDGET = /^[WTB]\d+$/;
+var budgeted = (st, id) => id[0] === "W" ? st.waves[id] : st.tasks[id];
+function checkRoom(st, l, t, bad2) {
+  const w = st.waves[t.wave];
+  if (w?.budget == null || l.budget <= (t.budget ?? 0)) return;
+  const room = round(w.budget - spent(st, (e) => e.wave === w.id) - reserved(st, (p) => p.wave === w.id && p.task !== t.id)), asks = round(l.budget - taskSpent(st, t.id));
+  if (asks > room + EPS) bad2("plan-over-wave", `${t.id} would have ${usd(asks)} more to spend, and wave ${w.id} has ${usd(Math.max(room, 0))} left of ${usd(w.budget)}`, `give it less, or the owner raises the wave first: ${toMove(w.id)}`);
+}
+function checkBudget(st, l, bad2, replay2) {
+  if (l.budget_of === void 0) return;
+  const id = l.budget_of, x = budgeted(st, id), wave = id[0] === "W";
+  if (!x) bad2(wave ? "unknown-wave" : "unknown-task", `no ${wave ? "wave" : "task"} "${id}"`, "name one that exists: ldgr go");
+  if (l.budget === void 0) bad2("bad-amount", "a budget is an amount", toMove(id));
+  if (replay2) return;
+  if (wave ? x.closed : ["passed", "dropped"].includes(x.status)) bad2("bad-transition", `${id} is ${wave ? "closed" : x.status}, so its budget no longer counts`, "file new work, with a budget of its own");
+  if (!wave) checkRoom(st, l, x, bad2);
+}
+var moveBudget = (st, l) => {
+  if (l.kind === "decision" && l.budget_of !== void 0) budgeted(st, l.budget_of).budget = l.budget;
+};
+function raises(st, l) {
+  if (typeof l.budget_of !== "string" || l.budget_of[0] !== "W") return null;
+  const had = st.waves[l.budget_of]?.budget ?? null;
+  return had !== null && l.budget > had ? `raise the budget of wave ${l.budget_of} from ${usd(had)} to ${usd(l.budget)}` : null;
+}
+function overBudget(st) {
+  const out = [], fix = (why2, more) => out.push({ type: "Fix", tone: "warn", why: why2, ...more });
+  for (const w of Object.values(st.waves)) {
+    const x = spent(st, (e) => e.wave === w.id);
+    const over = share2(x, w.budget).over, stops = !w.closed && waveOut(st, w) && Object.values(st.tasks).some((t) => t.wave === w.id && !["passed", "dropped"].includes(t.status));
+    if (over || stops) fix(`Wave ${w.id} ${over ? "is over" : "has spent its"} budget: ${usd(x)} of ${usd(w.budget)}`, { ...w.closed ? {} : { see: `the owner raises it, ${toMove(w.id)}` }, href: "#/spend", id: w.id });
+  }
+  for (const t of Object.values(st.tasks).filter((x) => x.budget != null && x.status !== "dropped")) {
+    const x = taskSpent(st, t.id), over = x > t.budget + EPS, sum2 = `${usd(x)} of ${usd(t.budget)}`, at = { href: `#/task/${t.id}`, id: t.id };
+    if (exhausted(st, t) && !["completed", "passed"].includes(t.status)) fix(`${t.id} ${over ? "is over" : "has spent its"} budget, ${sum2}: the captain decides`, { see: toMove(t.id), ...at });
+    else if (over) fix(`${t.id} is over budget: ${sum2}`, at);
+  }
+  return out;
+}
 var unpaid = (st, t) => ["completed", "passed", "failed"].includes(t.status) && !paidFor(st, t.id);
 var unpaidTasks = (st, keep2 = () => true) => Object.values(st.tasks).filter((t) => keep2(t) && unpaid(st, t));
 var uncosted = (st, keep2) => unpaidTasks(st, keep2).length;
@@ -13782,8 +13918,8 @@ function warnCost(st, l, soft) {
     if (limit != null && after2(keep2) > limit + EPS) soft(rule, `${what}: ${usd(after2(keep2))} spent and reserved is over ${usd(limit)}`, fix);
   };
   over("cost-over-guard", "project guard", () => true, guardOf(st), "stop paid work until the owner raises the guard");
-  if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, "stop paid work on this wave and tell the owner");
-  if (o.task) over("cost-over-task", `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, "block the task with the cause and write a post-mortem");
+  if (o.wave) over("cost-over-wave", `wave ${o.wave} budget`, (x) => x.wave === o.wave, st.waves[o.wave]?.budget, `stop paid work on this wave; the owner may raise it: ${toMove(o.wave)}`);
+  if (o.task) over("cost-over-task", `task ${o.task} budget`, (x) => x.task === o.task, st.tasks[o.task]?.budget, `stop paid work on it; whoever leads may raise it: ${toMove(o.task)}`);
   const plan = S2(st).plans[l.plan];
   if (plan && l.usd > plan.est * 1.2 + EPS) soft("over-estimate", `${plan.id} was planned at ${usd(plan.est)} and cost ${usd(l.usd)}`, "estimate the next plan from this real figure");
 }
@@ -13809,10 +13945,12 @@ var spend_default = {
   dayOne: ["bad-amount", "bad-tokens", "bad-plan", "wave-mismatch", "guard-unrecorded", "plan-over-guard", "plan-over-wave", "plan-over-task"],
   rules: ["budget-exhausted", "over-budget", "cost-over-guard", "cost-over-wave", "cost-over-task", "over-estimate", "cost-added"],
   init: () => ({ rows: [], plans: bare(), runTasks: bare(), guard: void 0 }),
-  /** Raising the limit, or taking it away, is the owner's. Judged on the limit on record, not on today's settings. */
-  approvalForms: { guard: (v, l) => l.kind === "decision" && (v === null || isAmount(v)) },
+  /** Raising the limit, or taking it away, is the owner's, and so is raising the budget of a wave. Judged on the limit on record, not on today's settings. */
+  approvalForms: { guard: (v, l) => l.kind === "decision" && (v === null || isAmount(v)), budget_of: (v, l) => l.kind === "decision" && typeof v === "string" && HAS_BUDGET.test(v) && isAmount(l.budget) },
   needsOwner(st, l) {
-    if (l.kind !== "decision" || l.guard === void 0) return null;
+    if (l.kind !== "decision") return null;
+    const more = raises(st, l);
+    if (more || l.guard === void 0) return more;
     const was = S2(st).guard ?? null;
     if (was === null || l.guard !== null && l.guard <= was) return null;
     return l.guard === null ? `remove the spending limit of ${usd(was)}` : `raise the spending limit from ${usd(was)} to ${usd(l.guard)}`;
@@ -13835,6 +13973,7 @@ var spend_default = {
     for (const f of MONEY) if (l[f] !== void 0 && !isAmount(l[f])) bad2("bad-amount", `${f} must be a number of zero or more, not ${JSON.stringify(l[f])}`, "give a plain figure in USD, such as 0.25");
     if (l.guard !== void 0 && l.guard !== null && !isAmount(l.guard)) bad2("bad-amount", `the guard is a number of zero or more, or none, not ${JSON.stringify(l.guard)}`, "ldgr budget <usd|none>");
     if (l.tokens !== void 0 && !(Number.isInteger(l.tokens) && l.tokens >= 0)) bad2("bad-tokens", `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, "give --tokens as a count");
+    checkBudget(st, l, bad2, replay2);
     if (l.kind === "cost" || l.kind === "plan") {
       if (l.task && !st.tasks[l.task]) bad2("unknown-task", `no task "${l.task}"`, "name a task that exists, or none");
       if (l.wave && !st.waves[l.wave]) bad2("unknown-wave", `no wave "${l.wave}"`, "name a wave that exists, or none");
@@ -13853,12 +13992,13 @@ var spend_default = {
     if (["cost", "done"].includes(l.kind) && l.usd !== void 0) warnCost(st, l, soft);
     if (l.kind === "done" && l.usd !== void 0 && paidFor(st, l.task)) soft("cost-added", `${l.task} has ${usd(taskSpent(st, l.task))} already recorded: ${usd(l.usd)} is counted on top`, "give done only what was not recorded with ldgr cost");
     const t = st.tasks[l.task];
-    if (l.kind === "start" && t && exhausted(st, t)) soft("budget-exhausted", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, "block it with the cause and write a post-mortem; do not keep spending");
-    if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, "fail a budget criterion, or record a decision that raises the budget");
+    if (l.kind === "start" && t && exhausted(st, t)) soft("budget-exhausted", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `do not keep spending: whoever leads decides, ${toMove(l.task)}`);
+    if (l.kind === "verdict" && l.result === "pass" && t?.budget != null && taskSpent(st, t.id) > t.budget + EPS) soft("over-budget", `${l.task} spent ${usd(taskSpent(st, t.id))} of ${usd(t.budget)}`, `fail a budget criterion, or whoever leads raises it: ${toMove(l.task)}`);
   },
   commit(st, l) {
     const m = S2(st);
     if (l.kind === "decision" && l.guard !== void 0) m.guard = l.guard;
+    moveBudget(st, l);
     if (l.run && l.task && l.kind !== "cost") m.runTasks[l.run] = l.task;
     if (l.kind === "plan") {
       if (!isAmount(l.est_usd)) return;
@@ -13925,10 +14065,19 @@ var spend_default = {
       })
     },
     budget: {
-      usage: 'budget <usd|none> ["why"]    set the spending guard, recorded as a decision (ask the owner first)',
+      usage: 'budget <usd|none> ["why"]    set the spending guard (ask the owner first)   |   budget <W1|T1> <usd> "why"    move the budget of a wave (the owner signs a raise) or a task',
       flags: ["--evidence"],
-      run: ({ args, who, evidence: evidence2, reconfigure: reconfigure2 }) => {
+      run: ({ args, who, evidence: evidence2, reconfigure: reconfigure2, project, append: append2 }) => {
         const [value, ...why2] = args;
+        if (HAS_BUDGET.test(value ?? "")) {
+          const [figure2, ...said2] = why2, budget = toNumber(figure2);
+          if (!isAmount(budget)) throw new Violation("bad-amount", `"${figure2 ?? ""}" is not an amount of zero or more`, toMove(value));
+          if (!said2.length) throw new Violation("bad-amount", `say why the budget of ${value} moves`, toMove(value));
+          const r = append2(project, { kind: "decision", who, budget_of: value, budget, text: `budget of ${value} set to ${usd(budget)}: ${said2.join(" ")}`, evidence: [{ type: "config", ref: `budget ${value}=${budget}` }, ...evidence2] }, { who });
+          if (!r.ok) throw new Violation(r.why.split(": ")[0], r.why.split(": ").slice(1).join(": "), r.fix);
+          console.log(`${r.lines[0].decision}: budget of ${value} set to ${usd(budget)}`);
+          return 0;
+        }
         const amount = value === "none" ? null : toNumber(value);
         if (amount !== null && !isAmount(amount)) throw new Violation("bad-amount", `"${value ?? ""}" is not an amount of zero or more`, "ldgr budget 50, or ldgr budget none");
         return reconfigure2(({ commit: commit3 }) => {
@@ -13948,7 +14097,8 @@ var spend_default = {
   },
   task: (st, t) => ({ usd: paidFor(st, t.id) ? taskSpent(st, t.id) : null }),
   wave: (st, w) => ({ budget: w.budget ?? null, usd: spent(st, (e) => e.wave === w.id) }),
-  holds: exhausted,
+  /** Why work is offered to nobody new: the owner says whether a wave gets more, whoever leads whether a task does. */
+  holds: outOfMoney,
   brief: (st, t) => t.budget != null || paidFor(st, t.id) ? [`spend    ${unpaid(st, t) ? "unknown" : usd(taskSpent(st, t.id))}${t.budget != null ? ` of ${usd(t.budget)}` : ""}`] : [],
   go(st, { level, wave }) {
     if (level === "worker") return [];
@@ -13986,15 +14136,7 @@ var spend_default = {
     const committed2 = round(spent(st) + reserved(st));
     if (guard != null && left(st) < 0) out.push({ type: "Fix", owner: true, tone: "stop", why: `Spend and reservations are over the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
     else if (guard > 0 && committed2 >= guard * 0.9) out.push({ type: "Approve", tone: "warn", why: `Spend and reservations are near the guard: ${usd(committed2)} of ${usd(guard)}`, href: "#/spend" });
-    for (const w of Object.values(st.waves)) {
-      const x = spent(st, (e) => e.wave === w.id);
-      if (share2(x, w.budget).over) out.push({ type: "Fix", tone: "warn", why: `Wave ${w.id} is over budget: ${usd(x)} of ${usd(w.budget)}`, href: "#/spend", id: w.id });
-    }
-    for (const t of Object.values(st.tasks)) {
-      const x = taskSpent(st, t.id);
-      if (t.budget != null && x > t.budget + EPS) out.push({ type: "Fix", tone: "warn", why: `${t.id} is over budget: ${usd(x)} of ${usd(t.budget)}`, href: `#/task/${t.id}`, id: t.id });
-    }
-    return out;
+    return [...out, ...overBudget(st)];
   }
 };
 
@@ -15447,7 +15589,7 @@ var SETTINGS = ".claude/settings.json";
 var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
 var sha = (text2) => createHash7("sha256").update(text2).digest("hex");
-var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be"] };
+var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be", "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad"] };
 var readText = (file) => existsSync6(file) ? readFileSync6(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
 - Write only what changes what the next agent does, never what git shows.
