@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FLOW, SHORT } from '../core/flow.mjs';
 import { STEPS } from '../console/pages/how.js';
-import { readFileSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODULES, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
-import { KIT, project } from './helpers.mjs';
+import { KIT, project, run, tmp } from './helpers.mjs';
 
 const verbs = (out) => [...out.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]);
 const all = { runs: 'people,agents,jobs,paid-models', recheck: 'yes', research: 'yes', journey: 'yes' };
@@ -116,4 +116,120 @@ test('a failure explained and set aside asks for nobody', (t) => {
   p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:b', 'why');
   assert.deepEqual(now().slice(0, 4), ['retry', 'open', 'stop', 'Failed, try again']);
+});
+
+// Every line a screen prints for a reader is accepted when that reader types it.
+
+/** Each command printed in this, with its blanks filled in, as the words typed. A verdict is for another agent, whoever reads it. */
+const printed = (out, who) => [...out.replace(/\n {9}(?=\S)/g, ' ').replace(/^next: |\)$/gm, '').matchAll(/\bldgr ((?:go|brief|start|step|note|done|verdict|postmortem)\b.*?)(?=, then |\), |$)/gm)]
+  .map(([, line]) => line.replace('<you>', line.startsWith('verdict') ? 'cy' : who).replace('<cause>', 'skill').replace('skill|tool|task-definition|other', 'skill').replace('pass|fail', 'pass').replace('test:<file>', 'test:a').replace(/"[^"]*max \d+ words"/, '"in my own words"'))
+  .map((line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]));
+/** Types each printed line in its own copy of the project as it stands, so no line changes what the next one meets. */
+function accepted(t, p, out, who) {
+  for (const words of printed(out, who)) {
+    const copy = join(tmp(t), 'copy');
+    cpSync(p.dir, copy, { recursive: true });
+    const r = run([...words, '--project', copy]);
+    assert.equal(r.code, 0, `printed, then typed by ${who}: ldgr ${words.join(' ')}\n${r.out}`);
+  }
+}
+/** The screens a reader may meet after a fail: the worker's, another worker's, the grader's, the lead's, go all, and the brief. */
+const SCREENS = [['go', '--who', 'ana'], ['go', '--who', 'zed'], ['go', '--who', 'ben'], ['go'], ['go', 'all'], ['brief', 'T1'], ['brief', 'T1', '--who', 'ana'], ['brief', 'T1', '--who', 'zed']];
+const PROOF = ['--evidence', 'test:a'];
+const early = ['postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', ...PROOF, 'too early'];
+const reason = ['postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', ...PROOF, 'why'];
+/** One try of T1 by ana that ben fails; `before` is typed between the finish and the grade. */
+function failedTry(p, ...before) {
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana');
+  p.ok('done', 'T1', '--who', 'ana', ...PROOF);
+  for (const args of before) p.ok(...args);
+  p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', ...PROOF);
+}
+const oneStep = (t) => { const p = project(t); p.ok('task', 'One', '--accept', 'ok', '--step', 's'); return p; };
+/** Every screen asks for the reason, none offers a start, and all it prints is accepted. */
+function asksWhy(t, p) {
+  for (const args of SCREENS) {
+    const out = p.ok(...args), who = args[2] === '--who' ? args[3] : args[1] === '--who' ? args[2] : 'cy';
+    assert.doesNotMatch(out, /ldgr start T1/, `ldgr ${args.join(' ')}`);
+    assert.match(out, /ldgr postmortem T1 /, `ldgr ${args.join(' ')}`);
+    assert.doesNotMatch(out, /[1-9] ready|^Hand out next|failed, try again/m, `ldgr ${args.join(' ')}`);
+    accepted(t, p, out, who);
+  }
+  assert.match(p.no('start', 'T1', '--who', 'ana'), /^refused: unexplained/);
+}
+
+test('a reason typed before the grade does not answer for the fail that follows: every screen asks for it, and none offers a start', (t) => {
+  const p = oneStep(t);
+  failedTry(p, early);
+  assert.equal(p.lines().filter((l) => l.kind === 'warning').length, 2, 'the early one is taken with its warnings');
+  asksWhy(t, p);
+  assert.equal(view(openProject(p.dir)).tasks[0].label, 'Failed');
+  // With the reason written the start is offered and accepted.
+  p.ok(...reason);
+  assert.match(p.ok('brief', 'T1'), /next: Do\. .*ldgr start T1/);
+  assert.match(p.ok('go'), /^Hand out next\n {2}T1 /m);
+  accepted(t, p, p.ok('brief', 'T1'), 'ana');
+  p.ok('start', 'T1', '--who', 'ana');
+});
+
+test('each fail needs a reason of its own, whatever was written or done before it', (t) => {
+  const p = oneStep(t);
+  failedTry(p);
+  asksWhy(t, p);
+  p.ok(...reason);
+  failedTry(p);
+  asksWhy(t, p);
+  p.ok('postmortem', 'T1', '--cause', 'tool', '--resolution', 'retry', '--who', 'ana', ...PROOF, 'another');
+  // Asked the owner between, and a reason typed while the work was in hand: the next fail still asks.
+  p.ok('block', 'T1', 'Which one?', '--type', 'decision', '--who', 'ana');
+  p.ok('answer', 'T1', 'the round one', '--who', 'cy');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok(...early);
+  p.ok('done', 'T1', '--who', 'ana', ...PROOF); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', ...PROOF);
+  asksWhy(t, p);
+  p.ok('drop', 'T1', 'not wanted', '--who', 'cy');
+  assert.doesNotMatch(p.ok('go'), /ldgr (start|postmortem) T1/);
+});
+
+const open = (p, who) => { p.ok('task', 'Two', '--accept', 'ok', '--step', 's', '--step', 'u'); p.ok('start', 'T1', '--who', who); };
+
+test('done with a step open names a note, which is accepted, and the grader still sees the step', (t) => {
+  const p = project(t);
+  open(p, 'ana');
+  const said = p.ok('done', 'T1', '--who', 'ana', ...PROOF);
+  const [warned] = /^warned: steps-unfinished .*$/m.exec(said);
+  assert.match(warned, /fix: say why it was left: ldgr note T1 "why the step was left, max 15 words" --who <you>\)$/);
+  assert.doesNotMatch(said, /ldgr step/);
+  assert.equal(printed(warned, 'ana').length, 1);
+  accepted(t, p, said, 'ana');
+  p.ok(...printed(warned, 'ana')[0]);
+  const brief = p.ok('brief', 'T1', '--who', 'ben');
+  assert.match(brief, /^steps {4}1\. s\n {9}2\. u$/m, 'neither step says done');
+  assert.match(brief, /^note {5}in my own words$/m);
+  for (const [args, who] of [[['go', '--who', 'ana'], 'ana'], [['go', '--who', 'ben'], 'ben'], [['go'], 'ben'], [['go', 'all'], 'ben'], [['brief', 'T1'], 'ben']]) accepted(t, p, p.ok(...args), who);
+});
+
+test('where the owner has steps enforced, done is refused and names the step, which is accepted', (t) => {
+  const p = project(t);
+  for (const id of ['T1', 'T2', 'T3', 'T4', 'T5']) { p.ok('task', `Work ${id}`, '--accept', 'ok', '--step', 's'); p.ok('start', id, '--who', 'ana'); p.ok('done', id, '--who', 'ana', ...PROOF); }
+  const cited = p.lines().filter((l) => l.kind === 'warning').flatMap((l) => ['--evidence', `line:${l.id}`]);
+  p.owner('decision', 'steps are enforced', '--rule', 'steps-unfinished', '--mode', 'enforce', ...cited);
+  p.ok('task', 'Six', '--accept', 'ok', '--step', 's'); p.ok('start', 'T6', '--who', 'ana');
+  const said = p.no('done', 'T6', '--who', 'ana', ...PROOF);
+  assert.match(said, /fix: close it before done: ldgr step T6 1 --who <you>$/m);
+  p.ok(...printed(said, 'ana')[0]);
+  p.ok('done', 'T6', '--who', 'ana', ...PROOF);
+});
+
+test('done says nothing of steps where none is open, and a step left open can be closed on a new try', (t) => {
+  const p = oneStep(t);
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana');
+  assert.doesNotMatch(p.ok('done', 'T1', '--who', 'ana', ...PROOF), /warned/);
+  p.ok('task', 'None', '--accept', 'ok'); p.ok('start', 'T2', '--who', 'ana');
+  assert.doesNotMatch(p.ok('done', 'T2', '--who', 'ana', ...PROOF), /steps-unfinished/);
+  p.ok('task', 'Left', '--accept', 'ok', '--step', 's'); p.ok('start', 'T3', '--who', 'ana');
+  p.ok('done', 'T3', '--who', 'ana', ...PROOF);
+  p.ok('verdict', 'T3', '--result', 'fail', '--who', 'ben', ...PROOF);
+  p.ok('postmortem', 'T3', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', ...PROOF, 'why');
+  p.ok('start', 'T3', '--who', 'ana');
+  p.ok('step', 'T3', '1', '--who', 'ana');
 });

@@ -104,12 +104,12 @@ test('the Timeline counts a task with a phase and no area once', (t) => {
   assert.match(card, /In no area 1 0 /, card);
 });
 
-test('done with a step still open names the step to close', (t) => {
+test('done with a step still open names the step, and the note to leave', (t) => {
   const p = project(t);
   p.ok('task', 'Three', '--accept', 'ok', '--step', 'a', '--step', 'b', '--step', 'c');
   p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana');
   assert.match(p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:x'),
-    /warned: steps-unfinished \(T1 is done with step 2 of 3 still open; fix: close it before done \(ldgr step T1 2 --who <you>\), or note why it no longer applies\)/);
+    /warned: steps-unfinished \(T1 is done with step 2 of 3 still open; fix: say why it was left: ldgr note T1 "why the step was left, max 15 words" --who <you>\)/);
 });
 
 test('on a phone each cell of the Stack page says its column, so nothing is cut off', () => {

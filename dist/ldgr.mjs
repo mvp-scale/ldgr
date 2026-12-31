@@ -583,8 +583,9 @@ function checkDone(line) {
   moveFrom("in_progress");
   if (!proven2(l.evidence)) evidenceRule("no-evidence", "completed needs evidence", "add --evidence type:ref (commit, test, file, command or validate)");
   checkValidation(line);
-  if (t.steps.length && t.step < t.steps.length && !l.imported) soft("steps-unfinished", `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
+  if (t.steps.length && t.step < t.steps.length && !l.imported) soft("steps-unfinished", `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, leftOpen(line.st, l, t));
 }
+var leftOpen = (st, l, t) => modeOf(st, "steps-unfinished") === "enforce" ? `close it before done: ldgr step ${l.task} ${t.step + 1} --who <you>` : `say why it was left: ldgr note ${l.task} "why the step was left, max 15 words" --who <you>`;
 function checkBroken({ st, l, replay: replay2 }) {
   for (const id of replay2 ? [] : l.broke ?? []) {
     if (!st.on.some((m) => m.heldTo?.(st, l.task).includes(id))) bad("bad-result", `${id} is not a criterion number, or a practice ${l.task} was held to`, `use 1 to ${l.criteria?.length ?? 1}, or an id from ldgr brief ${l.task}`);
@@ -863,7 +864,7 @@ function commit(st, l) {
     case "verdict":
       t.status = l.result === "pass" ? "passed" : "failed";
       t.verdict = { result: l.result, who: l.who, ts: l.ts };
-      t.workers = /* @__PURE__ */ new Set();
+      [t.workers, t.pendingRetry] = [/* @__PURE__ */ new Set(), false];
       if (l.result === "fail") {
         t.fails += 1;
         t.unexplained += 1;

@@ -507,8 +507,13 @@ function checkDone(line) {
   moveFrom('in_progress');
   if (!proven(l.evidence)) evidenceRule('no-evidence', 'completed needs evidence','add --evidence type:ref (commit, test, file, command or validate)');
   checkValidation(line);
-  if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, `close it before done (ldgr step ${l.task} ${t.step + 1} --who <you>), or note why it no longer applies`);
+  if (t.steps.length && t.step < t.steps.length && !l.imported) soft('steps-unfinished', `${l.task} is done with step ${t.step + 1} of ${t.steps.length} still open`, leftOpen(line.st, l, t));
 }
+
+/** What can still be typed about a step left open. Where the rule is enforced the done is refused, so the step can be closed; where it only
+ *  warns the work is handed in by then, and no step of it is taken. */
+const leftOpen = (st, l, t) => (modeOf(st, 'steps-unfinished') === 'enforce' ? `close it before done: ldgr step ${l.task} ${t.step + 1} --who <you>`
+  : `say why it was left: ldgr note ${l.task} "why the step was left, max 15 words" --who <you>`);
 
 /** A verdict may also name what was broken: something a module says this task was held to. */
 function checkBroken({ st, l, replay }) {
@@ -764,7 +769,7 @@ function commit(st, l) {
     case 'verdict':
       t.status = l.result === 'pass' ? 'passed' : 'failed';
       t.verdict = { result: l.result, who: l.who, ts: l.ts };
-      t.workers = new Set();
+      [t.workers, t.pendingRetry] = [new Set(), false];      // a reason typed before this verdict is none for it: no new try until one follows
       if (l.result === 'fail') {
         t.fails += 1;
         t.unexplained += 1;
