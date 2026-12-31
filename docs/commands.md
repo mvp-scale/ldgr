@@ -14,7 +14,7 @@ You, or a lead agent.
 | Command | What it does | Example |
 |---|---|---|
 | **task** | Says what you want and how it will be judged | `ldgr task "Make search fast" --accept "95 of 100 searches finish within 1 second" --step "fix the slow part"` |
-| foundation | Shows the five things the project stands on (pitch, domain, journey, goals, stack): not needed yet, missing, proposed or yours, and the next small question once the work needs one. An agent proposes, with where it saw it; the owner signs with `ldgr foundation yes`. What replaces something signed says `--why`, and lists what it touches. `ldgr foundation still` says nothing changed. With a signed journey, `task --phase` says where work sits | `ldgr foundation pitch "Riders lose no time"` |
+| foundation | Shows the five things the project stands on (pitch, domain, journey, goals, stack): not needed yet, missing, proposed or yours, and the next small question once the work needs one. An agent proposes, with where it saw it; the owner signs all that waits, goals and tools too, with one `ldgr foundation yes`, and is shown where each came from. What replaces something signed says `--why`, and lists what it touches. `ldgr foundation still` says nothing changed. With a signed journey, `task --phase` says where work sits | `ldgr foundation pitch "Riders lose no time"` |
 | wave | Groups tasks under one goal | `ldgr wave --title "Faster search" --goal "Every search feels instant"` |
 | focus | Puts something first, and says why | `ldgr focus --order T7 --evidence file:notes.txt "Customers asked for it first"` |
 | goal | Sets a target you can count | `ldgr goal "Customers never lose a cent" --measure "wrong balances" --target "0 of 200"` |
@@ -89,8 +89,8 @@ Never the agent who did the work.
 | postmortem | Says why a task failed, so it can be tried again | `ldgr postmortem T7 --cause task-definition --resolution retry --evidence test:search.test.js "Only short searches were tested"` |
 | decision | Records what was settled, and why. Tasks in its area are told | `ldgr decision "Deposits are 10 percent" --area money --evidence file:notes.txt` |
 | decision --pick | Says what one area is built on, and what was turned down. `--pick none` when no tool is needed | `ldgr decision "Our own formula: nothing is bought or installed" --pick none --area formula --evidence file:notes.txt` |
-| decision --approves | The owner's yes to what is chosen, once for as many areas as wait. The owner runs it, with their key | `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
-| decision --lock | The owner locks the rules (`on`) once every goal is met, or unlocks them (`off`). Work goes on either way. Signed with their key | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
+| decision --approves | The owner's yes to the tools alone; `ldgr foundation yes` covers them with the rest. The owner runs it, with their key | `ldgr decision "The owner said yes" --approves database --evidence file:notes.txt` |
+| decision --lock | The owner locks the rules (`on`) once every goal is met and nothing proposed is unsigned, or unlocks them (`off`). Work goes on either way. Signed with their key | `ldgr decision "A new market" --lock off --evidence file:notes.txt` |
 | assumption | Records something you believe but have not proved | `ldgr assumption "Most searches are short"` |
 | opportunity | Saves an idea or small bug for later | `ldgr opportunity --cause tool --from L2 "Show how long each search took"` |
 | ceremony | Closes a wave, and says what was learned | `ldgr ceremony --closes W1 "Measure before fixing"` |

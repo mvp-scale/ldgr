@@ -41,11 +41,16 @@ function prompt(r, at, n) {
   return `${rows.length < 2 ? '<div class="rscmd past"></div>' : ''}${rows.join('')}`;
 }
 
-/** What this agent knows by now: how much LDGR has told it since it was cleared, and of what. The newest stands out. */
-function knows(s, n) {
-  const k = s.typed[n]?.knows, words = (list, cls) => list.map((x) => `<span class="${cls}">${E(x)}</span>`).join('');
-  if (!k) return `<div class="rsknows"><b>Knows</b><span>${s.who === 'setup' || s.model === 'script' && !s.typed.length ? 'nothing to know: a script' : s.phase === 'Next' ? '—' : 'not kept for this one'}</span></div>`;
-  return `<div class="rsknows" title="What LDGR has told it since it was cleared. Estimated: four letters to a token."><b>Knows</b><strong class="num">${k.tokens}</strong><span>tokens</span><i>+${s.typed[n].tokens}</i>${words(k.fresh, 'new')}${words(k.had, '')}</div>`;
+/** What this agent has in memory by now: how much of each layer LDGR has loaded since it was cleared, and how much that is in all; what the last
+ *  command added stands out. Then how each element of the foundation stands. */
+function memory(s, n) {
+  const k = s.typed[n]?.knows, was = n > 0 ? s.typed[n - 1].knows?.load : null, chip = (cls, words) => `<span class="${cls}">${words}</span>`;
+  if (!k?.load) return `<div class="rsknows"><b>Memory</b><span>${s.who === 'setup' || s.model === 'script' && !s.typed.length ? 'nothing to load: a script' : s.phase === 'Next' ? '—' : 'not kept for this one'}</span></div>`;
+  const levels = Object.entries(k.load).map(([layer, level]) => chip(level === 'none' ? 'off' : level === (was?.[layer] ?? 'none') ? 'had' : 'new', `${E(layer)} <b>${E(level)}</b>`)).join('');
+  // The elements that are the owner's are the most: they are counted when all are, and named only where one stands apart.
+  const all = Object.entries(s.foundation ?? {}), named = (state) => all.filter(([, x]) => x === state).map(([name]) => name), states = [...new Set(all.map(([, state]) => state))];
+  const says = states.map((state) => `<b>${E(state)}</b> ${E(named(state).length === all.length ? 'all five' : named(state).join(', '))}`).join(' · ');
+  return `<div class="rsknows" title="How much of each layer it has loaded since it was cleared: full; focus, the part this round needs; link, only the command to get it; or none. Estimated: four letters to a token."><b>Memory</b>${levels}${chip('had', `Session <strong class="num">${k.tokens}</strong>`)}<i>+${s.typed[n].tokens}</i>${says ? `<span class="rsfive">${says}</span>` : ''}</div>`;
 }
 
 /** Where a step is decided: until that command is typed, the state and the way back are not told. */
@@ -68,6 +73,6 @@ export default function screen(r, { tab = 'replay', at: asked = 0, n: nth = 0, p
   const on = went(r, at, n), unused = picked && on.stops[picked] === 'no' ? picked : null, x = told(s, unused), used = Object.values(on.stops).filter((v) => v !== 'no').length;
   return `<div class="rs"><section class="rsband" aria-label="The Stack, the Loop, the Player and the Step">${stack(s)}<div class="rsmain">${line(s, n === 0, n === settledAt(whole))}${player(r, at, n, { playing, speed }, tab)}
 <div class="rsstep"><div class="small rswho"><span>${x.head}</span>${x.state}<span class="rsgrow"></span><span>${s.passed} of ${s.total} tasks proven</span></div><h2 class="hsay">${E(x.title)}</h2><p title="${E(x.say)}">${E(x.say)}</p></div></div></section>
-<section class="rsrecord" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n) + knows(whole, n)}</section>
+<section class="rsrecord" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n) + memory(whole, n)}</section>
 <section class="rsmap" aria-label="The Map">${callMap({}, { call: unused ?? Object.keys(on.stops).find((id) => on.stops[id] === 'now') ?? 'go', went: on, bare: true })}<span class="small rsused">${chooser(runs, run) || `${E(r.name)}<br>`}${used} of ${Object.keys(on.stops).length} calls used</span></section></div>`;
 }

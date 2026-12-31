@@ -229,6 +229,7 @@ test('the advice may be to keep the tool, and a proposal is let go without touch
   assert.match(p.ok('foundation'), /^money {3}node \(D1, yours\) or decimal\.js\n[^]*^ {2}advice: keep node, because node does it\n {2}not decimal\.js: one more library to watch$/m);
   p.owner('foundation', 'yes');
   assert.deepEqual([built(p, 'money').pick, built(p, 'money').id, built(p, 'money').over[0].name], ['node', 'D2', 'decimal.js'], 'choice, reason and loser are on record');
+  assert.doesNotMatch(p.ok('brief', 'T1') + p.ok('go'), /[Ss]tarted on node/, 'the same tool is no change to work in hand');
   const q = challenged(t); passed(q);
   q.ok('decision', 'The owner keeps node', '--supersedes', 'D2', ...N, '--who', 'ana');
   assert.equal(built(q, 'money').id, 'D1'); assert.ok(built(q, 'money').approved);
@@ -251,6 +252,7 @@ test('nothing is locked while something proposed is unsigned, and what was never
   p.ok('goal', 'G1', '--now', '0 of 200', '--evidence', 'test:a');
   assert.match(p.no('decision', 'done', '--lock', 'on', ...N), /not ready to lock: the owner has not said yes to Pitch and Goals/);
   assert.doesNotMatch(p.ok('go'), /to lock it/);
+  for (const who of [[], ['--who', 'ana']]) assert.match(p.ok('go', ...who), /The owner says yes to Pitch and Goals: nothing to type: the owner does this in their own terminal/, 'whoever comes is told, by name or not');
   p.owner('foundation', 'yes');
   assert.match(p.ok('go'), /The owner says to lock it/);
   p.owner('decision', 'done', '--lock', 'on', ...N);

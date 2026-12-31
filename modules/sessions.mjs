@@ -152,11 +152,11 @@ function countsOf(st, tasks) {
     [count((t) => t.status === 'completed'), 'to grade'], [count((t) => t.status === 'failed' && !takable.has(t.id)), 'failed'], [count((t) => takable.has(t.id)), 'ready'], [count((t) => t.status === 'open' && !takable.has(t.id)), 'waiting']];
   return [`${count((t) => t.status === 'passed')} of ${all} passed`, ...rest.filter(([n]) => n).map(([n, word]) => `${n} ${word}`)].join(' · ');
 }
-/** The wave under way, and how much open work is outside it. */
+/** The wave under way, or else one whose work so far has passed, and how much open work is outside it. */
 function waveRow(st) {
   const tasks = tasksOf(st);
   if (!tasks.length) return [];
-  const w = Object.keys(st.waves).find((id) => !st.waves[id].closed && tasks.some((t) => t.wave === id && isOpen(t)));
+  const under = Object.keys(st.waves).filter((id) => !st.waves[id].closed && tasks.some((t) => t.wave === id)), w = under.find((id) => tasks.some((t) => t.wave === id && isOpen(t))) ?? under[0];
   if (!w) return [`Work   ${countsOf(st, tasks)}`];
   const elsewhere = tasks.filter((t) => t.wave !== w && isOpen(t)).length;
   return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere ? ` · ${elsewhere} open elsewhere` : ''}`];

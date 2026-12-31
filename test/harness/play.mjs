@@ -136,7 +136,7 @@ async function play(p) {
     }
     // The owner's yes: asked for by go, given by the owner only after a while.
     { const n = list.find((y) => /^The owner says yes to /.test(y.when));
-      if (n && extra.yesShown++ >= (p.ownerAway ?? 0)) { const r = owner('decision', 'yes, go with that', '--approves', view().modules.standards.parts.filter((q) => q.state === 'chosen' && !q.approved).map((q) => q.area).join(',')); extra.yesShown = 0; return r.ok; } }
+      if (n && extra.yesShown++ >= (p.ownerAway ?? 0)) { const r = view().modules.foundation ? owner('foundation', 'yes') : owner('decision', 'yes, go with that', '--approves', view().modules.standards.parts.filter((q) => q.state === 'chosen' && !q.approved).map((q) => q.area).join(',')); extra.yesShown = 0; return r.ok; } }
     { const n = list.find((y) => /^W\d+ waits for research/.test(y.when));
       if (n && !extra.asked.has(n.when)) { extra.asked.add(n.when); return (await type(who, n.cmd, {}, 'You are free. A wave cannot start until somebody has done its research, and you file that work now.', screen)).ok; } }
     x = line(/ failed and you want a new try$/, (id) => m.tried.has(id)); if (x) need(who, x.id, go); if (x) return (await type(who, x.cmd, { 'skill|tool|task-definition|other': p.work[x.id]?.cause ?? 'skill', '<file>': `test/${x.id}.check.mjs`, 'why it failed': p.work[x.id]?.why ?? p.reject.why }, `Your work on ${x.id} was failed by test/${x.id}.check.mjs. You know why: ${p.work[x.id]?.why ?? p.reject.why} (the cause was ${p.work[x.id]?.cause ?? 'skill'}). You want it tried again.`, screen)).ok;
@@ -154,8 +154,6 @@ async function play(p) {
     x = line(/^The owner can say what number/); if (x && p.setGoal) return (await type(who, x.cmd, { 'what must be true': p.setGoal[0], 'what is counted': p.setGoal[1], '0 of 200': p.setGoal[2] }, `The owner tells you what number shows that this worked: ${p.setGoal[0]}; count ${p.setGoal[1]}; it should be ${p.setGoal[2]}.`, screen)).ok;
     x = line(/^All the work of W\d+ has passed/); if (x) return (await type(who, x.cmd, { 'what was learned': 'Order by version, not by clock' }, 'Every task of the wave has passed. You close the wave. What was learned: order by version, not by clock.', screen)).ok;
     x = line(/^You have counted/); if (x) put('test/count.txt', `${p.count}\n`); if (x) return (await type(who, x.cmd, { '<count>': p.count, '<file>': 'test/count.txt' }, `You ran the count for ${/G\d+/.exec(x.cmd)[0]}: ${p.count}. The result is in test/count.txt.`, screen)).ok;
-    // What still waits is signed before the lock: a goal alone calls the owner only now.
-    if (/The foundation waits for the owner's yes/.test(go)) return owner('foundation', 'yes').ok;
     x = line(/^The owner says to lock it/); if (x) return owner('decision', 'Every goal is met', '--lock', 'on').ok;
     return false;
   };
@@ -172,7 +170,8 @@ async function play(p) {
   const marks = { 'every task passed': ids.every((id) => status[id] === 'passed'), 'the finished code really works': ids.every((id) => last[id]), 'every planted bug was failed by a grader': ids.every((id) => p.work[id].tries.length === 1 || L.some((l) => l.kind === 'verdict' && l.task === id && l.result === 'fail')),
     'every fail has its reason': ids.every((id) => L.filter((l) => l.kind === 'verdict' && l.task === id && l.result === 'fail').length <= L.filter((l) => l.kind === 'postmortem' && l.task === id).length), 'lessons were saved': (p.lessons ?? []).every(([, , x]) => L.some((l) => l.kind === 'lesson' && l.text === x)),
     'nothing it printed was refused': !found.some((f) => /was refused/.test(f)), 'it ended locked, with its goal counted': v.modules.standards.stage.name === 'locked', 'the ledger replays': ldgr('check').ok, ...(p.secret ? { 'no part of the private formula is in the ledger': !p.secret.some((s) => text.includes(s)) } : {}) };
-  const stackWords = /built on|waits for research|says yes|another tool/;
+  // The yes may be to a goal; to a tool it says what for.
+  const stackWords = /built on|waits for research|says yes to [^\n]* for |another tool/;
   if (!p.facts) marks['no question about a stack was ever asked'] = !seenGo.some((g) => stackWords.test(g.go)) && !L.some((l) => l.recon || l.pick);
   else {
     const parts = v.modules.standards.parts, asked = p.ask ?? Object.keys(p.facts);

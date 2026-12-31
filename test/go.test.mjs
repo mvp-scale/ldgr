@@ -188,3 +188,13 @@ for (const [tasks, agents] of [[5, 3], [50, 3], [50, 30], [500, 3], [500, 30]]) 
     for (const head of ['Needs the owner', 'Running', 'To grade', 'Hand out next']) if (tasks >= 8) assert.match(said.lead, new RegExp(`^${head}`, 'm'), said.lead);
   });
 }
+
+test('the lead sees the open wave also while none of its work is open, and no wave once it is closed', (t) => {
+  const p = project(t);
+  p.ok('wave', '--title', 'Split', '--goal', 'a bill is split');
+  p.ok('task', 'Recon: money', '--recon', 'money', '--wave', 'W1', '--accept', 'one tool', '--step', 'look');
+  p.ok('start', 'T1', '--who', 'ana'); p.ok('step', 'T1', '1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b');
+  assert.match(p.ok('go'), /^Wave {3}W1 Split: 1 of 1 passed$/m);
+  p.ok('ceremony', '--closes', 'W1', '--who', 'ana', 'learned');
+  assert.match(p.ok('go'), /^Work {3}1 of 1 passed$/m);
+});

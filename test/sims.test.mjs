@@ -11,7 +11,7 @@ import sims from '../dev/sims.js';
 import screen, { lastOf } from '../dev/screen.js';
 import replay, { went } from '../dev/replay.js';
 import { routeOf } from '../sim/route.mjs';
-import { toldBy, typedIn } from '../sim/typed.mjs';
+import { loadOf, mostOf, toldBy, typedIn } from '../sim/typed.mjs';
 
 /** One rehearsal: what it printed, and what it kept. */
 function rehearse(t, how, ...more) {
@@ -150,7 +150,7 @@ test('an older run is read by what each agent did, and takes a correction writte
 test('the chain goes from no ledger to the lock, every agent cleared before every command: it uses all 22 calls, and nothing breaks for good', (t) => {
   const out = tmp(t), r = spawnSync('node', [join(KIT, 'sim/chain.mjs'), '--out', out, '--in', out, '--name', 'x'], { encoding: 'utf8', timeout: 110000 }), dir = join(out, readdirSync(out).find((d) => /^chain-/.test(d)));
   const kept = JSON.parse(readFileSync(join(dir, 'results.json'), 'utf8')), missed = (id) => kept.checks.filter((c) => c.id === id && !c.ok).map((c) => `${c.what}: ${c.seen}`);
-  for (const id of ['broken', 'five', 'go']) assert.deepEqual(missed(id), [], r.stdout);
+  for (const id of ['broken', 'five', 'go', 'quiet', 'loaded', 'once', 'pitch', 'compare']) assert.deepEqual(missed(id), [], r.stdout);
   const [chain] = latest(out).filter((x) => x.id === 'chain'), { scenes } = chain.route, end = went(chain.route, scenes.length - 1);
   assert.deepEqual(Object.entries(end.stops).filter(([, s]) => s === 'no').map(([id]) => id), [], 'every call of the map is used');
   assert.deepEqual(kept.checks.filter((c) => c.id === 'found' && !c.ok).map((c) => c.what), ['What was learned is saved. (grader-2)', 'It ends its session properly. (worker-4)', 'A lesson becomes a rule. (captain-1)'], 'the gaps still open, and no others');
@@ -159,7 +159,19 @@ test('the chain goes from no ledger to the lock, every agent cleared before ever
   for (const s of scenes) { let sum = 0; for (const c of s.typed) { sum += c.tokens; assert.equal(c.knows.tokens, sum); } }
   const start = scenes.find((s) => s.title === 'A second try.'); assert.ok(['the rule to pass', 'why it failed'].every((x) => start.typed[1].knows.fresh.includes(x)));
   for (const [i, s] of scenes.entries()) for (const n of s.typed.keys()) assert.doesNotMatch(screen(chain.route, { at: i, n }), /undefined|NaN|\[object/, `${i + 1}.${n}`);
-  assert.match(sims([chain]), /The chain|Knows/);
+  const memory = (title, n) => { const at = scenes.findIndex((s) => s.title === title); return screen(chain.route, { at, n: n ?? scenes[at].typed.length - 1 }).match(/<div class="rsknows".*?<\/div>/s)[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '); };
+  assert.match(memory('A worker takes the first task.', 0), /Memory Foundation \w+ Wave \w+ Task link Lessons none Session \d+ /);
+  assert.match(memory('A worker takes the first task.', 1), /Foundation focus Wave focus Task full Lessons none Session \d+ \+\d+ yours Pitch, Domain, Goals, Stack · not needed yet Journey/);
+  assert.match(memory('Nothing is needed yet.'), /proposed Goals|not needed yet/);
+  assert.match(sims([chain]), /The chain|Memory/);
+});
+
+test('how much of each layer an answer loads is read from its marks, and what an agent holds is the most of each', () => {
+  const go = loadOf('worker-1 · worker · safe to clear: yes\nOpen tasks\n  T1 [ready] Split\nNext\n  You take T1: ldgr brief T1'), brief = loadOf('T1  Split   (wave W1: Split)\naccept   1. to the cent\ngoal     a bill is split\nfor      Friends split a bill');
+  assert.deepEqual(go, { Foundation: 'none', Wave: 'none', Task: 'link', Lessons: 'none' });
+  assert.deepEqual(brief, { Foundation: 'focus', Wave: 'focus', Task: 'full', Lessons: 'none' });
+  assert.deepEqual(mostOf([go, brief, null, loadOf('recorded')]), brief);
+  assert.equal(loadOf('Foundation: 1 of 2 settled\n  Pitch    missing').Foundation, 'full'); assert.equal(loadOf('Waves\n  W1 Split (open): 0 of 1 passed').Wave, 'full');
 });
 
 test('what an answer told is read from the names of its rows, and an answer nobody kept is not shown as nothing', () => {

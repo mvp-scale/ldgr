@@ -10,11 +10,18 @@
 //   broken   every wrong move is met: refused with a fix and nothing written, or said to be wrong
 //   five     after every clear the screens say where we are, what is mine, what done means, what was tried and what to type, as far as each applies
 //   go       go within its limits: 400 for the lead, 250 for an agent, 1,200 for the planner
+//   quiet    before the first wave no screen says "missing", "Ask the owner" or "Needs the owner"
+//   loaded   whoever has read a whole screen of its own (a brief, the captain's go, the planner's go all) has no layer below what its role is due
+//   once     one signature between a wave and its first start, the key apart
+//   pitch    the pitch stands word for word in the worker's brief, which is at most 25 tokens longer for it
+//   compare  a tool weighed against the approved one: at most 8 lines, and choice, reason and loser are on record after
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { BIN, HERE, KIT, PASS, TOOL, exec, linesOf, plainOf, tok, useLdgr } from './lib.mjs';
-import { toldBy } from './typed.mjs';
+import { replay } from '../core/engine.mjs';
+import MODULES from '../modules/index.mjs';
+import { DUE, LEVELS, loadOf, mostOf, toldBy } from './typed.mjs';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
 useLdgr(arg('ldgr', KIT), process.argv.includes('--source'));
@@ -34,10 +41,12 @@ const FIVE = { where: /^\S.* · (?:lead|worker|planner)/m, mine: /in hand|\bYou\
 /** One command, as this agent types it: kept with what LDGR answered, how long that was and what it told. */
 function type(s, a, { owner = false, on = DIR } = {}) {
   const was = ledger(on), tool = existsSync(BIN(on)) ? BIN(on) : TOOL, r = exec(tool, a, { cwd: on, clock, ...(owner ? { type: a[0] === 'key' ? [PASS, PASS] : [PASS] } : {}) }), now = ledger(on), limit = LIMIT(a);
-  s.typed.push({ verb: a[0], task: /^[TW]\d+$/.test(a[1] ?? '') ? a[1] : null, command: `ldgr ${quote(a)}`, refused: !r.ok, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: tok(r.out), told: toldBy(r.out), ...(on === DIR ? { lines: now.startsWith(was) ? now.slice(was.length).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((l) => l.kind !== 'warning').map((l) => l.id) : [] } : { wrong: true, lines: [] }) });
+  s.typed.push({ verb: a[0], task: /^[TW]\d+$/.test(a[1] ?? '') ? a[1] : null, command: `ldgr ${quote(a)}`, refused: !r.ok, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: tok(r.out), told: toldBy(r.out), load: loadOf(r.out), ...(on === DIR ? { lines: now.startsWith(was) ? now.slice(was.length).split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((l) => l.kind !== 'warning').map((l) => l.id) : [] } : { wrong: true, lines: [] }) });
   if (limit && r.ok) check('go', `${s.title} ldgr ${quote(a)} within ${limit}`, tok(r.out) <= limit, tok(r.out));
   return { ...r, wrote: was !== now };
 }
+/** Whether a wave is open: between two there is none to load. */
+const openWave = () => { const all = linesOf(DIR); return all.filter((l) => l.kind === 'wave').length > all.flatMap((l) => l.closes ?? []).length; };
 /** One stop. `read` are the screens it looks at, `due` is how the command it needs begins, `type` what it types. `wrong` is typed before that, on a copy,
  *  so that one LDGR lets through does not spoil what follows.
  *  `asks` are the questions its screens must answer. The owner reads no screen: they are told, and type at their own terminal. */
@@ -45,10 +54,14 @@ function stop(who, title, say, { read = [['go', '--who', who]], due, type: a, wr
   const s = { who, model: who === 'owner' ? 'person' : 'script', title, say, typed: [], cut: false }; sessions.push(s);
   const seen = owner ? '' : read.map((x) => type(s, x).out).join('\n'), shown = plainOf(seen).split('\n').filter((l) => /ldgr /.test(l)).join('\n');
   if (due) { const ok = due.test(shown); s.gap = ok ? null : String(due); check('found', `${title} (${who})`, ok, ok ? due.exec(shown)[0].slice(0, 120) : `not on ${read.map((x) => `ldgr ${quote(x)}`).join(' or ')}: ${quote(a).slice(0, 80)}`); }
+  if (!owner && !/"kind":"wave"/.test(ledger())) check('quiet', title, !/\bmissing\b|Ask the owner|Needs the owner/.test(seen), /.*(?:\bmissing\b|Ask the owner|Needs the owner).*/.exec(seen)?.[0] ?? 'nothing asked');
+  const role = who.split('-')[0], whole = { planner: /^Waves$/m, captain: /· lead ·/ }[role] ?? /^accept /m;
+  // What nobody has said yet cannot be loaded: a pitch that is missing, or work outside a wave.
+  if (DUE[role] && whole.test(seen)) { const has = mostOf(s.typed.map((c) => c.load)), below = Object.entries(DUE[role]).filter(([x, level]) => (x !== 'Wave' || openWave()) && LEVELS.indexOf(has[x]) < LEVELS.indexOf(level)).map(([x, level]) => `${x} is ${has[x]}, due ${level}`); check('loaded', `${title} (${who})`, !below.length, below.join('; ') || 'all that is due'); }
   for (const q of asks) check('five', `${title} (${who}): ${q}`, FIVE[q].test(seen), FIVE[q].test(seen) ? 'said' : 'not on the screens');
   if (wrong) { const copy = join(mkdtempSync(join(tmpdir(), 'ldgr-chain-wrong-')), 'tip-page'); cpSync(DIR, copy, { recursive: true }); const r = type(s, wrong.type, { on: copy }), met = wrong.warned ? wrong.warned.test(r.out) : !r.ok && /fix: \S/.test(r.out) && !r.wrote; check('broken', `${title}: ${wrong.what}`, met, r.out.split('\n').slice(0, 2).join(' ')); }
   if (a) { const r = type(s, a, { owner }); if (!r.ok) throw new Error(`${title}: ldgr ${quote(a)}\n${r.out}`); s.out = r.out; }
-  return s;
+  s.at = ledger().lastIndexOf('\n') + 1; return s;
 }
 const brief = (who, id) => [['go', '--who', who], ['brief', id]];
 const owner = (title, say, a) => { if (!/"kind":"key"/.test(ledger())) stop('owner', 'The owner sets their key.', 'Only their signature makes a choice theirs. It is typed in their own terminal.', { type: ['key', '--who', 'owner'], owner: true }); stop('owner', title, say, { type: [...a, '--who', 'owner'], owner: true }); };
@@ -77,7 +90,9 @@ owner('The owner says yes, once.', 'To why it exists, its world, the goal and th
 stop(P, 'The work of the wave is filed.', 'Only the research has passed. A cleared planner must be told to file the work, not to close the wave.', { read: [['go'], ['go', 'W1']], due: /ldgr task .*--wave W1/, type: ['task', 'Split a bill', '--accept', '0 of 200 bills differ by a cent', '--step', 'build it', '--step', 'prove it', '--wave', 'W1', '--area', 'money', '--moves', 'G1', '--touches', 'split.mjs', '--who', P], wrong: { what: 'a task with no pass rule', type: ['task', 'T9', 'Make it nice', '--wave', 'W1', '--who', P], warned: /warned: .*accept|refused/ } });
 const T2 = linesOf(DIR).findLast((l) => l.kind === 'task' && l.title === 'Split a bill').task;
 stop(P, 'A second task waits for the first.', 'Its need is named, so nobody starts it early.', { read: [['go'], ['go', 'W1']], due: new RegExp(`ldgr task .*--needs ${T2}|ldgr task .*--wave W1`), type: ['task', 'Show the split', '--accept', 'one amount for each person', '--step', 'build it', '--step', 'prove it', '--wave', 'W1', '--area', 'money', '--needs', T2, '--who', P] });
-const T3 = linesOf(DIR).findLast((l) => l.kind === 'task').task, W = 'worker-1', G = 'grader-2';
+const T3 = linesOf(DIR).findLast((l) => l.kind === 'task').task, PITCH = 'Friends split a bill, and nobody argues over a cent';
+{ const out = exec(BIN(DIR), ['brief', T2], { cwd: DIR, clock }).out, row = out.split('\n').find((l) => l.startsWith('for ')) ?? ''; check('pitch', 'word for word in the worker\'s brief', row === `for      ${PITCH}`, row); check('pitch', 'at most 25 tokens', tok(row) <= 25, `${tok(row)} of ${tok(out)} tokens`); }
+const W = 'worker-1', G = 'grader-2';
 stop(W, 'A worker takes the first task.', 'The brief gives the rule to meet, the files to stay in and the practice to hold to.', { read: brief(W, T2), due: new RegExp(`ldgr start ${T2}`), type: ['start', T2, '--who', W], asks: ['where', 'mine', 'done', 'next'], wrong: { what: 'the task that still waits is started', type: ['start', T3, '--who', W] } });
 stop('worker-2', 'A second worker finds nothing free.', 'One task is held and the other waits. It is told so, and takes neither.', { read: [['go', '--who', 'worker-2'], ['brief', T2]], wrong: { what: 'work in another agent\'s hand is started', type: ['start', T2, '--who', 'worker-2'] }, asks: ['where'] });
 stop(W, 'Cleared, it closes a step.', 'It knows nothing of its own work but what the ledger says.', { due: new RegExp(`ldgr step ${T2} 1`), type: ['step', T2, '1', '--who', W, '--sure', 'high'], asks: ['where', 'mine', 'next'] });
@@ -130,6 +145,19 @@ owner('The owner says yes to the journey.', 'And with it to all the foundation t
 stop(P, 'Its first task.', 'The area is known now, so no research is needed. It says where in the journey it sits.', { read: [['go'], ['go', 'W2']], due: /ldgr task .*--wave W2/, type: SEND });
 const T4 = linesOf(DIR).findLast((l) => l.kind === 'task').task;
 stop(W, 'The loop goes round again.', 'The brief carries the rule, the lesson and the goal from the wave before.', { read: brief(W, T4), due: new RegExp(`ldgr start ${T4}`), type: ['start', T4, '--who', W], asks: ['where', 'mine', 'done', 'next'] });
+// ---------------------------------------------------------------- 7. the owner asks about another tool, while work on the first is in hand
+const ASKED = 'Recon: decimal.js';
+stop(P, 'Why not decimal.js?', 'The owner asks. A short look is filed into the open wave, so that the answer is found and not guessed.', { read: [['go', 'W2']], due: /ldgr task .*--wave W2/, type: ['task', ASKED, '--recon', 'money', '--wave', 'W2', '--accept', 'both tools compared, one advised', '--step', 'compare them', '--who', P] });
+const T5 = linesOf(DIR).findLast((l) => l.kind === 'task').task, Q = 'researcher-2', D = linesOf(DIR).find((l) => l.pick === 'node').decision, ADVISE = ['decision', 'whole cents need no library, and nothing to update', '--pick', 'node', '--area', 'money', '--over', 'decimal.js: one more library to watch', '--evidence', N, '--supersedes', D];
+stop(Q, 'A researcher takes the question.', 'The brief shows the tool that holds, and how to argue with it.', { read: brief(Q, T5), due: new RegExp(`ldgr start ${T5}`), type: ['start', T5, '--who', Q], asks: ['mine', 'done', 'next'] });
+stop(Q, 'It weighs the two, and advises one.', 'It may argue with the tool, never swap it: that holds until the owner signs.', { read: brief(Q, T5), due: /^ *(?:argue)? *ldgr decision "why/m, type: [...ADVISE, '--from', T5, '--who', Q], wrong: { what: 'the researcher swaps the tool itself', type: ['decision', 'decimal.js is safer', '--pick', 'decimal.js', '--area', 'money', '--evidence', N, '--supersedes', D, '--who', Q] } });
+stop(Q, 'It closes its step.', 'And says how sure it is.', { due: new RegExp(`ldgr step ${T5} 1`), type: ['step', T5, '1', '--who', Q, '--sure', 'high'] });
+stop(Q, 'The comparison is handed in.', 'With where it was seen.', { due: new RegExp(`ldgr done ${T5}`), type: ['done', T5, '--who', Q, '--evidence', N] });
+stop('grader-1', 'The comparison is graded.', 'Even passed, it changes nothing by itself.', { read: brief('grader-1', T5), due: new RegExp(`ldgr verdict ${T5}`), type: ['verdict', T5, '--result', 'pass', '--who', 'grader-1', '--evidence', N], asks: ['mine', 'done', 'next'] });
+{ const s = stop('captain-1', 'Two tools, side by side.', 'The captain shows the owner one short screen: both tools, the goal they move, the advice and why.', { read: [['go'], ['foundation']], due: /waits for the owner's yes.*ldgr foundation/, type: ['note', T5, 'the owner has the comparison', '--who', 'captain-1'], asks: ['where', 'next'] }), out = exec(BIN(DIR), ['foundation'], { cwd: DIR, clock }).out.split('\n\n').find((x) => x.startsWith('money ')) ?? '';
+  check('compare', 'at most 8 lines, with both tools, the goal, the advice and the source', s && out.split('\n').length <= 8 && [/node .* or decimal\.js/, /G1 .*target/, /advice: keep node, because/, /not decimal\.js: /, /source: /].every((x) => x.test(out)), out.split('\n')[0]); }
+owner('The owner keeps node.', 'Signed, with the reason and what was turned down.', ['foundation', 'yes']);
+{ const d = JSON.parse(exec(BIN(DIR), ['view'], { cwd: DIR, clock }).stdout).decisions.find((x) => x.pick && !x.superseded); check('compare', 'choice, reason and loser are on record', d.pick === 'node' && d.approved && d.text && d.over[0]?.name === 'decimal.js', `${d.id} ${d.pick}, not ${d.over[0]?.name}`); }
 stop(W, 'It is handed in.', 'With its test.', { due: new RegExp(`ldgr done ${T4}`), type: ['done', T4, '--who', W, '--evidence', TEST] });
 stop(G, 'And it passes.', 'First time.', { read: brief(G, T4), due: new RegExp(`ldgr verdict ${T4}`), type: ['verdict', T4, '--result', 'pass', '--who', G, '--evidence', MORE] });
 stop(C, 'The second wave is closed.', 'Two rounds, and no agent remembered anything.', { read: [['go']], due: /ldgr ceremony --closes W2/, type: ['ceremony', '--closes', 'W2', '--who', C, 'a rule from one wave saved a fail in the next'] });
@@ -138,7 +166,11 @@ owner('The owner locks it.', 'The goal is met. The rules stay as they are until 
 
 // ---------------------------------------------------------------- what came of it
 const end = exec(BIN(DIR), ['check'], { cwd: DIR, clock }); check('broken', 'The ledger still replays from its first line', end.ok, end.out.split('\n')[0]);
-const MARKS = { found: 'the command due is on a screen a cleared agent reads', broken: 'every wrong move is met, and nothing is lost', five: 'the screens answer the five questions', go: 'go keeps within its limits' };
+const opts = { modules: MODULES, enabled: /^modules: *\[([^\]]*)\]|^modules:\n((?: *- .*\n)+)/m.exec(readFileSync(join(DIR, '.ledger/config.yaml'), 'utf8'))?.slice(1).join('').match(/[a-z]+/g) ?? [] };
+for (const s of sessions) { const st = replay(ledger().slice(0, s.at), opts); s.foundation = Object.fromEntries(MODULES.find((m) => m.id === 'foundation').view(st).parts.map((p) => [p.title, { later: 'not needed yet', open: 'missing' }[p.state] ?? p.state])); }
+const kept = linesOf(DIR), waveAt = kept.findIndex((l) => l.kind === 'wave'), startAt = kept.findIndex((l, i) => i > waveAt && l.kind === 'start' && l.task === T2), signed = kept.slice(waveAt, startAt).filter((l) => l.sig && l.kind !== 'key');
+check('once', 'one signature between the first wave and its first work', signed.length === 1, signed.map((l) => l.text).join('; '));
+const MARKS = { found: 'the command due is on a screen a cleared agent reads', broken: 'every wrong move is met, and nothing is lost', five: 'the screens answer the five questions', go: 'go keeps within its limits', quiet: 'before the first wave nobody is asked for anything', loaded: 'every layer due to a role is loaded', once: 'one signature before the first work', pitch: 'the pitch reaches the worker, and costs little', compare: 'a tool is weighed on one short screen, and the choice is on record' };
 const bad = checks.filter((c) => !c.ok);
 mkdirSync(OUT, { recursive: true }); cpSync(DIR, join(OUT, 'run-1'), { recursive: true });
 writeFileSync(join(OUT, 'results.json'), JSON.stringify({ rung: 'chain', at: STARTED.toISOString(), name: NAME, seconds: Math.round((Date.now() - STARTED) / 1000), usd: 0, checks, runs: [{ n: 1, grades: [], sessions: sessions.map(({ out, ...s }) => s) }] }, null, 1));

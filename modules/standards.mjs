@@ -71,6 +71,8 @@ const lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === 'pas
 /** The goals whose work has all passed since they were last counted. */
 export const due = (st) => (open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st)));
 
+/** What was proposed and waits for the owner's yes, as the foundation tells it. */
+const unsigned = (st) => st.on.flatMap((m) => m.unsigned?.(st) ?? []);
 export function stage(st) {
   const { goals, locked } = S(st), held = active(goals);
   if (locked) return { name: 'locked', why: `by ${locked.who}, ${locked.ts.slice(0, 10)}` };
@@ -85,7 +87,7 @@ export function stage(st) {
   if (bare) return { name: 'proving', why: `nothing is chosen for ${bare}` };
   const tool = unapproved(st)[0];
   if (tool) return { name: 'proving', why: `${tool.pick} for ${tool.areas[0]} waits for the owner's yes` };
-  const waits = [...new Set(st.on.flatMap((m) => m.unsigned?.(st) ?? []).map((x) => x.title))];
+  const waits = [...new Set(unsigned(st).map((x) => x.title))];
   if (waits.length) return { name: 'proving', why: `the owner has not said yes to ${listed(waits)}` };
   return { name: 'ready to lock', why: 'every goal is met and nothing is open' };
 }
@@ -273,7 +275,7 @@ const putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(nor
 /** Work in hand that was last started on a pick since replaced: the task, its area, what it was started on and what stands now. */
 const moved = (st, only = ['in_progress', 'blocked', 'completed']) => Object.values(st.tasks).filter((t) => only.includes(t.status)).flatMap((t) => areasOf(st, t.id).flatMap((a, i) => {
   const was = pickOf(st, S(st).built[t.id]?.[i]), now = answer(st, a);
-  return was && now && was !== now ? [{ task: t.id, area: a, was, now }] : [];
+  return was && now && was.pick !== now.pick ? [{ task: t.id, area: a, was, now }] : [];
 }));
 const some = (list) => (list.length ? list : undefined);
 const evidence = (flag) => some(flag('--evidence').map((x) => { const at = x.indexOf(':'); return at > 0 ? { type: x.slice(0, at), ref: x.slice(at + 1) } : { type: x, ref: '' }; }));
@@ -335,6 +337,13 @@ const GO = {
 };
 const builtRow = (x) => `  ${x.area}: ${x.state === 'open' ? 'not chosen yet' : `${x.pick ?? 'no tool needed'} (${x.id})`}`;
 
+/** The one line that says the owner's yes is due: for the tools at once, and for the rest once all work has passed, when it holds back the lock. */
+function ownersYes(st, tools) {
+  const all = Object.values(st.tasks), done = all.some((t) => t.status === 'passed') && all.every((t) => ['passed', 'dropped'].includes(t.status)) && !S(st).locked;
+  const rest = done ? unsigned(st).filter((x) => !tools.some((d) => d.id === x.id)).map((x) => x.title) : [];
+  const named = [...new Set(rest), ...tools.map(toolFor)];
+  return named.length ? [[`The owner says yes to ${listed(named)}`, BY_OWNER]] : [];
+}
 /** A pick a task proposed, once the task is graded. The first to pass holds and a second is struck, still marked as proposed; but one that
  *  argued with the approved tool that stands is kept beside it for the owner, in place of any that argued before. */
 function gradePick(st, d, passed) {
@@ -650,7 +659,7 @@ export default {
       const d = answer(st, a), was = pickOf(st, m.built[t.id]?.[i]);
       if (!d) return;
       out.push(...wrapped('built on', `${a}: ${isTool(d) ? d.pick : 'no tool needed'} (${d.id})${isTool(d) && !d.approved ? ', not approved yet' : ''}`), ...wrapped('', `why: ${d.text}`), ...d.over.flatMap((o) => wrapped('', `not ${o.name}: ${o.why}`)));
-      if (was && was !== d && t.status !== 'passed') out.push(...wrapped('', `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : 'it needs no tool now'}`));
+      if (was && was.pick !== d.pick && t.status !== 'passed') out.push(...wrapped('', `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : 'it needs no tool now'}`));
     });
     out.push(...decidedRows(st, t));
     for (const p of applying(st, t.id)) out.push(...wrapped('hold to', `${p.id} ${p.text}`), ...wrapped('', `check: ${p.check}`));
@@ -721,7 +730,7 @@ export default {
     const swap = free.length ? free : tooled, one = swap.length === 1 ? swap[0] : null;
     const stack = [...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
       ...(shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : []),
-      ...(tools.length ? [[`The owner says yes to ${listed(tools.map(toolFor))}`, BY_OWNER]] : []),
+      ...ownersYes(st, tools),
       ...(away ? [['The owner has not said yes yet', `nothing to type: tell the owner ${away[0]} waits for it`]] : []),
       ...(swap.length ? [[`The owner wants another tool for ${one ? one.areas[0] : `one of ${swap.map((d) => `${d.areas[0]} (${d.id})`).join(', ')}`}`,
         !free.length ? BY_OWNER : `ldgr decision "why" --pick "<tool>" --area ${one ? one.areas[0] : '<area>'} --supersedes ${one ? one.id : '<its decision>'} --evidence file:<notes> --who <you>`]] : [])];

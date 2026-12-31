@@ -5,6 +5,7 @@
 //   phase   'Goal', 'Learn', 'Do', 'Grade', 'Repeat' or 'Next'      turn   'fail', 'cut', 'pass' or null: where the line leaves the straight one
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { mostOf } from './typed.mjs';
 
 const PHASE = { go: 'Learn', ready: 'Learn', brief: 'Learn', lessons: 'Learn', start: 'Do', step: 'Do', done: 'Do', block: 'Do', handoff: 'Do', drop: 'Do', verdict: 'Grade', postmortem: 'Repeat', lesson: 'Repeat' };
 const RULE = { Goal: 'Every task says what must be true. That does not change between tries.', Learn: 'An agent is shown its own work and the last words on it, not the whole ledger.', Do: 'No proof, no “done”. And done is a claim until another agent checks it.', Grade: 'Nobody grades work they had a hand in.', Repeat: 'No new try until the reason is written down.', Next: 'Work that waits opens only when what it needs has passed.' };
@@ -13,7 +14,7 @@ const RULE = { Goal: 'Every task says what must be true. That does not change be
 const WAYS = [['task', '--recon', 'recon'], ['decision', '--pick', 'pick'], ['decision', '--approves', 'approve'], ['foundation', 'yes', 'approve'], ['decision', '--lock', 'lock'], ['goal', '--now', 'measure']];
 export const callOf = (command) => { const verb = command.split(' ')[1]; return WAYS.find(([v, flag]) => v === verb && command.includes(` ${flag} `))?.[2] ?? verb; };
 /** What an agent has been told by LDGR since it was last cleared: how much, and of what. Unknown where a run kept no answers. */
-function knowing(typed) { let sum = 0; const all = []; return typed.map((c) => { if (c.tokens === undefined) return { ...c, knows: null }; sum += c.tokens; const fresh = (c.told ?? []).filter((x) => !all.includes(x)); all.push(...fresh); return { ...c, knows: { tokens: sum, had: all.filter((x) => !fresh.includes(x)), fresh } }; }); }
+function knowing(typed) { let sum = 0; const all = [], loads = []; return typed.map((c) => { if (c.tokens === undefined) return { ...c, knows: null }; sum += c.tokens; loads.push(c.load); const fresh = (c.told ?? []).filter((x) => !all.includes(x)); all.push(...fresh); return { ...c, knows: { tokens: sum, had: all.filter((x) => !fresh.includes(x)), fresh, load: loads.some(Boolean) ? mostOf(loads) : null } }; }); }
 /** The letter of the loop a stop of the chain is at. What is done before any work begins is the goal's. */
 const LETTER = { init: 'Goal', foundation: 'Goal', goal: 'Goal', wave: 'Goal', task: 'Goal', recon: 'Goal', key: 'Goal', approve: 'Goal', verdict: 'Grade', postmortem: 'Repeat', lesson: 'Repeat', ceremony: 'Repeat', measure: 'Repeat', lock: 'Repeat', 'pin-head': 'Learn', go: 'Learn', brief: 'Learn' };
 
@@ -54,7 +55,7 @@ function stopsOf(sessions, lines) {
     }
     const label = s.gap ? ['warn', 'Gap: no screen says so'] : { doing: ['live', 'In progress'], done: ['warn', 'To grade'], passed: ['good', 'Passed'], failed: ['stop', 'Failed'], blocked: ['warn', 'Waits for an answer'] }[state[task]] ?? ['ready', task ? 'Ready' : 'Held'];
     const phase = call === 'practice' && s.who.startsWith('captain') ? 'Repeat' : LETTER[call] ?? 'Do', calls = [...new Set(typed.filter((c) => !c.wrong).map((c) => callOf(c.command)))];
-    return { phase, task, pass: tries[task] ?? 1, who: s.who, model: s.model, title: s.title, say: s.gap ? `${s.say} No screen showed the command due, so the script typed what it knew.` : s.say, state: label, rule: RULE[phase], calls, turn, lines: wrote.map((l) => l.id), passed: Object.values(state).filter((x) => x === 'passed').length, total: filed.size,
+    return { phase, task, pass: tries[task] ?? 1, who: s.who, model: s.model, title: s.title, say: s.gap ? `${s.say} No screen showed the command due, so the script typed what it knew.` : s.say, state: label, rule: RULE[phase], calls, turn, lines: wrote.map((l) => l.id), passed: Object.values(state).filter((x) => x === 'passed').length, total: filed.size, foundation: s.foundation ?? null,
       typed: typed.map((c) => ({ command: c.command, call: callOf(c.command), refused: c.refused, wrong: Boolean(c.wrong), said: c.said, line: c.lines?.length ? c.lines.join(', ') : null, tokens: c.tokens, knows: c.knows })) };
   });
 }

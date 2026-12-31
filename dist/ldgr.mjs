@@ -11014,6 +11014,7 @@ var open = (st) => Object.values(st.tasks).filter((t) => !["passed", "dropped"].
 var aimless = (st) => !S(st).goals.some((g) => !g.superseded);
 var lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === "passed").map((t) => t.verdict.ts).sort().at(-1) ?? "";
 var due = (st) => open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st));
+var unsigned = (st) => st.on.flatMap((m) => m.unsigned?.(st) ?? []);
 function stage(st) {
   const { goals: goals2, locked } = S(st), held = active(goals2);
   if (locked) return { name: "locked", why: `by ${locked.who}, ${locked.ts.slice(0, 10)}` };
@@ -11027,7 +11028,7 @@ function stage(st) {
   if (bare2) return { name: "proving", why: `nothing is chosen for ${bare2}` };
   const tool = unapproved(st)[0];
   if (tool) return { name: "proving", why: `${tool.pick} for ${tool.areas[0]} waits for the owner's yes` };
-  const waits2 = [...new Set(st.on.flatMap((m) => m.unsigned?.(st) ?? []).map((x) => x.title))];
+  const waits2 = [...new Set(unsigned(st).map((x) => x.title))];
   if (waits2.length) return { name: "proving", why: `the owner has not said yes to ${listed3(waits2)}` };
   return { name: "ready to lock", why: "every goal is met and nothing is open" };
 }
@@ -11182,7 +11183,7 @@ var waits = (st) => Object.keys(S(st).waves).map((w) => [w, waveWaits(st, w)]).f
 var putForward = (st, task, who) => (S(st).proposers[task] ?? []).includes(normWho(who));
 var moved = (st, only = ["in_progress", "blocked", "completed"]) => Object.values(st.tasks).filter((t) => only.includes(t.status)).flatMap((t) => areasOf(st, t.id).flatMap((a, i) => {
   const was = pickOf(st, S(st).built[t.id]?.[i]), now2 = answer(st, a);
-  return was && now2 && was !== now2 ? [{ task: t.id, area: a, was, now: now2 }] : [];
+  return was && now2 && was.pick !== now2.pick ? [{ task: t.id, area: a, was, now: now2 }] : [];
 }));
 var some = (list3) => list3.length ? list3 : void 0;
 var evidence = (flag) => some(flag("--evidence").map((x) => {
@@ -11236,8 +11237,8 @@ function list(st) {
   unknown: ${u}`).join("")}${a.principles.map((x) => `
   principle: ${x}`).join("")}` : '  none yet: ldgr approach "..." --tests "..." --confidence new');
   const built = parts(st), wide = Math.max(0, ...built.map((x) => x.area.length));
-  const unsigned2 = (id) => st.decisionLog.some((d) => d.id === id && d.signed === false) ? ", not signed" : "";
-  const stands = (x) => x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})${x.state === "none" ? "" : x.approved ? `, approved in ${x.approved.id}${unsigned2(x.approved.id)}` : ", waits for the owner's yes"}`;
+  const unsigned3 = (id) => st.decisionLog.some((d) => d.id === id && d.signed === false) ? ", not signed" : "";
+  const stands = (x) => x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})${x.state === "none" ? "" : x.approved ? `, approved in ${x.approved.id}${unsigned3(x.approved.id)}` : ", waits for the owner's yes"}`;
   out.push("", "Built on", ...built.length ? built.map((x) => `  ${x.area.padEnd(wide)}  ${stands(x)}`) : ['  nothing recorded yet: ldgr decision "why this one" --pick "<tool>" --area <area> --evidence url:<page>']);
   out.push("", "Practices", ...active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
       check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
@@ -11261,6 +11262,12 @@ var GO = {
   }
 };
 var builtRow = (x) => `  ${x.area}: ${x.state === "open" ? "not chosen yet" : `${x.pick ?? "no tool needed"} (${x.id})`}`;
+function ownersYes(st, tools2) {
+  const all2 = Object.values(st.tasks), done = all2.some((t) => t.status === "passed") && all2.every((t) => ["passed", "dropped"].includes(t.status)) && !S(st).locked;
+  const rest = done ? unsigned(st).filter((x) => !tools2.some((d) => d.id === x.id)).map((x) => x.title) : [];
+  const named2 = [...new Set(rest), ...tools2.map(toolFor)];
+  return named2.length ? [[`The owner says yes to ${listed3(named2)}`, BY_OWNER]] : [];
+}
 function gradePick(st, d, passed) {
   const stands = passed ? answer(st, d.areas[0]) : null;
   if (passed && !stands) d.proposed = null;
@@ -11622,7 +11629,7 @@ var standards_default = {
       const d = answer(st, a), was = pickOf(st, m.built[t.id]?.[i]);
       if (!d) return;
       out.push(...wrapped("built on", `${a}: ${isTool(d) ? d.pick : "no tool needed"} (${d.id})${isTool(d) && !d.approved ? ", not approved yet" : ""}`), ...wrapped("", `why: ${d.text}`), ...d.over.flatMap((o) => wrapped("", `not ${o.name}: ${o.why}`)));
-      if (was && was !== d && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
+      if (was && was.pick !== d.pick && t.status !== "passed") out.push(...wrapped("", `Started on ${toolOf(was)} (${was.id}): ${isTool(d) ? `check the work against ${d.pick}` : "it needs no tool now"}`));
     });
     out.push(...decidedRows(st, t));
     for (const p of applying(st, t.id)) out.push(...wrapped("hold to", `${p.id} ${p.text}`), ...wrapped("", `check: ${p.check}`));
@@ -11691,7 +11698,7 @@ var standards_default = {
     const stack2 = [
       ...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
       ...shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : [],
-      ...tools2.length ? [[`The owner says yes to ${listed3(tools2.map(toolFor))}`, BY_OWNER]] : [],
+      ...ownersYes(st, tools2),
       ...away ? [["The owner has not said yes yet", `nothing to type: tell the owner ${away[0]} waits for it`]] : [],
       ...swap.length ? [[
         `The owner wants another tool for ${one2 ? one2.areas[0] : `one of ${swap.map((d) => `${d.areas[0]} (${d.id})`).join(", ")}`}`,
@@ -12480,7 +12487,7 @@ var alive = (pid) => {
 var same2 = (a, b) => normWho(a) === normWho(b);
 var forOwner = (type) => type === "decision";
 var namesOwner = (st, who) => ["owner", st.owner?.who].some((name) => name && same2(name, who));
-var unsigned = (st, t, answer2) => answer2.signed ? "" : answerMark(st, t.blockType);
+var unsigned2 = (st, t, answer2) => answer2.signed ? "" : answerMark(st, t.blockType);
 var minutes = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 6e4);
 var since = (at, now2) => Math.max(0, minutes(at, now2));
 var print = (s) => createHash3("sha256").update(String(s)).digest("hex").slice(0, 16);
@@ -12771,7 +12778,7 @@ function agentsNow(st, now2 = (/* @__PURE__ */ new Date()).toISOString()) {
       sure: m.sure ?? null,
       stepAt: m.stepAt,
       question: state === "asking" ? t.blockedBy : null,
-      answer: state === "answered" ? { ...q.answer, ...unsigned(st, t, q.answer) ? { signed: false } : {} } : null,
+      answer: state === "answered" ? { ...q.answer, ...unsigned2(st, t, q.answer) ? { signed: false } : {} } : null,
       program: m.program ?? null,
       started: m.started,
       heard: e.status.timestamp,
@@ -12899,7 +12906,7 @@ async function waitFor(tools2, { id, who }) {
     if (chain.ok) {
       const t = st.tasks[id], q = st.mod.reports.asked[id];
       if (q?.answer) {
-        console.log(`answered by ${q.answer.who}${unsigned(st, t, q.answer)}: ${q.answer.text}
+        console.log(`answered by ${q.answer.who}${unsigned2(st, t, q.answer)}: ${q.answer.text}
 next: Do. Go on with it: ldgr start ${id} --who ${name}`);
         return 0;
       }
@@ -13067,12 +13074,12 @@ var reports_default = {
   brief(st, t) {
     if (t.status !== "blocked" || !st.mod.reports.asked[t.id]) return [];
     const { answer: answer2 } = st.mod.reports.asked[t.id];
-    if (answer2) return wrapped("answer", `by ${answer2.who}${unsigned(st, t, answer2)}: ${answer2.text}`);
+    if (answer2) return wrapped("answer", `by ${answer2.who}${unsigned2(st, t, answer2)}: ${answer2.text}`);
     return forOwner(t.blockType) ? [...wrapped("answer", `none yet: ${t.id} waits for the owner`), `         ${ownerTypes(t.id)}`] : wrapped("answer", `none yet: ${answerWith(t.id)}`);
   },
   task: (st, t) => {
     const a = t.status === "blocked" && st.mod.reports.asked[t.id]?.answer;
-    return a ? { detail: `answered by ${a.who}${unsigned(st, t, a)}: ${a.text}` } : {};
+    return a ? { detail: `answered by ${a.who}${unsigned2(st, t, a)}: ${a.text}` } : {};
   },
   /** Said by go beside a question that waits, so that whoever reads it can pass it to the owner as it is. */
   toAnswer: (st, id) => st.tasks[id]?.status === "blocked" && st.mod.reports.asked[id] && !st.mod.reports.asked[id].answer ? `the owner answers: ${ownerTypes(id)}` : null,
@@ -13084,7 +13091,7 @@ var reports_default = {
   },
   attention(st, { now: now2 }) {
     const agents = agentsNow(st, now2);
-    const waiting2 = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
+    const waiting2 = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned2(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
     return [...waiting2, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : [])];
   },
   view: (st, { now: now2 }) => ({ agents: agentsNow(st, now2) }),
@@ -13328,7 +13335,7 @@ function countsOf(st, tasks) {
 function waveRow(st) {
   const tasks = tasksOf(st);
   if (!tasks.length) return [];
-  const w = Object.keys(st.waves).find((id) => !st.waves[id].closed && tasks.some((t) => t.wave === id && isOpen2(t)));
+  const under2 = Object.keys(st.waves).filter((id) => !st.waves[id].closed && tasks.some((t) => t.wave === id)), w = under2.find((id) => tasks.some((t) => t.wave === id && isOpen2(t))) ?? under2[0];
   if (!w) return [`Work   ${countsOf(st, tasks)}`];
   const elsewhere = tasks.filter((t) => t.wave !== w && isOpen2(t)).length;
   return [`Wave   ${w} ${cut(st.waves[w].title, 30)}: ${countsOf(st, tasks.filter((t) => t.wave === w))}${elsewhere ? ` · ${elsewhere} open elsewhere` : ""}`];
@@ -14817,15 +14824,15 @@ function checkProof(project, l) {
 }
 function judged(project, st, raw, said2) {
   const l = JSON.parse(raw);
-  let r = null, unsigned2 = null;
+  let r = null, unsigned3 = null;
   try {
     r = apply(st, l);
   } catch (e) {
     if (!(e instanceof Violation && ["needs-owner", "no-key"].includes(e.rule))) throw e;
-    unsigned2 = new NeedsOwner(said2, st.owner?.key ?? null);
+    unsigned3 = new NeedsOwner(said2, st.owner?.key ?? null);
   }
   checkProof(project, l);
-  if (unsigned2) throw unsigned2;
+  if (unsigned3) throw unsigned3;
   return r;
 }
 function alreadyThere(st, l, ts) {
@@ -16388,8 +16395,8 @@ async function main(argv2) {
       if (altered.length) return 1;
       console.log(`ledger replays: ${chain.lines} lines, ${Object.keys(st.tasks).length} tasks, ${st.warnings.length} warnings; head pin holds; contract intact`);
       if (st.owner) {
-        const unsigned2 = st.approvals.filter((a) => a.row?.signed === false).length;
-        console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned2 ? `; ${unsigned2} approval${unsigned2 === 1 ? " from before it is" : "s from before it are"} not signed` : ""}`);
+        const unsigned3 = st.approvals.filter((a) => a.row?.signed === false).length;
+        console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned3 ? `; ${unsigned3} approval${unsigned3 === 1 ? " from before it is" : "s from before it are"} not signed` : ""}`);
       }
       return 0;
     }
