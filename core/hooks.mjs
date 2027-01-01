@@ -12,6 +12,7 @@ export const HOOKS = [
   'init', // makes its own state
   'check', // refuses or warns about a line
   'commit', // keeps its state from each line, on or off
+  'sameStart', // whether a start typed again says the same
   'assignId', // gives its lines their ids
   'repeats', // the id under which one of its own lines is already recorded
   'fill', // what a typed line takes from the released contract before it is judged; never on a line read back
