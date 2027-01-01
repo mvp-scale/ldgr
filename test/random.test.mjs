@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLI, KIT, tmp } from './helpers.mjs';
-import { KNOWN, drawer, fill, i2OnlyGrows, i4PrintedIsTaken, i7PlaceFound, judged, printed, teamRows, walk, wrong } from '../sim/random.mjs';
+import { drawer, fill, i2OnlyGrows, i4PrintedIsTaken, i7PlaceFound, judged, printed, teamRows, walk, wrong } from '../sim/random.mjs';
 import { routeOf } from '../sim/route.mjs';
 
 /** What a name may be: what its holder does and a number, or the owner. `setup` is the script; LDGR signs `ldgr init` and `agent` itself. A wrong turn may respell one. */
@@ -140,7 +140,6 @@ test("a team's line that signs somebody else, and a holder read as a stranger, a
   const start = { a: ['start', 'T1', '--who', 'captain-1', '--team', 'pod'], code: 0, out: 'T1 start recorded\n', who: 'holder-1', role: 'holder', from: { cond: '4. holder', words: [], text: 'holder: ...' } };
   const [signed] = i4PrintedIsTaken(start);
   assert.equal(signed.key, 'I4 signed');
-  assert.ok(KNOWN.find((k) => k.id === 'brief-signs-the-reader').words.test(signed.said), 'and it is the one known');
   assert.deepEqual(i4PrintedIsTaken({ ...start, who: 'captain-1' }), []);
   const model = { tasks: { T1: { id: 'T1', status: 'in_progress', who: 'worker-1' } } };
   const read = (out) => i7PlaceFound({ a: ['brief', 'T1', '--team', 'captain'], out, model, who: 'worker-1' }).map((v) => v.key);

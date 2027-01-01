@@ -286,7 +286,7 @@ test('a team brief prints a start only where a start is taken', (t) => {
   const p = project(t);
   p.ok('task', 'One', '--accept', 'ok', '--step', 's'); p.ok('task', 'Two', '--accept', 'ok', '--step', 's', '--needs', 'T1');
   const team = (id, who) => p.ok('brief', id, '--team', 'solo', ...(who ? ['--who', who] : [])).split('\nteam ')[1].split('\nsteps')[0];
-  assert.match(team('T1'), /ldgr start T1 --who <you> --team solo\n.*ldgr done T1 /);
+  assert.match(team('T1'), /ldgr start T1 --who <worker> --team solo\n.*ldgr done T1 /);
   assert.doesNotMatch(team('T2'), /ldgr (start|done) T2/);
   assert.match(team('T2'), /It waits for T1: ldgr go/);
   failedTry(p);
@@ -386,4 +386,36 @@ test('no fix names a command that is refused as it stands there', (t) => {
   assert.match(goals, /ldgr goal "what must be true, max 15 words" --measure "[^"]+" --target "0 of 200"; ldgr decision "[^"]+" --pick "<tool>" --area <area> --evidence url:<page>$/m);
   p.ok('budget', '1');
   assert.match(p.no('plan', '--est', '2'), /raise the guard: ldgr budget <usd\|none>$/m);
+});
+
+test("a team's brief signs the reader's name only on the line that is the reader's own to type", (t) => {
+  for (const [team, role, teller] of [['solo', 'worker'], ['scout', 'worker', 'scout'], ['pod', 'holder', 'member'], ['captain', 'worker']]) {
+    const p = oneStep(t), own = `${role}-1`, at = (who) => `${team}, read by ${who}`;
+    const rows = (who) => p.ok('brief', 'T1', '--team', team, ...(who ? ['--who', who] : [])).split('\nteam ')[1].split('\nsteps')[0];
+    /** The do-task lines as printed, typed by the one whose role they name. */
+    const typed = (who, by) => accepted(t, p, rows(who).replaceAll(`<${role}>`, '<you>').split('\n').filter((l) => /ldgr start /.test(l)).join('\n').replace(/^ +(\d\. +\S+ +)?/gm, ''), by);
+    const others = [...(teller ? [`${teller}-1`] : []), 'captain-1', 'grader-1', `${role}ish`, 'ana', undefined];
+    assert.match(rows(`${role}-2`), new RegExp(`ldgr start T1 --who ${role}-2 --team ${team}\n +ldgr done T1 --who <you> `), at(`${role}-2`));
+    typed(`${role}-2`, `${role}-2`);
+    for (const who of others) {
+      assert.match(rows(who), new RegExp(`ldgr start T1 --who <${role}> --team ${team}\n +ldgr done T1 --who <${role}> `), at(who));
+      typed(who, own);
+    }
+    if (teller) {
+      assert.match(rows(`${teller}-2`), /ldgr note T1 "what you found" --who <you>/);
+      for (const who of [own, 'captain-1', 'ana', undefined]) assert.match(rows(who), new RegExp(`ldgr note T1 "what you found" --who <${teller}>`), at(who));
+    }
+    p.ok('start', 'T1', '--who', own, '--team', team);
+    assert.match(rows(own), /ldgr done T1 --who <you> /);
+    assert.match(rows(undefined), new RegExp(`ldgr done T1 --who <${role}> `));
+    for (const who of [`${role}-2`, 'captain-1', 'ana']) assert.doesNotMatch(rows(who), /ldgr (start|done) /, at(who));
+    for (const state of [['block', 'T1', 'which one?', '--who', own, '--type', 'unknown'], ['answer', 'T1', 'the first', '--who', 'dan']]) {
+      p.ok(...state);
+      for (const who of [own, undefined]) assert.match(rows(who), new RegExp(`ldgr start T1 --who ${own} --team ${team}\n +ldgr done T1 --who <${who ? 'you' : role}> `), at(who));
+      for (const who of [`${role}-2`, 'captain-1', 'ana']) assert.doesNotMatch(rows(who), /ldgr (start|done) /, at(who));
+      if (state[0] === 'answer') typed(own, own);
+    }
+    p.ok('start', 'T1', '--who', own, '--team', team); p.ok('step', 'T1', '1', '--who', own); p.ok('done', 'T1', '--who', own, ...PROOF);
+    for (const who of [own, `${role}-2`, ...others]) assert.doesNotMatch(rows(who), /ldgr (start|done) /, at(who));
+  }
 });

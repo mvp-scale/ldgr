@@ -64,7 +64,7 @@ async function midwave(t) {
   const of = (kind) => lines.filter((l) => l.kind === kind);
   assert.ok(of('verdict').some((l) => l.result === 'pass'), 'some work has passed');
   assert.ok(!of('ceremony').length, 'the wave is still open');
-  const silent = Date.now() - Math.min(...of('note').slice(-2).map((l) => Date.parse(l.ts)));
+  const silent = Date.now() - Math.min(...of('note').filter((l) => l.text === 'half of it works, the test is next').map((l) => Date.parse(l.ts)));
   assert.ok(silent > 45 * 60000 && silent < 60 * 60000, `one holder is silent for ${Math.round(silent / 60000)} minutes`);
 }
 

@@ -7,9 +7,9 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { Violation, bare, nextId, repeatOf, wrapped } from '../core/engine.mjs';
+import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
 import { VERSION, carried } from '../core/store.mjs';
-import { takeUp } from '../core/flow.mjs';
+import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
 const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
@@ -274,14 +274,22 @@ const CALLS = {
   'read task': (t) => [`ldgr brief ${t.id}`],
   'tell task': (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
   // The finish follows only where a start does.
-  'do task': (t, team, st, who) => {
-    const take = takeUp(st, t, who, ` --team ${team}`);
+  'do task': (t, team, st, who, own) => {
+    const take = takeUp(st, t, who, ` --team ${team}`, own ? undefined : '<you>');
     if (!take) return [`nothing to do: ${t.id} is ${t.status}`];
     return /ldgr start /.test(take) ? [take, `ldgr done ${t.id} --who <you> --evidence test:<file>`] : [take];
   },
 };
 
-/** A team for this task: its roles, then its flow as calls, each under the role that types it. */
+/** Whether a row is the reader's own to type: their name starts with its role, or it does the task and they are the one holding it. */
+function theirs(t, role, what, reader) {
+  const name = normWho(reader), word = normWho(role);
+  if (name.startsWith(word) && !/^\p{L}/u.test(name.slice(word.length))) return true;
+  return what === 'do task' && ['in_progress', 'blocked'].includes(t.status) && name === normWho(t.who);
+}
+
+/** A team for this task: its roles, then its flow as calls, each under the role that types it. On a row that is not the reader's own,
+ *  the line is left for its role to sign, so that it is plain whose it is. */
 function teamRows(st, t, name, reader) {
   const found = pattern(st, 'teams', name);
   if (!found) throw new Violation('unknown-team', ...nameless(st, 'team', name));
@@ -293,18 +301,28 @@ function teamRows(st, t, name, reader) {
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)];
   team.flow.forEach((s, i) => {
     const [[role, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st, reader) ?? [share(st, what.slice('share '.length))];
-    rows.push(...calls.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : role).padEnd(wide)}  ${c}`));
+    const own = theirs(t, role, what, reader);
+    const calls = CALLS[what]?.(t, name, st, reader, own) ?? [share(st, what.slice('share '.length))];
+    const signed = own ? calls : calls.map((c) => c.replace(/\b(ldgr (?:start|done|note) .*?--who )<you>/, `$1<${role}>`));
+    rows.push(...signed.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : role).padEnd(wide)}  ${c}`));
   });
   return rows;
 }
 
 // ---------- the module ----------
 
+/** A start that names a team names one that is here, and does not change the team of work its holder has in hand. */
+function teamStart(st, l, bad) {
+  if (!known(st, 'team', l.team)) bad('unknown-team', ...nameless(st, 'team', l.team));
+  const t = st.tasks[l.task], had = st.mod.patterns.team[l.task] ?? SOLO;
+  // The holder's start in the same team is on record and never gets here.
+  if (t?.status === 'in_progress' && normWho(l.who) === normWho(t.who) && l.team !== had) bad('already-started', `${l.task} is already started, with the team ${had}`, `go on with it: ldgr brief ${l.task} --who ${shellWord(l.who)}`);
+}
+
 /** Judged on new lines only: an old ledger holds free words, and a team or workflow may since have gone. */
 function check(st, l, { bad, replay }) {
   if (replay || l.imported) return;
-  if (l.kind === 'start' && l.team !== undefined && !known(st, 'team', l.team)) bad('unknown-team', ...nameless(st, 'team', l.team));
+  if (l.kind === 'start' && l.team !== undefined) teamStart(st, l, bad);
   if (l.kind === 'task' && l.workflow !== undefined && !known(st, 'workflow', l.workflow)) bad('unknown-workflow', ...nameless(st, 'workflow', l.workflow));
   if (!['task', 'wave'].includes(l.kind)) return;
   // A name this ledger already files work under is the project's own free word, from before skills had files: it goes on.
@@ -319,7 +337,9 @@ export default {
   core: true,
   reads: (dir) => { const r = read(dir); return r.files ? r.good : null; },
   problems: (dir) => read(dir).problems,
-  dayOne: ['unknown-team', 'unknown-workflow', 'unknown-skill'],
+  dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill'],
+  /** A start typed again says the same only with the same team, or with none. */
+  sameStart: (st, l) => l.team === undefined || l.team === st.mod.patterns.team[l.task],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
   check,
   commit,

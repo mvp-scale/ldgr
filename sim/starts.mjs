@@ -170,7 +170,7 @@ async function upgraded(p) {
 
 /** The seed and the number of commands: the wave is open, and in it work has passed, waits for a grade, is in hand and is still to come.
  *  Then one holder has said nothing for 46 minutes, and any other has just written. A change of the odds moves this point: choose again. */
-export const RIDE = { seed: 24, steps: 60, silent: 46 };
+export const RIDE = { seed: 11, steps: 60, silent: 46 };
 
 /** The program as if it ran `ms` ago. */
 function ago(folder, tool, ms) {

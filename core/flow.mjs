@@ -210,23 +210,23 @@ function moneyFirst(st, t) {
   return inHand || owesWhy ? null : spentOut(st, t);
 }
 /** A sentence of `brief` with the reader's name in its start and what goes after it. Where a start is all that comes next, it stands alone. */
-function withStart(said, who, more) {
+function withStart(said, sign, more) {
   const start = /ldgr start \S+ --who \S+$/.exec(said)?.[0];
   if (!start) return said;
   const before = /^(?:Before any work|Go on with it|Why it failed is on record\. To try again): /.test(said) ? '' : said.slice(0, -start.length);
-  return `${before}${start.replace('<you>', () => (who ? shellWord(who) : '<you>'))}${more}`;
+  return `${before}${start.replace('<you>', () => sign)}${more}`;
 }
 /** The line that takes work up, as a refusal, a reply or a team's brief prints it. It asks what `brief` asks of the same reader, so a start
  *  is printed only where a start would be taken: elsewhere it says what is true now, with a line that reader may type. `who` is the
  *  reader's name: with none given it reads as `brief` does. `more` goes after the
- *  start. Null once there is nothing left to do. */
-export function takeUp(st, t, who, more = '') {
+ *  start, and `sign` in place of the reader's name where the line is not theirs to type. Null once there is nothing left to do. */
+export function takeUp(st, t, who, more = '', sign) {
   const spent = moneyFirst(st, t);
   if (spent) return `nothing to start: ${spent}: ${goOf(st)}`;
   // `agent` is what a command is signed with when nobody gave a name.
   const name = who && normWho(who) === 'agent' ? undefined : who;
   const said = nextFor(st, t.id, who)?.replace(/^\w+\. /, '');
-  return said ? withStart(said, name, more) : null;
+  return said ? withStart(said, sign ?? (name ? shellWord(name) : '<you>'), more) : null;
 }
 
 /** After the reason is written: another try where one may start, the owner where it failed the same way twice, else whatever is next. */

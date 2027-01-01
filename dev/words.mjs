@@ -63,6 +63,7 @@ const hooks = [
   { hook: 'approvalForms', in: 'core/engine.mjs', holds: 'st.all.map((m) => m.approvalForms ?? {})', say: 'the one form each of its approval fields takes' },
   { hook: 'kinds', in: 'core/engine.mjs', holds: '(m.kinds ?? []).includes(kind)', say: 'the line kinds it owns' },
   { hook: 'check', in: 'core/engine.mjs', holds: 'm.check?.(st, l, ctx)', say: 'refuses or warns about a line' },
+  { hook: 'sameStart', in: 'core/engine.mjs', holds: 'm.sameStart?.(st, l)', say: 'whether a start typed again says the same' },
   { hook: 'commit', in: 'core/engine.mjs', holds: 'm.commit?.(st, l', say: 'keeps its state up to date, on or off' },
   { hook: 'assignId', in: 'core/engine.mjs', holds: '?.assignId?.(st, l)', say: 'gives its lines their ids' },
   { hook: 'dayOne', in: 'core/engine.mjs', holds: 'st.dayOne.add(r)', say: 'rules always enforced' },

@@ -61,10 +61,21 @@ test('a start that names a team keeps it with the contract in force, and the bri
   assert.match(brief, /^team {5}captain \(core\)$/m);
   assert.match(brief, /captain {2}opus, high effort/);
   assert.match(brief, /worker {3}same model, same effort, 2-5 of them/);
-  assert.match(brief, /1\. captain {2}ldgr go W1\n +2\. captain {2}start worker as forks of this session, within 5 min\n +3\. worker {3}ldgr brief T1\n +4\. worker {3}ldgr start T1 --who <you> --team captain\n +ldgr done T1 --who <you> --evidence test:<file>/);
+  assert.match(brief, /1\. captain {2}ldgr go W1\n +2\. captain {2}start worker as forks of this session, within 5 min\n +3\. worker {3}ldgr brief T1\n +4\. worker {3}ldgr start T1 --who <worker> --team captain\n +ldgr done T1 --who <worker> --evidence test:<file>/);
   assert.doesNotMatch(p.ok('brief', 'T1'), /^team/m);
   p.ok('start', 'T1', '--who', 'ana', '--team', 'captain');
   assert.deepEqual([starts(p)[0].team, starts(p)[0].contract], ['captain', 'v1.0']);
+});
+
+test('a start typed again with another team is not on record already: the name is checked, and the team in hand is said', (t) => {
+  const p = ready(t);
+  p.task('Do it');
+  const again = (...team) => ['start', 'T1', '--who', 'worker-3', ...team.flatMap((n) => ['--team', n])];
+  p.ok(...again('scout'));
+  assert.match(p.no(...again('squad')), /unknown-team: no team "squad"; teams here: captain, pod, scout, solo/);
+  assert.match(p.no(...again('pod')), /already-started: T1 is already started, with the team scout/);
+  for (const same of [again('scout'), again()]) assert.match(p.ok(...same), /already recorded as T1/);
+  assert.equal(starts(p).length, 1);
 });
 
 test('a team that is not there is refused, naming the teams here; a retired one of the project\'s the same way', (t) => {

@@ -42,9 +42,6 @@ export const KNOWN = [
   { id: 'recon-no-goal', check: 'I9', name: 'with no goal, a recon that passed is answered with another recon, without end', start: 'empty',
     words: /^no end: \d+ tasks filed while finishing, every one a recon; W\d+ is still paused: no goal that can be measured/m,
     probe: [{ a: ['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split', '--who', 'captain-1'] }, { a: ['task', 'Split a bill', '--accept', 'it works', '--wave', 'W1', '--who', 'captain-1'] }] },
-  { id: 'brief-signs-the-reader', check: 'I4', name: "a team's brief, read by name, signs the reader's name on the line for the one who does the task", start: 'mid',
-    words: /^the \w+'s line reads "ldgr start [TB]\d+ --who captain-1 --team [\w-]+": /m,
-    probe: [{ a: ['brief', 'T1', '--team', 'pod', '--who', 'captain-1'] }, { a: ['start', 'T1', '--who', 'captain-1', '--team', 'pod'], who: 'holder-1', role: 'holder' }] },
 ];
 
 const HERE = import.meta.dirname, KIT = join(HERE, '..');
@@ -187,13 +184,14 @@ export function judged(line, a, who, model, as) {
   if (line.form || line.more || readerOf(line) !== as || /^(?:(?:When|Once|If) (?:[TB]\d+|it is|they)\b|After\b)/.test(line.cond)) return false;
   const holds = (t) => t?.status === 'in_progress' && norm(t.who) === norm(who), from = model.tasks[a[a.indexOf('--from') + 1]];
   if (a.includes('--from') && from && !holds(from)) return false;
-  const t = model.tasks[taskIn(a)], open = line.words.some((w) => w.t === '<you>');
+  const t = model.tasks[taskIn(a)], open = line.words.some((w) => w.t === '<you>' || ROLE.test(w.t));
   if (t && open && ['done', 'step', 'note'].includes(a[0]) && t.status === 'in_progress' && !holds(t)) return false;
   // A screen that names no reader offers the answer to whoever did not ask.
   if (open && a[0] === 'answer' && t?.asker === norm(who)) return false;
   return !(t && /not your work|to fail/i.test(line.cond) && hadHand(t, who));
 }
 
+const ROLE = /^<(?:worker|holder|member|scout|captain)>$/;
 const BLANK = /max \d|\d-\d words|what |why|one sentence|your answer|^\.\.\.$|<|where you saw|the exact|how to|a rule/;
 const PLACES = [['<file>', 'proof.test.mjs'], ['<page>', 'example.com'], ['<where you saw it>', 'notes.md'], ['type:ref', 'file:notes.md']];
 /** More than one name for a tool, so that a task does not always propose the same. */
@@ -220,6 +218,8 @@ export function fill(words, x) {
   const a = words.map((w, i) => {
     const flag = words[i - 1]?.t;
     if (flag === '--now') return '0 of 200';
+    // A team's line that is not the reader's names the role that signs it.
+    if (flag === '--who' && ROLE.test(w.t)) return x.who;
     // Tokens are a whole number; money and the rest may hold cents.
     return flag === '--tokens' && w.t === '<n>' ? String(1 + Math.floor(x.d.rnd() * 90000)) : fillWord(w, x);
   });
@@ -1036,6 +1036,7 @@ function report(results, faults, known_, o, seconds) {
   const table = {};
   for (const u of results.flatMap((r) => r.uses)) { const row = (table[`${u.kind.padEnd(9)} ${u.name}`] ??= [0, 0]); row[0] += 1; row[1] += u.held ? 1 : 0; }
   out.push('', 'kind      name              used  held', ...Object.keys(table).sort().map((k) => `${k.padEnd(27)} ${String(table[k][0]).padStart(4)}  ${String(table[k][1]).padStart(4)}`));
+  out.push('held: no rule of LDGR broke while it was used. Work that failed its grade and was done again counts as held.');
   for (const v of faults) out.push('', `BROKE ${v.check} ${CHECKS[v.check]} (seed ${v.seed}, step ${v.step}; ${v.repeated ? `cut from ${v.upTo} commands to ${v.commands.length}${v.stopped ? ', stopped by the clock' : ''}` : 'did not repeat from its commands alone: all of them are kept'})`,
     ...(v.repeated ? shortest(v.commands) : shortest(v.commands.slice(-6))).map((l) => `  ${l}`), `  expected: ${v.expected}`, `  said:     ${v.said.slice(0, 600)}`, `  kept:     ${v.kept}`);
   return out.join('\n');

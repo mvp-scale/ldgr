@@ -271,7 +271,11 @@ function closedAlready(st, l) {
 export function repeatOf(st, l) {
   if (l.imported) return null;
   const t = st.tasks[l.task];
-  if (l.kind === 'start') return t?.status === 'in_progress' && normWho(l.who) === normWho(t.who) ? { id: t.id } : null;
+  if (l.kind === 'start') {
+    // A start that names another team says something new: the module judges it, and refuses it.
+    const same = t?.status === 'in_progress' && normWho(l.who) === normWho(t.who) && st.on.every((m) => m.sameStart?.(st, l) ?? true);
+    return same ? { id: t.id } : null;
+  }
   if (needsOwner(st, l)) return null;
   if (l.kind === 'step') return closedAlready(st, l) ? { id: t.id } : null;
   if (!Object.hasOwn(FILED, l.kind)) return st.on.map((m) => m.repeats?.(st, l)).find(Boolean) ?? null;

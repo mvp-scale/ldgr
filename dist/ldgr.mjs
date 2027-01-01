@@ -396,7 +396,10 @@ function closedAlready(st, l) {
 function repeatOf(st, l) {
   if (l.imported) return null;
   const t = st.tasks[l.task];
-  if (l.kind === "start") return t?.status === "in_progress" && normWho(l.who) === normWho(t.who) ? { id: t.id } : null;
+  if (l.kind === "start") {
+    const same4 = t?.status === "in_progress" && normWho(l.who) === normWho(t.who) && st.on.every((m) => m.sameStart?.(st, l) ?? true);
+    return same4 ? { id: t.id } : null;
+  }
   if (needsOwner(st, l)) return null;
   if (l.kind === "step") return closedAlready(st, l) ? { id: t.id } : null;
   if (!Object.hasOwn(FILED, l.kind)) return st.on.map((m) => m.repeats?.(st, l)).find(Boolean) ?? null;
@@ -410,8 +413,8 @@ function coreNeeds(st, l) {
   if (l.kind === "release") return [`release contract ${l.version} (${hashOf(JSON.stringify(l.files ?? {})).slice(0, 12)})`];
   if (l.kind !== "decision") return [];
   const out = l.rule === void 0 ? [] : [l.mode === "enforce" ? `enforce the rule ${l.rule}` : `set the rule ${l.rule} to warn only`];
-  const theirs = (d) => d.signed || d.rule || d.approves.length || d.approved;
-  for (const d of displaced(st, l).filter(theirs)) out.push(`replace ${d.id}, ${d.approved ? `the approved pick of ${d.pick}` : d.approves.length ? "the owner's yes" : d.rule ? `which set ${d.rule}` : "which the owner signed"}`);
+  const theirs2 = (d) => d.signed || d.rule || d.approves.length || d.approved;
+  for (const d of displaced(st, l).filter(theirs2)) out.push(`replace ${d.id}, ${d.approved ? `the approved pick of ${d.pick}` : d.approves.length ? "the owner's yes" : d.rule ? `which set ${d.rule}` : "which the owner signed"}`);
   return out;
 }
 function needsOwner(st, l) {
@@ -539,7 +542,7 @@ function covers(named3, file) {
   return path === name || path.startsWith(`${name}/`);
 }
 var fewOf = (files) => `${files.slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}`;
-var sharedFiles = (t, other) => t.touches.filter((mine2) => other.touches.some((theirs) => covers(mine2, theirs) || covers(theirs, mine2)));
+var sharedFiles = (t, other) => t.touches.filter((mine2) => other.touches.some((theirs2) => covers(mine2, theirs2) || covers(theirs2, mine2)));
 function sharedWith(st, t, but) {
   return Object.values(st.tasks).flatMap((other) => {
     const who = other.id === t.id ? null : holderOf(other);
@@ -11140,18 +11143,18 @@ function moneyFirst(st, t) {
   const inHand2 = t.status === "in_progress" || t.status === "blocked" && !t.asked, owesWhy = t.status === "failed" && t.unexplained;
   return inHand2 || owesWhy ? null : spentOut(st, t);
 }
-function withStart(said2, who, more) {
+function withStart(said2, sign4, more) {
   const start2 = /ldgr start \S+ --who \S+$/.exec(said2)?.[0];
   if (!start2) return said2;
   const before = /^(?:Before any work|Go on with it|Why it failed is on record\. To try again): /.test(said2) ? "" : said2.slice(0, -start2.length);
-  return `${before}${start2.replace("<you>", () => who ? shellWord(who) : "<you>")}${more}`;
+  return `${before}${start2.replace("<you>", () => sign4)}${more}`;
 }
-function takeUp(st, t, who, more = "") {
+function takeUp(st, t, who, more = "", sign4) {
   const spent2 = moneyFirst(st, t);
   if (spent2) return `nothing to start: ${spent2}: ${goOf(st)}`;
   const name = who && normWho(who) === "agent" ? void 0 : who;
   const said2 = nextFor(st, t.id, who)?.replace(/^\w+\. /, "");
-  return said2 ? withStart(said2, name, more) : null;
+  return said2 ? withStart(said2, sign4 ?? (name ? shellWord(name) : "<you>"), more) : null;
 }
 function afterWhy(st, line) {
   const id = line.task, t = st.tasks[id];
@@ -12832,12 +12835,17 @@ var CALLS = {
   "read task": (t) => [`ldgr brief ${t.id}`],
   "tell task": (t) => [`ldgr note ${t.id} "what you found" --who <you>`],
   // The finish follows only where a start does.
-  "do task": (t, team, st, who) => {
-    const take3 = takeUp(st, t, who, ` --team ${team}`);
+  "do task": (t, team, st, who, own2) => {
+    const take3 = takeUp(st, t, who, ` --team ${team}`, own2 ? void 0 : "<you>");
     if (!take3) return [`nothing to do: ${t.id} is ${t.status}`];
     return /ldgr start /.test(take3) ? [take3, `ldgr done ${t.id} --who <you> --evidence test:<file>`] : [take3];
   }
 };
+function theirs(t, role2, what, reader2) {
+  const name = normWho(reader2), word = normWho(role2);
+  if (name.startsWith(word) && !new RegExp("^\\p{L}", "u").test(name.slice(word.length))) return true;
+  return what === "do task" && ["in_progress", "blocked"].includes(t.status) && name === normWho(t.who);
+}
 function teamRows(st, t, name, reader2) {
   const found2 = pattern(st, "teams", name);
   if (!found2) throw new Violation("unknown-team", ...nameless(st, "team", name));
@@ -12851,14 +12859,21 @@ function teamRows(st, t, name, reader2) {
   ];
   team.flow.forEach((s, i) => {
     const [[role2, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st, reader2) ?? [share(st, what.slice("share ".length))];
-    rows.push(...calls.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : role2).padEnd(wide)}  ${c}`));
+    const own2 = theirs(t, role2, what, reader2);
+    const calls = CALLS[what]?.(t, name, st, reader2, own2) ?? [share(st, what.slice("share ".length))];
+    const signed = own2 ? calls : calls.map((c) => c.replace(/\b(ldgr (?:start|done|note) .*?--who )<you>/, `$1<${role2}>`));
+    rows.push(...signed.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : role2).padEnd(wide)}  ${c}`));
   });
   return rows;
 }
+function teamStart(st, l, bad2) {
+  if (!known(st, "team", l.team)) bad2("unknown-team", ...nameless(st, "team", l.team));
+  const t = st.tasks[l.task], had = st.mod.patterns.team[l.task] ?? SOLO;
+  if (t?.status === "in_progress" && normWho(l.who) === normWho(t.who) && l.team !== had) bad2("already-started", `${l.task} is already started, with the team ${had}`, `go on with it: ldgr brief ${l.task} --who ${shellWord(l.who)}`);
+}
 function check2(st, l, { bad: bad2, replay: replay2 }) {
   if (replay2 || l.imported) return;
-  if (l.kind === "start" && l.team !== void 0 && !known(st, "team", l.team)) bad2("unknown-team", ...nameless(st, "team", l.team));
+  if (l.kind === "start" && l.team !== void 0) teamStart(st, l, bad2);
   if (l.kind === "task" && l.workflow !== void 0 && !known(st, "workflow", l.workflow)) bad2("unknown-workflow", ...nameless(st, "workflow", l.workflow));
   if (!["task", "wave"].includes(l.kind)) return;
   const own2 = (s) => [...Object.values(st.tasks), ...Object.values(st.waves)].some((x) => x.skills.includes(s)), odd = [l.skills ?? []].flat().find((s) => !known(st, "skill", s) && !own2(s));
@@ -12873,7 +12888,9 @@ var patterns_default = {
     return r.files ? r.good : null;
   },
   problems: (dir) => read(dir).problems,
-  dayOne: ["unknown-team", "unknown-workflow", "unknown-skill"],
+  dayOne: ["already-started", "unknown-team", "unknown-workflow", "unknown-skill"],
+  /** A start typed again says the same only with the same team, or with none. */
+  sameStart: (st, l) => l.team === void 0 || l.team === st.mod.patterns.team[l.task],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
   check: check2,
   commit: commit2,
@@ -13808,8 +13825,8 @@ var reports_default = {
   // A decision is the owner's to make, so an agent with a name is not offered it.
   moves(st, who) {
     const open2 = (x) => x.status === "blocked" && st.mod.reports.asked[x.id] && !st.mod.reports.asked[x.id].answer;
-    const theirs = (x) => who && (same2(st.mod.reports.asked[x.id].who, who) || forOwner(x.blockType) && !same2(who, "owner"));
-    const t = Object.values(st.tasks).find((x) => open2(x) && !theirs(x));
+    const theirs2 = (x) => who && (same2(st.mod.reports.asked[x.id].who, who) || forOwner(x.blockType) && !same2(who, "owner"));
+    const t = Object.values(st.tasks).find((x) => open2(x) && !theirs2(x));
     return t ? [[`You can answer the question on ${t.id}`, answerWith(t.id)]] : [];
   },
   brief(st, t) {
@@ -14043,8 +14060,8 @@ function troubles(st, { loose: loose2 }, now2) {
   for (const a of stops) {
     const t = st.tasks[a.id];
     if (a.type === "Grade" || a.type === "Late" && t?.status === "in_progress") continue;
-    const theirs = a.type === "Approve" || a.owner === true || a.type === "Blocked" && a.owner !== false;
-    (theirs ? owner3 : stopped).push(a.type === "Blocked" && t?.status === "blocked" ? questionRow(st, t, loose2) : attentionRow(st, a));
+    const theirs2 = a.type === "Approve" || a.owner === true || a.type === "Blocked" && a.owner !== false;
+    (theirs2 ? owner3 : stopped).push(a.type === "Blocked" && t?.status === "blocked" ? questionRow(st, t, loose2) : attentionRow(st, a));
   }
   const twice = tasksOf(st).filter((t) => stuck(st, t.id) && !signed.has(t.id)).map((t) => movesFor(st, t)[0].join(": "));
   const thrice = tasksOf(st).map((t) => [t.id, failedOut(st, t)]).filter(([, said2]) => said2).map(([id, said2]) => `${said2}: ldgr brief ${id}`);
@@ -16943,11 +16960,11 @@ function toCommit(root, git) {
     ledger: index.some((f) => f === OLD || f === NEW2 || /^\.(ledger|ldgr)\/ledger\.jsonl$/.test(f))
   };
 }
-function commitLines(root, git, theirs) {
+function commitLines(root, git, theirs2) {
   const move3 = toCommit(root, git);
   if (!move3) return [];
   const { inOld, inHead, mine: mine2, forced, left: left2, ledger } = move3;
-  const kit = [SETTINGS, GUARD, SKILL, ...DOCS].filter((path) => !theirs.includes(path) && git(["ls-files", "--error-unmatch", "--", path]).ok && !git(["diff", "--quiet", "HEAD", "--", path]).ok);
+  const kit = [SETTINGS, GUARD, SKILL, ...DOCS].filter((path) => !theirs2.includes(path) && git(["ls-files", "--error-unmatch", "--", path]).ok && !git(["diff", "--quiet", "HEAD", "--", path]).ok);
   const words4 = (list3) => list3.map(shellQuote).join(" ");
   const plain2 = mine2.length > forced.length ? [NEW2, ...left2.map((f) => `:(exclude,literal)${f}`)] : [];
   const all2 = [...inOld ? [OLD] : [], ...plain2, ...kit];
@@ -16960,12 +16977,12 @@ function commitLines(root, git, theirs) {
     ...left2.length ? [`left out of that line, as git did not hold them: ${left2.join(", ")}`] : []
   ];
 }
-function gitLines(root, { git, unasked, theirs = [] }, written2) {
+function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written2) {
   const way = written2.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
   if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way };
-  const commit3 = commitLines(root, git, theirs);
+  const commit3 = commitLines(root, git, theirs2);
   const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written2.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
-  const own2 = theirs.filter(meant);
+  const own2 = theirs2.filter(meant);
   return { commit: [...commit3, ...own2.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own2.join(", ")}`] : []], back: way };
 }
 
