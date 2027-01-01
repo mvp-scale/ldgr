@@ -39,6 +39,7 @@ export const HOOKS = [
   'used', // what to ask for once, when work is finished
   'moves', // more of what can be typed now
   'lacks', // what work in hand still needs
+  'asks', // whether the owner may be asked on a task nobody has begun
   'cannotGrade', // who else may not grade a task, so that they are not offered it
   'filed', // what a new task should name
   'step', // called by sessions: the next step when no task gives one
