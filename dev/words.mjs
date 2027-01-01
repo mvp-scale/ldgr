@@ -284,7 +284,7 @@ const files = {
     tests: ['test/modules.test.mjs', 'test/parts.test.mjs'],
   }),
   'modules/runs.mjs': f('modules', 'Jobs that run away from the session: where, until when, and how to collect.', {
-    rules: [r('The collect command is never run: nothing here can start a process', "import { bare, nextId } from '../core/engine.mjs';")],
+    rules: [r('The collect command is never run: nothing here can start a process', "import { bare, eta, nextId } from '../core/engine.mjs';")],
     extend: 'Add the field to the run line in check and commit, then to view.',
     breaks: 'The running card on Overview, the Timeline and the running list in go.',
     tests: ['test/modules.test.mjs'],

@@ -8,7 +8,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path';
 import { view } from '../core/view.mjs';
 import { keep, load, openProject, tools } from '../core/store.mjs';
-import { RUN } from '../core/engine.mjs';
+import { LIMITS, RUN } from '../core/engine.mjs';
 import { ADAPTERS, hear } from '../modules/reports.mjs';
 import { planClaude } from '../core/agents.mjs';
 import overview from '../console/pages/overview.js';
@@ -533,4 +533,260 @@ test('an answered task reads "answered, ready to carry on" everywhere, never "bl
   // Once somebody goes on, it is work in hand again.
   p.ok('start', 'T1', '--who', 'ana');
   assert.doesNotMatch(p.ok('go'), SAID);
+});
+
+// ---------- the tick: where the work is, every two minutes, and whether it is late ----------
+
+const row = (p, minutes = 0) => p.call(['go', 'all'], moved(minutes)).stdout.split('\n').find((l) => /^ {2}ana {2}T1 /.test(l));
+const minutesTo = (iso) => Math.round((Date.parse(iso) - Date.now()) / 60000);
+const EDIT = (file) => ({ tool_name: 'Edit', tool_input: { file_path: file } });
+
+test('a start says when the work should end; with none said it is 30 minutes, or the project\'s own number', (t) => {
+  const p = started(t);
+  assert.match(row(p, 6), /· step 0 of 2 · 6 of 30 min · last word 6 min$/);
+  const said = project(t);
+  said.task('Slots');
+  assert.match(said.no('start', 'T1', '--who', 'ana', '--eta', 'soon'), /"soon" is not a time/);
+  said.ok('start', 'T1', '--who', 'ana', '--eta', '+45m');
+  assert.equal(minutesTo(said.lines().at(-1).eta), 45);
+  assert.match(row(said), /· 0 of 45 min ·/);
+  const own = started(t);
+  numbers(own, '  eta_minutes: 20');
+  assert.match(row(own), /· 0 of 20 min ·/);
+});
+
+test('a step or a note with --eta moves the expected end, and the line says so', (t) => {
+  const p = started(t);
+  const r = p.call(['step', 'T1', '1', '--who', 'ana', '--eta', '+20m'], moved(25));
+  assert.equal(r.code, 0, r.out);
+  assert.equal(p.lines().at(-1).text, 'T1 step 1, expected in 20 min');
+  assert.match(row(p, 26), /· 26 of 45 min ·/);
+  p.call(['note', 'T1', 'the list is next', '--who', 'ana', '--eta', '+1h'], moved(40));
+  assert.equal(minutesTo(p.lines().at(-1).eta), 100);
+  assert.match(row(p, 41), /· 41 of 100 min ·/);
+});
+
+test('a call that ends two minutes after the last tick leaves one tick, the newest over the last; sooner, none', (t) => {
+  const p = started(t);
+  const s = session(t, p);
+  s.bash(START('T1'), 'T1 start recorded (L3)');
+  s.said('m1', 90);
+  s.hook('PostToolUse', EDIT(join(p.dir, 'a.mjs')));
+  s.hook('PostToolUse', EDIT(join(p.dir, 'a.mjs')));
+  s.hook('PostToolUse', EDIT(join(p.dir, 'b')));
+  assert.equal(facts(p, 'ana').tick, undefined, 'under two minutes');
+  s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(3).env);
+  const { at, ...tick } = facts(p, 'ana').tick;
+  assert.deepEqual(tick, { step: 0, tokens: 1200, changed: 2 });
+  assert.equal(minutesTo(at), 3);
+  assert.ok(!readFileSync(nowFile(p), 'utf8').includes('a.mjs'), 'no file name is kept');
+  assert.match(row(p, 3), /· step 0 of 2 · 3 of 30 min · 1k tokens · 2 files changed · last word 0 min$/);
+  s.said('m2', 140000 - 1110);
+  s.hook('PostToolUse', EDIT(join(p.dir, 'c')), moved(4).env);
+  assert.equal(minutesTo(facts(p, 'ana').tick.at), 3, 'one minute on: the same tick');
+  s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(6).env);
+  assert.match(row(p, 6), /· 6 of 30 min · 141k tokens · 1 file changed ·/);
+});
+
+test('work past its expected end is late, by how long, with no hook and nobody typing', (t) => {
+  const p = started(t);
+  assert.doesNotMatch(row(p, 30), /late/);
+  assert.match(row(p, 42), /· 42 of 30 min · late by 12 min · silent 42 min$/);
+  assert.match(p.call(['go', '--who', 'ana'], moved(42)).stdout, /^ {2}in hand · step 1 of 2: one · 42 of 30 min · last word 42 min ago$/m);
+});
+
+test('ticks that go on with no step or note for half the estimate say alive, no progress', (t) => {
+  const p = started(t);
+  const s = session(t, p);
+  s.bash(START('T1'), 'T1 start recorded (L3)');
+  s.bash('ls', '', {}), s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(14).env);
+  assert.match(row(p, 14), /· last word 0 min$/);
+  s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(16).env);
+  assert.match(row(p, 16), /· 16 of 30 min · alive, no progress for 16 min$/);
+  p.call(['note', 'T1', 'half way', '--who', 'ana'], moved(17));
+  assert.match(row(p, 18), /· last word 1 min · note: half way$/);
+  s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(40).env);
+  assert.deepEqual(viewAt(p, 40).attention.filter((a) => a.id === 'T1').map((a) => a.why), ['Drifting: T1, no step closed for 40 min, late by 10 min. Read: ldgr brief T1']);
+});
+
+test('an agent that crashed leaves its last tick for the next agent\'s go and brief', (t) => {
+  const p = started(t);
+  const s = session(t, p);
+  s.bash(START('T1'), 'T1 start recorded (L3)');
+  s.said('m1', 90);
+  s.hook('PostToolUse', EDIT(join(p.dir, 'a.mjs')), moved(5).env);
+  s.hook('SessionEnd', {}, moved(6).env);
+  assert.match(p.call(['go'], moved(50)).stdout, /^ {2}Going dark: T1 ended without a report from ana, last tick at 5 of 30 min, late by 20 min\. Read: ldgr brief T1$/m);
+  assert.match(p.call(['brief', 'T1'], moved(50)).stdout, /^tick +step 0 of 2 · 5 of 30 min · 1k tokens · 1 file changed$/m);
+});
+
+test('with no hooks a step and a note are the ticks, and tokens are left out; an old now.json reads the same', (t) => {
+  const p = started(t);
+  p.call(['step', 'T1', '1', '--who', 'ana'], moved(4));
+  const { at, ...tick } = facts(p, 'ana').tick;
+  assert.deepEqual([minutesTo(at), tick], [4, { step: 1 }]);
+  assert.match(row(p, 5), /· step 1 of 2 · 5 of 30 min · last word 1 min$/);
+  assert.match(p.call(['brief', 'T1'], moved(5)).stdout, /^tick +step 1 of 2 · 4 of 30 min$/m);
+  const old = JSON.parse(readFileSync(nowFile(p), 'utf8'));
+  delete old.agents.ana.metadata.ldgr.tick;
+  writeFileSync(nowFile(p), JSON.stringify(old));
+  assert.match(row(p, 5), /· step 1 of 2 · 5 of 30 min · last word 1 min$/);
+  assert.doesNotMatch(p.call(['brief', 'T1'], moved(5)).stdout, /^ +tick /m);
+});
+
+const boardAt = (p, minutes) => renderPage(viewAt(p, minutes), 'board', { now: Date.now() + minutes * 60000, folds: {} });
+
+test('the board\'s card says of work in hand what go says: step, time, tokens and files, and late in the warning colour', (t) => {
+  const p = started(t);
+  p.ok('task', 'Other', '--accept', 'ok');
+  const s = session(t, p);
+  s.bash(START('T1'), 'T1 start recorded (L4)');
+  assert.match(words(boardAt(p, 6)), /step 0 of 2 · 6 of 30 min /);
+  assert.doesNotMatch(words(boardAt(p, 6)), /late by|tokens|files? changed/, 'what was not counted is left out');
+  s.said('m1', 90);
+  s.hook('PostToolUse', EDIT(join(p.dir, 'a.mjs')), moved(3).env);
+  const said = 'step 0 of 2 · 3 of 30 min · 1k tokens · 1 file changed';
+  assert.ok(row(p, 3).includes(said), row(p, 3));
+  assert.ok(words(boardAt(p, 3)).includes(said), words(boardAt(p, 3)));
+  assert.match(boardAt(p, 42), /42 of 30 min · <span class="t-warn txt">late by 12 min<\/span> · 1k tokens/);
+  assert.equal(boardAt(p, 3).split(' of 30 min').length, 2, 'work that is not in hand has no such line');
+});
+
+test('silent and past its time: one line says both, on go and on the board', (t) => {
+  const p = started(t);
+  const items = (minutes) => viewAt(p, minutes).attention.filter((a) => a.id === 'T1').map((a) => a.why);
+  assert.deepEqual(items(40), ['In isolation: T1, ana has written nothing since starting it, 40 min, late by 10 min. Read: ldgr brief T1']);
+  p.ok('step', 'T1', '1', '--who', 'ana');
+  const [dark, ...more] = items(40);
+  assert.match(dark, /^Going dark: T1, no line from ana for (39|40) min, late by 10 min\. Read: ldgr brief T1$/);
+  assert.deepEqual(more, [], 'one line for one task');
+  assert.match(p.call(['go'], moved(40)).stdout, /^ {2}Going dark: .*, late by 10 min\. Read: ldgr brief T1$/m);
+  assert.match(p.call(['go', '--who', 'ana'], moved(40)).stdout, /^ {2}in hand · step 2 of 2: two · 40 of 30 min · last word 40 min ago$/m, 'its own screen says its time in that row');
+  assert.match(words(boardAt(p, 40)), / · late by 10 min/);
+});
+
+test('a helper whose one call after its note or handoff is its hand-back has reported; one that worked on and died has not', (t) => {
+  const cases = { note: ['note', 'T1', 'half done', '--who', 'ana'], handoff: ['handoff', '--did', 'half', '--next', 'the rest', '--who', 'ana'], done: ['done', 'T1', '--who', 'ana', ...EV] };
+  for (const [kind, line] of Object.entries(cases)) {
+    for (const worked of [false, true]) {
+      const p = project(t);
+      p.ok('task', 'Slots', '--accept', 'it works', '--step', 'one');
+      const s = session(t, p), helper = { agent_id: 'h1' };
+      s.bash(`node .ledger/ldgr.mjs start T1 --who ana`, p.ok('start', 'T1', '--who', 'ana'), helper);
+      p.ok(...line);
+      s.bash(`node .ledger/ldgr.mjs ${line.map((w) => (/\s/.test(w) ? `"${w}"` : w)).join(' ')}`, '', helper);
+      for (let i = 0; worked && i < 3; i++) s.bash('ls', '', helper);
+      s.hook('PostToolUse', { tool_name: 'SubagentHandback', tool_input: { message: 'the report' }, ...helper });
+      s.hook('SubagentStop', helper);
+      const ended = viewAt(p).attention.filter((a) => /without a report/.test(a.why)).map((a) => a.id);
+      // A task that is done is not in hand, so nothing is said of it either way.
+      assert.deepEqual(ended, worked && kind !== 'done' ? ['T1'] : [], `${kind}, ${worked ? 'worked on' : 'handed back'}`);
+    }
+  }
+});
+
+// ---------- what --eta may be ----------
+
+const day = (from) => new Date(Date.now() + from * 864e5).toISOString().slice(0, 10);
+/** What is typed, and who takes it: `task` is start, step and note, which want a time ahead; `run` may be told of one already past. */
+const ETAS = [
+  ...['45', '+45', '5', '+m', '', '+1.5h', '45m', '-5m', 'soon', 'tomorrow', '2026', '2026-12', 'Jan 5', '+999999999d'].map((typed) => ({ typed, task: false, run: false })),
+  ...['+0m', '2020-01-01', day(-1), `${day(-31)}T10:00:00Z`].map((typed) => ({ typed, task: false, run: true })),
+  ...['+45m', '+2h', '+1d', '+99999h', day(2), `${day(3)}T10:00:00Z`, `${day(3)} 10:00`].map((typed) => ({ typed, task: true, run: true })),
+];
+
+test('--eta is a time or it is refused, the same on start, step, note and run, and nothing is written', (t) => {
+  const p = project(t, { runs: 'agents,jobs' });
+  p.ok('task', 'Slots', '--accept', 'it works', '--step', 'one', '--step', 'two');
+  p.ok('task', 'Other', '--accept', 'ok');
+  p.ok('start', 'T1', '--who', 'ana');
+  const typedOn = { start: () => ['start', 'T2', '--who', 'bo'], step: () => ['step', 'T1', '1', '--who', 'ana'], note: () => ['note', 'T1', 'the list is next', '--who', 'ana'], run: () => ['run', '--what', 'a job'] };
+  const kept = readFileSync(p.ledger, 'utf8'), head = readFileSync(p.head, 'utf8');
+  for (const [command, words] of Object.entries(typedOn)) {
+    for (const c of ETAS) {
+      const what = `${command} --eta "${c.typed}"`, r = p.call([...words(), '--eta', c.typed]);
+      if (command === 'run' ? c.run : c.task) {
+        assert.equal(r.code, 0, `${what}\n${r.out}`);
+        const l = p.lines().findLast((x) => x.kind === command), at = Date.parse(command === 'run' ? l.est_end : l.eta);
+        assert.ok(command === 'run' ? Number.isFinite(at) : at > Date.now(), `${what}: ${JSON.stringify(l)}`);
+        assert.doesNotMatch(`${r.out}${l.text}`, /-\d+ (min|hour|day)|NaN|undefined/, what);
+        writeFileSync(p.ledger, kept);
+        writeFileSync(p.head, head);
+      } else {
+        assert.ok([1, 2].includes(r.code), `${what} should be refused\n${r.out}`);
+        assert.match(r.out, /\+45m/, what);
+        assert.equal(readFileSync(p.ledger, 'utf8'), kept, what);
+      }
+    }
+  }
+});
+
+test('a note with --eta says the new end, as a step does, printed and on the line', (t) => {
+  const p = started(t);
+  assert.match(p.ok('step', 'T1', '1', '--who', 'ana', '--eta', '+20m'), /^expected in 20 min$/m);
+  assert.match(p.ok('note', 'T1', 'bigger than thought', '--who', 'ana', '--eta', '+2h'), /^expected in 2 hours$/m);
+  assert.equal(p.lines().at(-1).text, 'bigger than thought, expected in 2 hours');
+  const long = 'x'.repeat(LIMITS.text - 10);
+  assert.match(p.ok('note', 'T1', long, '--who', 'ana', '--eta', '+3h'), /^expected in 3 hours$/m);
+  assert.equal(p.lines().at(-1).text, long, 'a note with no room left is kept as typed');
+  assert.match(p.no('note', 'T1', '--who', 'ana', '--eta', '+3h'), /refused/);
+  assert.doesNotMatch(p.ok('note', 'T1', 'no new end', '--who', 'ana'), /expected in/);
+});
+
+test('a start typed again with a new --eta says it was not moved, and names the command that moves it', (t) => {
+  const p = started(t);
+  const out = p.ok('start', 'T1', '--who', 'ana', '--eta', '+3h');
+  assert.match(out, /^already recorded as T1$/m);
+  assert.match(out, /^--eta did not move it: ldgr note T1 "what is done, what is next" --who ana --eta \+3h$/m);
+  p.ok('note', 'T1', 'what is done, what is next', '--who', 'ana', '--eta', '+3h');
+  assert.equal(minutesTo(p.lines().at(-1).eta), 180);
+  assert.doesNotMatch(p.ok('start', 'T1', '--who', 'ana'), /did not move/);
+});
+
+// ---------- files counted across ticks that come close together ----------
+
+/** T1 heard, with what the tests of the count type: an edit, a call that ends, and a line of the ledger, each at a minute. */
+function counting(t) {
+  const p = started(t), s = session(t, p);
+  s.bash(START('T1'), 'T1 start recorded (L3)');
+  return { p,
+    edit: (file, minute) => s.hook('PostToolUse', EDIT(join(p.dir, file)), moved(minute).env),
+    ls: (minute) => s.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }, moved(minute).env),
+    says: (words, minute) => assert.equal(p.call(words, moved(minute)).code, 0),
+    changed: (minute) => /(\d+) files? changed/.exec(row(p, minute))?.[1] ?? null };
+}
+const STEP = ['step', 'T1', '1', '--who', 'ana'], noted = (words) => ['note', 'T1', words, '--who', 'ana'];
+
+test('a step or a note just after a tick keeps that tick\'s files, each file counted once', (t) => {
+  for (const words of [STEP, noted('both written')]) {
+    const c = counting(t);
+    c.edit('split.mjs', 0);
+    c.edit('split.test.mjs', 0);
+    c.ls(3);
+    c.says(words, 3);
+    assert.equal(c.changed(3), '2', words[0]);
+    assert.ok(!readFileSync(nowFile(c.p), 'utf8').includes('split'), 'no file name is kept');
+  }
+  const once = counting(t);
+  once.edit('a', 0);
+  once.says(STEP, 1);
+  once.edit('a', 1);
+  once.edit('b', 1);
+  once.says(noted('both again'), 2);
+  assert.equal(once.changed(2), '2');
+});
+
+test('the two minutes are counted from the first tick, so quick steps do not add up for ever', (t) => {
+  const c = counting(t);
+  c.edit('a', 0);
+  for (let minute = 1; minute <= 10; minute++) {
+    c.says(noted(`minute ${minute}`), minute);
+    assert.equal(c.changed(minute), minute < 3 ? '1' : null, `minute ${minute}`);
+  }
+  const quiet = counting(t);
+  quiet.edit('a', 0);
+  quiet.ls(3);
+  assert.equal(quiet.changed(3), '1');
+  quiet.ls(6);
+  assert.equal(quiet.changed(6), null, 'nothing changed since');
 });

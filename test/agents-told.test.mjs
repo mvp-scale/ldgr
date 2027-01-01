@@ -13,6 +13,8 @@ const SENTENCES = {
   'a note before stopping': /Before you stop[^\n]*`note`[^\n]*never written cannot be listed/,
   'safe to clear': /first line[^\n]*safe to clear/,
 };
+/** Said where the program takes `--eta`, which the reports module adds. */
+const HOW_LONG = /how long it should take[^\n]*`--eta \+45m`[^\n]*move it/;
 
 function says(where, text) {
   for (const level of LEVELS) assert.ok(text.includes(level), `${where} does not name ${level}`);
@@ -23,6 +25,9 @@ test('agents are told the levels of go, to stop and ask, and to note before stop
   const p = project(t);
   says('AGENTS.md', readFileSync(join(p.dir, 'AGENTS.md'), 'utf8'));
   says('the skill', skillText(['sessions', 'reports']));
+  assert.match(readFileSync(join(p.dir, 'AGENTS.md'), 'utf8'), HOW_LONG);
+  assert.match(skillText(['sessions', 'reports']), HOW_LONG);
+  assert.doesNotMatch(skillText(['sessions']), /--eta/);
 });
 
 test('each level named is the screen it prints', (t) => {

@@ -74,8 +74,8 @@ function troubled(t) {
 
 /** Each sign the page is to show: its type, what it is on, and the sentence, which ends in the command. */
 const SHOWN = [
-  [/^! Late T1 Split a bill Going dark: T1, no line from ana for 45 min\. Read: ldgr brief T1$/, 'Going dark'],
-  [/^! Late T2 Round the odd cent In isolation: T2, integration-agent-s… has written nothing since starting it, 45 min\. Read: ldgr brief T2$/, 'In isolation'],
+  [/^! Late T1 Split a bill Going dark: T1, no line from ana for 45 min, late by 15 min\. Read: ldgr brief T1$/, 'Going dark'],
+  [/^! Late T2 Round the odd cent In isolation: T2, integration… has written nothing since starting it, 45 min, late by 15 min\. Read: ldgr brief T2$/, 'In isolation'],
   [/^! Late T3 Show each share Deciding alone: T3, step 1 closed unsure, no question asked\. Read: ldgr brief T3$/, 'Deciding alone'],
   [/^! Grade T4 Share by link Claiming done: T4 is done, not graded for 90 min\. Grade: ldgr brief T4$/, 'Claiming done'],
   [/^! Fix T5 Pay a share Repeating: T5 failed twice the same way\. Read: ldgr brief T5$/, 'Repeating'],

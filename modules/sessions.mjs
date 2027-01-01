@@ -2,7 +2,7 @@
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project. It also
 // keeps the most agents a wave is to have at once, which is guidance: `go` says it beside who is working, and nothing is refused over it.
 import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, foldedRow, ownRows, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
-import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
+import { filled, handMoves, inTime, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
 const LIMITS = { lead: 400, worker: 250, planner: 1200 };
@@ -156,10 +156,12 @@ function troubles(st, { loose }, now) {
 }
 
 const ENDED = ['ended', 'left'];
-const lastWord = (a) => ({ silent: `silent ${a.quiet} min`, ended: 'ended without a report', left: 'left a note and ended' })[a.state] ?? `last word ${a.quiet} min`;
+/** When an agent was last heard. One that is heard and has written nothing for half its time is alive and getting nowhere. */
+const lastWord = (a) => ({ silent: `silent ${a.quiet} min`, ended: `ended without a report${a.tickAt == null ? '' : `, last tick at ${a.tickAt} min`}`, left: 'left a note and ended' })[a.state]
+  ?? (a.stalled ? `alive, no progress for ${a.stalled} min` : `last word ${a.quiet} min`);
 /** One agent's work: the steps it has closed, how sure it was, when it was last heard, and the newest note it wrote. */
 function runningRow(a, ledgerOnly) {
-  const facts = [...(a.steps ? [`step ${a.step} of ${a.steps}`] : []), ...(a.sure ? [`sure ${a.sure}`] : []), lastWord(a), ...(a.busy ? ['in a command'] : []),
+  const facts = [...inTime(a), lastWord(a), ...(a.busy ? ['in a command'] : []),
     ...(ledgerOnly && !a.program ? ['ledger only'] : []), ...(a.note ? [`note: ${cut(a.note, 60)}`] : [])];
   return `  ${a.who}  ${a.task} ${cut(a.title, 40)} · ${facts.join(' · ')}${ENDED.includes(a.state) ? `: ldgr brief ${a.task}` : ''}`;
 }
@@ -392,10 +394,11 @@ function leadParts(st, ctx, f) {
 /** The worker's own tasks that stopped to ask: answered, or still waiting. */
 const ownAsked = (st, t) => (answered(st, t) ? answeredRow(st, t, 'go') : withAnswer(st, t.id, `  ${t.id} ${cut(t.title, 40)} · waits for an answer (${t.blockType}): ${cut(t.blockedBy, 90)}`));
 const taskLine = (t, moved) => `${t.id} ${cut(t.title, 50)}${t.wave ? ` · wave ${t.wave}` : ''}${moved ? ` · ${moved}` : ''}`;
-/** Where the work in hand is: the step being worked, how sure the last one was, and when its agent last wrote or was heard. */
+/** Where the work in hand is: the step being worked, how sure the last one was, its time against what it was given, and when its agent last
+ *  wrote or was heard. */
 function inHandRow(t, at) {
   const step = !t.steps.length ? [] : [t.step < t.steps.length ? `step ${t.step + 1} of ${t.steps.length}: ${t.steps[t.step]}` : `all ${t.steps.length} steps closed`];
-  return `  ${['in hand', ...step, ...(at?.sure ? [`sure ${at.sure}`] : []), ...(at ? [`last word ${at.quiet} min ago`] : [])].join(' · ')}`;
+  return `  ${['in hand', ...step, ...(at?.sure ? [`sure ${at.sure}`] : []), ...inTime({ spent: at?.spent, est: at?.est }), ...(at ? [`last word ${at.quiet} min ago`] : [])].join(' · ')}`;
 }
 
 /** The signs that say work has stood still. A check-in says the same at more length, so it goes under the sign's name, once. */

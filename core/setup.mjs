@@ -401,7 +401,7 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
   mkdirSync(project.root, { recursive: true });
   const draftName = createLedger(project, config, seeds, 'ldgr init');
   try {
-    if (agents && !hasAgents) writeFileSync(agentsFile, agentsText(), { flag: 'wx' });
+    if (agents && !hasAgents) writeFileSync(agentsFile, agentsText(ids), { flag: 'wx' });
     if (agents && hasAgents) console.log(`Add this line to your ${AGENTS}, so agents find the ledger:\n  ${POINTER}`);
     if (claude) for (const line of writeClaude(project.root, claude)) console.log(line);
   } catch (e) {

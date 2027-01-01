@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import reports from '../modules/reports.mjs';
+import { NAMES } from '../modules/watch.mjs';
 import { load, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
 import { moved } from './clock.mjs';
@@ -124,9 +125,48 @@ test('with no program heard, neither count nor file is known', (t) => {
 
 test('heard and silent, heard and writing nothing, and ended with no note: each under its own name', (t) => {
   const p = heard(t);
-  assert.deepEqual(signs(p, 31), ['Going dark: T1, no word from ana for 31 min. Read: ldgr brief T1']);
+  assert.deepEqual(signs(p, 31), ['Going dark: T1, no word from ana for 31 min, late by 1 min. Read: ldgr brief T1']);
   p.bash('ls', '', 31); p.bash('ls', '', 31);
-  assert.deepEqual(signs(p, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min, 2 tool calls. Read: ldgr brief T1']);
+  assert.deepEqual(signs(p, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min, 2 tool calls, late by 1 min. Read: ldgr brief T1']);
   p.hook('SessionEnd', { reason: 'other' }, 31);
-  assert.deepEqual(signs(p, 31), ['Going dark: T1 ended without a report from ana. Read: ldgr brief T1']);
+  assert.deepEqual(signs(p, 31), ['Going dark: T1 ended without a report from ana, last tick at 31 of 30 min, late by 1 min. Read: ldgr brief T1']);
+});
+
+/** A fail that names the tag of a lesson the task's start held, and the work taken again: the repeat that can be in hand. */
+const failedOnce = (p, eta) => {
+  p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:a', 'rounding is off by one cent');
+  p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ben', '--evidence', 'test:a', 'the same slip');
+  p.ok('start', 'T1', '--who', 'ana', ...eta);
+};
+/** What brings each sign about on a task ana holds, and the minute it is read at. `open: false` is work that is done, which cannot be late. */
+const BRINGS = {
+  going_dark: { type: (p) => p.ok('note', 'T1', 'on it', '--who', 'ana'), at: 40 },
+  in_isolation: { at: 40 },
+  deciding_alone: { type: (p) => p.ok('step', 'T1', '1', '--who', 'ana', '--sure', 'low'), at: 5 },
+  drifting: { type: (p) => p.ok('step', 'T1', '2', '--who', 'ana'), at: 5 },
+  claiming_done: { type: (p) => p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'), at: 40, open: false },
+  repeating: { type: failedOnce, at: 5 },
+};
+
+test('late is said whatever the sign: every sign, late and not late', (t) => {
+  assert.deepEqual(Object.keys(BRINGS).sort(), Object.keys(NAMES).sort(), 'a new sign says here what brings it about');
+  for (const [name, { type, at, open = true }] of Object.entries(BRINGS)) {
+    for (const late of [true, false]) {
+      const what = `${NAMES[name]}, ${late ? 'late' : 'not late'}`;
+      // The expected end is all that differs between the two.
+      const p = project(t), eta = ['--eta', late ? '+1m' : '+10h'];
+      p.ok('lesson', 'Give odd cents to the first people', '--pattern', 'rounding', '--who', 'cy');
+      p.ok('task', 'Split a bill', '--accept', 'it works', '--step', 'one', '--step', 'two');
+      p.ok('start', 'T1', '--who', 'ana', ...eta);
+      type?.(p, eta);
+      const seen = view(openProject(p.dir), { now: later(at) }).attention.filter((a) => a.id === 'T1').map((a) => a.why);
+      const sign = seen.find((why) => why.startsWith(`${NAMES[name]}: `));
+      assert.ok(sign, `${what}: ${seen.join(' | ')}`);
+      assert.equal(/, late by \d+ min\. /.test(sign), late && open, `${what}: ${sign}`);
+      assert.equal(seen.filter((why) => /late by/.test(why)).length, late && open ? 1 : 0, `${what}: ${seen.join(' | ')}`);
+      const lead = p.call(['go'], moved(at)).stdout;
+      assert.equal(/late by \d+ min/.test(lead), late && open, `${what}: ${lead}`);
+    }
+  }
 });

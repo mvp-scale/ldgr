@@ -143,7 +143,7 @@ test('a file that is not YAML is named, and core or the contract\'s numbers are 
 });
 
 /** Every key with a value of its own, unlike core's, as the file writes it. */
-const OWN = { 'hold.free_minutes': 41, 'reports.silent_minutes': 21, 'reports.every_calls': 3, 'reports.checkin_minutes': 22, 'reports.wait_seconds': 23,
+const OWN = { 'hold.free_minutes': 41, 'reports.silent_minutes': 21, 'reports.every_calls': 3, 'reports.checkin_minutes': 22, 'reports.wait_seconds': 23, 'reports.eta_minutes': 31,
   'watch.going_dark': 24, 'watch.in_isolation': 25, 'watch.drifting': 26, 'watch.deciding_alone': 27, 'watch.claiming_done': 28, 'watch.repeating': 3,
   'stale.window_hours': 29, block_types: ['decision', 'legal'], prices: ['night'] };
 const yamlOf = (all) => {

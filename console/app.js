@@ -44,8 +44,8 @@ function connect() {
   const es = new EventSource('/api/events');
   const changed = () => load();
   es.addEventListener('change', changed);
-  // An agent goes silent without any file changing, so while agents are shown the heartbeat looks again.
-  es.addEventListener('heartbeat', () => { if (arr(obj(obj(S?.modules).reports).agents).length) load(); });
+  // An agent goes silent, and work late, without any file changing, so while either is shown the heartbeat looks again.
+  es.addEventListener('heartbeat', () => { const { agents, times } = obj(obj(S?.modules).reports); if (arr(agents).length || arr(times).length) load(); });
   es.onmessage = (e) => { if (str(e.data).includes('change')) changed(); };
   es.onopen = () => { fails = 0; mode = 'Live'; load(); };
   es.onerror = () => { mode = 'Reconnecting'; tick(); if (++fails >= 3) { es.close(); poll(); } };

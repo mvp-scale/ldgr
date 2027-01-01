@@ -24,6 +24,7 @@ export const SETTINGS = {
   'reports.every_calls': number(10, 1, 100),             // tool calls between two counts of what an agent used
   'reports.checkin_minutes': number(30, 5, 1440),        // minutes without a step before an agent is asked to check in
   'reports.wait_seconds': number(540, 10, 3600),         // seconds `block --wait` waits
+  'reports.eta_minutes': number(30, 5, 1440),            // minutes a task is expected to take when its start says none
   'watch.going_dark': number(30, 5, 1440),               // minutes with no line, and no tool call, from the holder
   'watch.in_isolation': number(30, 5, 1440),             // minutes in hand with nothing written since it was taken
   'watch.drifting': number(30, 5, 1440),                 // minutes with no step closed
@@ -35,6 +36,19 @@ export const SETTINGS = {
   prices: { core: ['batch', 'realtime'] },
 };
 export const BLOCK_TYPES = SETTINGS.block_types.core;
+
+const FAR = 100 * 365 * 864e5;
+/** The one reader of a typed --eta: "+30m", "+2h", "+1d" from now, or a date-time that says year, month and day. Any other shape is
+ *  refused, since a bare number would be read as a year; `ahead` refuses a time already past too. A line on record is not read here. */
+export function eta(x, { ahead = false } = {}) {
+  if (x === undefined) return undefined;
+  const rel = /^\+(\d+)([mhd])$/.exec(x), now = Date.now();
+  const at = rel ? now + Number(rel[1]) * { m: 6e4, h: 36e5, d: 864e5 }[rel[2]] : /^\d{4}-\d\d-\d\d([T ]\d\d:\d\d|$)/.test(x) ? Date.parse(x) : NaN;
+  // More than a century ahead is a typing mistake.
+  const wrong = !(at - now <= FAR) ? 'is not a time' : ahead && !(at > now) ? 'is not a time ahead' : null;
+  if (wrong) bad('bad-transition', `"${x}" ${wrong}`, `use --eta +45m, +2h, +1d or a date-time${ahead ? ' ahead' : ''}`);
+  return new Date(at).toISOString();
+}
 export const PRICES = SETTINGS.prices.core;
 
 /** The value in force. `from` holds the released `contract` and the project's `own`, as a state does. A contract's is read as it

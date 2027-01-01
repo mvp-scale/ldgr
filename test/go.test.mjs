@@ -95,7 +95,7 @@ test('a worker is told its own step, its brief and the four lines it may type, a
   const out = p.ok('go', '--who', 'ana');
   assert.match(out, /^ana · worker · safe to clear: no, T1 has no note since step 1\n/);
   assert.match(out, /^T1 Split a bill · wave W1 · moves G1 Bills split to the cent$/m);
-  assert.match(out, /^ {2}in hand · step 2 of 2: two · sure high · last word 0 min ago$/m);
+  assert.match(out, /^ {2}in hand · step 2 of 2: two · sure high · 0 of 30 min · last word 0 min ago$/m);
   assert.match(out, /^Next\n {2}what must be true: ldgr brief T1\n {2}step closed: ldgr step T1 2 --who ana --sure <high\|medium\|low>\n {2}it works: ldgr done T1 --who ana --evidence test:<file>\n {2}a choice that touches a goal, the stack or another package: ldgr block T1 "[^"]+" --who ana --type <[a-z|]+>\n {2}any other choice, or stopping: ldgr note T1 "what you chose, what is next" --who ana$/m);
   assert.doesNotMatch(out, /T2/, 'only its own package');
   p.ok('note', 'T1', 'rounding is done, the share list is next', '--who', 'ana');
@@ -115,7 +115,7 @@ test('a lead sees what needs the owner, who is running, what to grade, what to h
   assert.match(out, /^proj · lead · safe to clear: no, 2 loose \(1 question, 1 to grade\)\n/);
   assert.match(out, /^Wave {3}W1 Split: 0 of 4 passed · 1 in hand · 1 asks · 1 to grade · 1 ready$/m);
   assert.match(out, new RegExp(`^Needs the owner\\n {2}T2 ben asks \\(decision\\): Round half up or to even\\?\\n {4}the owner answers: ${RUN} answer T2 "your answer" --who owner$`, 'm'));
-  assert.match(out, /^Running · ledger lines only\n {2}ana {2}T1 Split a bill · step 1 of 2 · sure high · last word 0 min$/m);
+  assert.match(out, /^Running · ledger lines only\n {2}ana {2}T1 Split a bill · step 1 of 2 · sure high · 0 of 30 min · last word 0 min$/m);
   assert.match(out, /^To grade\n {2}T3 Show each share \(cy did it\): ldgr brief T3$/m);
   assert.match(out, /^Hand out next\n {2}T4 Share by link: ldgr brief T4$/m);
   assert.doesNotMatch(out, /^Loose$/m, 'nothing is past the limit of silence');

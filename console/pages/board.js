@@ -23,6 +23,9 @@ function footOf(S, t) {
 const quietOf = (S) => new Map(on(S, 'reports') ? arr(mod(S, 'reports').quiet).map((q) => [str(q?.task), num(q?.minutes)]) : []);
 const howLong = (min) => (min < 60 ? `${min}m` : min < 2880 ? `${Math.floor(min / 60)}h` : `${Math.floor(min / 1440)}d`);
 
+/** Where the work in hand is on each task, in the words `go` says, as a card says it: the one that says late takes the warning colour. */
+const timesOf = (S) => new Map(on(S, 'reports') ? arr(mod(S, 'reports').times).map((a) => [str(a?.task), arr(a?.said).map((w) => (w === a.late ? `<span class="t-warn txt">${E(w)}</span>` : E(w))).join(' · ')]) : []);
+
 /** What a card says of how its task stands, and whether it is short enough to stand beside the id. */
 function stateOf(t, quiet) {
   // How long it has been quiet says more than that it has had no update, and takes no colour.
@@ -36,11 +39,11 @@ function stateOf(t, quiet) {
 
 /** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the label it stands under, and a tool all of the wave is
  *  built on is said on the wave's label. */
-function taskCard(S, t, { shared = '', banded = true, quiet } = {}) {
+function taskCard(S, t, { shared = '', banded = true, quiet, time } = {}) {
   const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
   const runs = runsOn(S, t.id).map((r) => `<div class="small cline txt t-${r.late ? 'stop' : 'live'}">${r.late ? '✕ late' : '●'} ${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>`).join('');
   const { brief, state } = stateOf(t, quiet);
-  const card = `<a class="tcard" href="${E(taskHref(t.id))}"><div class="small ctop"><span>${E(meta.join(' · '))}</span>${brief ? state : ''}${footOf(S, t)}</div><b>${E(t.title)}</b>${brief ? '' : `<div class="small cline">${state}</div>`}${runs}</a>`;
+  const card = `<a class="tcard" href="${E(taskHref(t.id))}"><div class="small ctop"><span>${E(meta.join(' · '))}</span>${brief ? state : ''}${footOf(S, t)}</div><b>${E(t.title)}</b>${brief ? '' : `<div class="small cline">${state}</div>`}${time ? `<div class="small cline">${time}</div>` : ''}${runs}</a>`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);
   return answer ? `<div>${card}${answer}</div>` : card;
@@ -77,7 +80,7 @@ export default function board(S, ui) {
   const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length)
     .map((b) => ({ ...b, shared: sharedBy(b.tasks), first: lanes.find((l) => b.tasks.some((t) => t.lane === l.id))?.id }));
   const banded = bands.some((b) => b.wave);
-  const quiet = quietOf(S);
+  const quiet = quietOf(S), times = timesOf(S);
   const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
   const group = (lane, band) => {
     let ts = band.tasks.filter((t) => t.lane === lane.id), hidden = 0;
@@ -86,7 +89,7 @@ export default function board(S, ui) {
     if (lane.id === 'in_progress') ts = [...ts].sort((a, b) => quiet.has(a.id) - quiet.has(b.id));
     if (!ts.length) return '';
     const label = !banded ? '' : band.wave ? `<h5 class="wlabel">${waveLabel(S, band, lane.id === band.first)}</h5>` : '<h5 class="wlabel loose"><span class="wname">Not in a wave</span></h5>';
-    return `<div class="wgroup">${label}${ts.map((t) => taskCard(S, t, { shared: band.shared, banded, quiet: lane.id === 'in_progress' ? quiet.get(t.id) : undefined })).join('')}${hidden ? `<a class="small" href="#/timeline/list">${hidden} older passed →</a>` : ''}</div>`;
+    return `<div class="wgroup">${label}${ts.map((t) => taskCard(S, t, { shared: band.shared, banded, quiet: lane.id === 'in_progress' ? quiet.get(t.id) : undefined, time: lane.id === 'in_progress' ? times.get(t.id) : undefined })).join('')}${hidden ? `<a class="small" href="#/timeline/list">${hidden} older passed →</a>` : ''}</div>`;
   };
   return head + first + `<div class="kan" style="--lanes:${lanes.length || 1}">${lanes.map((lane) => {
     const held = live.filter((t) => t.lane === lane.id), n = held.length;

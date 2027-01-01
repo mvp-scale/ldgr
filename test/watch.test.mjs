@@ -58,7 +58,7 @@ test('going dark: no line from the holder for 30 minutes', (t) => {
   p.ok('step', 'T1', '1', '--who', 'ana');
   assert.deepEqual(whys(p, 29), []);
   const [item, ...more] = signs(p, 31);
-  assert.deepEqual([item.why, item.type, item.id, more.length], ['Going dark: T1, no line from ana for 31 min. Read: ldgr brief T1', 'Late', 'T1', 0]);
+  assert.deepEqual([item.why, item.type, item.id, more.length], ['Going dark: T1, no line from ana for 31 min, late by 1 min. Read: ldgr brief T1', 'Late', 'T1', 0]);
   assert.ok(!view(openProject(p.dir), { now: later(31) }).attention.some((a) => /is silent/.test(a.why)), 'one trouble is told once');
   typeIt(p, item.why);
 });
@@ -66,7 +66,7 @@ test('going dark: no line from the holder for 30 minutes', (t) => {
 test('going dark: where a program is heard, silence is no word at all, and its end with no note is told at once', (t) => {
   const p = held(t);
   p.ok('step', 'T1', '1', '--who', 'ana');
-  assert.deepEqual(heard(p, { quiet: 31 }, 31), ['Going dark: T1, no word from ana for 31 min. Read: ldgr brief T1']);
+  assert.deepEqual(heard(p, { quiet: 31 }, 31), ['Going dark: T1, no word from ana for 31 min, late by 1 min. Read: ldgr brief T1']);
   assert.deepEqual(heard(p, { quiet: 3 }, 25), [], 'a tool call that was heard is a word');
   assert.deepEqual(heard(p, { state: 'ended' }), ['Going dark: T1 ended without a report from ana. Read: ldgr brief T1']);
   assert.deepEqual(heard(p, { state: 'left', quiet: 40 }, 40), [], 'it said where it stopped before it ended');
@@ -75,8 +75,8 @@ test('going dark: where a program is heard, silence is no word at all, and its e
 test('in isolation: in hand with nothing written since its start', (t) => {
   const p = held(t);
   assert.deepEqual(whys(p, 29), []);
-  assert.deepEqual(whys(p, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min. Read: ldgr brief T1']);
-  assert.deepEqual(heard(p, { quiet: 1, calls: 40 }, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min, 40 tool calls. Read: ldgr brief T1']);
+  assert.deepEqual(whys(p, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min, late by 1 min. Read: ldgr brief T1']);
+  assert.deepEqual(heard(p, { quiet: 1, calls: 40 }, 31), ['In isolation: T1, ana has written nothing since starting it, 31 min, 40 tool calls, late by 1 min. Read: ldgr brief T1']);
   p.ok('handoff', '--did', 'half', '--next', 'the rest', '--who', 'ana');
   assert.deepEqual(whys(p, 31), [], 'a handoff passes the work on: nobody has gone quiet');
 });
@@ -104,7 +104,7 @@ test('drifting: no step closed for 30 minutes, steps out of order, or a file cha
   const p = held(t);
   p.call(['note', 'T1', 'still reading', '--who', 'ana'], moved(20));
   assert.deepEqual(whys(p, 29), []);
-  assert.deepEqual(whys(p, 31), ['Drifting: T1, no step closed for 31 min. Read: ldgr brief T1']);
+  assert.deepEqual(whys(p, 31), ['Drifting: T1, no step closed for 31 min, late by 1 min. Read: ldgr brief T1']);
   closed(p);
   assert.deepEqual(whys(p, 20), [], 'every step is closed: there is none to wait for');
 
@@ -250,7 +250,7 @@ test('a lead reads each sign once, under its name, and it is not listed again as
   p.ok('start', 'T2', '--who', 'ben'); p.ok('step', 'T2', '1', '--who', 'ben'); p.ok('step', 'T2', '2', '--who', 'ben'); done(p, 'T2', 'ben');
   fail(p, 'T3', 'books twice'); fail(p, 'T3', 'books twice');
   const out = p.call(['go'], moved(61)).out;
-  assert.match(out, /^Signs\n(?: {2}.*\n)* {2}In isolation: T1, ana has written nothing since starting it, 61 min\. Read: ldgr brief T1$/m);
+  assert.match(out, /^Signs\n(?: {2}.*\n)* {2}In isolation: T1, ana has written nothing since starting it, 61 min, late by 31 min\. Read: ldgr brief T1$/m);
   assert.match(out, /^To grade\n {2}T2 Show shares \(ben did it\): ldgr brief T2\n {4}Claiming done: T2 is done, not graded for 61 min$/m);
   assert.equal(out.match(/ldgr brief T2/g).length, 1, 'its command is said once');
   assert.match(out, /^ {2}Repeating: T3 failed twice the same way\. Read: ldgr brief T3$/m);

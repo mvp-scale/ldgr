@@ -269,6 +269,12 @@ function outcome(r, def) {
   return { l, told: r.lines, head: `${about ? `${about} ` : ''}${def.says ?? (l.kind === 'aim' ? 'goal' : l.kind)} recorded (${r.ids.join(', ')})` };
 }
 
+/** What stands under the first line: each warning, and what a module's own flag did, or did not do, to the line. */
+function saidBeside(r, extensions, what) {
+  for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  for (const said of extensions.map((e) => e.told?.(what)).filter(Boolean)) console.log(said);
+}
+
 async function writeLine(project, config, verb, def, extensions, { flag, words, cut }, moduleVerb) {
   const flags = [...(def.flags ?? []), '--who', ...(moduleVerb ? [] : ['--evidence', ...extensions.flatMap((e) => e.flags)])];
   onlyFlags(flag, flags, verb, words);
@@ -302,7 +308,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words, 
   if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join('\n  '));
   const { l, told, head } = outcome(r, def);
   console.log(head);
-  for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
+  saidBeside(r, extensions, { l, again: r.repeated.length > 0, flag });
   // The line is written: a module that cannot follow it says nothing about that.
   for (const m of MODULES.filter((x) => config.modules.includes(x.id))) try { m.written?.(tools(project), r.st, told); } catch (e) { if (process.env.LDGR_DEBUG) console.error(String(e?.stack)); }
   if (then) return then(tools(project), { id, who });

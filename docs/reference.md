@@ -90,6 +90,8 @@ With the `reports` module on (it is, when agents run here), `.ldgr/now.json` hol
 
 An agent's state is written when it starts, at each step (`ldgr step T7 1 --who <you> --sure medium`, or `high` or `low`), when it stops to ask and when its work ends. Unsure, it asks one question and waits, by adding `--wait` to `block`: it returns when somebody else types `ldgr answer T7 "the one we use" --who sam`, or gives up at its limit with the question saved. An answer is what its writer typed, never an approval. It names who gave it. A question of type `decision` is offered only to the owner. An agent that writes a `note` or `handoff` and then ends has reported; one that ends without either is flagged. A program's session is bound to a task only by the `start` it typed itself.
 
+A task in hand has an expected end: `ldgr start T7 --who <you> --eta +45m`, or 30 minutes when none is said; `--eta` on a `step` or a `note` moves it. It is `+45m`, `+2h`, `+1d` or a date-time ahead; anything else is refused. `go` and the card on the board say the time against it (`6 of 30 min`), and `late by 12 min` once it is past, worked out when somebody reads, so an agent that crashed is seen. Each step and note leaves a tick in `now.json`, the newest over the last, and `brief` shows it. Where hooks are on, a tick is also left when a command ends two minutes or more after the last, with the tokens used and how many files changed since; an agent that is heard and writes no line for half its time reads `alive, no progress`.
+
 In Claude Code, `ldgr claude on` adds hooks that also count tool calls and tokens, name a file changed outside the task's `--touches`, notice the same failure twice or a long time without a step, and see a session end. Any other program that can type a command can do all of the rest; with no hooks, only silence shows that it has gone, and its tokens are unknown. Cost is never taken from a program's own estimate. A new program is one file in `adapters/`.
 
 A project may hold its own numbers in the contract's `rules/ledger.yaml`:
@@ -100,6 +102,7 @@ reports:
   every_calls: 10         # tool calls between counts of tokens
   checkin_minutes: 30     # no step for this long: told to check in
   wait_seconds: 540       # how long block --wait waits
+  eta_minutes: 30         # how long a task is expected to take when its start gives no --eta
 ```
 
 ## Early warning

@@ -5,8 +5,8 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import claude from '../adapters/claude-code.mjs';
-import { AGENTS_CLEAR, ANSWERED, LIMITS, SETTINGS, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, setting, wrapped, RUN } from '../core/engine.mjs';
-import { goOf, shellWord, takeUp } from '../core/flow.mjs';
+import { AGENTS_CLEAR, ANSWERED, LIMITS, SETTINGS, answerMark, bad as refuse, blockTypes, covers, eta, normWho, bare, prices, setting, wrapped, RUN } from '../core/engine.mjs';
+import { goOf, inTime, lateBy, shellWord, span, takeUp } from '../core/flow.mjs';
 import { NOTHING, kindsOf, less, plus, within } from '../core/tokens.mjs';
 
 const FILE = 'now.json';
@@ -19,6 +19,8 @@ const OVER = new Set([STATE.completed, STATE.failed, STATE.canceled]);
 const KEEP_MS = 864e5;
 /** How long a session's own count is kept, and how long what the hook before a command counted waits for that command. */
 const SESSION_MS = 30 * KEEP_MS, READY_MS = 600000;
+/** The least time between two ticks that a program's hooks leave. */
+const TICK_MS = 120000;
 const WAITS = /ldgr(?:\.mjs)?["']?\s+block\b[\s\S]*\s--wait(?=\s|$)/;
 const SPOKEN = ['start', 'step', 'block', 'reply', 'done', 'verdict', 'drop', 'note', 'handoff'];
 /** The lines that say where their writer stopped, so a session that ends after one has reported. */
@@ -76,6 +78,21 @@ function mark(e, state, said, at) {
   e.status = { state: STATE[state] ?? state, message: { messageId: `${e.id}:${Date.parse(at)}`, taskId: e.id, role: 'ROLE_AGENT', parts: [{ text }] }, timestamp: at };
 }
 
+/** The files to say at this tick, by their prints. A tick less than two minutes after the first of its run adds to what that run has, so a
+ *  step typed right after work does not wipe the count. */
+function filesAt(m, at) {
+  const joins = Date.parse(at) - Date.parse(m.counted?.from) < TICK_MS;
+  m.counted = { from: joins ? m.counted.from : at, files: [...new Set([...(joins ? m.counted.files : []), ...(m.seen ?? [])])].slice(0, 99) };
+  delete m.seen;
+  return m.counted.files.length;
+}
+/** Where the work is, the newest over the last: the step, what was used where a program is heard, and how many files changed since the
+ *  ticks before. A step and a note are ticks too, so a program with no hooks has them, without tokens. */
+function tick(m, at) {
+  m.tick = { at, step: m.step, ...(m.program ? { tokens: Number.isInteger(m.tokens) ? m.tokens : undefined, changed: filesAt(m, at) } : {}) };
+}
+const tickDue = (m, at) => Date.parse(at) - Date.parse(m.tick?.at ?? m.bound ?? at) >= TICK_MS;
+
 function entry(who, task, st, at) {
   const t = st.tasks[task];
   const e = { id: `${task}:${who}`, contextId: who, status: { message: { parts: [{ text: '' }] } }, metadata: { ldgr: { who, task, step: t?.step ?? 0, steps: t?.steps.length ?? 0, started: at, stepAt: at,
@@ -88,7 +105,7 @@ function entry(who, task, st, at) {
 function note(agents, st, l, at) {
   // It holds on the writer's own line only: a note on another agent's task makes no line and moves none.
   if (LEAVING.includes(l.kind)) {
-    for (const e of Object.values(agents)) if (same(facts(e).who, l.who) && (!l.task || facts(e).task === l.task)) { facts(e).left = true; mark(e, e.status.state, null, at); }
+    for (const e of Object.values(agents)) if (same(facts(e).who, l.who) && (!l.task || facts(e).task === l.task)) { Object.assign(facts(e), { left: true, back: undefined }); mark(e, e.status.state, null, at); }
     return;
   }
   const t = st.tasks[l.task];
@@ -122,10 +139,15 @@ function note(agents, st, l, at) {
   else { m.done = true; mark(e, 'working', 'done, waits for a grade', at); }
 }
 
-/** A note, a handoff or a question says where its writer stands, so its program's tool calls are counted again from there. */
-function countFromHere(agents, l) {
-  if (![...LEAVING, 'block'].includes(l.kind)) return;
-  for (const m of Object.values(agents).map(facts)) if (same(m.who, l.who) && (!l.task || m.task === l.task)) m.callsAt = m.toolCalls ?? 0;
+/** A note, a handoff or a question says where its writer stands, so its program's tool calls are counted again from there. A step, a note
+ *  and a handoff are ticks. */
+function countFromHere(agents, l, at) {
+  if (![...LEAVING, 'block', 'step'].includes(l.kind)) return;
+  for (const m of Object.values(agents).map(facts)) {
+    if (!same(m.who, l.who) || (l.task && m.task !== l.task)) continue;
+    if (l.kind !== 'step') m.callsAt = m.toolCalls ?? 0;
+    if (l.kind !== 'block') tick(m, at);
+  }
 }
 
 /** Finished work and anything a day old leaves the file at the next write. */
@@ -239,9 +261,20 @@ function sawChange(m, path, root) {
 
 /** What the program knows that LDGR does not: its own facts, kept short, and a file it changed. Never a command, its output or what was
  *  written. */
-function keepSeen(m, ev, root) {
+function keepSeen(m, ev, root, at) {
   if (ev.facts) m.facts = Object.fromEntries(Object.entries({ ...m.facts, ...ev.facts }).slice(0, 8).map(([k, v]) => [k.slice(0, 30), String(v).slice(0, 60)]));
+  // A changed file is counted for the next tick by its print, never kept by name.
+  if (ev.changed) m.seen = [...new Set([...(m.seen ?? []), print(ev.changed)])].slice(0, 99);
   sawChange(m, ev.changed, root);
+  if (['after', 'failed'].includes(ev.kind) && tickDue(m, at)) tick(m, at);
+}
+
+/** Work done after a note is work nobody has reported. The one call a helper makes after it is how it hands its answer back, so a helper
+ *  has worked on only at its second. */
+function workedOn(m, ev) {
+  if (!m.left) return;
+  if (!m.helper || m.back) delete m.left;
+  else if (ev.kind !== 'before') m.back = true;
 }
 
 /** The tasks a command started, as its output says. A start typed again by whoever holds the work writes nothing and says so, and a
@@ -251,8 +284,8 @@ function started(commands, output) {
   return [...String(output ?? '').matchAll(/^(?:([TB]\d+) start recorded|already recorded as ([TB]\d+))/gm)].map((x) => x[1] ?? x[2]).filter((task) => asked.includes(task));
 }
 
-/** Whether it is time to count again: its program stops or ends, or it has made as many calls as the project counts by. */
-const due = (ev, m) => ['idle', 'ended', 'helper-ended'].includes(ev.kind) || (['after', 'failed'].includes(ev.kind) && ((m.toolCalls ?? 0) + 1) % (m.every ?? SETTINGS['reports.every_calls'].core) === 0);
+/** Whether it is time to count again: its program stops or ends, it has made as many calls as the project counts by, or a tick is due. */
+const due = (ev, m, at) => ['idle', 'ended', 'helper-ended'].includes(ev.kind) || (['after', 'failed'].includes(ev.kind) && (((m.toolCalls ?? 0) + 1) % (m.every ?? SETTINGS['reports.every_calls'].core) === 0 || tickDue(m, at)));
 
 /** What each of these agents has used so far, and the whole session where that is asked. The transcript is read here, before the lock is
  *  taken, and only when it is time to report. */
@@ -279,7 +312,7 @@ export function hear(tools, adapter, input, env) {
   if (!counting && !Object.values(seen).some(bound)) return adapter.reply(ev.event, { timeoutMs: wait, input });
   // Counted again just before a task is finished, so the finish says what was used up to then.
   const finishing = ev.kind === 'before' ? commands.filter(([verb]) => verb === 'done').map(([, task]) => task) : [];
-  const now = Object.values(seen).filter(bound).map(facts).filter((m) => starts.length || due(ev, m) || finishing.includes(m.task)).map((m) => m.helper ?? null);
+  const now = Object.values(seen).filter(bound).map(facts).filter((m) => starts.length || due(ev, m, at) || finishing.includes(m.task)).map((m) => m.helper ?? null);
   const { counted, usage, all } = countNow(adapter, input, { helpers, now: counting ? [helper, ...now] : now, whole: wants.cost });
 
   let say = null;
@@ -306,8 +339,8 @@ export function hear(tools, adapter, input, env) {
       m.busy = ev.kind === 'before' ? true : undefined;
       if (['before', 'after', 'failed'].includes(ev.kind)) {
         delete m.ended;
-        // Work done after a note is work nobody has reported. The ledger's own commands are not such work.
-        if (!commands.length) delete m.left;
+        // The ledger's own commands are not work that wants reporting.
+        if (!commands.length) workedOn(m, ev);
       }
       if (ev.kind === 'ended' || ev.kind === 'helper-ended') m.ended = at;
       if ((ev.kind === 'after' || ev.kind === 'failed') && !starts.includes(m.task)) m.toolCalls = (m.toolCalls ?? 0) + 1;
@@ -315,7 +348,7 @@ export function hear(tools, adapter, input, env) {
       if (used && m.base) {
         Object.assign(m, { turns: Math.max(0, used.turns - m.base.turns), ...less(used, m.base), model: used.model ?? m.model, price: used.price ?? undefined });
       }
-      keepSeen(m, ev, tools.root);
+      keepSeen(m, ev, tools.root, at);
       const working = e.status.state === STATE.working && !m.done;
       // A failure is remembered as two fingerprints, never as its words.
       if (ev.kind === 'after') m.fails = m.fails?.filter((f) => f.of !== print(ev.command));
@@ -377,6 +410,9 @@ function tell(tasks, l, n) {
   own.last = { l, n };
   if (l.kind === 'note') own.note = l.text;
   if (l.kind === 'step' || l.kind === 'start') own.sure = l.sure;
+  // The expected end is the newest one said since the work was taken.
+  if (l.kind === 'start') Object.assign(own, { began: l.ts, eta: l.eta });
+  else if (l.eta) own.eta = l.eta;
   if (l.kind === 'block') task.asked = l.ts;
   if (l.kind === 'done') task.done = l;
 }
@@ -401,13 +437,18 @@ function onRecord(st) {
   return record;
 }
 
+/** When its holder took the work, and the minutes it was given: to the newest expected end said since, else the project's number. */
+const beganOf = (own, t) => own?.began ?? t.lastTs;
+const estOf = (own, began, allowed) => (own?.eta ? Math.max(1, Math.round((Date.parse(own.eta) - Date.parse(began)) / 60000)) : allowed);
+
 /** One task in hand: its holder's last line, and what the file adds where the holder's program is heard. */
-function hand(record, t, e, now) {
+function hand(record, t, e, now, allowed) {
   const own = record.tasks.get(t.id)?.by.get(normWho(t.who)), over = record.handoffs.get(normWho(t.who));
   // A handoff that names no task speaks for whatever its writer holds.
   const last = over && over.n > (own?.last.n ?? 0) ? over : own?.last;
   const unsaid = since(last?.l.ts ?? t.lastTs, now);
-  return { t, m: e ? facts(e) : { sure: own?.sure }, last: last?.l, note: own?.note ?? null, unsaid,
+  const began = beganOf(own, t);
+  return { t, m: e ? facts(e) : { sure: own?.sure }, last: last?.l, note: own?.note ?? null, unsaid, began, est: estOf(own, began, allowed),
     // A tool call that was heard is a word too.
     quiet: e ? Math.min(unsaid, since(e.status.timestamp, now)) : unsaid };
 }
@@ -415,7 +456,7 @@ function hand(record, t, e, now) {
 /** Every task in hand, by id: the ledger says who has it, so it is there with no file and no program. */
 function hands(st, record, now) {
   const heard = new Map(Object.values(parse(st.files?.[FILE])).filter((e) => same(facts(e).who, st.tasks[facts(e).task]?.who)).map((e) => [facts(e).task, e]));
-  return new Map(Object.values(st.tasks).filter((t) => t.status === 'in_progress').map((t) => [t.id, hand(record, t, heard.get(t.id), now)]));
+  return new Map(Object.values(st.tasks).filter((t) => t.status === 'in_progress').map((t) => [t.id, hand(record, t, heard.get(t.id), now, number(st, 'eta_minutes'))]));
 }
 
 /** What only a heard program adds: its tool calls since the last note or question, and the files it changed that the card does not name. */
@@ -427,9 +468,18 @@ function seenBy(m) {
 /** The `running` hook: each task in hand, and how its agent is. */
 function running(st, { now }) {
   const limit = number(st, 'silent_minutes');
-  return [...hands(st, onRecord(st), now).values()].map(({ t, m, note, quiet }) => ({ task: t.id, title: t.title, who: t.who, state: inHand(m, quiet, limit),
-    step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note, ...seenBy(m) }));
+  return [...hands(st, onRecord(st), now).values()].map(({ t, m, note, quiet, unsaid, began, est }) => {
+    const state = inHand(m, quiet, limit), spent = since(began, now);
+    // Late is worked out here, on reading, so it is said of an agent that crashed and of one with no hooks.
+    return { task: t.id, title: t.title, who: t.who, state, step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note, ...seenBy(m),
+      spent, est, late: Math.max(0, spent - est), tokens: m.tick?.tokens ?? null, changed: m.tick?.changed ?? null, tickAt: m.tick ? since(began, m.tick.at) : null,
+      // Heard, and no line for half its time: a tool call is not progress.
+      stalled: m.program && ['working', 'unsure'].includes(state) && unsaid * 2 >= est ? unsaid : 0 };
+  });
 }
+
+/** What the board says on the card of work in hand: the words `go` says, with the one that says late told apart. */
+const timesNow = (st, now) => running(st, { now }).map((a) => ({ task: a.task, said: inTime({ ...a, sure: undefined }), late: a.late ? lateBy(a.late) : null }));
 
 /** Work in hand that nobody is heard on, and for how many minutes: silent past the project's time, or its program ended, as `go` counts it. */
 const quietNow = (st, now) => running(st, { now }).filter((a) => ['silent', 'ended', 'left'].includes(a.state)).map((a) => ({ task: a.task, minutes: a.quiet }));
@@ -537,6 +587,27 @@ function afterAsking(st, { task: id, type, who }) {
   return `Learn. ${waits}Take other work: ${goOf(st)}\n      ${answers}\n      Or wait here for it: ldgr block ${id} --wait --who ${shellWord(who)}`;
 }
 
+const expectedIn = (at) => `expected in ${span(Math.max(1, Math.round((Date.parse(at) - Date.now()) / 60000)))}`;
+
+/** When the work should end, said where it is taken or moved on the way: `--eta +45m`. */
+const EXPECTED = { flags: ['--eta'], usage: '[--eta +45m]',
+  line({ flag }) {
+    const at = eta(flag.one('--eta'), { ahead: true });
+    return at === undefined ? {} : { eta: at };
+  },
+  // What is typed again writes nothing, so the end did not move, and that is said.
+  told({ l, again, flag }) {
+    const typed = flag.one('--eta');
+    if (typed === undefined) return null;
+    return again ? `--eta did not move it: ldgr note ${l.task} "what is done, what is next" --who ${shellWord(l.who)} --eta ${/\s/.test(typed) ? `"${typed}"` : typed}` : expectedIn(l.eta);
+  } };
+
+/** A note that moves the end says so on its line, where the line has room. */
+const NOTE = { ...EXPECTED, line({ text, flag }) {
+  const moved = EXPECTED.line({ flag }), said = moved.eta && text.trim() ? `${text}, ${expectedIn(moved.eta)}` : '';
+  return said && said.length <= LIMITS.text ? { ...moved, text: said } : moved;
+} };
+
 export default {
   id: 'reports',
   on: { runs: ['agents'] },
@@ -565,9 +636,12 @@ export default {
   },
   answered: (st, t) => (t.status === 'blocked' ? st.mod.reports.asked[t.id]?.answer ?? null : null),
   extend: {
-    step: { flags: ['--sure'], usage: `[--sure ${SURE_ASKED}]`, line: ({ id, text, flag }) => {
-      const sure = flag.one('--sure');
-      return sure === undefined ? {} : { sure, text: `${id} step ${text}, sure ${sure}` };
+    start: EXPECTED,
+    note: NOTE,
+    step: { ...EXPECTED, flags: ['--sure', '--eta'], usage: `[--sure ${SURE_ASKED}] ${EXPECTED.usage}`, line: ({ id, text, flag }) => {
+      const sure = flag.one('--sure'), moved = EXPECTED.line({ flag });
+      const said = sure === undefined && !moved.eta ? {} : { text: `${id} step ${text}${sure ? `, sure ${sure}` : ''}${moved.eta ? `, ${expectedIn(moved.eta)}` : ''}` };
+      return { ...(sure === undefined ? {} : { sure }), ...moved, ...said };
     } },
     // What the agent's program counted since the task was taken goes on its finish. What was typed wins, and nothing counted is left unsaid.
     done: { prepare({ st, id, who, flag }) {
@@ -616,7 +690,7 @@ export default {
     tools.keep(FILE, (text) => {
       const agents = parse(text), sessions = sessionsIn(text), at = new Date().toISOString();
       prune(agents, at);
-      for (const l of told) { if (l.kind !== 'cost') { note(agents, st, l, at); countFromHere(agents, l); } taken(sessions, agents, l); }
+      for (const l of told) { if (l.kind !== 'cost') { note(agents, st, l, at); countFromHere(agents, l, at); } taken(sessions, agents, l); }
       return write(agents, text, sessions);
     }, { waitMs: 10000 });
   },
@@ -637,6 +711,9 @@ export default {
     return t ? [[`You can answer the question on ${t.id}`, answerWith(t.id)]] : [];
   },
   brief(st, t) {
+    // Work in hand: where its agent got to at the last tick, which stays when the agent is gone.
+    const e = t.status === 'in_progress' && mine(parse(st.files?.[FILE]), t.id, t.who), at = e && facts(e).tick;
+    if (at) { const h = hands(st, onRecord(st), at.at).get(t.id); return wrapped('tick', inTime({ ...at, steps: t.steps.length, spent: since(h.began, at.at), est: h.est }).join(' · ')); }
     if (t.status !== 'blocked' || !st.mod.reports.asked[t.id]) return [];
     const { answer } = st.mod.reports.asked[t.id];
     if (answer) return wrapped('answer', `by ${answer.who}${unsigned(st, t, answer)}: ${answer.text}`);
@@ -657,10 +734,15 @@ export default {
     // An answer nobody is waiting at: the asker took other work, so it is kept in sight until somebody goes on.
     const waiting = Object.values(st.tasks).filter((t) => t.status === 'blocked' && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id))
       .map((t) => ({ type: 'Note', tone: 'info', why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
-    return [...waiting, ...agents.flatMap((a) => (a.state === 'silent' ? [{ type: 'Late', tone: 'warn', why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ', in a command' : ''}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }]
-      : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }] : []))];
+    // Late is said on the line that is there for a quiet task, and on one of its own only where the agent is still heard.
+    const times = new Map(running(st, { now }).map((r) => [r.task, r])), late = (a) => (times.get(a.task)?.late ? lateBy(times.get(a.task).late) : '');
+    const also = (a) => (late(a) ? `, ${late(a)}` : '');
+    return [...waiting, ...agents.flatMap((a) => (a.state === 'silent' ? [{ type: 'Late', tone: 'warn', why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ', in a command' : ''}${also(a)}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }]
+      : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}${also(a)}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }]
+        // A sign on the task says late itself, and takes this line's place.
+        : late(a) && ['working', 'unsure'].includes(a.state) ? [{ type: 'Late', tone: 'warn', why: `${a.task} is ${late(a)}: ${a.who}, ${inTime({ spent: times.get(a.task).spent, est: times.get(a.task).est }).join(', ')}`, href: `#/task/${a.task}`, id: a.task, stands: 'late' }] : []))];
   },
-  view: (st, { now }) => ({ agents: agentsNow(st, now), quiet: quietNow(st, now) }),
+  view: (st, { now }) => ({ agents: agentsNow(st, now), quiet: quietNow(st, now), times: timesNow(st, now) }),
   alive: holderRuns,
   running,
   loose,

@@ -27,11 +27,14 @@ const WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put det
 const LEVELS = '`go` shows where things stand: `ldgr go --who <you>` for your own work, `ldgr go` to lead, `ldgr go all` or `ldgr go W1` to plan. Its first line says whether it is safe to clear.';
 
 /** The way of working, in the same words for every agent. */
-const WORKING = `- A choice that touches a goal, the stack or another package's files, or no clear pass rule? Start the task and \`block\` it with the question. Any other choice: one \`note\`.
-- Before you stop: \`note\` what is done and what is next. What was never written cannot be listed.
-- After a fail, change the idea, not the pass rule.
-- Checking? In a new file here, run cases the author did not use. Fail a proof that does not answer the question.
-- Paid work: record what it cost, or say you do not know.`;
+const WORKING = `- A choice that touches a goal, the stack or another package's files, or unclear pass rule? Start, then \`block\` with the question. Any other choice: one \`note\`.
+- Before you stop: \`note\` what is done and next. What was never written cannot be listed.
+- A fail? Change the idea, not the pass rule.
+- Checking? In a new file here, run cases the author did not use. Fail a proof that misses the question.
+- Paid? Record its cost, or say unknown.`;
+
+/** Said only where `start` takes `--eta` from a module that is on. */
+const working = (ids) => (MODULES.some((m) => ids.includes(m.id) && m.extend?.start?.flags?.includes('--eta')) ? `${WORKING}\n- Say how long it should take at the start (\`--eta +45m\`); move it.` : WORKING);
 
 export const AGENTS = 'AGENTS.md';
 /** The project's own files that agents read. */
@@ -53,7 +56,7 @@ export const pointer = (program) => {
 export const POINTER = pointer();
 const neverEdit = (folder) => `Never edit \`${folder}/ledger.jsonl\` or a released contract. \`refused:\` means nothing was written: read the fix. \`warned:\` means it was.`;
 /** What an agent that reads AGENTS.md is told. It names no module, so switching one never makes it wrong. */
-export const agentsText = () => `# Working in this project
+export const agentsText = (ids) => `# Working in this project
 
 ${POINTER}
 
@@ -62,7 +65,7 @@ ${LEVELS} Pick a line it prints, then do what \`next:\` says.
 One agent finishes every step, then another grades it.
 
 ## How to work
-${WORKING}
+${working(ids)}
 
 ## What to write
 ${WRITING}
@@ -116,7 +119,7 @@ ${added.includes('go') ? `\n${LEVELS}\n` : ''}${rest.length ? `
 Also on in this project, for when the work calls for it: ${rest.map((v) => `\`${v}\``).join(', ')}. \`ldgr help all\` shows how to type them.
 ` : ''}
 ## How to work
-${WORKING}
+${working(ids)}
 
 ## What to write
 ${WRITING}

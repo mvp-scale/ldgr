@@ -55,12 +55,14 @@ test('a lead\'s go names a working agent and its step', (t) => {
   assert.match(p.ok('go'), /^Running[^\n]*\n(?: [^\n]*\n)*? [^\n]*ana[^\n]*T1[^\n]*step 1 of 2/m);
 });
 
+/** The time of work just taken, with no tick yet and nothing counted. */
+const TIME = { spent: 0, est: 30, late: 0, tokens: null, changed: null, tickAt: null, stalled: 0 };
 test('running holds each task in hand, from the ledger alone where no program reports', (t) => {
   const p = two(t);
   p.ok('step', 'T1', '1', '--sure', 'high', '--who', 'ana');
   assert.deepEqual(running(p), [
-    { task: 'T1', title: 'Split a bill', who: 'ana', state: 'working', step: 1, steps: 2, sure: 'high', quiet: 0, busy: false, program: null, note: null },
-    { task: 'T2', title: 'Show shares', who: 'bo', state: 'working', step: 0, steps: 2, sure: null, quiet: 0, busy: false, program: null, note: null },
+    { task: 'T1', title: 'Split a bill', who: 'ana', state: 'working', step: 1, steps: 2, sure: 'high', quiet: 0, busy: false, program: null, note: null, ...TIME, tickAt: 0 },
+    { task: 'T2', title: 'Show shares', who: 'bo', state: 'working', step: 0, steps: 2, sure: null, quiet: 0, busy: false, program: null, note: null, ...TIME },
   ]);
   // The file is kept for a day and is not in a clone: the ledger still says who has what.
   writeFileSync(join(ledgerIn(p.dir), 'now.json'), '{"v":1,"agents":{}}');

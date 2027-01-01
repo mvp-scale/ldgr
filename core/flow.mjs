@@ -156,6 +156,14 @@ export function moves(st, first, who) {
   return [...filled(mine.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
 /** Minutes in their largest whole unit, so that old work reads as old. */
+export const lateBy = (minutes) => `late by ${span(minutes)}`;
+/** Where work in hand is: its steps, how sure the last one was, its time against what it was given, and what its last tick counted; the
+ *  pieces of one line. Only what is given is said, and tokens and files only where they were counted. */
+export function inTime({ step, steps, sure, spent, est, late, tokens, changed }) {
+  return [...(steps ? [`step ${step} of ${steps}`] : []), ...(sure ? [`sure ${sure}`] : []), ...(est ? [`${spent} of ${est} min`] : []), ...(late ? [lateBy(late)] : []),
+    ...(tokens ? [`${tokens < 1000 ? tokens : `${Math.round(tokens / 1000)}k`} tokens`] : []), ...(changed ? [`${changed} file${changed > 1 ? 's' : ''} changed`] : [])];
+}
+
 export function span(minutes) {
   const [size, unit] = minutes >= 1440 ? [1440, 'day'] : minutes >= 120 ? [60, 'hour'] : [1, 'min'];
   const n = Math.floor(minutes / size);

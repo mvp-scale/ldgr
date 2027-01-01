@@ -2,10 +2,10 @@
 // LDGR can see and never more. With no agent program it sees ledger lines only, so a busy agent that writes nothing looks like a gone one,
 // and whether work serves its goal only a grade can say.
 import { blockTypes, normWho, setting, stuck } from '../core/engine.mjs';
-import { shellWord, span } from '../core/flow.mjs';
+import { lateBy, shellWord, span } from '../core/flow.mjs';
 import { missingProof } from '../core/proof.mjs';
 
-const NAMES = { going_dark: 'Going dark', in_isolation: 'In isolation', deciding_alone: 'Deciding alone', drifting: 'Drifting', claiming_done: 'Claiming done', repeating: 'Repeating' };
+export const NAMES = { going_dark: 'Going dark', in_isolation: 'In isolation', deciding_alone: 'Deciding alone', drifting: 'Drifting', claiming_done: 'Claiming done', repeating: 'Repeating' };
 
 /** One number for each sign, as this project sets it. */
 const numbers = (st) => Object.fromEntries(Object.keys(NAMES).map((k) => [k, setting(st, `watch.${k}`)]));
@@ -47,10 +47,11 @@ function sinceStarts(st) {
 }
 
 /** What one task's signs are read from. `heard` is its holder's program, where one reports. */
-function facts(st, t, { record, programs, n, now }) {
+function facts(st, t, { record, programs, late, n, now }) {
   const f = record.get(t.id), heard = programs.get(t.id), said = st.said.get(normWho(t.who));
   const unsaid = minutes(said?.ts ?? t.lastTs, now);
-  return { st, t, f, heard, n, now, name: cut(t.who),
+  // A late task's line says that too, so its holder's name gives up the room.
+  return { st, t, f, heard, n, now, name: cut(t.who, late.has(t.id) ? 12 : 20),
     quiet: heard ? Math.min(unsaid, heard.quiet) : unsaid,
     // Work handed off, or left with a note by a program that then ended, has nobody to wait for.
     passed: heard?.state === 'left' || (said?.kind === 'handoff' && [t.id, null].includes(said.task)) };
@@ -62,7 +63,7 @@ const subject = ({ t }) => t.id;
 /** A program that ended with no note, or nothing heard at all. Where only the ledger is known, a `line` is all there is to hear. */
 function darkSign(c, word) {
   const gone = c.heard?.state === 'ended';
-  return sign('going_dark', c.t.id, gone ? `${c.t.id} ended without a report from ${c.name}` : `${subject(c)}, no ${word} from ${c.name} for ${span(c.quiet)}`,
+  return sign('going_dark', c.t.id, gone ? `${c.t.id} ended without a report from ${c.name}${c.heard.tickAt == null ? '' : `, last tick at ${c.heard.tickAt} of ${c.heard.est} min`}` : `${subject(c)}, no ${word} from ${c.name} for ${span(c.quiet)}`,
     { type: gone ? 'Fix' : 'Late', over: ['quiet', 'stalled'], own: gone ? 'your program ended with no note' : `no ${word} from you for ${span(c.quiet)}` });
 }
 
@@ -171,17 +172,32 @@ function waveSigns(st, n) {
 
 // ---------- every sign ----------
 
+/** Late is said on the first sign of a late task, whichever it is, so no sign takes its place. Where the agent's own line says it is silent
+ *  or ended, and late beside that, the list of what wants attention does not say it a second time. */
+function sayLate(found, late) {
+  const unsaid = new Map(late);
+  for (const s of found) {
+    const a = unsaid.get(s.id);
+    if (!a) continue;
+    unsaid.delete(s.id);
+    Object.assign(s, { late: `, ${lateBy(a.late)}`, told: ['silent', 'ended'].includes(a.state) && !s.over?.includes('quiet'), over: [...(s.over ?? []), 'late'] });
+  }
+  return found;
+}
+
 function signs(st, now) {
-  const programs = new Map(st.on.flatMap((m) => m.running?.(st, { now }) ?? []).filter((a) => a.program || a.state === 'ended').map((a) => [a.task, a]));
-  const shared = { record: sinceStarts(st), programs, n: numbers(st), now, changed: changedClaims(st) };
+  const rows = st.on.flatMap((m) => m.running?.(st, { now }) ?? []);
+  const programs = new Map(rows.filter((a) => a.program || a.state === 'ended').map((a) => [a.task, a]));
+  const late = new Map(rows.filter((a) => a.late).map((a) => [a.task, a]));
+  const shared = { record: sinceStarts(st), programs, late, n: numbers(st), now, changed: changedClaims(st) };
   const onTasks = Object.values(st.tasks).flatMap((t) => [...(t.status === 'in_progress' ? handSigns(facts(st, t, shared)) : []), claimSign(st, t, shared), failSign(st, t)].filter(Boolean));
-  return [...onTasks, ...waveSigns(st, shared.n)];
+  return [...sayLate(onTasks, late), ...waveSigns(st, shared.n)];
 }
 
 /** A sign as the console and the lead read it: its name, what was seen, and what to type. `said` is the same without the command, for a
  *  screen that has it on the line above. */
 const item = (s) => {
-  const said = `${NAMES[s.sign]}: ${s.fact}`;
+  const said = `${NAMES[s.sign]}: ${s.fact}${s.told ? '' : s.late ?? ''}`;
   return { type: s.type, tone: s.tone ?? 'warn', why: `${said}. ${s.verb}: ${s.command}`, said, href: s.href, id: s.id, sign: s.sign, ...(s.over ? { over: s.over } : {}) };
 };
 
@@ -203,7 +219,7 @@ export default {
     if (level === 'lead') return [];
     if (level === 'planner') {
       const seen = signs(st, now).filter((s) => !wave || s.id === wave || st.tasks[s.id]?.wave === wave);
-      return seen.length ? ['Signs', ...seen.map((s) => `  ${item(s).why}`)] : [];
+      return seen.length ? ['Signs', ...seen.map((s) => `  ${item({ ...s, told: false }).why}`)] : [];
     }
     const mine = (s) => st.tasks[s.id]?.status === 'in_progress' && normWho(st.tasks[s.id].who) === normWho(who);
     return signs(st, now).filter(mine).map((s) => `  ${NAMES[s.sign]}: ${s.own ?? s.fact}: ${ownCommand(st, s, who)}`);

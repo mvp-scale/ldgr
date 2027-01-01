@@ -34,8 +34,10 @@ test('a ledger written before the rules changed still checks, and reads as it di
   assert.equal(checked.code, 0, checked.out);
   const seen = run(['view', '--project', dir], { env: stoodAt(saved.built) });
   assert.equal(seen.code, 0, seen.out);
-  // The view since says how the program is typed, and which work in hand nobody is heard on: that list is new, and all else is as it was.
-  const now = JSON.parse(seen.stdout), { quiet, ...reports } = now.modules.reports;
-  assert.deepEqual(quiet.map((q) => q.task), now.tasks.filter((x) => x.lane === 'in_progress').map((x) => x.id));
+  // The view since says how the program is typed, which work in hand nobody is heard on, and each one's time: those lists are new, and all
+  // else is as it was.
+  const now = JSON.parse(seen.stdout), { quiet, times, ...reports } = now.modules.reports;
+  const held = now.tasks.filter((x) => x.lane === 'in_progress').map((x) => x.id);
+  assert.deepEqual([quiet.map((q) => q.task), times.map((a) => a.task)], [held, held]);
   assert.deepEqual({ ...now, modules: { ...now.modules, reports } }, { ...renamed(saved), run: TYPED });
 });

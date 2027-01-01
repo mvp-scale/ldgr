@@ -1,8 +1,6 @@
 // Runs: things that work away from the session (jobs, batches, agents). A run line says what runs where, when it should end and the
 // command that collects the result. The command is stored and shown; the ledger never runs it.
-import { bare, nextId } from '../core/engine.mjs';
-
-const FAR = 100 * 365 * 864e5;
+import { bare, eta, nextId } from '../core/engine.mjs';
 
 const STATES = ['running', 'done', 'failed', 'stopped'];
 const ended = (r) => r.state !== 'running';
@@ -10,17 +8,6 @@ const late = (r, now) => !ended(r) && r.est_end != null && Date.parse(r.est_end)
 const all = (st) => Object.values(st.mod.runs.runs);
 /** A failed run is warned about for a day after it ends, and stays beside the running ones for as long. */
 const justFailed = (r, now) => r.state === 'failed' && Date.parse(now) - Date.parse(r.ended) < 864e5;
-
-/** "+30m", "+2h", "+1d" from now, or any date-time; text that is neither is left for the check to refuse. */
-function eta(x) {
-  if (x === undefined) return undefined;
-  const rel = /^\+(\d+)([mhd])$/.exec(x);
-  if (rel) {
-    const after = Number(rel[1]) * { m: 6e4, h: 36e5, d: 864e5 }[rel[2]];
-    return after <= FAR ? new Date(Date.now() + after).toISOString() : x;          // more than a century ahead is a typing mistake
-  }
-  return Number.isNaN(Date.parse(x)) ? x : new Date(x).toISOString();
-}
 
 export default {
   id: 'runs',
