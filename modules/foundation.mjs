@@ -284,6 +284,7 @@ export default {
     foundation: {
       usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation still    looked at again, nothing changed   |   foundation yes    the owner',
       flags: ['--phase', '--for', '--evidence', '--why'],
+      lists: true,
       run(ctx) {
         if (!ctx.args.length) { console.log(screen(ctx.st)); return 0; }
         if (ctx.args[0] === 'yes' && !waiting(ctx.st).length) return refuse('nothing is proposed, so there is nothing to say yes to', 'see how it stands: ldgr foundation');

@@ -706,6 +706,7 @@ export default {
     standards: {
       usage: `standards    the goals, the approach, what it is built on and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(', ')}`,
       flags: ['--start'],
+      lists: true,
       run: ({ project, st, flag, who, append }) => {
         const names = flag.list('--start');
         if (!names.length) { console.log(list(st)); return 0; }

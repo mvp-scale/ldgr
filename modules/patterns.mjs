@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
-import { VERSION, carried } from '../core/store.mjs';
+import { VERSION, carried, isLitter } from '../core/store.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
@@ -122,11 +122,11 @@ function parsed(root, file) {
   return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
 }
 
-/** The files under patterns/, by their names from there; a hidden one is an editor's own. */
+/** The files under patterns/, by their names from there; litter is never among them. */
 function found(root) {
   let names;
   try { names = readdirSync(root, { recursive: true }); } catch { return []; }
-  return names.map((n) => String(n).replaceAll('\\', '/')).filter((n) => !/(^|\/)\./.test(n) && statSync(join(root, n), { throwIfNoEntry: false })?.isFile()).sort();
+  return names.map((n) => String(n).replaceAll('\\', '/')).filter((n) => !isLitter(`patterns/${n}`) && statSync(join(root, n), { throwIfNoEntry: false })?.isFile()).sort();
 }
 
 const byKind = () => Object.fromEntries(KINDS.map((k) => [k, bare()]));

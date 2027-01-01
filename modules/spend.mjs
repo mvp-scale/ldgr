@@ -248,6 +248,8 @@ export default {
   },
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
+  // The settings a line on record shows, for a config.yaml that has to be written again.
+  recorded: (l) => (l.kind === 'decision' && l.guard !== undefined ? { budget: l.guard } : null),
   assignId(st, l) {
     if (l.kind === 'plan' && !l.plan) l.plan = nextId('E', Object.keys(S(st).plans));
     if (l.kind !== 'plan' && l.kind !== 'cost') return;

@@ -1198,7 +1198,7 @@ function brief(st, id, asked, who) {
 }
 
 // core/store.mjs
-import { chmodSync, closeSync, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync2, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync2, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import { basename as basename2, dirname as dirname4, isAbsolute as isAbsolute3, join as join6, relative as relative2, resolve as resolve5, sep as sep3 } from "node:path";
@@ -11520,6 +11520,7 @@ var foundation_default = {
     foundation: {
       usage: 'foundation    the five things the project stands on, and what to ask next   |   foundation pitch|domain "..." --evidence file:<where you saw it>   |   foundation journey --phase "Find: search, compare" --for "riders"   |   foundation still    looked at again, nothing changed   |   foundation yes    the owner',
       flags: ["--phase", "--for", "--evidence", "--why"],
+      lists: true,
       run(ctx) {
         if (!ctx.args.length) {
           console.log(screen(ctx.st));
@@ -11752,8 +11753,8 @@ var lastPass = (st) => Object.values(st.tasks).filter((t) => t.status === "passe
 var due = (st) => open(st).length || !lastPass(st) ? [] : active(S(st).goals).filter((g) => !g.measured || g.measured < lastPass(st));
 var unsigned = (st) => st.on.flatMap((m) => m.unsigned?.(st) ?? []);
 function stage(st) {
-  const { goals: goals2, locked } = S(st), held = active(goals2);
-  if (locked) return { name: "locked", why: `by ${locked.who}, ${locked.ts.slice(0, 10)}` };
+  const { goals: goals2, locked: locked2 } = S(st), held = active(goals2);
+  if (locked2) return { name: "locked", why: `by ${locked2.who}, ${locked2.ts.slice(0, 10)}` };
   const blank = held.find((g) => g.now === null);
   if (!held.length || blank) return { name: "learning", why: blank ? `${blank.id} has not been measured` : "no goal yet" };
   const short = held.find((g) => met(g.now, g.target) !== true);
@@ -11863,10 +11864,10 @@ var GOAL = 'ldgr goal "what must be true, max 15 words" --measure "what is count
 var UNLOCK_FIX = "ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command";
 var yes = (st, list3) => st.on.some((m) => m.id === "foundation") ? `${RUN} foundation yes` : `ldgr decision "the owner's words" --approves ${list3.join(",")} --evidence file:<notes> --who <you>`;
 var BY_OWNER = "nothing to type: the owner does this in their own terminal";
-var packs = ({ loose: loose2, aimless: aimless2, open: open2, locked }) => {
+var packs = ({ loose: loose2, aimless: aimless2, open: open2, locked: locked2 }) => {
   const known2 = loose2.filter((a) => Object.hasOwn(PACKS, a)), helps = known2.length === loose2.filter((a) => a !== "this work").length;
   const ways = [...aimless2 ? [GOAL] : [], ...loose2.length && helps ? [`ldgr standards --start ${["base", ...known2].join(",")}`] : []];
-  return ways.length && helps && !open2.length && !locked ? `; or, if you already know: ${ways.join(" and ")}` : "";
+  return ways.length && helps && !open2.length && !locked2 ? `; or, if you already know: ${ways.join(" and ")}` : "";
 };
 var underWay = (t) => !(["passed", "dropped"].includes(t.status) || t.status === "failed" && !t.pendingRetry && t.unexplained === 0);
 function lack(st, w, list3) {
@@ -12379,6 +12380,7 @@ var standards_default = {
     standards: {
       usage: `standards    the goals, the approach, what it is built on and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
       flags: ["--start"],
+      lists: true,
       run: ({ project, st, flag, who, append: append2 }) => {
         const names2 = flag.list("--start");
         if (!names2.length) {
@@ -12804,7 +12806,7 @@ function found(root) {
   } catch {
     return [];
   }
-  return names2.map((n) => String(n).replaceAll("\\", "/")).filter((n) => !/(^|\/)\./.test(n) && statSync(join4(root, n), { throwIfNoEntry: false })?.isFile()).sort();
+  return names2.map((n) => String(n).replaceAll("\\", "/")).filter((n) => !isLitter(`patterns/${n}`) && statSync(join4(root, n), { throwIfNoEntry: false })?.isFile()).sort();
 }
 var byKind2 = () => Object.fromEntries(KINDS2.map((k) => [k, bare()]));
 var shipped;
@@ -12864,8 +12866,8 @@ function workflowTasks(st, line) {
   fill(st, first2);
   return repeatOf(st, first2) ? [first2] : made;
 }
-function count(records2, name, result) {
-  const r = records2[name] ??= { judged: 0, first: 0 };
+function count(records3, name, result) {
+  const r = records3[name] ??= { judged: 0, first: 0 };
   r.judged += 1;
   if (result === "pass") r.first += 1;
 }
@@ -12939,12 +12941,12 @@ function theirs(t, role2, what, reader2) {
 function teamRows(st, t, name, reader2) {
   const found2 = pattern(st, "teams", name);
   if (!found2) throw new Violation("unknown-team", ...nameless(st, "team", name));
-  const team = found2.is, records2 = st.mod.patterns.teams, base = records2[SOLO];
-  const solo = name !== SOLO && records2[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
+  const team = found2.is, records3 = st.mod.patterns.teams, base = records3[SOLO];
+  const solo = name !== SOLO && records3[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
   const whose = found2.from === "core" ? found2.from : `${found2.from}, ${st.contract.version}`;
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
   const rows = [
-    `team     ${name} (${whose})${after(records2[name])}${solo}`,
+    `team     ${name} (${whose})${after(records3[name])}${solo}`,
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)
   ];
   team.flow.forEach((s, i) => {
@@ -14020,6 +14022,7 @@ var runs_default = {
     },
     runs: {
       usage: "runs    what is running now, and what is late",
+      writesNothing: true,
       run: ({ st }) => {
         const now2 = (/* @__PURE__ */ new Date()).toISOString();
         const live = all(st).filter((r) => !ended(r));
@@ -14856,6 +14859,8 @@ var spend_default = {
   },
   /** What a decision that switches this module on, or a new project, records about its settings. */
   opening: (config) => ({ guard: config.budget ?? null }),
+  // The settings a line on record shows, for a config.yaml that has to be written again.
+  recorded: (l) => l.kind === "decision" && l.guard !== void 0 ? { budget: l.guard } : null,
   assignId(st, l) {
     if (l.kind === "plan" && !l.plan) l.plan = nextId("E", Object.keys(S2(st).plans));
     if (l.kind !== "plan" && l.kind !== "cost") return;
@@ -15462,6 +15467,7 @@ function programOf(p) {
   return { folder: folder2, copy: folder2 !== `${NEW}/` && existsSync4(join6(p.dir, "ldgr.mjs")) ? `${folder2}ldgr.mjs` : null };
 }
 var NEW = ".ldgr";
+var OLD = ".ledger";
 var there = (path) => {
   try {
     lstatSync(path);
@@ -15520,7 +15526,8 @@ function openProject(root) {
   const p = projectHere(root);
   if (!p && aboveLdgr(root)) throw noLedger(whole(root));
   if (!p) throw new Refused(`no .ldgr/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
-  if (!existsSync4(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
+  if (basename2(p.dir) === OLD && !existsSync4(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
+  if (settingsDamage(p)) throw damaged(p, damage(p));
   const { copy } = programOf(p);
   runsBy(copy && `node ${shellQuote(copy)}`);
   return p;
@@ -15558,6 +15565,12 @@ function switchedOff(project, id) {
   });
   return turns.at(-1)?.startsWith(`module ${id} off`) ?? false;
 }
+function readSound(project, cmd, given) {
+  const config = readConfig(project);
+  refuseDamaged(project, cmd, given);
+  if (cmd === "check" || cmd === "verify") sayExtras(project);
+  return config;
+}
 function readConfig(project) {
   if (!existsSync4(project.dir)) throw folderGone();
   const c = parseYaml(project.config);
@@ -15586,11 +15599,14 @@ function updateConfig(project, changes) {
 }
 var RELEASE = "release.yaml";
 var fingerprint = (file) => createHash5("sha256").update(readFileSync5(file)).digest("hex");
+var isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || /(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith("capabilities/");
+var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/|patterns\/(.*\/)?)?[^/]*\.yaml$/.test(file);
 function filesOf2(dir) {
   const out = [];
   const walk = (d) => {
     for (const n of readdirSync5(d).sort()) {
       const p = join6(d, n);
+      if (isLitter(relative2(dir, p).split(sep3).join("/"))) continue;
       let s;
       try {
         s = statSync2(p);
@@ -15619,22 +15635,31 @@ function nextVersion(project) {
   const [major, minor] = versionNumbers(last.name);
   return `v${major}.${minor + 1}`;
 }
-function differences(v, want) {
-  const out = [];
-  let now2;
-  try {
-    now2 = filesOf2(v.dir);
-  } catch (e) {
-    if (!(e instanceof Refused)) throw e;
-    return [e.message];
-  }
-  for (const [file, hash] of Object.entries(want ?? {})) {
-    if (!now2.includes(file)) out.push(`${v.name}/${file} was removed after release`);
-    else if (fingerprint(join6(v.dir, file)) !== hash) out.push(`${v.name}/${file} changed after release`);
-  }
-  for (const file of now2) if (!Object.hasOwn(want ?? {}, file)) out.push(`${v.name}/${file} was added after release`);
-  return out;
+function inside(dir, want, at = "") {
+  return readdirSync5(join6(dir, at)).flatMap((n) => {
+    const name = `${at}${n}`, path = join6(dir, name);
+    const into = isDir(path) && (!isLink(path) || /^(rules$|capabilities$|patterns(\/|$))/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
+    return into ? inside(dir, want, `${name}/`) : [name];
+  });
 }
+function compare(v, want = {}) {
+  const now2 = inside(v.dir, want).filter((f) => f !== RELEASE);
+  const wrong = (file) => {
+    if (!now2.includes(file)) return "was removed after release";
+    if (!isFile(join6(v.dir, file))) return "is a link to nothing";
+    return fingerprint(join6(v.dir, file)) === want[file] ? null : "changed after release";
+  };
+  const more = now2.filter((f) => !Object.hasOwn(want, f)), added2 = more.filter(isRead);
+  const faults = [
+    ...Object.keys(want).filter((f) => !isLitter(f)).flatMap((f) => {
+      const why2 = wrong(f);
+      return why2 ? [`${v.name}/${f} ${why2}`] : [];
+    }),
+    ...added2.map((f) => `${v.name}/${f} ${isFile(join6(v.dir, f)) ? "was added after release" : "is a link to nothing"}`)
+  ];
+  return { faults, added: added2, extra: more.filter((f) => !added2.includes(f)).map((f) => `${v.name}/${f}`) };
+}
+var differences = (v, want) => compare(v, want).faults;
 function verify2(project, releases = null) {
   const all2 = versions(project);
   const problems = [];
@@ -15674,6 +15699,8 @@ function checkDraft(v, files, on, folder2) {
     if (same4(data, browser_default.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse3(`${file} is still the untouched placeholder`, "fill it in with your own words, or delete it if the project has none");
   }
 }
+var recordText = (name, { on, by, open: open2, files }) => `# Contract ${name} release record (written by ldgr; never edited).
+${browser_default.stringify({ version: name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`;
 function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10) }) {
   const { st, chain, config } = load(project);
   if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
@@ -15684,6 +15711,7 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
   const known2 = st.releases[v.name];
   if (known2) throw new Refused(`${v.name} was released on ${String(known2.ts).slice(0, 10)}; a change is a new version, never an edit`, "run ldgr draft, change that, release it");
   if (!by) throw new Refused("a release names who released it", "add --by <who>");
+  refuseDamaged(project);
   const adopted = Boolean(v.release);
   let files;
   if (adopted) {
@@ -15694,8 +15722,7 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
     const names2 = filesOf2(v.dir);
     checkDraft(v, names2, config.modules, folderOf(project));
     files = Object.fromEntries(names2.map((f) => [f, fingerprint(join6(v.dir, f))]));
-    writeFileSync(join6(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).
-${browser_default.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`, { flag: "wx" });
+    writeFileSync(join6(v.dir, RELEASE), recordText(v.name, { on, by, open: open2, files }), { flag: "wx" });
   }
   try {
     const r = appendHeld(project, { kind: "release", who: by, ts, version: v.name, files, ...open2.length ? { open: open2 } : {}, text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
@@ -15720,7 +15747,7 @@ function readByModules(terms, on, dir) {
 function contract(project, on = []) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
-  const rd = (rel) => existsSync4(join6(v.dir, rel)) ? parseYaml(join6(v.dir, rel)) : null;
+  const rd = (rel) => isRead(rel) && existsSync4(join6(v.dir, rel)) ? parseYaml(join6(v.dir, rel)) : null;
   const read5 = object(rd("journey.yaml"));
   const journey = {
     ...read5,
@@ -15728,7 +15755,7 @@ function contract(project, on = []) {
     domains: objects(read5.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === "string") : [] }))
   };
   const capDir = join6(v.dir, "capabilities");
-  const files = existsSync4(capDir) ? readdirSync5(capDir).filter((f) => f.endsWith(".yaml")).map((f) => f.slice(0, -5)).sort() : [];
+  const files = existsSync4(capDir) ? readdirSync5(capDir).filter((f) => isRead(`capabilities/${f}`)).map((f) => f.slice(0, -5)).sort() : [];
   const placed2 = journey.domains.flatMap((d) => d.capabilities);
   const order = [.../* @__PURE__ */ new Set([...placed2.filter((id) => files.includes(id)), ...files])];
   const capabilities = /* @__PURE__ */ Object.create(null);
@@ -15748,6 +15775,186 @@ function contract(project, on = []) {
     northStar: object(rd("north-star.yaml")),
     rules: { ledger: isObject(rules) ? rules : null }
   }, on, v.dir);
+}
+function settingsDamage(p) {
+  const broken = (is2) => ({ said: [`${folderOf(p)}config.yaml ${is2}`], settings: true });
+  let text2, read5;
+  try {
+    text2 = readFileSync5(p.config, "utf8");
+  } catch (e) {
+    if (e.code !== "ENOENT") return { said: [`${folderOf(p)}config.yaml cannot be read (${e.code})`], free: p.config, mode: "u+rw" };
+    return { ...broken("is missing; without it this is not an ldgr ledger, and nothing was touched"), missing: true };
+  }
+  if (!text2.trim()) return broken("is empty");
+  try {
+    read5 = browser_default.parse(text2);
+  } catch (e) {
+    return broken(`is not valid YAML: ${e.message.split("\n")[0].replace(/:$/, "")}`);
+  }
+  return isObject(read5) ? null : broken("holds no settings");
+}
+function locked(path, said2, so) {
+  try {
+    accessSync(path, constants.W_OK);
+  } catch (e) {
+    if (e.code !== "ENOENT") return { said: [`${said2} cannot be written, so ${so}`], free: path, readable: true };
+  }
+  return null;
+}
+function ledgerLines(p, holding = "") {
+  let text2 = "";
+  try {
+    text2 = readFileSync5(p.ledger, "utf8");
+  } catch {
+  }
+  return text2.split("\n").filter((line) => line && line.includes(holding)).flatMap((line) => {
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
+var isFile = (path) => {
+  try {
+    return statSync2(path).isFile();
+  } catch {
+    return false;
+  }
+};
+var isDir = (path) => {
+  try {
+    return statSync2(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+var isLink = (path) => {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+function blocker(p, path) {
+  const parts3 = path.split("/");
+  for (let i = 1; i <= parts3.length; i++) {
+    const at = parts3.slice(0, i).join("/");
+    let s;
+    try {
+      s = lstatSync(join6(p.dir, at));
+    } catch {
+      return null;
+    }
+    if (s.isSymbolicLink() || i < parts3.length && !s.isDirectory()) return at;
+  }
+  return null;
+}
+function releasedBytes(p, path, file, hash) {
+  const is2 = (data) => data !== null && createHash5("sha256").update(data).digest("hex") === hash;
+  const shipped2 = TEMPLATE.read(`contract-v1.0/${file}`);
+  if (is2(shipped2)) return { data: shipped2, from: "the shipped one" };
+  const held = shown3(p.dir, path);
+  return is2(held) ? { data: held, from: "the one git holds" } : null;
+}
+function wayOf(p, name, record5) {
+  const version = `contract/${name}`, dir = join6(p.dir, version), want = record5.files ?? {};
+  const bad2 = Object.keys(want).filter((f) => !isLitter(f) && !(isFile(join6(dir, f)) && fingerprint(join6(dir, f)) === want[f]));
+  const added2 = isDir(dir) ? compare({ name, dir }, want).added : [], unrecorded = !existsSync4(join6(dir, RELEASE));
+  const links = [...new Set([...bad2, ...added2, ...unrecorded ? [RELEASE] : []].map((f) => blocker(p, `${version}/${f}`)).filter(Boolean))];
+  if (links.includes("contract")) return { write: [], aside: [], lost: Object.keys(want) };
+  const behind = (f) => links.some((l) => `${version}/${f}/`.startsWith(`${l}/`));
+  const write3 = [], lost = [];
+  for (const [file, hash] of Object.entries(want).filter(([f]) => bad2.includes(f) || behind(f))) {
+    const back = isAbsolute3(file) || file.split("/").includes("..") ? null : releasedBytes(p, `${version}/${file}`, file, hash);
+    if (back) write3.push({ file, ...back });
+    else lost.push(file);
+  }
+  if (unrecorded || behind(RELEASE)) write3.push({ file: RELEASE, data: recordText(name, { on: String(record5.ts).slice(0, 10), by: record5.who, open: record5.open ?? [], files: want }), from: "from its record in the ledger" });
+  const aside = [...links, ...[...bad2.filter((f) => there(join6(dir, f))), ...added2].filter((f) => !behind(f)).map((f) => `${version}/${f}`)];
+  return lost.length ? { write: [], aside: [], lost } : { write: write3, aside, lost };
+}
+var records2 = (p) => [...new Map(ledgerLines(p, '"kind":"release"').filter((l) => l.kind === "release" && /^v\d+\.\d+$/.test(l.version)).map((l) => [l.version, l]))];
+function contractDamage(p) {
+  return records2(p).flatMap(([name, record5]) => {
+    const dir = join6(p.dir, "contract", name);
+    const said2 = !isDir(dir) ? [`${name} was released and its folder is gone`] : [...existsSync4(join6(dir, RELEASE)) ? [] : [`${name}/release.yaml was removed after release`], ...record5.files ? differences({ name, dir }, record5.files) : []];
+    return said2.length ? [{ said: said2, version: name, way: () => wayOf(p, name, record5) }] : [];
+  });
+}
+function sayExtras(p) {
+  const extra = records2(p).flatMap(([name, { files }]) => {
+    const dir = join6(p.dir, "contract", name);
+    return files && isDir(dir) ? compare({ name, dir }, files).extra : [];
+  });
+  if (extra.length) console.log(`warned: in a released version, not released, and the contract does not read it: ${extra.slice(0, 6).join(", ")}${extra.length > 6 ? ` and ${extra.length - 6} more` : ""}`);
+}
+function damage(p) {
+  const folder2 = folderOf(p);
+  return [locked(p.ledger, `${folder2}ledger.jsonl`, "no work can be recorded"), settingsDamage(p) ?? locked(p.config, `${folder2}config.yaml`, "no module or setting can be changed"), ...contractDamage(p)].filter(Boolean);
+}
+var inGit = (dir) => {
+  try {
+    return String(execFileSync("git", ["-C", dir, "rev-parse", "--is-inside-work-tree"], { stdio: ["ignore", "pipe", "ignore"] })).trim() === "true";
+  } catch {
+    return false;
+  }
+};
+function damaged(p, all2) {
+  const folder2 = folderOf(p), at = dirname4(p.dir) === p.root ? p.root : p.dir;
+  const ways = all2.filter((d) => d.way).map((d) => ({ version: d.version, ...d.way() }));
+  const lost = ways.filter((w) => w.lost.length).map((w) => `${folder2}contract/${w.version}/`);
+  const settings = all2.find((d) => d.settings);
+  const mends = settings || ways.some((w) => w.write.length || w.aside.length);
+  const fixes = [
+    ...all2.filter((d) => d.free).map((d) => `chmod ${d.mode ?? "u+w"} ${shellQuote(d.free)}`),
+    ...mends ? [`ldgr init --project ${shellQuote(at)}`] : [],
+    ...lost.length ? [`put ${lost.join(" and ")} back from version control or a backup, in your own terminal: no copy here is the one released${inGit(p.dir) ? ` (git log --all -- ${lost.join(" ")} finds it)` : ""}`] : []
+  ];
+  const notes = [
+    ...mends ? ["(init here writes back what is missing and writes over nothing: a file in the way is moved aside and kept)"] : [],
+    ...settings && shown3(p.dir, "config.yaml") ? ["git holds the config.yaml last committed, and that is where it starts from"] : []
+  ];
+  const said2 = all2.flatMap((d) => d.said), more = said2.length - 6;
+  return new Refused([...said2.slice(0, 6), ...more > 0 ? [`and ${more} more`] : []].join("\n  also: "), [fixes.join("\n  then: "), ...notes].join("\n  "));
+}
+var READS = /* @__PURE__ */ new Set(["go", "brief", "ready", "view", "serve", "check", "verify", "versions", "rules", "lessons", "has-source", "try"]);
+var writesNothing = (cmd) => READS.has(cmd) || modules_default.some((m) => m.verbs?.[cmd]?.writesNothing);
+var lists = (cmd) => cmd === "module" || modules_default.some((m) => m.verbs?.[cmd]?.lists);
+var reading = (cmd, given) => writesNothing(cmd) || lists(cmd) && given.every((word) => ["list", "--who", "--project"].includes(word));
+var SHOWS = /* @__PURE__ */ new Set(["view", "serve", "versions"]);
+function refuseDamaged(p, cmd, given = []) {
+  const all2 = cmd === "release" ? [] : damage(p);
+  if (!all2.length) return;
+  if (reading(cmd, given) && all2.every((d) => d.readable)) {
+    const { message, fix } = damaged(p, all2);
+    (cmd === "view" ? console.error : console.log)(`warned: ${message}
+  fix: ${fix}`);
+  } else if (!SHOWS.has(cmd)) throw damaged(p, all2);
+}
+var mendable = (d) => Boolean(d.settings) || Boolean(d.way && (({ write: write3, aside }) => write3.length + aside.length > 0)(d.way()));
+function damagedAt(root) {
+  let p;
+  try {
+    p = projectHere(root);
+  } catch (e) {
+    if (e instanceof Refused) return null;
+    throw e;
+  }
+  if (!p || !holdsLedger(p.dir) || basename2(p.dir) === OLD && !existsSync4(p.config)) return null;
+  const all2 = damage(p);
+  if (!all2.length) return null;
+  if (all2.some((d) => d.free) || !all2.some(mendable)) throw damaged(p, all2);
+  return { project: p, all: all2 };
+}
+function heldSettings(p) {
+  const text2 = shown3(p.dir, "config.yaml");
+  try {
+    const c = text2 && browser_default.parse(text2.toString("utf8"));
+    return isObject(c) ? c : null;
+  } catch {
+    return null;
+  }
 }
 var sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 var readOr = (file, dflt) => {
@@ -16546,7 +16753,7 @@ architecture: ${at}#/dev` : ""}`);
 }
 
 // core/agents.mjs
-import { accessSync, constants, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
+import { accessSync as accessSync2, constants as constants2, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
 import { createHash as createHash7 } from "node:crypto";
 import { dirname as dirname5, join as join8 } from "node:path";
 var SKILL = ".claude/skills/ldgr/SKILL.md";
@@ -16730,9 +16937,9 @@ function mustBeWritable(root, rel) {
   while (!existsSync6(dir) && dir !== dirname5(dir)) dir = dirname5(dir);
   try {
     if (found2?.isDirectory() && rel !== ".ldgr") refuse3("is a folder, not a file");
-    if (found2 && !found2.isDirectory()) accessSync(file, constants.R_OK | constants.W_OK);
+    if (found2 && !found2.isDirectory()) accessSync2(file, constants2.R_OK | constants2.W_OK);
     if (!statSync4(dir).isDirectory()) refuse3("cannot be made: a file is in the way of its folder");
-    accessSync(dir, constants.W_OK | constants.X_OK);
+    accessSync2(dir, constants2.W_OK | constants2.X_OK);
   } catch (e) {
     if (e instanceof Refused) throw e;
     refuse3(`cannot be written (${e.code})`);
@@ -16810,7 +17017,7 @@ import { homedir as homedir3 } from "node:os";
 import { basename as basename5, dirname as dirname8, join as join11, relative as relative5, resolve as resolve8, sep as sep6 } from "node:path";
 
 // core/move.mjs
-import { accessSync as accessSync2, closeSync as closeSync2, constants as constants2, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { accessSync as accessSync3, closeSync as closeSync2, constants as constants3, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { basename as basename4, dirname as dirname7, isAbsolute as isAbsolute4, join as join10, relative as relative4, resolve as resolve7, sep as sep5 } from "node:path";
 
@@ -16819,7 +17026,7 @@ import { cpSync, lstatSync as lstatSync2, mkdirSync as mkdirSync2, mkdtempSync, 
 import { spawnSync } from "node:child_process";
 import { homedir as homedir2, tmpdir } from "node:os";
 import { basename as basename3, dirname as dirname6, join as join9, posix, relative as relative3, resolve as resolve6, sep as sep4 } from "node:path";
-var OLD = ".ledger";
+var OLD2 = ".ledger";
 var NEW2 = ".ldgr";
 var NAMES_OLD = /(^|[!/"])\.ledger(?![\w.-])/;
 var BY_HAND = "settle it by hand, so that git treats both names alike";
@@ -16898,9 +17105,9 @@ function scratch(rel) {
   return /^ledger\.jsonl\.(lock|next)|\.tmp-\d+/.test(name) || ignoredKept().some((n) => n.endsWith("*") ? name.startsWith(n.slice(0, -1)) : name === n);
 }
 function judged2(git, project, { linked, copyGoes }) {
-  const heldNow = new Set([OLD, NEW2].flatMap((folder2) => git(["ls-files", "-z", "--", folder2]).list));
+  const heldNow = new Set([OLD2, NEW2].flatMap((folder2) => git(["ls-files", "-z", "--", folder2]).list));
   const first2 = (rel) => rel.startsWith("ledger.") ? 0 : 1;
-  return filesIn(project.dir, linked).filter((rel) => !(copyGoes && rel === "ldgr.mjs") && (!scratch(rel) || heldNow.has(named2(OLD, rel)) || heldNow.has(named2(NEW2, rel)))).sort((x, y) => first2(x) - first2(y) || (x < y ? -1 : 1));
+  return filesIn(project.dir, linked).filter((rel) => !(copyGoes && rel === "ldgr.mjs") && (!scratch(rel) || heldNow.has(named2(OLD2, rel)) || heldNow.has(named2(NEW2, rel)))).sort((x, y) => first2(x) - first2(y) || (x < y ? -1 : 1));
 }
 function ruleFiles(root, git, { top, prefix }) {
   const folders = prefix.split("/").filter(Boolean).reduce((all2, step) => [posix.join(all2[0], step), ...all2], [""]);
@@ -16938,10 +17145,10 @@ function ask3(box, more, paths) {
   return said2;
 }
 var hides = (rule) => Boolean(rule) && !rule.pattern.startsWith("!");
-function compare(said2, files) {
-  const whole2 = hides(said2.get(OLD).rule) && !said2.get(NEW2).rule;
+function compare2(said2, files) {
+  const whole2 = hides(said2.get(OLD2).rule) && !said2.get(NEW2).rule;
   const differ = files.flatMap((rel) => {
-    const was = said2.get(named2(OLD, rel)), is2 = said2.get(named2(NEW2, rel));
+    const was = said2.get(named2(OLD2, rel)), is2 = said2.get(named2(NEW2, rel));
     const names2 = [.../* @__PURE__ */ new Set([...Object.keys(was.attrs), ...Object.keys(is2.attrs)])].filter((n) => was.attrs[n] !== is2.attrs[n]);
     return names2.length || !whole2 && hides(was.rule) !== hides(is2.rule) ? [{ rel, names: names2 }] : [];
   });
@@ -16950,7 +17157,7 @@ function compare(said2, files) {
 function saidAgain(rules) {
   return new Map(rules.flatMap(({ file, text: text2 }) => {
     const lines = linesOf(text2), held = new Set(lines.map((l) => l.trimEnd()));
-    const add = lines.filter((l) => isRule(l) && NAMES_OLD.test(l)).map((l) => l.replaceAll(OLD, NEW2)).filter((l) => !held.has(l.trimEnd()));
+    const add = lines.filter((l) => isRule(l) && NAMES_OLD.test(l)).map((l) => l.replaceAll(OLD2, NEW2)).filter((l) => !held.has(l.trimEnd()));
     return add.length ? [[file, add]] : [];
   }));
 }
@@ -16958,22 +17165,22 @@ var toType = (add) => [...add].map(([file, lines], i) => `${i ? "  and" : "add"}
 ${lines.join("\n")}`).join("\n");
 var deciding = (by, names2) => by.filter(({ pattern: pattern2 }) => pattern2.split(/\s+/).slice(1).some((word) => names2.includes(word.replace(/^[-!]/, "").split("=")[0]))).sort((a, b) => a.rank - b.rank || b.line - a.line)[0];
 function whichRule({ rel, names: names2 }, said2) {
-  const [old, now2] = [OLD, NEW2].map((folder2) => said2.get(named2(folder2, rel))).map((s) => names2.length ? deciding(s.by, names2) : s.rule);
+  const [old, now2] = [OLD2, NEW2].map((folder2) => said2.get(named2(folder2, rel))).map((s) => names2.length ? deciding(s.by, names2) : s.rule);
   const at = !old || !names2.length && hides(now2) ? now2 : old;
-  return [names2.length ? `their attributes differ (${names2.join(", ")})` : "", at ? `the rule "${at.pattern}" at ${at.source} line ${at.line} decides ${named2(at === now2 ? NEW2 : OLD, rel)}` : ""].filter(Boolean).join(": ");
+  return [names2.length ? `their attributes differ (${names2.join(", ")})` : "", at ? `the rule "${at.pattern}" at ${at.source} line ${at.line} decides ${named2(at === now2 ? NEW2 : OLD2, rel)}` : ""].filter(Boolean).join(": ");
 }
 function judgeNames(box, { dir, linked }, files, again) {
-  const paths = [OLD, NEW2, ...files.flatMap((rel) => rel ? [named2(OLD, rel), named2(NEW2, rel)] : [])];
+  const paths = [OLD2, NEW2, ...files.flatMap((rel) => rel ? [named2(OLD2, rel), named2(NEW2, rel)] : [])];
   box.git(["init", "-q", "--template="]);
   const rulesOnly = (from) => basename3(from) !== ".git" && (stat(from).isDirectory() || /^\.git(ignore|attributes)$/.test(basename3(from)));
-  if (!linked) for (const name of [OLD, NEW2]) cpSync(dir, join9(box.tree, box.prefix, name), { recursive: true, filter: rulesOnly });
-  const said2 = ask3(box, /* @__PURE__ */ new Map(), paths), now2 = compare(said2, files);
+  if (!linked) for (const name of [OLD2, NEW2]) cpSync(dir, join9(box.tree, box.prefix, name), { recursive: true, filter: rulesOnly });
+  const said2 = ask3(box, /* @__PURE__ */ new Map(), paths), now2 = compare2(said2, files);
   if (!now2.differ.length) return now2.whole;
-  const add = saidAgain(box.rules), then = compare(ask3(box, add, paths), files);
+  const add = saidAgain(box.rules), then = compare2(ask3(box, add, paths), files);
   const [left2] = then.differ, one2 = left2 ?? now2.differ[0];
-  const once = left2 && add.size ? ` once your rules for ${OLD}/ are said again for ${NEW2}/` : "";
+  const once = left2 && add.size ? ` once your rules for ${OLD2}/ are said again for ${NEW2}/` : "";
   throw new Refused(
-    `git would treat ${named2(NEW2, one2.rel)} differently from ${named2(OLD, one2.rel)}${once} (${whichRule(one2, said2)}); nothing was changed`,
+    `git would treat ${named2(NEW2, one2.rel)} differently from ${named2(OLD2, one2.rel)}${once} (${whichRule(one2, said2)}); nothing was changed`,
     `${left2 ? BY_HAND : toType(add)}
   then: ${again}`
   );
@@ -16996,8 +17203,8 @@ function gitView(project, { linked, copyGoes, kit }) {
   judgeIdle(root, git);
   const rules = ruleFiles(root, git, { top, prefix });
   const again = `node ${shellQuote(join9(homeOf(), "ldgr.mjs"))} upgrade --project ${shellQuote(root)}`;
-  const inside = rules.find((r) => r.text && r.file.startsWith(`${join9(here, OLD)}${sep4}`));
-  if (inside) throw new Refused(`git reads rules from ${inside.file}, which would move with the folder; nothing was changed`, `${BY_HAND}
+  const inside2 = rules.find((r) => r.text && r.file.startsWith(`${join9(here, OLD2)}${sep4}`));
+  if (inside2) throw new Refused(`git reads rules from ${inside2.file}, which would move with the folder; nothing was changed`, `${BY_HAND}
   then: ${again}`);
   const ownLine = `/${prefix}${NEW2}${linked ? "" : "/"}`, files = judged2(git, project, { linked, copyGoes });
   const whole2 = inTemp("git", (tree) => {
@@ -17022,7 +17229,7 @@ function keepIgnored({ exclude, line, whole: whole2 }) {
   mkdirSync2(dirname6(exclude), { recursive: true });
   writeAtomic(exclude, whole2 ? `${now2}${now2 && !now2.endsWith("\n") ? "\n" : ""}${line}
 ` : lines.filter((l) => l !== line).join("\n"));
-  return [whole2 ? `git ignored ${OLD}/, so ${NEW2}/ is ignored too: added ${line} to ${exclude}` : `took ${line} out of ${exclude}: it is the line upgrade adds, and git did not ignore ${OLD}/ as a whole`];
+  return [whole2 ? `git ignored ${OLD2}/, so ${NEW2}/ is ignored too: added ${line} to ${exclude}` : `took ${line} out of ${exclude}: it is the line upgrade adds, and git did not ignore ${OLD2}/ as a whole`];
 }
 function fewest(others, mine2) {
   const up = (parts3, n) => parts3.slice(0, n).join("/");
@@ -17034,10 +17241,10 @@ function fewest(others, mine2) {
   }))].sort();
 }
 function toCommit(root, git) {
-  const index = git(["ls-files", "-z", "--", OLD, NEW2]).list, head = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", OLD]).list;
-  const inOld = index.filter((f) => f === OLD || f.startsWith(`${OLD}/`));
+  const index = git(["ls-files", "-z", "--", OLD2, NEW2]).list, head = git(["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", OLD2]).list;
+  const inOld = index.filter((f) => f === OLD2 || f.startsWith(`${OLD2}/`));
   if (!inOld.length && !head.length) return null;
-  const mine2 = [...new Set(index.map((f) => f.replace(OLD, NEW2)))].filter((f) => stat(join9(root, f)));
+  const mine2 = [...new Set(index.map((f) => f.replace(OLD2, NEW2)))].filter((f) => stat(join9(root, f)));
   if (!mine2.length) return null;
   const ignored = new Set(git(["check-ignore", "--no-index", "-z", "--stdin"], mine2.map((f) => `${f}\0`).join("")).list);
   const held = new Set(mine2), others = git(["ls-files", "-z", "--others", "--exclude-standard", "--", NEW2]).list.filter((f) => !held.has(f));
@@ -17047,7 +17254,7 @@ function toCommit(root, git) {
     mine: mine2,
     forced: mine2.filter((f) => ignored.has(f)),
     left: fewest(others, mine2),
-    ledger: index.some((f) => f === OLD || f === NEW2 || /^\.(ledger|ldgr)\/ledger\.jsonl$/.test(f))
+    ledger: index.some((f) => f === OLD2 || f === NEW2 || /^\.(ledger|ldgr)\/ledger\.jsonl$/.test(f))
   };
 }
 function commitLines(root, git, theirs2) {
@@ -17057,18 +17264,18 @@ function commitLines(root, git, theirs2) {
   const kit = [SETTINGS, GUARD, SKILL, ...DOCS].filter((path) => !theirs2.includes(path) && git(["ls-files", "--error-unmatch", "--", path]).ok && !git(["diff", "--quiet", "HEAD", "--", path]).ok);
   const words4 = (list3) => list3.map(shellQuote).join(" ");
   const plain2 = mine2.length > forced.length ? [NEW2, ...left2.map((f) => `:(exclude,literal)${f}`)] : [];
-  const all2 = [...inOld ? [OLD] : [], ...plain2, ...kit];
+  const all2 = [...inOld ? [OLD2] : [], ...plain2, ...kit];
   const add = [...all2.length ? [`git add -A ${words4(all2)}`] : [], ...forced.length ? [`git add -f ${words4(forced)}`] : []];
-  const paths = words4([...inHead ? [OLD] : [], NEW2, ...kit]);
+  const paths = words4([...inHead ? [OLD2] : [], NEW2, ...kit]);
   return [
-    `git holds ${ledger ? "the ledger as" : "files of"} ${OLD}/ until you commit the move:`,
-    `  cd ${[shellQuote(root), ...add].join(" && ")} && git commit -m "ldgr: ${OLD}/ is now ${NEW2}/" -- ${paths}`,
+    `git holds ${ledger ? "the ledger as" : "files of"} ${OLD2}/ until you commit the move:`,
+    `  cd ${[shellQuote(root), ...add].join(" && ")} && git commit -m "ldgr: ${OLD2}/ is now ${NEW2}/" -- ${paths}`,
     "  everyone who pulls it needs the program installed",
     ...left2.length ? [`left out of that line, as git did not hold them: ${left2.join(", ")}`] : []
   ];
 }
 function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written3) {
-  const way2 = written3.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
+  const way2 = written3.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD2}/ too`);
   if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way2 };
   const commit3 = commitLines(root, git, theirs2);
   const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written3.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
@@ -17077,7 +17284,7 @@ function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written3) {
 }
 
 // core/move.mjs
-var OLD2 = ".ledger";
+var OLD3 = ".ledger";
 var NEW3 = ".ldgr";
 var AFTER = { copy: null, folder: `${NEW3}/` };
 var versionIn = (text2) => /^\/\/ ldgr (\d+)\.(\d+)\.(\d+)$/m.exec(text2.slice(0, 300))?.slice(1).map(Number) ?? null;
@@ -17094,22 +17301,22 @@ var there2 = (path) => {
     return false;
   }
 };
-var isLink = (path) => {
+var isLink2 = (path) => {
   try {
     return lstatSync3(path).isSymbolicLink();
   } catch {
     return false;
   }
 };
-var inLedger = (path) => path.split(sep5).some((part2) => part2 === OLD2 || part2 === NEW3);
+var inLedger = (path) => path.split(sep5).some((part2) => part2 === OLD3 || part2 === NEW3);
 var no = (why2, fix) => {
   throw new Refused(why2, fix);
 };
 var cannotMove = (old, why2) => no(`${old.dir} could not be moved (${why2}); it is where it was`, "it is read as it is through 3.x");
 function judgePlace({ root }) {
-  if (inLedger(root) || inLedger(realOf(root))) no(`${root} is inside a ledger's folder, so its ${OLD2}/ stays as it is; nothing was changed`, "it is read as it is through 3.x");
+  if (inLedger(root) || inLedger(realOf(root))) no(`${root} is inside a ledger's folder, so its ${OLD3}/ stays as it is; nothing was changed`, "it is read as it is through 3.x");
   const to = join10(root, NEW3);
-  if (isInstall(to)) no(`${to} is where the program is installed, so ${OLD2}/ cannot move there; nothing was changed`, "it is read as it is through 3.x; to move it, put the project in a folder of its own");
+  if (isInstall(to)) no(`${to} is where the program is installed, so ${OLD3}/ cannot move there; nothing was changed`, "it is read as it is through 3.x; to move it, put the project in a folder of its own");
 }
 function judgeCopy(project) {
   const file = join10(project.dir, "ldgr.mjs"), home = join10(homeOf(), "ldgr.mjs");
@@ -17137,18 +17344,18 @@ function judgeInside(old, dir = old.dir) {
     if (entry3.isDirectory()) judgeInside(old, path);
     if (!entry3.isSymbolicLink()) continue;
     const text2 = readlinkSync2(path), leads = resolve7(dirname7(path), text2);
-    if (leads.startsWith(`${old.dir}${sep5}`) && (isAbsolute4(text2) || text2.split(sep5).includes(OLD2))) cannotMove(old, `${relative4(old.dir, path)} is a link that leads through ${OLD2}/`);
+    if (leads.startsWith(`${old.dir}${sep5}`) && (isAbsolute4(text2) || text2.split(sep5).includes(OLD3))) cannotMove(old, `${relative4(old.dir, path)} is a link that leads through ${OLD3}/`);
   }
 }
 function judgeMove(old) {
-  if (isLink(old.dir) && inLedger(realpathSync4(old.dir))) {
+  if (isLink2(old.dir) && inLedger(realpathSync4(old.dir))) {
     no(`${old.dir} leads into another ledger folder, ${realpathSync4(old.dir)}; nothing was changed`, "it is read as it is through 3.x; leave it, or give this project a folder of its own");
   }
   judgeInside(old);
 }
 function mustWrite(path) {
   try {
-    accessSync2(path, constants2.W_OK | constants2.X_OK);
+    accessSync3(path, constants3.W_OK | constants3.X_OK);
   } catch (e) {
     no(`${path} cannot be written (${e.code}); nothing was changed`, `make ${shellQuote(path)} writable, then run the command again`);
   }
@@ -17171,7 +17378,7 @@ var movedIn = (settings) => movedHooks().reduce(({ text: text2, n }, [was, now2]
 }, { text: settings, n: 0 });
 var keptNote = {
   guard: (path) => `kept your ${path}: it was edited; check that it guards ${NEW3}/`,
-  skill: (path, text2) => text2.includes(`${OLD2}/`) ? `kept your ${path}: it was edited; it still names ${OLD2}/` : null
+  skill: (path, text2) => text2.includes(`${OLD3}/`) ? `kept your ${path}: it was edited; it still names ${OLD3}/` : null
 };
 function guards(file) {
   return inTemp("guard", (probe) => {
@@ -17224,10 +17431,10 @@ function stillNaming(root, { hooks, files }) {
   const said2 = hooks.left.map((c) => JSON.stringify(c));
   const planned = { [SETTINGS]: hooks.text, ...Object.fromEntries(files.map((f) => [f.path, f.note ? "" : f.text])) };
   const found2 = [...DOCS, SETTINGS, ".claude/settings.local.json", SKILL].flatMap((path) => {
-    const lines = String(planned[path] ?? readText(join10(root, path)) ?? "").split("\n").flatMap((line, i) => line.includes(`${OLD2}/`) && !said2.some((c) => line.includes(c)) ? [i + 1] : []);
+    const lines = String(planned[path] ?? readText(join10(root, path)) ?? "").split("\n").flatMap((line, i) => line.includes(`${OLD3}/`) && !said2.some((c) => line.includes(c)) ? [i + 1] : []);
     return lines.length ? [`${path} ${lines.length > 1 ? "lines" : "line"} ${lines.join(", ")}`] : [];
   });
-  return found2.length ? [`still naming ${OLD2}/: ${found2.join("; ")}`] : [];
+  return found2.length ? [`still naming ${OLD3}/: ${found2.join("; ")}`] : [];
 }
 function renameLines(root) {
   return DOCS.flatMap((name) => {
@@ -17235,7 +17442,7 @@ function renameLines(root) {
     try {
       const is2 = lstatSync3(path);
       if (!is2.isFile() || is2.nlink > 1) return [];
-      accessSync2(path, constants2.W_OK);
+      accessSync3(path, constants3.W_OK);
       const { text: text2, n } = newLines(readFileSync8(path, "latin1"));
       if (!n) return [];
       writeAtomic(path, Buffer.from(text2, "latin1"));
@@ -17259,7 +17466,7 @@ var madeBy = (project) => ({
   ...Object.fromEntries(DOCS.map((path) => [path, (was) => newLines(was).text]))
 });
 function judge(project) {
-  const moving = basename4(project.dir) === OLD2;
+  const moving = basename4(project.dir) === OLD3;
   if (moving) judgePlace(project);
   const copy = judgeCopy(project);
   judgeProgram();
@@ -17268,7 +17475,7 @@ function judge(project) {
   mustWrite(project.dir);
   planKit(project);
   mustRead(project);
-  const link = isLink(project.dir) ? realpathSync4(project.dir) : null;
+  const link = isLink2(project.dir) ? realpathSync4(project.dir) : null;
   return { project, moving, copy, link, view: gitView(project, { linked: Boolean(link), copyGoes: Boolean(copy?.ours && !link), kit: madeBy(project) }) };
 }
 function rename(old) {
@@ -17303,7 +17510,7 @@ function dropCopy(project, { copy, link }) {
   const file = join10(project.dir, "ldgr.mjs"), name = `${NEW3}/ldgr.mjs`;
   if (!copy || !there2(file)) return { removed: [], kept: [] };
   if (!copy.ours) return { removed: [], kept: [`kept ${name}: it is not a copy of this tool`] };
-  if (link) return { removed: [], kept: [`kept ${name}: ${OLD2} was a link, so ${NEW3} is now the same link to ${link}, which others may use`] };
+  if (link) return { removed: [], kept: [`kept ${name}: ${OLD3} was a link, so ${NEW3} is now the same link to ${link}, which others may use`] };
   try {
     rmSync3(file);
   } catch (e) {
@@ -17333,16 +17540,16 @@ function act(plan, told2) {
   const notes = [...kept3, ...leftHooks(root, kit.hooks), ...kit.files.flatMap((f) => f.note ? [f.note] : []), ...stillNaming(root, kit)];
   const git = gitLines(root, view2, lines.map((l) => l.name));
   return [
-    moving ? `moved: ${join10(root, OLD2)}/ is now ${project.dir}/; the ledger was not touched` : `finished the move to ${NEW3}/; the ledger was not touched`,
+    moving ? `moved: ${join10(root, OLD3)}/ is now ${project.dir}/; the ledger was not touched` : `finished the move to ${NEW3}/; the ledger was not touched`,
     ...out,
     ...lines.map((l) => l.said),
     ...removed,
     ...notes,
     ...ignored,
     ...git.commit,
-    `to go back, a person types: mv ${shellQuote(project.dir)} ${shellQuote(join10(root, OLD2))}`,
+    `to go back, a person types: mv ${shellQuote(project.dir)} ${shellQuote(join10(root, OLD3))}`,
     ...git.back,
-    ...removed.length ? [`the program that folder held does not come back with it; the installed one reads ${OLD2}/ too: node ${shellQuote(join10(homeOf(), "ldgr.mjs"))} go --project ${shellQuote(root)}`] : [],
+    ...removed.length ? [`the program that folder held does not come back with it; the installed one reads ${OLD3}/ too: node ${shellQuote(join10(homeOf(), "ldgr.mjs"))} go --project ${shellQuote(root)}`] : [],
     ...told2(project),
     "restart any `serve` of this project"
   ];
@@ -17512,7 +17719,7 @@ function upgrade(project) {
   if (old || now2 && exists(file)) return move2(project, (moved2) => toldToo(moved2, { copy: null, folder: ".ldgr/" }));
   return exists(file) ? replaceCopy(project, file) : upgradeBare(project);
 }
-var isLink2 = (p) => {
+var isLink3 = (p) => {
   try {
     return lstatSync4(p).isSymbolicLink();
   } catch {
@@ -17547,7 +17754,7 @@ function judgeFiles(home) {
   for (const name of ["ldgr.mjs", "ldgr.before.mjs"]) {
     const path = join11(home, name);
     if (!exists(path)) continue;
-    if (isLink2(path)) throw new Refused(`${home}/${name} is a link, not a file; nothing was changed`, "move it away first");
+    if (isLink3(path)) throw new Refused(`${home}/${name} is a link, not a file; nothing was changed`, "move it away first");
     if (!statSync5(path).isFile()) throw new Refused(`${home}/${name} is a folder, not a file; nothing was changed`, "move it away first");
   }
 }
@@ -17731,6 +17938,99 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   }
   sayNext(project.root, ids, draftName);
   return { answers: answers2, modules: ids, written: true };
+}
+var switchOf = (l) => l.kind === "decision" && l.evidence?.[0]?.type === "config" && /^module \S+ o(n|ff)\b/.test(l.text ?? "") ? /^modules=(.*)$/.exec(l.evidence[0].ref)?.[1] : void 0;
+var released3 = (l, seeds) => l.kind === "release" && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
+function shownBy(lines, start2) {
+  let on = new Set(start2);
+  const said2 = {};
+  for (const l of lines) {
+    const list3 = switchOf(l);
+    if (list3 !== void 0) on = new Set(list3.split(","));
+    for (const m of modules_default) {
+      const set2 = m.recorded?.(l);
+      if (set2) Object.assign(said2, set2);
+      if (set2 || m.kinds?.includes(l.kind) || released3(l, m.seeds)) on.add(m.id);
+    }
+  }
+  return { modules: modules_default.map((m) => m.id).filter((id) => on.has(id)), said: said2 };
+}
+var goes = () => modules_default.find((m) => m.verbs?.go).id;
+function settingsBack(project) {
+  const held = heldSettings(project), lines = ledgerLines(project);
+  const switched = lines.some((l) => switchOf(l) !== void 0), way2 = modules_default.find((m) => m.id === goes());
+  const assumed = !held && !switched && !lines.some((l) => way2.kinds?.includes(l.kind)) ? [way2.id] : [];
+  const { modules, said: said2 } = shownBy(lines, Array.isArray(held?.modules) ? held.modules : assumed);
+  const config = { ...held, name: held?.name ?? basename5(project.root), modules, ...said2 };
+  for (const [k, v] of Object.entries(config)) if (v === null) delete config[k];
+  const unknown = held || switched ? [] : modules_default.filter((m) => !m.core && !modules.includes(m.id)).map((m) => m.id);
+  return { config, held, unknown, assumed };
+}
+function toldOf(project, { config, unknown, assumed }) {
+  const file = `${folderOf(project)}config.yaml`, core2 = modules_default.filter((m) => m.core).map((m) => m.id);
+  const read5 = config.modules.filter((id) => !assumed.includes(id));
+  return [
+    `  ${file}, from the ledger`,
+    "    read from the ledger:",
+    `      modules on: ${read5.join(", ") || "none filed a line"} (${core2.join(", ")}: on unless switched off)`,
+    `      spending guard: ${config.budget ?? "none on record"}`,
+    "    assumed:",
+    `      name: ${config.name}, the folder's name; yours goes in ${file} as name: <yours>`,
+    ...assumed.flatMap((id) => [`      ${id}: switched on, so that go works; to switch it off:`, `        ldgr module off ${id}`]),
+    "    lost, set each again if yours had it:",
+    `      port: a line in ${file}, port: <number>`,
+    `      runs: a line in ${file}, answers: { runs: [agents] }`,
+    `      rerun_timeout_s: a line in ${file}, rerun_timeout_s: <seconds>`,
+    "      the record of the Claude Code hooks:",
+    "        ldgr claude on",
+    ...unknown.length ? ["      modules no line shows, so left off:", ...unknown.map((id) => `        ldgr module on ${id}`)] : []
+  ];
+}
+function spare(project, path) {
+  const parts3 = path.split("/");
+  return parts3.reduce((at, part2, i) => {
+    let to = join11(at, part2);
+    for (let n = 2; exists(to) && (i === parts3.length - 1 || isLink3(to) || !isFolder(to)); n++) to = join11(at, `${part2}.${n}`);
+    return to;
+  }, project.dir);
+}
+function putAside(project, path, to, dry) {
+  const at = spare(project, to), link = isLink3(path);
+  if (!dry) {
+    mkdirSync4(dirname8(at), { recursive: true });
+    renameSync3(path, at);
+  }
+  return `  moved aside and kept${link ? ", the link itself and nothing it leads to" : ""}: ${relative5(project.root, path)} -> ${relative5(project.root, at)}`;
+}
+function restoreSettings(project, dry) {
+  const back = settingsBack(project), { config, held } = back;
+  const moved2 = exists(project.config) ? [putAside(project, project.config, "config.yaml.aside", dry)] : [];
+  if (!dry) writeFileSync4(project.config, `# Ledger project settings. Edit by hand, or switch modules with: ldgr module on|off <id>
+${browser_default.stringify(config)}`, { flag: "wx" });
+  return [...moved2, ...held ? [`  ${folderOf(project)}config.yaml, from the copy git holds and the ledger`, `    modules on: ${config.modules.join(", ") || "none"} (ldgr module lists them all)`] : toldOf(project, back)];
+}
+function restoreVersion(project, { version, way: way2 }, dry) {
+  const dir = join11(project.dir, "contract", version), { write: write3, aside } = way2();
+  const moved2 = aside.map((f) => putAside(project, join11(project.dir, f), f.replace(/^contract\//, "aside/"), dry));
+  return [...moved2, ...write3.map(({ file, data, from }) => {
+    if (!dry) {
+      mkdirSync4(dirname8(join11(dir, file)), { recursive: true });
+      writeFileSync4(join11(dir, file), data, { flag: "wx" });
+    }
+    return `  ${folderOf(project)}contract/${version}/${file}, ${from}`;
+  })];
+}
+function putBack(dir, dry) {
+  const found2 = damagedAt(dir ?? whereWeAre());
+  if (!found2) return false;
+  const { project, all: all2 } = found2;
+  const done = withLock(project.lock, () => all2.flatMap((d) => [...d.settings ? restoreSettings(project, dry) : [], ...d.way ? restoreVersion(project, d, dry) : []]));
+  console.log([`${dry ? "Would put" : "Put"} back in ${project.root}; no line of the ledger was touched:`, ...done].join("\n"));
+  if (!dry) {
+    refuseDamaged(project);
+    console.log(readConfig(project).modules.includes(goes()) ? "next: ldgr go" : "next: ldgr ready");
+  }
+  return true;
 }
 function setModule(project, state, id, { budget, who = "agent" } = {}) {
   const m = moduleById(id);
@@ -18214,6 +18514,7 @@ async function asOwner(refused, argv2) {
 async function runInit(flag, words4) {
   if (words4.length) usage(`init takes no "${words4[0]}"`, "name the folder with --project <dir>");
   onlyFlags(flag, ["--yes", "--dry-run", "--answers", ...QUESTIONS.map((q) => `--${q.id}`)], "init");
+  if (putBack(flag.one("--project"), Boolean(flag.one("--dry-run")))) return 0;
   const flags2 = {};
   for (const q of QUESTIONS) if (flag(`--${q.id}`).length) flags2[q.id] = flag(`--${q.id}`).join(",");
   const tty = Boolean(process.stdin.isTTY);
@@ -18277,7 +18578,7 @@ async function main(argv2) {
     return 0;
   }
   const project = at ? openProject(at) : findProject();
-  const config = readConfig(project);
+  const config = readSound(project, cmd, [...words4, ...flag.names()]);
   const extensions = modules_default.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, cmd)).filter(Boolean);
   if (own(LINES, cmd)) {
     return writeLine(project, config, cmd, LINES[cmd], extensions, { flag, words: words4, cut: cut3 });

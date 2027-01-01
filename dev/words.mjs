@@ -100,6 +100,7 @@ const hooks = [
   { hook: 'screen', in: 'modules/tryout.mjs', holds: 'm.screen?.(d.st, ctx)', say: 'a go screen as text' },
   { hook: 'busy', in: 'core/setup.mjs', holds: 'm.busy?.(st)', say: 'why it cannot be switched off now' },
   { hook: 'opening', in: 'core/setup.mjs', holds: 'm.opening?.(', say: 'what is recorded when it is switched on' },
+  { hook: 'recorded', in: 'core/setup.mjs', holds: 'm.recorded?.(', say: 'the settings a line on record shows, for a config.yaml written again' },
   { hook: 'seeds', in: 'core/setup.mjs', holds: 'draftFor(project, m.seeds', say: 'contract files it starts with' },
   { hook: 'step', in: 'modules/sessions.mjs', holds: 'm.step?.(st)', say: 'the next step when nothing is open' },
   { hook: 'stage', in: 'modules/sessions.mjs', holds: 'm.stage?.(st)', say: 'where the project stands' },

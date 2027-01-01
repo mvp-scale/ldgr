@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation } from '../core/engine.mjs';
-import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, pinHead, readConfig, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
+import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, pinHead, readConfig, readSound, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
 import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
 import { secretAsker } from '../core/terminal.mjs';
 import { lookup, view } from '../core/view.mjs';
@@ -13,7 +13,7 @@ import { serve } from '../core/serve.mjs';
 import { RUN, claudeOn } from '../core/agents.mjs';
 import { VERSION } from '../core/assets.mjs';
 import { FLOW, SHORT, few, nextAfter, nextFor, shortOf } from '../core/flow.mjs';
-import { QUESTIONS, Unanswered, draft, init, install, setModule, upgrade } from '../core/setup.mjs';
+import { QUESTIONS, Unanswered, draft, init, install, putBack, setModule, upgrade } from '../core/setup.mjs';
 
 const BOOLEAN = new Set(['--yes', '--dry-run', '--adopt', '--help', '--dev', '--change', ...MODULES.flatMap((m) => Object.values(m.extend ?? {}).flatMap((e) => e.boolean ?? []))]);
 
@@ -384,6 +384,7 @@ async function asOwner(refused, argv) {
 async function runInit(flag, words) {
   if (words.length) usage(`init takes no "${words[0]}"`, 'name the folder with --project <dir>');
   onlyFlags(flag, ['--yes', '--dry-run', '--answers', ...QUESTIONS.map((q) => `--${q.id}`)], 'init');
+  if (putBack(flag.one('--project'), Boolean(flag.one('--dry-run')))) return 0;
   const flags = {};
   for (const q of QUESTIONS) if (flag(`--${q.id}`).length) flags[q.id] = flag(`--${q.id}`).join(',');
   const tty = Boolean(process.stdin.isTTY);
@@ -452,7 +453,7 @@ async function main(argv) {
   }
 
   const project = at ? openProject(at) : findProject();
-  const config = readConfig(project);
+  const config = readSound(project, cmd, [...words, ...flag.names()]);
   const extensions = MODULES.filter((m) => config.modules.includes(m.id)).map((m) => own(m.extend, cmd)).filter(Boolean);
   if (own(LINES, cmd)) {
     return writeLine(project, config, cmd, LINES[cmd], extensions, { flag, words, cut });

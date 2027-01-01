@@ -9,7 +9,7 @@ import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
 import { homeOf, homeToWrite, realOf } from './home.mjs';
 import { move, older, renameLines, versionIn } from './move.mjs';
-import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, draftProblems, folderOf, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, release,
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, damagedAt, draftProblems, folderOf, heldSettings, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, ledgerLines, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, refuseDamaged, release,
   shellQuote, versions, whereWeAre, wholePin, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
@@ -410,6 +410,114 @@ export async function init({ dir, flags = {}, answersFile, yes = false, dryRun =
 
   sayNext(project.root, ids, draftName);
   return { answers, modules: ids, written: true };
+}
+
+// ---------- a damaged project, put back ----------
+
+const switchOf = (l) => (l.kind === 'decision' && l.evidence?.[0]?.type === 'config' && /^module \S+ o(n|ff)\b/.test(l.text ?? '') ? /^modules=(.*)$/.exec(l.evidence[0].ref)?.[1] : undefined);
+
+/** Whether a release on record holds the files a module reads. */
+const released = (l, seeds) => l.kind === 'release' && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
+
+/** The modules the ledger shows were on, from `start`, and the settings its lines record. */
+function shownBy(lines, start) {
+  let on = new Set(start);
+  const said = {};
+  for (const l of lines) {
+    const list = switchOf(l);
+    if (list !== undefined) on = new Set(list.split(','));
+    for (const m of MODULES) {
+      const set = m.recorded?.(l);
+      if (set) Object.assign(said, set);
+      if (set || m.kinds?.includes(l.kind) || released(l, m.seeds)) on.add(m.id);
+    }
+  }
+  return { modules: MODULES.map((m) => m.id).filter((id) => on.has(id)), said };
+}
+
+/** The module \`go\` belongs to: the way in, which works at once after a mend. */
+const goes = () => MODULES.find((m) => m.verbs?.go).id;
+
+/** The settings to write again: git's committed copy where there is one, and what the ledger shows. No module is taken to be on that
+ *  neither shows, but for the one with \`go\` where nothing says whether it was. */
+function settingsBack(project) {
+  const held = heldSettings(project), lines = ledgerLines(project);
+  const switched = lines.some((l) => switchOf(l) !== undefined), way = MODULES.find((m) => m.id === goes());
+  const assumed = !held && !switched && !lines.some((l) => way.kinds?.includes(l.kind)) ? [way.id] : [];
+  const { modules, said } = shownBy(lines, Array.isArray(held?.modules) ? held.modules : assumed);
+  const config = { ...held, name: held?.name ?? basename(project.root), modules, ...said };
+  for (const [k, v] of Object.entries(config)) if (v === null) delete config[k];
+  // With a switch on record the ledger holds the whole list; without one, a module that filed nothing cannot be told from one that was off.
+  const unknown = held || switched ? [] : MODULES.filter((m) => !m.core && !modules.includes(m.id)).map((m) => m.id);
+  return { config, held, unknown, assumed };
+}
+
+/** What was read, what is assumed and what is lost where only the ledger was there to read, each with how to set it again. */
+function toldOf(project, { config, unknown, assumed }) {
+  const file = `${folderOf(project)}config.yaml`, core = MODULES.filter((m) => m.core).map((m) => m.id);
+  const read = config.modules.filter((id) => !assumed.includes(id));
+  return [`  ${file}, from the ledger`,
+    '    read from the ledger:',
+    `      modules on: ${read.join(', ') || 'none filed a line'} (${core.join(', ')}: on unless switched off)`,
+    `      spending guard: ${config.budget ?? 'none on record'}`,
+    '    assumed:',
+    `      name: ${config.name}, the folder's name; yours goes in ${file} as name: <yours>`,
+    ...assumed.flatMap((id) => [`      ${id}: switched on, so that go works; to switch it off:`, `        ldgr module off ${id}`]),
+    '    lost, set each again if yours had it:',
+    `      port: a line in ${file}, port: <number>`,
+    `      runs: a line in ${file}, answers: { runs: [agents] }`,
+    `      rerun_timeout_s: a line in ${file}, rerun_timeout_s: <seconds>`,
+    '      the record of the Claude Code hooks:',
+    '        ldgr claude on',
+    ...(unknown.length ? ['      modules no line shows, so left off:', ...unknown.map((id) => `        ldgr module on ${id}`)] : [])];
+}
+
+/** A place in the ledger's folder to move something to: nothing there is written over, and no link is gone through. */
+function spare(project, path) {
+  const parts = path.split('/');
+  return parts.reduce((at, part, i) => {
+    let to = join(at, part);
+    for (let n = 2; exists(to) && (i === parts.length - 1 || isLink(to) || !isFolder(to)); n++) to = join(at, `${part}.${n}`);
+    return to;
+  }, project.dir);
+}
+/** Moves what is in the way, and says where it went. A link is moved as it is: what it leads to is left alone. */
+function putAside(project, path, to, dry) {
+  const at = spare(project, to), link = isLink(path);
+  if (!dry) { mkdirSync(dirname(at), { recursive: true }); renameSync(path, at); }
+  return `  moved aside and kept${link ? ', the link itself and nothing it leads to' : ''}: ${relative(project.root, path)} -> ${relative(project.root, at)}`;
+}
+
+function restoreSettings(project, dry) {
+  const back = settingsBack(project), { config, held } = back;
+  const moved = exists(project.config) ? [putAside(project, project.config, 'config.yaml.aside', dry)] : [];
+  if (!dry) writeFileSync(project.config, `# Ledger project settings. Edit by hand, or switch modules with: ldgr module on|off <id>\n${YAML.stringify(config)}`, { flag: 'wx' });
+  return [...moved, ...(held ? [`  ${folderOf(project)}config.yaml, from the copy git holds and the ledger`, `    modules on: ${config.modules.join(', ') || 'none'} (ldgr module lists them all)`] : toldOf(project, back))];
+}
+
+function restoreVersion(project, { version, way }, dry) {
+  const dir = join(project.dir, 'contract', version), { write, aside } = way();
+  const moved = aside.map((f) => putAside(project, join(project.dir, f), f.replace(/^contract\//, 'aside/'), dry));
+  return [...moved, ...write.map(({ file, data, from }) => {
+    if (!dry) { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), data, { flag: 'wx' }); }
+    return `  ${folderOf(project)}contract/${version}/${file}, ${from}`;
+  })];
+}
+
+/** `ldgr init` on a damaged project: what is missing is written back and nothing is written over. False when there is nothing wrong, so
+ *  `init` goes on; what is left for a person is refused by name. */
+export function putBack(dir, dry) {
+  const found = damagedAt(dir ?? whereWeAre());
+  if (!found) return false;
+  const { project, all } = found;
+  const done = withLock(project.lock, () => all.flatMap((d) => [...(d.settings ? restoreSettings(project, dry) : []), ...(d.way ? restoreVersion(project, d, dry) : [])]));
+  console.log([`${dry ? 'Would put' : 'Put'} back in ${project.root}; no line of the ledger was touched:`, ...done].join('\n'));
+  if (!dry) {
+    refuseDamaged(project);
+    // Switched off on record, it stays off, and so does `go`.
+    console.log(readConfig(project).modules.includes(goes()) ? 'next: ldgr go' : 'next: ldgr ready');
+  }
+  return true;
 }
 
 // ---------- module on | off ----------

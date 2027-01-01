@@ -73,6 +73,7 @@ export const HOOKS = [
   'offer', // the answers under which an older project is told of it, though init never switches it on
   'busy', // why it cannot be switched off now
   'opening', // what is recorded when it is switched on
+  'recorded', // the settings a line on record shows, for a config.yaml written again
   'seeds', // the contract files it starts with
   'files', // the small files it keeps beside the ledger
   'agentHooks', // the hooks it needs in an agent program's settings

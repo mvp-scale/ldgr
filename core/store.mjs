@@ -1,7 +1,7 @@
 // Everything that touches a project's files: finding it, its settings, its released contract, and the ledger itself. This is the only
 // writer of ledger.jsonl: one writer at a time (a lock naming its process), each line checked by the engine and chained to the one
 // before, fsynced, and the head pin moved after it.
-import { chmodSync, closeSync, existsSync, fsyncSync, realpathSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { accessSync, chmodSync, closeSync, constants, existsSync, fsyncSync, realpathSync, linkSync, lstatSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, truncateSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -112,7 +112,7 @@ export function programOf(p) {
   return { folder, copy: folder !== `${NEW}/` && existsSync(join(p.dir, 'ldgr.mjs')) ? `${folder}ldgr.mjs` : null };
 }
 
-const NEW = '.ldgr';
+const NEW = '.ldgr', OLD = '.ledger';
 const there = (path) => { try { lstatSync(path); return true; } catch { return false; } };
 const has = (dir, ...files) => files.some((f) => existsSync(join(dir, f)));
 /** A folder with a ledger, or with the pin of one that is lost, which must be refused and never taken for nothing. */
@@ -177,7 +177,9 @@ export function openProject(root) {
   const p = projectHere(root);
   if (!p && aboveLdgr(root)) throw noLedger(whole(root));
   if (!p) throw new Refused(`no .ldgr/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
-  if (!existsSync(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, 'point --project at a folder set up with ldgr init');
+  // A .ledger/ without a config.yaml belongs to something else, as far as anybody can tell.
+  if (basename(p.dir) === OLD && !existsSync(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, 'point --project at a folder set up with ldgr init');
+  if (settingsDamage(p)) throw damaged(p, damage(p));
   const { copy } = programOf(p);
   runsBy(copy && `node ${shellQuote(copy)}`);
   return p;
@@ -214,6 +216,14 @@ function switchedOff(project, id) {
   return turns.at(-1)?.startsWith(`module ${id} off`) ?? false;
 }
 
+/** The settings, and no way past a project whose files are damaged: what every command reads first. \`given\` is what was typed after it. */
+export function readSound(project, cmd, given) {
+  const config = readConfig(project);
+  refuseDamaged(project, cmd, given);
+  if (cmd === 'check' || cmd === 'verify') sayExtras(project);
+  return config;
+}
+
 export function readConfig(project) {
   if (!existsSync(project.dir)) throw folderGone();
   const c = parseYaml(project.config);
@@ -248,11 +258,19 @@ export function updateConfig(project, changes) {
 const RELEASE = 'release.yaml';
 const fingerprint = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
+// The one list of what a version's folder holds for the contract. Every reader of it asks here, and so does the check, so a file is
+// never both: what is read is a fault when added, changed or removed after a release, and litter is never opened.
+/** What editors and file managers leave about, and any hidden file but among the capabilities, where every name is read. */
+export const isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || (/(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith('capabilities/'));
+/** Whether the contract reads a file of this name: a .yaml where it looks. */
+export const isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/|patterns\/(.*\/)?)?[^/]*\.yaml$/.test(file);
+
 export function filesOf(dir) {
   const out = [];
   const walk = (d) => {
     for (const n of readdirSync(d).sort()) {
       const p = join(d, n);
+      if (isLitter(relative(dir, p).split(sep).join('/'))) continue;
       let s;
       try { s = statSync(p); } catch { throw new Refused(`${relative(dirname(dir), p)} is a link to nothing`, 'remove the link, or restore the file it names'); }
       if (s.isDirectory()) walk(p);
@@ -281,18 +299,31 @@ export function nextVersion(project) {
   return `v${major}.${minor + 1}`;
 }
 
-/** What differs between a version's folder and the fingerprints taken at its release. */
-function differences(v, want) {
-  const out = [];
-  let now;
-  try { now = filesOf(v.dir); } catch (e) { if (!(e instanceof Refused)) throw e; return [e.message]; }
-  for (const [file, hash] of Object.entries(want ?? {})) {
-    if (!now.includes(file)) out.push(`${v.name}/${file} was removed after release`);
-    else if (fingerprint(join(v.dir, file)) !== hash) out.push(`${v.name}/${file} changed after release`);
-  }
-  for (const file of now) if (!Object.hasOwn(want ?? {}, file)) out.push(`${v.name}/${file} was added after release`);
-  return out;
+/** Every file under a version's folder by name, a link to nothing among them. A link to a folder is gone into only where something
+ *  released, or something the contract reads, lies behind it. */
+function inside(dir, want, at = '') {
+  return readdirSync(join(dir, at)).flatMap((n) => {
+    const name = `${at}${n}`, path = join(dir, name);
+    const into = isDir(path) && (!isLink(path) || /^(rules$|capabilities$|patterns(\/|$))/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
+    return into ? inside(dir, want, `${name}/`) : [name];
+  });
 }
+
+/** A version's folder against what was released: the faults; the files added that the contract would read; and what else was added,
+ *  which it never does. */
+function compare(v, want = {}) {
+  const now = inside(v.dir, want).filter((f) => f !== RELEASE);
+  const wrong = (file) => {
+    if (!now.includes(file)) return 'was removed after release';
+    if (!isFile(join(v.dir, file))) return 'is a link to nothing';
+    return fingerprint(join(v.dir, file)) === want[file] ? null : 'changed after release';
+  };
+  const more = now.filter((f) => !Object.hasOwn(want, f)), added = more.filter(isRead);
+  const faults = [...Object.keys(want).filter((f) => !isLitter(f)).flatMap((f) => { const why = wrong(f); return why ? [`${v.name}/${f} ${why}`] : []; }),
+    ...added.map((f) => `${v.name}/${f} ${isFile(join(v.dir, f)) ? 'was added after release' : 'is a link to nothing'}`)];
+  return { faults, added, extra: more.filter((f) => !added.includes(f)).map((f) => `${v.name}/${f}`) };
+}
+const differences = (v, want) => compare(v, want).faults;
 
 /**
  * Changes to released versions. `releases` is what the ledger recorded at each release: the record that cannot be quietly rewritten.
@@ -341,6 +372,8 @@ function checkDraft(v, files, on, folder) {
   }
 }
 
+const recordText = (name, { on, by, open, files }) => `# Contract ${name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`;
+
 /** Releases a version and records it in the ledger. The caller holds the ledger lock. */
 function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().toISOString()).slice(0, 10) }) {
   const { st, chain, config } = load(project);
@@ -352,6 +385,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
   const known = st.releases[v.name];
   if (known) throw new Refused(`${v.name} was released on ${String(known.ts).slice(0, 10)}; a change is a new version, never an edit`, 'run ldgr draft, change that, release it');
   if (!by) throw new Refused('a release names who released it', 'add --by <who>');
+  refuseDamaged(project);
 
   // A version already marked released, with no record here, is recorded as it stands, but only if nothing changed since.
   const adopted = Boolean(v.release);
@@ -364,7 +398,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     const names = filesOf(v.dir);
     checkDraft(v, names, config.modules, folderOf(project));
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
-    writeFileSync(join(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).\n${YAML.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open, files }, { lineWidth: 0 })}`, { flag: 'wx' });
+    writeFileSync(join(v.dir, RELEASE), recordText(v.name, { on, by, open, files }), { flag: 'wx' });
   }
   try {
     const r = appendHeld(project, { kind: 'release', who: by, ts, version: v.name, files, ...(open.length ? { open } : {}), text: `contract ${v.name} released`.slice(0, 200) }, { who: by });
@@ -399,13 +433,13 @@ function readByModules(terms, on, dir) {
 export function contract(project, on = []) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
-  const rd = (rel) => (existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
+  const rd = (rel) => (isRead(rel) && existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
   // Entries of the wrong shape are left out, so a contract released by hand never crashes a reader.
   const read = object(rd('journey.yaml'));
   const journey = { ...read, stages: objects(read.stages),
     domains: objects(read.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === 'string') : [] })) };
   const capDir = join(v.dir, 'capabilities');
-  const files = existsSync(capDir) ? readdirSync(capDir).filter((f) => f.endsWith('.yaml')).map((f) => f.slice(0, -5)).sort() : [];
+  const files = existsSync(capDir) ? readdirSync(capDir).filter((f) => isRead(`capabilities/${f}`)).map((f) => f.slice(0, -5)).sort() : [];
   const placed = journey.domains.flatMap((d) => d.capabilities);
   const order = [...new Set([...placed.filter((id) => files.includes(id)), ...files])];
   const capabilities = Object.create(null);
@@ -420,6 +454,167 @@ export function contract(project, on = []) {
     version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')),
     rules: { ledger: isObject(rules) ? rules : null },
   }, on, v.dir);
+}
+
+// ---------- a damaged project: what is wrong, all of it at once, and the way back ----------
+
+/** The settings file, when it is not there or holds no settings: `ldgr init` writes it again. Null when it reads. */
+function settingsDamage(p) {
+  const broken = (is) => ({ said: [`${folderOf(p)}config.yaml ${is}`], settings: true });
+  let text, read;
+  try { text = readFileSync(p.config, 'utf8'); } catch (e) {
+    if (e.code !== 'ENOENT') return { said: [`${folderOf(p)}config.yaml cannot be read (${e.code})`], free: p.config, mode: 'u+rw' };
+    return { ...broken('is missing; without it this is not an ldgr ledger, and nothing was touched'), missing: true };
+  }
+  if (!text.trim()) return broken('is empty');
+  try { read = YAML.parse(text); } catch (e) { return broken(`is not valid YAML: ${e.message.split('\n')[0].replace(/:$/, '')}`); }
+  return isObject(read) ? null : broken('holds no settings');
+}
+
+/** A file of the ledger that this user may not write to, or null. */
+function locked(path, said, so) {
+  try { accessSync(path, constants.W_OK); } catch (e) { if (e.code !== 'ENOENT') return { said: [`${said} cannot be written, so ${so}`], free: path, readable: true }; }
+  return null;
+}
+
+/** Every line of the ledger that reads, whatever else is wrong with it. `holding` leaves out, unread, those without these words. */
+export function ledgerLines(p, holding = '') {
+  let text = '';
+  try { text = readFileSync(p.ledger, 'utf8'); } catch { /* no ledger, so no lines */ }
+  return text.split('\n').filter((line) => line && line.includes(holding)).flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+}
+
+const isFile = (path) => { try { return statSync(path).isFile(); } catch { return false; } };
+const isDir = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const isLink = (path) => { try { return lstatSync(path).isSymbolicLink(); } catch { return false; } };
+
+/** The first step from contract/ down to this path that is a link, or a file where a folder should be: nothing is written through it. */
+function blocker(p, path) {
+  const parts = path.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const at = parts.slice(0, i).join('/');
+    let s;
+    try { s = lstatSync(join(p.dir, at)); } catch { return null; }
+    if (s.isSymbolicLink() || (i < parts.length && !s.isDirectory())) return at;
+  }
+  return null;
+}
+
+/** The released bytes of one file of a version: the one LDGR ships, or the one git holds. Null when neither is what was released. */
+function releasedBytes(p, path, file, hash) {
+  const is = (data) => data !== null && createHash('sha256').update(data).digest('hex') === hash;
+  const shipped = TEMPLATE.read(`contract-v1.0/${file}`);
+  if (is(shipped)) return { data: shipped, from: 'the shipped one' };
+  const held = shown(p.dir, path);
+  return is(held) ? { data: held, from: 'the one git holds' } : null;
+}
+
+/** What puts one released version back: the files to write, what is in the way (from the ledger's folder), and the files no copy here
+ *  can give. A link in the way goes aside itself, and what was read through it is written anew. */
+function wayOf(p, name, record) {
+  const version = `contract/${name}`, dir = join(p.dir, version), want = record.files ?? {};
+  const bad = Object.keys(want).filter((f) => !isLitter(f) && !(isFile(join(dir, f)) && fingerprint(join(dir, f)) === want[f]));
+  const added = isDir(dir) ? compare({ name, dir }, want).added : [], unrecorded = !existsSync(join(dir, RELEASE));
+  const links = [...new Set([...bad, ...added, ...(unrecorded ? [RELEASE] : [])].map((f) => blocker(p, `${version}/${f}`)).filter(Boolean))];
+  // The contract folder itself as a link is the person's own arrangement: nothing there is touched.
+  if (links.includes('contract')) return { write: [], aside: [], lost: Object.keys(want) };
+  const behind = (f) => links.some((l) => `${version}/${f}/`.startsWith(`${l}/`));
+  const write = [], lost = [];
+  for (const [file, hash] of Object.entries(want).filter(([f]) => bad.includes(f) || behind(f))) {
+    // A record somebody wrote by hand may name a file anywhere: nothing outside the version is ever written.
+    const back = isAbsolute(file) || file.split('/').includes('..') ? null : releasedBytes(p, `${version}/${file}`, file, hash);
+    if (back) write.push({ file, ...back }); else lost.push(file);
+  }
+  if (unrecorded || behind(RELEASE)) write.push({ file: RELEASE, data: recordText(name, { on: String(record.ts).slice(0, 10), by: record.who, open: record.open ?? [], files: want }), from: 'from its record in the ledger' });
+  const aside = [...links, ...[...bad.filter((f) => there(join(dir, f))), ...added].filter((f) => !behind(f)).map((f) => `${version}/${f}`)];
+  // A version no copy here can give whole is left as it is, for version control to put back.
+  return lost.length ? { write: [], aside: [], lost } : { write, aside, lost };
+}
+
+const records = (p) => [...new Map(ledgerLines(p, '"kind":"release"').filter((l) => l.kind === 'release' && /^v\d+\.\d+$/.test(l.version)).map((l) => [l.version, l]))];
+
+/** Each released version that is not as the ledger recorded it. The records are read from their own lines: nothing is replayed, as this
+ *  is asked before every command. */
+function contractDamage(p) {
+  return records(p).flatMap(([name, record]) => {
+    const dir = join(p.dir, 'contract', name);
+    const said = !isDir(dir) ? [`${name} was released and its folder is gone`]
+      : [...(existsSync(join(dir, RELEASE)) ? [] : [`${name}/release.yaml was removed after release`]), ...(record.files ? differences({ name, dir }, record.files) : [])];
+    return said.length ? [{ said, version: name, way: () => wayOf(p, name, record) }] : [];
+  });
+}
+
+/** What stands in a release, was not released and is never read: it stops nothing, and \`check\` names it. */
+function sayExtras(p) {
+  const extra = records(p).flatMap(([name, { files }]) => { const dir = join(p.dir, 'contract', name); return files && isDir(dir) ? compare({ name, dir }, files).extra : []; });
+  if (extra.length) console.log(`warned: in a released version, not released, and the contract does not read it: ${extra.slice(0, 6).join(', ')}${extra.length > 6 ? ` and ${extra.length - 6} more` : ''}`);
+}
+
+/** Everything wrong with a project's files, so that one answer names each. Empty when nothing is. */
+export function damage(p) {
+  const folder = folderOf(p);
+  return [locked(p.ledger, `${folder}ledger.jsonl`, 'no work can be recorded'), settingsDamage(p) ?? locked(p.config, `${folder}config.yaml`, 'no module or setting can be changed'), ...contractDamage(p)].filter(Boolean);
+}
+
+const inGit = (dir) => { try { return String(execFileSync('git', ['-C', dir, 'rev-parse', '--is-inside-work-tree'], { stdio: ['ignore', 'pipe', 'ignore'] })).trim() === 'true'; } catch { return false; } };
+
+/** The refusal that names all of it, with the ways back in the order to type them: permissions, then \`ldgr init\`, then what only version
+ *  control or a backup can give. None of them writes over a file. */
+function damaged(p, all) {
+  const folder = folderOf(p), at = dirname(p.dir) === p.root ? p.root : p.dir;
+  const ways = all.filter((d) => d.way).map((d) => ({ version: d.version, ...d.way() }));
+  const lost = ways.filter((w) => w.lost.length).map((w) => `${folder}contract/${w.version}/`);
+  const settings = all.find((d) => d.settings);
+  const mends = settings || ways.some((w) => w.write.length || w.aside.length);
+  const fixes = [...all.filter((d) => d.free).map((d) => `chmod ${d.mode ?? 'u+w'} ${shellQuote(d.free)}`), ...(mends ? [`ldgr init --project ${shellQuote(at)}`] : []),
+    ...(lost.length ? [`put ${lost.join(' and ')} back from version control or a backup, in your own terminal: no copy here is the one released${inGit(p.dir) ? ` (git log --all -- ${lost.join(' ')} finds it)` : ''}`] : [])];
+  const notes = [...(mends ? ['(init here writes back what is missing and writes over nothing: a file in the way is moved aside and kept)'] : []),
+    ...(settings && shown(p.dir, 'config.yaml') ? ['git holds the config.yaml last committed, and that is where it starts from'] : [])];
+  const said = all.flatMap((d) => d.said), more = said.length - 6;
+  return new Refused([...said.slice(0, 6), ...(more > 0 ? [`and ${more} more`] : [])].join('\n  also: '), [fixes.join('\n  then: '), ...notes].join('\n  '));
+}
+
+/** The commands that write nothing: these and a verb that says \`writesNothing\`, always; \`module\` and a verb that says it
+ *  \`lists\`, when nothing but \`list\` or the name of who asks follows. Any other command is taken to write. */
+const READS = new Set(['go', 'brief', 'ready', 'view', 'serve', 'check', 'verify', 'versions', 'rules', 'lessons', 'has-source', 'try']);
+const writesNothing = (cmd) => READS.has(cmd) || MODULES.some((m) => m.verbs?.[cmd]?.writesNothing);
+const lists = (cmd) => cmd === 'module' || MODULES.some((m) => m.verbs?.[cmd]?.lists);
+const reading = (cmd, given) => writesNothing(cmd) || (lists(cmd) && given.every((word) => ['list', '--who', '--project'].includes(word)));
+/** These only show a project, damage and all. */
+const SHOWS = new Set(['view', 'serve', 'versions']);
+
+/** Where the damage only stops writing, what reads is told so first and then answers as ever; what writes is refused. \`release\` asks
+ *  once it has said what is its own to say. */
+export function refuseDamaged(p, cmd, given = []) {
+  const all = cmd === 'release' ? [] : damage(p);
+  if (!all.length) return;
+  if (reading(cmd, given) && all.every((d) => d.readable)) {
+    const { message, fix } = damaged(p, all);
+    // \`view\` prints data, so its warning goes beside it.
+    (cmd === 'view' ? console.error : console.log)(`warned: ${message}\n  fix: ${fix}`);
+  } else if (!SHOWS.has(cmd)) throw damaged(p, all);
+}
+
+/** Whether \`init\` has anything to write for this one. */
+const mendable = (d) => Boolean(d.settings) || Boolean(d.way && (({ write, aside }) => write.length + aside.length > 0)(d.way()));
+
+/** The project at this folder that \`ldgr init\` is to put right: one with a ledger and something wrong with its files. Null leaves \`init\`
+ *  to say what it says. */
+export function damagedAt(root) {
+  let p;
+  try { p = projectHere(root); } catch (e) { if (e instanceof Refused) return null; throw e; }
+  if (!p || !holdsLedger(p.dir) || (basename(p.dir) === OLD && !existsSync(p.config))) return null;
+  const all = damage(p);
+  if (!all.length) return null;
+  // What may not be written is freed first, and what no copy here gives is for a person.
+  if (all.some((d) => d.free) || !all.some(mendable)) throw damaged(p, all);
+  return { project: p, all };
+}
+
+/** The settings git last committed, or null. */
+export function heldSettings(p) {
+  const text = shown(p.dir, 'config.yaml');
+  try { const c = text && YAML.parse(text.toString('utf8')); return isObject(c) ? c : null; } catch { return null; }
 }
 
 // ---------- the ledger file and its head pin ----------

@@ -68,6 +68,7 @@ export default {
     },
     runs: {
       usage: 'runs    what is running now, and what is late',
+      writesNothing: true,
       run: ({ st }) => {
         const now = new Date().toISOString();
         const live = all(st).filter((r) => !ended(r));
