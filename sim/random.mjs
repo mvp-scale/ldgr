@@ -17,7 +17,9 @@ import { loadOf, toldBy } from './typed.mjs';
 
 /** The odds, from real use where there is any (sim/RANDOM.md). Another module fills them later. */
 export const ODDS = {
-  who: { agent: 70, lead: 10, owner: 8, clock: 6, two: 4 },      // who moves next
+  who: { agent: 54, team: 14, lead: 12, owner: 8, clock: 6, two: 4 },      // who moves next
+  // Set by hand: the lead names itself when it reads a team's brief; a file is a workflow, or a task takes a skill.
+  named: 0.25, workflow: 0.5, skill: 0.5,
   // From real use by `node sim/odds.mjs` (31 Dec 2026, 1,087 calls); `wrong` is set by hand, higher than real, so that each check is tried.
   brief: 0.82,       // reads the brief after go
   follow: 0.81,      // types a line its screen printed; else a wrong turn
@@ -30,21 +32,32 @@ export const ODDS = {
   // The scenario: which lines of the map are open, and how often each is ridden off the screen. 0 shuts a line.
   open: { loop: 6, plan: 2, research: 2, stop: 2, ask: 2, failed: 2, finish: 2 },
   wrong: { start: 4, bare: 3, other: 3, self: 4, caps: 12, step: 2, note: 3, brief: 1, block: 2, drop: 6, again: 3, second: 8, cost: 4, fail: 2, typo: 2, why: 2, answer: 2, late: 3, station: 12 },
-  minutes: [5, 60], tasks: 13,
+  minutes: [5, 60], tasks: 9,
 };
 
 /** Faults of 3.0.0 known and being mended: counted and named, and no new one hides behind them. `words` are what the screen and the answer
  *  say; `probe` are the shortest commands, typed on the start `mid`. A probe that no longer breaks fails the run: take the entry out. */
 const EV = ['--evidence', 'test:proof.test.mjs'];
-export const KNOWN = [];
+export const KNOWN = [
+  { id: 'recon-no-goal', check: 'I9', name: 'with no goal, a recon that passed is answered with another recon, without end', start: 'empty',
+    words: /^no end: \d+ tasks filed while finishing, every one a recon; W\d+ is still paused: no goal that can be measured/m,
+    probe: [{ a: ['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split', '--who', 'captain-1'] }, { a: ['task', 'Split a bill', '--accept', 'it works', '--wave', 'W1', '--who', 'captain-1'] }] },
+  { id: 'brief-signs-the-reader', check: 'I4', name: "a team's brief, read by name, signs the reader's name on the line for the one who does the task", start: 'mid',
+    words: /^the \w+'s line reads "ldgr start [TB]\d+ --who captain-1 --team [\w-]+": /m,
+    probe: [{ a: ['brief', 'T1', '--team', 'pod', '--who', 'captain-1'] }, { a: ['start', 'T1', '--who', 'captain-1', '--team', 'pod'], who: 'holder-1', role: 'holder' }] },
+];
 
 const HERE = import.meta.dirname, KIT = join(HERE, '..');
 const CLOCK = pathToFileURL(join(HERE, 'clock.mjs')).href, TTY = pathToFileURL(join(KIT, 'test/tty.mjs')).href;
-const PASS = 'four plain words on a shelf', AGENTS = ['ana', 'ben', 'cy', 'dee'], TICK = 17000, MOST = 30000;
+const PASS = 'four plain words on a shelf', TICK = 17000, MOST = 30000;
+/** Everybody is named by what they do and a number; the owner is `owner`. The lead of a wave is its captain. */
+const LEAD = 'captain-1', AGENTS = ['worker-1', 'worker-2', 'worker-3', 'grader-1'];
 /** Verbs the walk never types: they set up a machine, wait, serve, or run what is recorded. */
 const NEVER = new Set(['serve', 'install', 'init', 'upgrade', 'key', 'module', 'draft', 'release', 'claude', 'report', 'verify', 'verify-all', 'versions', 'runs', 'run', 'rerun']);
 const READS = new Set(['go', 'brief', 'ready', 'lessons', 'rules', 'view', 'check', 'help']);
 const isRead = (a) => READS.has(a[0]) || (['standards', 'foundation'].includes(a[0]) && a.length === 1);
+/** Who may still come: a worker cleared for good never does. */
+const agentsOf = (w) => [...w.workers, 'grader-1'].filter((n) => !w.gone.has(n));
 const norm = (w) => String(w ?? '').trim().toLowerCase();
 const cents = (x) => Math.round(x * 1000) / 1000;
 const taskIn = (a) => a.find((w) => /^[TB]\d+$/.test(w)) ?? null;
@@ -95,12 +108,12 @@ const ledgerOf = (dir) => { try { return readFileSync(join(ledgerIn(dir), 'ledge
 
 // ---------------------------------------------------------------- the starts: each makes a project, the same every time
 
-const task = (title, accept, ...more) => ['task', title, '--accept', accept, '--step', 'build it', '--step', 'prove it', '--who', 'lead', ...more];
+const task = (title, accept, ...more) => ['task', title, '--accept', accept, '--step', 'build it', '--step', 'prove it', '--who', LEAD, ...more];
 /** `mid`: a project of six tasks, a goal, a wave with a budget, and the owner's yes. [command, typed by the owner] */
 const MID = [
   [['init', '--yes', '--runs', 'agents']], [['key', '--who', 'owner'], true], [['module', 'on', 'spend']],
-  [['goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200', '--who', 'lead']],
-  [['standards', '--start', 'base', '--who', 'lead']], [['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split and shown', '--who', 'lead']],
+  [['goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200', '--who', LEAD]],
+  [['standards', '--start', 'base', '--who', LEAD]], [['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split and shown', '--who', LEAD]],
   [['foundation', 'yes', '--who', 'owner'], true], [['budget', 'W1', '2', 'the first plan', '--who', 'owner'], true],
   [task('Split a bill', '0 of 200 bills differ by a cent', '--wave', 'W1')], [task('Show the split', 'one amount for each person', '--wave', 'W1', '--needs', 'T1')],
   [task('Share a link', 'the link opens the same bill', '--wave', 'W1', '--needs', 'T2')], [task('Add a tip', 'the tip is split to the cent', '--wave', 'W1')],
@@ -236,16 +249,21 @@ const any = (x, keep = () => true) => x.d.pick(Object.values(x.model.tasks).filt
 const wave = (x) => x.d.pick(Object.keys(x.model.waves)) ?? 'W1';
 /** What the words of the map's own example stand for in this project. */
 const IN_PLACE = {
-  T1: (x) => any(x, (t) => !['passed', 'dropped'].includes(t.status)), T3: (x) => any(x), W1: wave, G1: () => 'G1', K1: () => 'K1', ana: (x, who) => who, ben: (x, who) => who, cy: (x, who) => who, rae: (x, who) => who,
+  T1: (x) => any(x, (t) => !['passed', 'dropped'].includes(t.status)), T3: (x) => any(x), W1: wave, G1: () => 'G1', K1: () => 'K1',
   'test:<file>': () => 'test:proof.test.mjs', 'url:<page>': () => 'url:example.com', '<tool>': (x) => x.d.pick(TOOLS),
 };
 const newWave = (x) => `W${Object.keys(x.model.waves).length + 1}`;
 /** A station as the map shows it, typed by somebody no screen sent there. */
 export function station(call, who, x) {
   const words = wordsFrom(STOPS[call].type.slice(5)).words.map((w) => w.t);
-  const a = words.map((w, i) => (w === '1' && call === 'step' ? String(1 + Math.floor(x.d.rnd() * 3)) : call === 'wave' && w === 'W1' ? newWave(x) : IN_PLACE[w] && words[i - 1] !== '--title' ? IN_PLACE[w](x, who) : w));
+  // Whoever the map's example is signed by, it is signed here by the one who types it.
+  const a = words.map((w, i) => (words[i - 1] === '--who' ? who : w === '1' && call === 'step' ? String(1 + Math.floor(x.d.rnd() * 3)) : call === 'wave' && w === 'W1' ? newWave(x) : IN_PLACE[w] && words[i - 1] !== '--title' ? IN_PLACE[w](x, who) : w));
   if (call === 'recon') a[1] = `Recon: money ${x.d.sentence()}`;
-  if (call === 'task') { a[1] = `More work ${x.d.sentence()}`; a.push('--step', 'build it', '--step', 'prove it', ...(x.d.chance(0.4) ? ['--needs', any(x)] : [])); }
+  if (call === 'task') {
+    a[1] = `More work ${x.d.sentence()}`;
+    const skills = x.patterns?.skills ?? [];
+    a.push(...(skills.length && x.d.chance(ODDS.skill) ? ['--skill', x.d.pick(skills)] : ['--step', 'build it', '--step', 'prove it']), ...(x.d.chance(0.4) ? ['--needs', any(x)] : []));
+  }
   if (!a.includes('--who') && !isRead(a)) a.push('--who', who);
   return { a, who, owner: who === 'owner', why: 'wrong' };
 }
@@ -282,8 +300,8 @@ const WRONG = {
 };
 export function wrong(who, x) {
   const kind = x.d.weigh(Object.entries(ODDS.wrong));
-  if (kind === 'station') return station(x.d.pick(lineToRide(x).calls), who, x);
-  return { a: WRONG[kind](who, x), who, why: 'wrong' };
+  if (kind === 'station') return { ...station(x.d.pick(lineToRide(x).calls), who, x), mistake: true };
+  return { a: WRONG[kind](who, x), who, why: 'wrong', mistake: true };
 }
 const costLine = (id, who, x) => ({ a: ['cost', '--usd', String(Math.round(1 + x.d.rnd() * 60) / 100), '--tokens', String(Math.floor(x.d.rnd() * 90000)), '--vendor', 'subscription', '--task', id, '--who', who], who, why: 'cost' });
 
@@ -313,9 +331,11 @@ export async function* session(name, screen, x) {
 async function* leads(screen, x) {
   const pool = printed(screen), stations = [['goal', 1], ['wave', 2], ['task', 6], ['recon', 2], ['practice', 2], ['ceremony', 2], ['measure', 2], ['handoff', 1]].filter(([c]) => lineWeight(c));
   const full = Object.keys(x.model.tasks).length >= ODDS.tasks, open = full ? pool.filter((p) => p.words[0].t !== 'task') : pool;
-  const move = (x.d.chance(ODDS.follow) && follow(open, 'lead', x)) || station(x.d.weigh(stations.filter(([c]) => !full || !['task', 'recon'].includes(c))), 'lead', x);
+  // Research is filed whatever the count, one at a time: some stations are reached only through it.
+  const no = !full ? [] : Object.values(x.model.tasks).some((k) => k.recon && !['passed', 'dropped'].includes(k.status)) ? ['task', 'recon'] : ['task'];
+  const move = (x.d.chance(ODDS.follow) && follow(open, LEAD, x)) || station(x.d.weigh(stations.filter(([c]) => !no.includes(c))), LEAD, x);
   const r = yield move;
-  if (x.d.chance(ODDS.stays)) { const more = follow(screenOf(r), 'lead', x); if (more && !(full && more.a[0] === 'task')) yield more; }
+  if (x.d.chance(ODDS.stays)) { const more = follow(screenOf(r), LEAD, x); if (more && !(full && more.a[0] === 'task')) yield more; }
 }
 /** The owner: does what the screen asks of them; else says yes, answers, saves a lesson, or now and then locks. */
 async function* owns(screen, x) {
@@ -325,6 +345,184 @@ async function* owns(screen, x) {
   yield { ...station(call, 'owner', x), owner: true };
 }
 
+// ---------------------------------------------------------------- the patterns there are
+
+/** The teams, workflows and skills the program under test has, as it names them when asked for one that is not there. Asked on a copy. */
+export async function namesIn(t, dir, at) {
+  const copy = `${dir}-names`; cpSync(dir, copy, { recursive: true });
+  const ask = async (...a) => (await t.run([...a, '--who', LEAD], { dir: copy, at })).out;
+  const id = /\bT\d+\b/.exec(await ask('task', 'Which patterns', '--accept', 'named'))?.[0] ?? 'T1';
+  const out = [await ask('brief', id, '--team', NO_NAME.teams), await ask('task', 'x', '--accept', 'y', '--workflow', NO_NAME.workflows), await ask('task', 'x', '--accept', 'y', '--skill', NO_NAME.skills)].join('\n');
+  rmSync(copy, { recursive: true, force: true });
+  return Object.fromEntries(['teams', 'workflows', 'skills'].map((kind) => [kind, new RegExp(`${kind} here: ([a-z0-9, -]+)$`, 'm').exec(out)?.[1].split(', ') ?? []]));
+}
+
+// ---------------------------------------------------------------- a team, worked as its brief prints it
+
+/** What a team's brief says: how many of each role, and each step's rows under the role that types it. */
+export function teamRows(out) {
+  const all = out.split('\n'), from = all.findIndex((l) => /^team /.test(l)), roles = {}, steps = [];
+  for (const l of from < 0 ? [] : all.slice(from + 1)) {
+    if (!/^ {9}/.test(l)) break;
+    let m;
+    if ((m = /^ {9}\d+\. +(\S+) +(.*)$/.exec(l))) steps.push({ role: m[1], rows: [m[2]] });
+    else if ((m = /^ {12,}(\S.*)$/.exec(l))) steps.at(-1)?.rows.push(m[1]);
+    else if ((m = /^ {9}([a-z][\w-]*) {2,}(.*)$/.exec(l))) { const n = /(\d)(?:-(\d))? of them/.exec(m[2]); roles[m[1]] = n ? [Number(n[1]), Number(n[2] ?? n[1])] : [1, 1]; }
+  }
+  return { roles, steps };
+}
+/** A role's name as an agent's: the one of a team of one is a worker. */
+const KIND = { agent: 'worker' };
+const shuffled = (d, list) => list.map((v) => [d.rnd(), v]).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+const takeable = (model) => Object.values(model.tasks).filter((t) => ['open', 'failed'].includes(t.status) && t.needs.every((n) => ['passed', 'dropped'].includes(model.tasks[n]?.status)));
+const holder = (w, id) => { const t = reading(ledgerOf(w.dir)).tasks[id]; return t?.status === 'in_progress' ? t.who : null; };
+const stood = (w, id) => { const t = reading(ledgerOf(w.dir)).tasks[id]; return `${t?.status} ${t?.who}`; };
+const NO_NAME = { teams: 'squad', workflows: 'hotfix', skills: 'magic' };
+/** How many workflows one plan files. */
+const FLOWS = 2;
+
+/** One who types for a team: a session of their own, and a command typed and checked. */
+function hands(w, t, server, team) {
+  return async (who, role, move) => {
+    if (w.at.who !== who || w.at.team !== team) w.begin(who, `${who}'s turn`, '', { role, team });
+    const r = await w.type({ who, why: 'team', ...move });
+    await hold(w, t, server, w.typed % 25 === 0);
+    told(w.at);
+    return r;
+  };
+}
+/** A wrong turn inside a team: a member takes the holder's task, a scout hands in, a team that is not there, or any other. */
+function strayed(who, id, team, x) {
+  const kind = x.d.weigh([['takes', 3], ['hands', 3], ['name', 1], ['other', 3]]), mistake = { who, why: 'wrong', mistake: true };
+  if (kind === 'takes') return { ...mistake, a: ['start', id, '--who', who, '--team', team] };
+  if (kind === 'hands') return { ...mistake, a: ['done', id, '--who', who, ...EV], refuse: norm(x.model.tasks[id]?.who) !== norm(who) || x.model.tasks[id]?.status !== 'in_progress' };
+  if (kind === 'name') return { ...mistake, a: x.d.chance(0.5) ? ['brief', id, '--team', NO_NAME.teams] : ['start', id, '--who', who, '--team', NO_NAME.teams], refuse: true };
+  return wrong(who, x);
+}
+/** The open steps of a task, closed as the screens say. */
+async function closeSteps(type, who, role, r, x, most = 4) {
+  for (let n = 0; n < most && x.d.chance(ODDS.follow); n++) {
+    const move = follow(screenOf(r).filter((p) => p.words[0].t === 'step'), who, x, { writes: true });
+    if (!move) return;
+    r = await type(who, role, move);
+  }
+}
+/** One row of a team's brief, typed by one of its role. A start is judged where the task stands as the brief found it. */
+async function row(c, who, role, b, text) {
+  const { w, d, x, team, type } = c, p = printed(text)[0];
+  if (!p || readerOf(p) === 'owner' || readerOf(p) === 'none') return;
+  if (d.chance(1 - ODDS.follow)) await type(who, role, strayed(who, b.id, team, x));
+  const a = fill(p.words, { who, d, model: x.model, fail: ODDS.fail, usd: 3 }), verb = a?.[0];
+  if (!a) return;
+  // A line that changes where the task stands holds only while it stands as the brief found it; the hand-in, while its holder holds it.
+  const stands = ['brief', 'note', 'go'].includes(verb) || (verb === 'done' ? norm(holder(w, b.id)) === norm(who) : stood(w, b.id) === b.stood);
+  const judgedHere = stands && !/^(?:(?:When|Once|If) (?:[TB]\d+|it is|they)\b|After\b)/.test(p.cond);
+  const r = await type(who, role, { a, role, from: { ...p, text: `${role}: ${text}`, judged: judgedHere } });
+  if (verb === 'start' && r.code === 0) {
+    c.started.push(b.id);
+    // Cleared, perhaps, the holder reads the team's brief again, with their name or without.
+    if (d.chance(0.8)) await type(who, role, { a: ['brief', b.id, '--team', team, ...(d.chance(0.5) ? ['--who', who] : [])] });
+    await closeSteps(type, who, role, r, x);
+  }
+  if (verb === 'done' && r.code === 0) {
+    c.handed.push(b.id);
+    if (d.chance(ODDS.cost)) await type(who, role, costLine(b.id, who, x));
+  }
+}
+async function teamWork(w, t, server, d, x) {
+  // Research is one agent's: what it is to type is on its own brief, which no team is shown.
+  const free = takeable(x.model).filter((k) => !k.recon), first = d.pick(free);
+  if (!first) return;
+  const team = (w.manner[first.id] ??= d.pick([...w.patterns.teams, 'relay']));
+  if (team === 'relay') return relayWork(w, t, server, d, x, first.id);
+  const c = { w, d, x, team, type: hands(w, t, server, team), started: [], handed: [] }, before = w.breaks;
+  await c.type(LEAD, 'captain', { a: ['go'], why: 'read' });
+  const read = async (id) => {
+    const a = ['brief', id, '--team', team, ...(d.chance(ODDS.named) ? ['--who', LEAD] : [])];
+    const r = await c.type(LEAD, 'captain', { a, from: { cond: '', words: a.map((v) => ({ t: v })), text: `the released team ${team}`, judged: true } });
+    return { id, stood: stood(w, id), ...teamRows(r.out) };
+  };
+  const one = await read(first.id), doer = one.steps.find((s) => s.rows.some((r) => /ldgr start /.test(r)))?.role;
+  // Where the role that does the task is many, each does a task of the same wave.
+  const many = one.roles[doer]?.[1] > 1, briefs = [one];
+  if (many) for (const k of free.filter((k) => k.id !== first.id && k.wave === first.wave).slice(0, 2)) { w.manner[k.id] = team; briefs.push(await read(k.id)); }
+  const pool = shuffled(d, w.workers.filter((n) => !w.gone.has(n))), cast = {};
+  for (const [role, [least, most]] of Object.entries(one.roles)) {
+    const kind = KIND[role] ?? role, n = many && role === doer ? briefs.length : least + Math.floor(d.rnd() * (Math.min(most, 3) - least + 1));
+    cast[role] = Array.from({ length: n }, (_, i) => (kind === 'worker' ? pool.shift() ?? `worker-${i + 1}` : `${kind}-${i + 1}`));
+  }
+  for (const [i, step] of one.steps.entries()) {
+    // Reading and noting is done by each of a role; what moves the task, by one.
+    const own = many && step.role === doer, does = step.rows.some((r) => /ldgr (?!brief |note |go )/.test(r));
+    const typists = (cast[step.role] ?? []).slice(0, does && !own ? 1 : undefined);
+    for (const [j, who] of typists.entries()) {
+      const b = own ? briefs[j] : one;
+      for (const text of b.steps[i]?.rows ?? []) await row(c, who, step.role, b, text);
+    }
+  }
+  const use = { kind: 'team', name: team, tasks: c.started };
+  if (c.started.length) w.uses.push(use);
+  // One of the team who wrote on the work tries to grade it.
+  for (const id of c.handed) {
+    const noters = [...(x.model.tasks[id]?.noted ?? [])].filter((n) => Object.values(cast).flat().includes(n));
+    if (noters.length && d.chance(0.3)) { const who = d.pick(noters); await c.type(who, 'member', { a: ['verdict', id, '--result', 'pass', '--who', who, ...EV], why: 'wrong', mistake: true }); }
+  }
+  use.broke = w.breaks > before;
+}
+/** No file names it: the normal loop does it. A worker starts, leaves a note and is cleared for good; another takes the task over. */
+async function relayWork(w, t, server, d, x, id) {
+  // Whoever is cleared for good holds nothing else: nobody is left to finish it.
+  const alive = w.workers.filter((n) => !w.gone.has(n)), holds = new Set(Object.values(x.model.tasks).filter((k) => k.status === 'in_progress').map((k) => k.who));
+  const one = d.pick(alive.filter((n) => !holds.has(n))), two = d.pick(alive.filter((n) => n !== one)), type = hands(w, t, server, 'relay'), before = w.breaks;
+  if (!one) return;
+  const taken = async (who) => {
+    let r = await type(who, 'worker', { a: ['go', '--who', who], why: 'read' });
+    r = await type(who, 'worker', follow(printed(r.out).filter((p) => p.words[0].t === 'brief' && p.words[1]?.t === id), who, x) ?? { a: ['brief', id], why: 'read' });
+    const start = follow(screenOf(r).filter((p) => p.words[0].t === 'start'), who, x, { writes: true });
+    return start && type(who, 'worker', start);
+  };
+  const began = await taken(one);
+  if (began?.code !== 0) return;
+  await closeSteps(type, one, 'worker', began, x, 1);
+  const note = follow(screenOf(began).filter((p) => p.words[0].t === 'note'), one, x, { writes: true });
+  if (note) await type(one, 'worker', note);
+  if (d.chance(0.5)) await type(one, 'worker', station('handoff', one, x)); else w.clock += 31 * 60000;
+  const over = await taken(two);
+  if (over?.code !== 0) return;      // nobody took it over, so the first comes back
+  if (!Object.values(x.model.tasks).some((k) => k.status === 'in_progress' && k.who === one)) { w.gone.add(one); w.workers.push(`worker-${w.workers.length + 1}`); }
+  const use = { kind: 'team', name: 'relay', tasks: [id] };
+  w.uses.push(use);
+  await closeSteps(type, two, 'worker', over, x);
+  const done = follow(screenOf(over).filter((p) => p.words[0].t === 'done'), two, x, { writes: true }) ?? { a: ['done', id, '--who', two, ...EV], why: 'read' };
+  const r = await type(two, 'worker', done);
+  if (r.code === 0 && d.chance(ODDS.cost)) await type(two, 'worker', costLine(id, two, x));
+  use.broke = w.breaks > before;
+}
+/** The lead files work with a pattern: one task with a skill, or a workflow, and then perhaps somebody starts its second task first, or asks
+ *  for a workflow that is not there. */
+async function fileWork(w, t, server, d, x) {
+  const type = hands(w, t, server, undefined), wave = d.pick(Object.keys(x.model.waves)), before = new Set(Object.keys(x.model.tasks));
+  const task = (flag, which) => ['task', `Money ${before.size}`, '--accept', 'every cent adds up', flag, which, ...(wave ? ['--wave', wave] : []), '--who', LEAD];
+  const skills = w.patterns.skills.filter((n) => !Object.values(x.model.tasks).some((k) => k.skills.includes(n)));
+  if (skills.length && d.chance(0.5)) return type(LEAD, 'captain', { a: task('--skill', d.pick(skills)), why: 'team' });
+  const filed = w.uses.filter((u) => u.kind === 'workflow').map((u) => u.name), name = d.pick(w.patterns.workflows.filter((n) => !filed.includes(n)));
+  if (!name || filed.length >= FLOWS) return;
+  const filing = (which) => task('--workflow', which);
+  if (d.chance(0.3)) {
+    const [flag, missing] = d.pick([['--workflow', NO_NAME.workflows], ['--skill', NO_NAME.skills]]);
+    await type(LEAD, 'captain', { a: task(flag, missing), why: 'wrong', mistake: true, refuse: true });
+  }
+  const r = await type(LEAD, 'captain', { a: filing(name), why: 'team' });
+  const made = Object.keys(x.model.tasks).filter((id) => !before.has(id));
+  if (r.code !== 0 || !made.length) return;
+  w.at.workflow = name; w.uses.push({ kind: 'workflow', name, tasks: made });
+  const who = d.pick(w.workers.filter((n) => !w.gone.has(n)));
+  if (made[1] && d.chance(0.6)) await type(who, 'worker', { a: ['start', made[1], '--who', who], why: 'wrong', mistake: true, refuse: true });
+}
+/** Each team, workflow and skill a walk used, and whether it held: no rule broke while a team worked, or on a task of the workflow or skill. */
+const usedIn = (w) => [...w.uses, ...Object.values(reading(ledgerOf(w.dir)).tasks).filter((t) => t.hands.size || ['passed', 'completed'].includes(t.status))
+  .flatMap((t) => t.skills.map((name) => ({ kind: 'skill', name, tasks: [t.id] })))].map((u) => ({ kind: u.kind, name: u.name, held: !(u.broke ?? u.tasks.some((id) => w.broken.has(id))) }));
+
 // ---------------------------------------------------------------- the harness's own reading of the ledger
 
 /** A second, small opinion of where each task stands, and of the money. */
@@ -332,12 +530,12 @@ export function reading(text) {
   const tasks = {}, waves = {}, costs = [], lines = linesOf(text);
   const moves = {
     wave: (l) => { waves[l.wave] = l; },
-    task: (l) => { tasks[l.task] = { id: l.task, status: 'open', who: null, hands: new Set(), wrote: new Set(), wave: l.wave ?? null, needs: l.needs ?? [], held: false, self: null }; },
+    task: (l) => { tasks[l.task] = { id: l.task, status: 'open', who: null, hands: new Set(), wrote: new Set(), noted: new Set(), skills: [l.skills ?? []].flat(), recon: /^Recon:/.test(l.title ?? l.text ?? ''), wave: l.wave ?? null, needs: l.needs ?? [], held: false, self: null }; },
     start: (l, t) => { Object.assign(t, { status: 'in_progress', who: l.who }); t.hands.add(norm(l.who)); },
     step: (l, t) => { t.hands.add(norm(l.who)); },
-    note: (l, t) => { if (t.status !== 'completed') t.wrote.add(norm(l.who)); },
+    note: (l, t) => { if (t.status !== 'completed') { t.wrote.add(norm(l.who)); t.noted.add(norm(l.who)); } },
     done: (l, t) => { t.status = 'completed'; t.hands.add(norm(l.who)); },
-    verdict: (l, t) => { if (t.hands.has(norm(l.who))) t.self = `${l.who} graded ${t.id} (${l.id}) after working on it`; t.status = l.result === 'pass' ? 'passed' : 'failed'; if (l.result !== 'pass') t.hands = new Set(); },
+    verdict: (l, t) => { if (t.noted.has(norm(l.who))) t.self = `${l.who} graded ${t.id} (${l.id}) after writing a note on it`; t.noted = new Set(); if (t.hands.has(norm(l.who))) t.self = `${l.who} graded ${t.id} (${l.id}) after working on it`; t.status = l.result === 'pass' ? 'passed' : 'failed'; if (l.result !== 'pass') t.hands = new Set(); },
     block: (l, t) => { t.held = t.status === 'in_progress'; if (!t.held) t.who = l.who; t.status = 'blocked'; t.asker = norm(l.who); },
     drop: (l, t) => { t.status = 'dropped'; },
   };
@@ -373,7 +571,8 @@ export function i1LedgerReplays({ model, view, check }) {
 }
 /** An answer that says why a command that was taken wrote nothing: what it says is on record already. */
 const ON_RECORD = /^already recorded as |^\S+ is already (?:on|off)$/m;
-export function i2OnlyGrows({ a, code, was, now, out = '' }) {
+export function i2OnlyGrows({ a, code, was, now, out = '', refuse = false }) {
+  if (refuse && code === 0) return [broke('I2', `took ${a[0]}`, 'refused: the name or the order is not there', `taken: ldgr ${quote(a)} said: ${out.split('\n')[0]}`, taskIn(a))];
   if (!now.startsWith(was)) return [broke('I2', 'changed', 'the ledger is only added to', `it was changed by: ldgr ${quote(a)}`)];
   const kinds = linesOf(now.slice(was.length)).map((l) => l.kind).filter((k) => k !== 'warning');
   if (isRead(a)) return now === was ? [] : [broke('I2', `read ${a[0]}`, 'a read writes nothing', `ldgr ${a[0]} wrote ${now.length - was.length} bytes`)];
@@ -403,8 +602,12 @@ export function i3ScreensAgree({ model, view, api, all }) {
   return out;
 }
 const shapeOf = (p) => `${p.cond.replace(/[\d,.]+/g, '').slice(-24)} ldgr ${p.words.map((w) => w.t).join(' ')}`;
-export function i4PrintedIsTaken({ a, code, out, from }) {
-  if (!from?.judged || code === 0 || code === null) return [];
+export function i4PrintedIsTaken({ a, code, out, from, who, role }) {
+  // A line printed for a role signs whoever types it, not whoever read the brief.
+  const signed = a[a.indexOf('--who') + 1];
+  if (role && from && a[0] === 'start' && code === 0 && signed !== who) return [{ ...broke('I4', 'signed', 'the line printed for a role signs the one who types it', `the ${role}'s line reads "ldgr ${quote(a)}": ${who} typed it, and ${signed} holds ${a[1]}`, a[1]), line: from.text, shape: shapeOf(from) }];
+  // The same words twice are no fault of the line that asked for them.
+  if (!from?.judged || code === 0 || code === null || (a[0] === 'note' && /^refused: duplicate-note/.test(out))) return [];
   const said = out.split('\n')[0].slice(0, 200), why = said.replace(/^(?:refused|usage): /, '').replace(/\b[TBWGKDSL]\d+\b/g, '#').replace(/"[^"]*"/g, '""').slice(0, 60);
   return [{ ...broke('I4', `${a[0]} ${why}`, `taken, as printed: "${from.text.slice(0, 220)}"`, said, taskIn(a)), line: from.text, shape: shapeOf(from) }];
 }
@@ -421,7 +624,11 @@ export function i6MoneyAddsUp({ model, view, lead }) {
   if (model.usd > 0 && off) out.push(broke('I6', 'spend', `the lead's go: Spend: $${cents(model.usd)}`, spend === undefined ? 'no such line' : `Spend: $${spend}`));
   return out;
 }
-export function i7PlaceFound({ a, out, model }) {
+export function i7PlaceFound({ a, out, model, who }) {
+  // The holder who reads the brief of their own task, named or not, is not told that somebody has it.
+  const t = a[0] === 'brief' && model.tasks[a[1]];
+  if (t && t.status === 'in_progress' && norm(t.who) === norm(who) && new RegExp(`(?:^|[\\s:])${t.who} has ${t.id}\\b`, 'm').test(out))
+    return [broke('I7', 'stranger', `${who} holds ${t.id} and is read as its holder`, out.split('\n').find((l) => l.includes(`${t.who} has ${t.id}`)).trim(), t.id)];
   if (a[0] !== 'go' || a[1] !== '--who') return [];
   const held = Object.values(model.tasks).filter((t) => norm(t.who) === norm(a[2]) && (t.status === 'in_progress' || (t.status === 'blocked' && t.held)));
   const named = (t) => (t.status === 'blocked' ? new RegExp(`\\b${t.id}\\b`) : new RegExp(`^${t.id} |also in hand:.*(?:\\b${t.id}\\b|and \\d+ more)`, 'm')).test(out);
@@ -451,26 +658,28 @@ const known = (v) => KNOWN.find((k) => k.check === v.check && k.words.test(`${v.
 /** A made project and everything typed into it: every command is logged, told as a session and checked. */
 async function makeProject(root, t, under = '') {
   const dir = join(root, under, 'tip-page'); mkdirSync(dir, { recursive: true });
-  const w = { root, dir, clock: 0, began: Date.now(), log: [], sessions: [], found: new Map(), known: {}, at: null, dirty: false, typed: 0, last: null, relay: null, money: '', lead: '' };
+  const w = { root, dir, clock: 0, began: Date.now(), log: [], sessions: [], found: new Map(), known: {}, at: null, dirty: false, typed: 0, last: null, relay: null, money: '', lead: '',
+    patterns: { teams: [], workflows: [], skills: [] }, uses: [], manner: {}, broken: new Set(), breaks: 0, workers: AGENTS.filter((n) => n.startsWith('worker')), gone: new Set() };
   w.time = () => w.began + w.clock;
   w.note = (list) => { for (const v of list) {
     const k = known(v);
+    w.breaks += 1; if (v.task) w.broken.add(v.task);
     if (k) w.known[k.id] = (w.known[k.id] ?? 0) + 1;
     else if (!w.found.has(v.key)) { w.found.set(v.key, { step: w.typed, upTo: w.log.length, ...v }); if (w.at) w.at.broke = CHECKS[v.check]; const c = w.at?.typed.at(-1); if (c) c.broke = [...(c.broke ?? []), v.check]; }
   } };
-  w.begin = (who, title, say) => { w.at = { who, model: who === 'owner' ? 'person' : 'script', title, say, typed: [], cut: false }; w.sessions.push(w.at); };
+  w.begin = (who, title, say, as = {}) => { w.at = { who, model: who === 'owner' ? 'person' : 'script', title, say, ...as, typed: [], cut: false }; w.sessions.push(w.at); };
   w.type = (move) => typeOne(w, t, { at: w.time(), ...move });
   return w;
 }
-const toldOf = (a, r, lines, wrongTurn) => ({ verb: a[0], task: taskIn(a), command: `ldgr ${quote(a)}`, refused: r.code !== 0, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: Math.ceil(r.out.length / 4), told: toldBy(r.out), load: loadOf(r.out), lines, answer: r.out.slice(0, 2000), ...(wrongTurn ? { wrong: true } : {}) });
+const toldOf = (a, r, lines, mistake) => ({ verb: a[0], task: taskIn(a), command: `ldgr ${quote(a)}`, refused: r.code !== 0, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: Math.ceil(r.out.length / 4), told: toldBy(r.out), load: loadOf(r.out), lines, answer: r.out.slice(0, 2000), ...(mistake ? { mistake: true } : {}) });
 /** One command by somebody: typed, logged, and the ledger looked at before and after. */
 async function typeOne(w, t, move) {
   const { a, at, owner = false } = move; w.clock += TICK;
   const was = ledgerOf(w.dir), r = await t.run(a, { dir: w.dir, at, owner }), now = ledgerOf(w.dir);
   const step = { ...move, ...r, was, now, model: reading(now) };
   const added = now.startsWith(was) ? linesOf(now.slice(was.length)).filter((l) => l.kind !== 'warning').map((l) => l.id) : [];
-  w.log.push({ a, at, owner, who: move.who, why: move.why, wrote: now !== was }); w.typed += 1;
-  w.at?.typed.push(toldOf(a, r, added));
+  w.log.push({ a, at, owner, who: move.who, why: move.why, ...(move.role ? { role: move.role } : {}), ...(move.refuse ? { refuse: true } : {}), wrote: now !== was }); w.typed += 1;
+  w.at?.typed.push(toldOf(a, r, added, move.mistake));
   if (now !== was) w.dirty = true;
   if (!isRead(a) && r.code === 0) w.last = a;
   const onward = a[0] === 'done' && r.code === 0 && printed(r.out).find((p) => readerOf(p) === 'other' && p.words[0].t === 'verdict');
@@ -542,7 +751,7 @@ function best(pool, who, as, c) {
 /** One turn of a careful one: go, then what it offers, then what each answer offers. Once something is written the older screens are out
  *  of date, so only that answer's lines stand, and then go is read again. A brief is read when nothing else is left. */
 async function turn(who, as, c) {
-  const reads = who === 'owner' ? [['go'], ['go', 'all']] : who === 'lead' ? [['go'], ['go', '--who', who], ['go', 'all']] : [['go', '--who', who]];
+  const reads = who === 'owner' ? [['go'], ['go', 'all']] : who === LEAD ? [['go'], ['go', '--who', who], ['go', 'all']] : [['go', '--who', who]];
   let screen = 0;
   const read = async () => printed((await c.w.type({ a: reads[screen], who, why: 'careful' })).out);
   c.tried = new Set(); c.w.begin(who, `${who} finishes what is left`, 'After the walk: it types only what its screens print.');
@@ -567,11 +776,11 @@ async function take(move, c, then) {
 }
 /** "drop it" is named in words, with no command to copy: the lead drops it, or the owner where the lead had a hand in it. */
 async function dropSpent(c) {
-  const lead = (await c.w.type({ a: ['go', 'all'], who: 'lead', why: 'careful' })).out + c.w.lead;
+  const lead = (await c.w.type({ a: ['go', 'all'], who: LEAD, why: 'careful' })).out + c.w.lead;
   for (const [, id] of lead.matchAll(/\b([TB]\d+) failed \d+ times running: rewrite its card or drop it/g)) {
     if (reading(ledgerOf(c.w.dir)).tasks[id].status !== 'failed') continue;
-    c.w.begin('lead', `lead drops ${id}`, 'Failed three times: its card is rewritten or it is dropped.');
-    for (const who of ['lead', 'owner']) {
+    c.w.begin(LEAD, `${LEAD} drops ${id}`, 'Failed three times: its card is rewritten or it is dropped.');
+    for (const who of [LEAD, 'owner']) {
       const r = await c.w.type({ a: ['drop', id, 'its card is to be rewritten', '--who', who], who, owner: who === 'owner', why: 'careful' });
       if (r.code === 0) { c.stops['dropped after three fails'] = (c.stops['dropped after three fails'] ?? 0) + 1; break; }
     }
@@ -581,18 +790,34 @@ const openTasks = (dir) => Object.values(reading(ledgerOf(dir)).tasks).filter((t
 /** With the work done, whatever the screens still offer (a wave to close, a goal to count again, the owner's yes), and then the map's last
  *  station: no screen prints the lock, so the owner types it as the map shows it. */
 async function toTheEnd(w, t, c, server) {
-  for (const [who, as] of [['lead', 'agent'], ['ana', 'agent'], ['lead', 'agent'], ['owner', 'owner']]) { await turn(who, as, c); await hold(w, t, server); }
+  for (const [who, as] of [[LEAD, 'agent'], [agentsOf(w)[0], 'agent'], [LEAD, 'agent'], ['owner', 'owner']]) { await turn(who, as, c); await hold(w, t, server); }
   c.w.begin('owner', 'owner locks version one.', 'All the work is done: the last station of the map.');
   await c.w.type({ ...station('lock', 'owner', { d: c.d, model: reading(ledgerOf(w.dir)) }), owner: true, why: 'careful' });
   await hold(w, t, server);
 }
+/** A careful finish files a task here and there, such as research before a wave. More than this, and each round only makes the next. */
+const MOST_NEW = 6, MOST_ROUNDS = 25;
+/** The finishing that does not end, in words, and the commands of its last turn of the wheel. */
+function noEnd(w, walked, before) {
+  const lines = linesOf(ledgerOf(w.dir)), filed = lines.filter((l) => l.kind === 'task').slice(before);
+  if (filed.length <= MOST_NEW) return null;
+  const recons = filed.filter((l) => /^Recon:/.test(l.title ?? l.text ?? '')).length;
+  const why = w.sessions.flatMap((s) => s.typed).map((c) => /(W\d+ is still paused: [^.]*)\./.exec(c.answer)?.[1]).filter(Boolean).at(-1) ?? 'no reason was given';
+  const typed = w.log.slice(walked).filter((c) => c.a), filing = typed.flatMap((c, i) => (c.a[0] === 'task' && c.wrote ? [i] : []));
+  return { ...broke('I9', 'no end', 'the finishing comes to an end',
+    `no end: ${filed.length} tasks filed while finishing, ${recons === filed.length ? 'every one a recon' : `${recons} of them recon`}; ${why}`),
+    loop: typed.slice(filing.at(-2), filing.at(-1) + 1).filter((c) => c.wrote) };
+}
 async function finish(w, t, d, server) {
-  const c = { w, d, stops: {}, tried: new Set() }, walked = w.log.length;
-  for (let round = 0, quiet = 0; round < 40 && openTasks(w.dir).length && quiet < 4; round++) {
+  const c = { w, d, stops: {}, tried: new Set() }, walked = w.log.length, before = Object.keys(reading(ledgerOf(w.dir)).tasks).length;
+  for (let round = 0, quiet = 0; round < MOST_ROUNDS && openTasks(w.dir).length && quiet < 4; round++) {
     const was = reading(ledgerOf(w.dir)).n;
     // Beside the four, one who has had a hand in nothing, for work they all have.
-    for (const [who, as] of [['lead', 'agent'], ['owner', 'owner'], ...[...AGENTS, 'eve'].map((n) => [n, 'agent'])]) { await turn(who, as, c); await hold(w, t, server); }
+    const others = new Set([...w.workers, 'grader-1', 'grader-2', ...openTasks(w.dir).map((k) => k.who).filter(Boolean)].filter((n) => !w.gone.has(n) && n !== LEAD && n !== 'owner'));
+    for (const [who, as] of [[LEAD, 'agent'], ['owner', 'owner'], ...[...others].map((n) => [n, 'agent'])]) { await turn(who, as, c); await hold(w, t, server); }
     await dropSpent(c);
+    const endless = noEnd(w, walked, before);
+    if (endless) { w.note([{ ...endless, upTo: walked }]); return { finished: false, stops: c.stops }; }
     if (reading(ledgerOf(w.dir)).n === was) { quiet += 1; w.clock += 45 * 60000; } else quiet = 0;
   }
   await toTheEnd(w, t, c, server);
@@ -608,11 +833,13 @@ async function finish(w, t, d, server) {
 export async function begin({ root, tool, start = 'mid' }) {
   const t = typist(root, tool), w = await makeProject(root, t);
   w.begin('setup', 'The project as the walk finds it.', 'Typed by the script, the same every time.');
-  await (await startNamed(start))({ dir: w.dir, file: (name, text) => writeFileSync(join(w.dir, name), text),
+  const p = { dir: w.dir, file: (name, text) => writeFileSync(join(w.dir, name), text),
     async type(a, { owner = false } = {}) {
-      const r = await w.type({ a, owner, who: owner ? 'owner' : 'lead', why: 'setup' });
+      const r = await w.type({ a, owner, who: owner ? 'owner' : LEAD, why: 'setup' });
       if (r.code !== 0) throw new Error(`start ${start}: ldgr ${quote(a)}\n${r.out}`);
-    } });
+    } };
+  await (await startNamed(start))(p);
+  w.patterns = await namesIn(t, w.dir, w.time());
   cpSync(w.dir, join(root, 'zero'), { recursive: true });
   w.log = []; w.typed = 0;
   for (const v of w.found.values()) v.upTo = 0;
@@ -622,18 +849,18 @@ export async function begin({ root, tool, start = 'mid' }) {
 async function twoStarts(w, t, x) {
   const free = Object.values(x.model.tasks).filter((k) => k.status === 'open'), id = x.d.pick(free)?.id;
   if (!id) return;
-  const first = x.d.pick(AGENTS), second = x.d.pick(AGENTS.filter((n) => n !== first));
+  const first = x.d.pick(agentsOf(w)), second = x.d.pick(agentsOf(w).filter((n) => n !== first));
   await race(w, t, [id, first, second]);
   w.begin(first, `${first} and ${second} start ${id} at once.`, `Tried on a copy of the project; here ${first}'s start stands alone.`);
   await w.type({ a: ['start', id, '--who', first], who: first, why: 'two' });
 }
 /** A session of one actor: its first screen, then each command it yields, checked after. */
 async function sessionOf(w, t, server, d, actor) {
-  const screenOf = actor === 'owner' || actor === 'lead' ? ['go'] : ['go', '--who', actor];
+  const screenOf = actor === 'owner' || actor === LEAD ? ['go'] : ['go', '--who', actor];
   w.begin(actor, `${actor}'s turn`, '');
   const go = await w.type({ a: screenOf, who: actor, why: 'read' });
-  const x = { d, get model() { return reading(ledgerOf(w.dir)); }, get last() { return w.last; }, get relay() { return w.relay; } };
-  const moves = actor === 'owner' ? owns(go.out, x) : actor === 'lead' ? leads(go.out, x) : session(actor, go.out, x);
+  const x = { d, patterns: w.patterns, get model() { return reading(ledgerOf(w.dir)); }, get last() { return w.last; }, get relay() { return w.relay; } };
+  const moves = actor === 'owner' ? owns(go.out, x) : actor === LEAD ? leads(go.out, x) : session(actor, go.out, x);
   let off = 0;
   for (let next = await moves.next(); !next.done;) {
     if (next.value.why === 'wrong') off += 1;
@@ -643,7 +870,7 @@ async function sessionOf(w, t, server, d, actor) {
   }
   told(w.at, off);
 }
-function told(s, off) {
+function told(s, off = s.typed.filter((c) => c.mistake).length) {
   const did = s.typed.filter((c) => c.verb !== 'go'), wrote = did.findLast((c) => !c.refused && c.verb !== 'brief') ?? did.at(-1);
   s.title = !wrote ? `${s.who} looks.` : `${s.who} types ${wrote.verb}${wrote.task ? ` on ${wrote.task}` : ''}.`;
   s.say = `${off ? 'A wrong turn, drawn: no screen sent it there.' : 'Drawn: it went where a screen sent it.'}${did.some((c) => c.refused) ? ' LDGR refused a command.' : ''}`;
@@ -658,14 +885,18 @@ export async function walk({ seed, steps = 300, tool = join(KIT, 'dist/ldgr.mjs'
       const who = d.weigh(Object.entries(ODDS.who));
       if (who === 'clock') { w.clock += Math.round(d.pick([ODDS.minutes[0], 16, 31, 45, ODDS.minutes[1]])) * 60000; }
       else if (who === 'two') await twoStarts(w, t, { d, model: reading(ledgerOf(w.dir)) });
-      else await sessionOf(w, t, server, d, who === 'agent' ? d.pick(AGENTS) : who);
+      else if (who === 'team' || (who === 'lead' && d.chance(ODDS.workflow))) {
+        const x = { d, patterns: w.patterns, get model() { return reading(ledgerOf(w.dir)); } };
+        await (who === 'team' ? teamWork : fileWork)(w, t, server, d, x);
+      }
+      else await sessionOf(w, t, server, d, who === 'agent' ? d.pick(agentsOf(w)) : who === 'lead' ? LEAD : who);
       await hold(w, t, server);
     }
     const walked = w.typed, commands = w.log.filter((c) => c.a).map((c) => `ldgr ${quote(c.a)}`);
     const end = finishing ? await finish(w, t, d, server) : { finished: null, stops: {} };
     w.dirty = true; await hold(w, t, server, true);
     const rode = [...new Set(w.sessions.slice(1).flatMap((s) => s.typed.filter((c) => !c.refused).map((c) => callOf(`${c.command} `))).filter((c) => STOPS[c]))];
-    return { seed, steps: walked, after: w.typed - walked, seconds: Math.round((Date.now() - began) / 1000), ...end, commands, stations: rode, found: [...w.found.values()], known: w.known, log: w.log, root, sessions: w.sessions.filter((s) => s.typed.length), dir: w.dir };
+    return { seed, uses: usedIn(w), steps: walked, after: w.typed - walked, seconds: Math.round((Date.now() - began) / 1000), ...end, commands, stations: rode, found: [...w.found.values()], known: w.known, log: w.log, root, sessions: w.sessions.filter((s) => s.typed.length), dir: w.dir };
   } finally { server.stop(); }
 }
 
@@ -675,7 +906,7 @@ export async function walk({ seed, steps = 300, tool = join(KIT, 'dist/ldgr.mjs'
 async function replayed(cmds, check, { root, tool }, name) {
   const t = typist(root, tool), w = await makeProject(root, t, name);
   cpSync(join(root, 'zero'), w.dir, { recursive: true });
-  w.begin('lead', 'The shortest commands that break it.', 'Cut down from the walk: nothing here can be left out.');
+  w.begin(LEAD, 'The shortest commands that break it.', 'Cut down from the walk: nothing here can be left out.');
   let offered = [], relayed = [];
   for (const c of cmds) {
     if (c.race) { await race(w, t, c.race, c.at); offered = []; continue; }
@@ -768,15 +999,14 @@ async function together(items, most, work) {
 }
 /** Whether each known fault still shows, typed on a fresh `mid` project. */
 async function probes(o) {
-  const root = join(o.work, 'known');
-  await begin({ root, tool: o.tool });
   return together(KNOWN, 6, async (k) => {
-    const cmds = k.probe.map((a) => ({ a, at: Date.now(), who: 'lead' })), t = typist(root, o.tool), w = await makeProject(root, t, k.id), outs = [];
-    cpSync(join(root, 'zero'), w.dir, { recursive: true });
-    for (const c of cmds) {
-      const line = printed(outs.at(-1) ?? '').find((p) => p.words[0].t === c.a[0] && c.a.includes(p.words[1]?.t));
-      outs.push((await w.type({ ...c, from: line ? { ...line, judged: true } : null })).out);
+    const { w, t } = await begin({ root: join(o.work, 'known', k.id), tool: o.tool, start: k.start });
+    let out = '';
+    for (const c of k.probe) {
+      const line = printed(out).find((p) => p.words[0].t === c.a[0] && c.a.includes(p.words[1]?.t));
+      out = (await w.type({ at: Date.now(), who: LEAD, ...c, from: line ? { ...line, judged: true } : null })).out;
     }
+    if (k.check === 'I9') await finish(w, t, drawer(1), null);
     return { ...k, shows: (w.known[k.id] ?? 0) > 0 };
   });
 }
@@ -785,6 +1015,8 @@ function cutAll(results, o) {
   const first = new Map();
   for (const r of results) for (const v of r.found) if (!first.has(v.key) || v.upTo < first.get(v.key).v.upTo) first.set(v.key, { v, r });
   return together([...first.values()].map((f, i) => ({ ...f, i })), 2, async ({ v, r, i }) => {
+    // A finish with no end is not cut: one turn of its wheel is shown, and the whole walk is kept.
+    if (v.loop) return { ...v, commands: v.loop, repeated: true, seed: r.seed, kept: keep(o.out, `${o.name}-${v.check}-seed${r.seed}`, { ...r, found: [v], start: o.start }) };
     const where = { root: r.root, tool: o.tool }, short = await cut(v, r.log, where);
     const w = await replayed(short.commands, v.check, where, `short-${i}`);
     const kept = keep(o.out, `${o.name}-${v.check}-seed${r.seed}`, { dir: w.dir, sessions: [r.sessions[0], ...w.sessions], found: [v], seed: r.seed, steps: short.commands.length, start: o.start });
@@ -801,6 +1033,9 @@ function report(results, faults, known_, o, seconds) {
   for (const r of results) for (const [way, n] of Object.entries(r.stops)) stops[way] = (stops[way] ?? 0) + n;
   out.push(`stations ridden ${rode.size} of ${Object.keys(STOPS).length}${rode.size < Object.keys(STOPS).length ? ` (never: ${Object.keys(STOPS).filter((s) => !rode.has(s)).join(' ')})` : ''}`);
   for (const [way, n] of Object.entries(stops)) out.push(`way on  ${way}, ${n}x. ${WAYS[way]}`);
+  const table = {};
+  for (const u of results.flatMap((r) => r.uses)) { const row = (table[`${u.kind.padEnd(9)} ${u.name}`] ??= [0, 0]); row[0] += 1; row[1] += u.held ? 1 : 0; }
+  out.push('', 'kind      name              used  held', ...Object.keys(table).sort().map((k) => `${k.padEnd(27)} ${String(table[k][0]).padStart(4)}  ${String(table[k][1]).padStart(4)}`));
   for (const v of faults) out.push('', `BROKE ${v.check} ${CHECKS[v.check]} (seed ${v.seed}, step ${v.step}; ${v.repeated ? `cut from ${v.upTo} commands to ${v.commands.length}${v.stopped ? ', stopped by the clock' : ''}` : 'did not repeat from its commands alone: all of them are kept'})`,
     ...(v.repeated ? shortest(v.commands) : shortest(v.commands.slice(-6))).map((l) => `  ${l}`), `  expected: ${v.expected}`, `  said:     ${v.said.slice(0, 600)}`, `  kept:     ${v.kept}`);
   return out.join('\n');

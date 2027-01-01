@@ -1,2 +1,0 @@
-use_when: the work is code with tests
-run: node unit-tests.mjs

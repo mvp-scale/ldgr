@@ -54,10 +54,9 @@ const pass = (p, id, who) => p.ok(words(`verdict ${id} --result pass --who ${who
 const anyLesson = 'Give odd cents to the first people';
 /** Files a task that names the build skill, and says its id. */
 const filed = (p, title) => p.ok(words(`task "${title}" --accept "it works" --skill build --who lead`)).match(/^(T\d+) /m)[1];
-/** The patterns module on, and the files it puts in a draft released by the owner. */
+/** The patterns module on: its core files are there with nothing drafted or released. */
 function withPatterns(p) {
   p.ok(words('module on patterns'));
-  p.owner(words('release --by owner'));
   return p;
 }
 
@@ -258,7 +257,7 @@ const STEPS = {
     p.ok(words(`done ${id} --who ana --evidence test:split.test.mjs`));
     p.ok(words(`verdict ${id} --result fail --failed 1 --who ben --evidence test:check.mjs "why, in short"`));
     const next = filed(p, 'Split a fare');
-    assert.match(p.ok(words(`brief ${next} --team pod`)), /^team {5}pod \(v\d+\.\d+\): 0 of 1 passed first time( \(solo \d of \d\))?$/m);
+    assert.match(p.ok(words(`brief ${next} --team pod`)), /^team {5}pod \(core\): 0 of 1 passed first time( \(solo \d of \d\))?$/m);
     assert.match(p.ok(['ready']), /· build: 0 of 1 passed first time/);
   },
   '+ a pass, or a fail with its cause -> scores the model': (s) => {

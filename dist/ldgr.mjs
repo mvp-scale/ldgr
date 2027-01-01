@@ -198,7 +198,7 @@ var DAY_ONE = /* @__PURE__ */ new Set([
   "unproven-rule",
   "bad-used"
 ]);
-var CORE_ADVICE = { "shared-files": "a card's list of files may be out of date", "unknown-skill": "old ledgers hold skills that are free words", "over-agents": "the most agents of a wave is guidance" };
+var CORE_ADVICE = { "shared-files": "a card's list of files may be out of date", "over-agents": "the most agents of a wave is guidance" };
 var WARN_RULES = /* @__PURE__ */ new Set([
   "bad-skills",
   "no-title",
@@ -10717,72 +10717,6 @@ name: Your project
 statement: Who you serve, what you give them back, and how you will know.
 positioning: What you are not sold as, and what you are.
 `,
-  "contract-v1.0/patterns/skills/build.yaml": `use_when: something new is wanted
-not_when: it worked once and is broken; use fix
-steps:
-  - a check of what it must do, failing
-  - it is built, and that check passes
-  - every other check still passes
-proof: the new check, kept as a test the grader can run
-`,
-  "contract-v1.0/patterns/skills/fix.yaml": `use_when: something that worked is broken
-not_when: it never worked; use build
-steps:
-  - a check that fails because of the fault
-  - the fault repaired, and that check passes
-  - every other check still passes
-proof: the failing check, kept as a test the grader can run
-`,
-  "contract-v1.0/patterns/teams/captain.yaml": `use_when: 2 or more tasks of a wave need the same long read
-not_when: the tasks change the same files
-roles:
-  captain: {model: strong, effort: high}
-  crew: {model: same, effort: same, count: 2-5}
-flow:
-  - captain: read wave
-  - captain: share crew
-  - crew: read task
-  - crew: do task
-`,
-  "contract-v1.0/patterns/teams/pod.yaml": `use_when: a hard choice that one opinion should not settle
-not_when: a test can settle it
-roles:
-  holder: {model: strong, effort: high}
-  member: {model: standard, effort: medium, count: 2-3}
-flow:
-  - member: read task
-  - member: tell task
-  - holder: read task
-  - holder: do task
-`,
-  "contract-v1.0/patterns/teams/solo.yaml": `use_when: one agent can do the task on its own
-roles:
-  agent: {model: standard, effort: medium}
-flow:
-  - agent: read task
-  - agent: do task
-`,
-  "contract-v1.0/patterns/tools/check.yaml": `# To use it, add "tool: check" to a skill, and write check.mjs in your project:
-# it prints one line of JSON, and ends with 0 only when the work is right.
-use_when: one command can say whether the work is right
-run: node check.mjs
-`,
-  "contract-v1.0/patterns/workers/claude-code.yaml": `share: fork
-share_minutes: 5
-models: {light: haiku, standard: sonnet, strong: opus, top: fable}
-`,
-  "contract-v1.0/patterns/workflows/look-build-try.yaml": `use_when: a change worth looking into before anyone builds it
-tasks:
-  - title: Look first
-    accept: what to change, and why, is written down
-    steps: [see what is there now, "write what to change, and why"]
-  - title: Build it
-    accept: it works, and a check shows it
-    skill: build
-  - title: Try it
-    accept: used as a person would use it, with no fault
-    steps: [use it as a person would, write what happened]
-`,
   "contract-v1.0/rules/ledger.yaml": `# The ledger's rules. The engine (core/engine.mjs) enforces the day-one list; a test holds the two equal. Change them in a new version.
 # Modules add their own rules while they are on; \`ldgr view\` lists what is in force.
 purpose: One append-only file records who did what, where, when, and the evidence. Any agent or person can pick up from it.
@@ -10853,13 +10787,143 @@ line:
 states:
   task: open, in_progress, completed (done, not yet judged), passed, failed; also blocked, retry, dropped
   wave: open until every member is passed, dropped, or failed with its post-mortem; then completed; closed only by a ceremony
+`,
+  "patterns/skills/build.yaml": `use_when: something new is wanted
+not_when: it worked once and is broken; use fix
+steps:
+  - a check of what it must do, failing
+  - it is built, and that check passes
+  - every other check still passes
+proof: the new check, kept as a test the grader can run
+`,
+  "patterns/skills/fix.yaml": `use_when: something that worked is broken
+not_when: it never worked; use build
+steps:
+  - a check that fails because of the fault
+  - the fault repaired, and that check passes
+  - every other check still passes
+proof: the failing check, kept as a test the grader can run
+`,
+  "patterns/skills/research.yaml": `use_when: something must be known before anyone builds
+not_when: a test can answer it; write the test
+steps:
+  - the question is written, and what an answer would change
+  - each finding names where it was seen
+  - what is not known is said
+proof: the page of findings, each with its source
+`,
+  "patterns/skills/review.yaml": `use_when: finished work is looked at for faults
+not_when: one pass rule settles it; that is the grade
+steps:
+  - own cases are tried, not the author's
+  - each fault is seen twice, with the way to show it
+  - what was not looked at is said
+proof: the list of faults, each with the way to see it
+`,
+  "patterns/teams/captain.yaml": `use_when: 2 or more tasks of a wave need the same long read
+not_when: the tasks change the same files
+roles:
+  captain: {model: strong, effort: high}
+  worker: {model: same, effort: same, count: 2-5}
+flow:
+  - captain: read wave
+  - captain: share worker
+  - worker: read task
+  - worker: do task
+`,
+  "patterns/teams/pod.yaml": `use_when: a hard choice that one opinion should not settle
+not_when: a test can settle it
+roles:
+  holder: {model: strong, effort: high}
+  member: {model: standard, effort: medium, count: 2-3}
+flow:
+  - member: read task
+  - member: tell task
+  - holder: read task
+  - holder: do task
+`,
+  "patterns/teams/scout.yaml": `use_when: much must be read before a little is written
+not_when: the reading is small, or needs judgement
+roles:
+  worker: {model: strong, effort: medium}
+  scout: {model: light, effort: low, count: 1-3}
+flow:
+  - scout: read task
+  - scout: tell task
+  - worker: read task
+  - worker: do task
+`,
+  "patterns/teams/solo.yaml": `use_when: one agent can do the task on its own
+roles:
+  worker: {model: standard, effort: medium}
+flow:
+  - worker: read task
+  - worker: do task
+`,
+  "patterns/tools/link-check.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/link-check.yaml.
+# It prints one line of JSON, and ends with 0 only when the work is right.
+use_when: pages or documents link to each other
+`,
+  "patterns/tools/page-render.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/page-render.yaml.
+# It prints one line of JSON, and ends with 0 only when the work is right.
+use_when: a page or screen is changed
+`,
+  "patterns/tools/unit-tests.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/unit-tests.yaml.
+# It prints one line of JSON, and ends with 0 only when the work is right.
+use_when: the work is code with tests
+`,
+  "patterns/workers/claude-code.yaml": `share: fork
+share_minutes: 5
+models: {light: haiku, standard: sonnet, strong: opus, top: fable}
+`,
+  "patterns/workflows/batch-research.yaml": `use_when: many like questions, much reading, and the answers can wait
+not_when: under 20 questions, or the next step needs them now; use scouts
+tasks:
+  - title: Write the questions
+    accept: every question has the same form, and says what an answer holds
+    skill: research
+  - title: Ask a few first
+    accept: 5 answers are read, and the questions mended
+    steps: [send 5, read all 5 against the source, mend the form]
+  - title: Ask them all in bulk
+    accept: every question has an answer or a named failure
+    steps: [send the batch, "record its cost, price batch", list what failed]
+  - title: Check and gather
+    accept: a sample checked against the source, and one page of findings
+    skill: review
+`,
+  "patterns/workflows/new-feature.yaml": `use_when: something new that people will use
+not_when: it is one small change; file one task with the skill build
+tasks:
+  - title: Look first
+    accept: what to change, and why, is written down
+    skill: research
+  - title: Build it
+    accept: it works, and a check shows it
+    skill: build
+  - title: Try it
+    accept: used as a person would use it, with no fault
+    skill: review
+`,
+  "patterns/workflows/release.yaml": `use_when: finished work goes out to people
+not_when: nobody outside will use it
+tasks:
+  - title: Check everything
+    accept: every check passes, on a clean copy
+    steps: [join the work, run every check, write what was not checked]
+  - title: Owner tries it
+    accept: the owner has it running, and has said yes
+    steps: [the owner installs it, ask for the yes]
+  - title: Send it out
+    accept: a new person can install it from the public place
+    steps: [publish it, install it fresh as a stranger would]
 `
 } };
 
 // core/assets.mjs
 function folder(root) {
-  const names = (dir = "") => readdirSync(join2(root, dir), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? names(`${dir}${e.name}/`) : e.isFile() ? [`${dir}${e.name}`] : []).sort();
-  return { names, read: (name) => names().includes(name) ? readFileSync(join2(root, name), "utf8") : null };
+  const names2 = (dir = "") => readdirSync(join2(root, dir), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? names2(`${dir}${e.name}/`) : e.isFile() ? [`${dir}${e.name}`] : []).sort();
+  return { names: names2, read: (name) => names2().includes(name) ? readFileSync(join2(root, name), "utf8") : null };
 }
 var memory = (files) => ({ names: () => Object.keys(files), read: (name) => Object.hasOwn(files, name) ? files[name] : null });
 var HERE = dirname2(fileURLToPath(import.meta.url));
@@ -11296,14 +11360,14 @@ function pages(st) {
 }
 var JOINING = ["", "What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.", 'What is half done: file it as a task, with --why "where it stands".'];
 function screen(st) {
-  const all2 = standings(st), weighed = st.on.flatMap((m) => m.weighed?.(st) ?? []), next = all2.find((x) => x.state === "open"), waits2 = waiting(st), here2 = pages(st), aim = all2.find((x) => x.id === "goals");
+  const all2 = standings(st), weighed = st.on.flatMap((m) => m.weighed?.(st) ?? []), next = all2.find((x) => x.state === "open"), waits2 = waiting(st), here = pages(st), aim = all2.find((x) => x.id === "goals");
   const { looked } = st.mod.foundation;
   return [
     `Foundation: ${settled2(all2)}`,
     ...all2.flatMap(said),
     ...looked ? [`Looked at again${looked.after ? ` after ${looked.after}` : ""}: still true`] : [],
-    ...!Object.keys(st.tasks).length && all2.every((x) => ["open", "later"].includes(x.state)) ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", `  then propose what you saw, each with where: --evidence file:${here2[0] ?? "README.md"}`] : [],
-    ...here2.length ? JOINING : [],
+    ...!Object.keys(st.tasks).length && all2.every((x) => ["open", "later"].includes(x.state)) ? ["", "Is something built already? Ask first: May I take a quick look at how this is built?", `  then propose what you saw, each with where: --evidence file:${here[0] ?? "README.md"}`] : [],
+    ...here.length ? JOINING : [],
     ...all2.every((x) => x.state === "later") ? ["", `Nothing is needed yet.${aim ? ` Begin with a goal: ${aim.type} --who <you>` : ` Carry on: ${goOf(st)}`}`] : [],
     ...next ? ["", `Ask the owner: ${next.ask}`, `  then: ${next.type}`] : [],
     ...weighed.flatMap((rows) => ["", ...rows]),
@@ -11439,8 +11503,8 @@ next: ldgr foundation`);
   },
   /** An agent that joins is sent to what is here before it files anything. */
   moves(st) {
-    const here2 = pages(st);
-    return here2.length ? [[`Read what is here already, ${here2.join(", ")}`, "ldgr foundation"]] : [];
+    const here = pages(st);
+    return here.length ? [[`Read what is here already, ${here.join(", ")}`, "ldgr foundation"]] : [];
   },
   /** A planner reads the words themselves. Said to whoever leads when something is missing, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
@@ -11514,10 +11578,10 @@ function capability(st, c, id) {
     stories: Object.entries(c.experience.stories ?? {}).filter(([, s]) => s.area === id).map(([sid, s]) => ({ id: sid, story: s.story ?? "", outcome: s.outcome ?? "" }))
   };
 }
-var flags = (names) => ({
-  flags: names.map((n) => `--${n}`),
-  usage: names.map((n) => `[--${n} <id>]`).join(" "),
-  line: ({ flag }) => Object.fromEntries(names.map((n) => [n, flag.one(`--${n}`)]))
+var flags = (names2) => ({
+  flags: names2.map((n) => `--${n}`),
+  usage: names2.map((n) => `[--${n} <id>]`).join(" "),
+  line: ({ flag }) => Object.fromEntries(names2.map((n) => [n, flag.one(`--${n}`)]))
 });
 var journey_default = {
   id: "journey",
@@ -11754,8 +11818,8 @@ function missing(st, areas2, goals2) {
 }
 var ASKS = `one goal, then for each area a tool, its source and at most ${MANY} practices`;
 function recon(areas2, wave) {
-  const names = areas2.filter((a) => a !== "all"), title = names.join(", ");
-  return `ldgr task "Recon: ${!names.length ? "the project" : `Recon: ${title}`.length > LIMITS.title ? wave ?? "the project" : title}" --recon ${names.join(",") || "all"}${wave ? ` --wave ${wave}` : ""} --accept "${names.length ? ASKS : `one goal and at most ${MANY} practices`}" --step "ask, look, propose"`;
+  const names2 = areas2.filter((a) => a !== "all"), title = names2.join(", ");
+  return `ldgr task "Recon: ${!names2.length ? "the project" : `Recon: ${title}`.length > LIMITS.title ? wave ?? "the project" : title}" --recon ${names2.join(",") || "all"}${wave ? ` --wave ${wave}` : ""} --accept "${names2.length ? ASKS : `one goal and at most ${MANY} practices`}" --step "ask, look, propose"`;
 }
 var GOAL = 'ldgr goal "what must be true, max 15 words" --measure "what is counted, max 8 words" --target "0 of 200"';
 var UNLOCK_FIX = "ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command";
@@ -11832,11 +11896,11 @@ var proposal = (r) => `${r.id} ${r.text}${r.measure ? `; ${r.measure}, target ${
 var chosen = (d) => `${d.id} ${d.areas[0]}: ${isTool(d) ? d.pick : "no tool needed"}, because ${d.text}${d.over.map((o) => `; not ${o.name}: ${o.why}`).join("")}; source ${d.evidence.map((e) => `${e.type}:${e.ref}`).join(", ")}`;
 function parts(st) {
   const m = S(st), picks = st.decisionLog.filter((d) => d.pick), tasks = Object.values(st.tasks).filter((t) => t.status !== "dropped").map((t) => [t.id, areasOf(st, t.id)]), waves = Object.keys(m.waves).map((w) => [w, touched2(st, w)]);
-  const names = [...new Set([...tasks, ...waves].flatMap(([, own2]) => own2).concat(picks.map((d) => d.areas[0])))].filter((a) => a && a !== "all").sort();
+  const names2 = [...new Set([...tasks, ...waves].flatMap(([, own2]) => own2).concat(picks.map((d) => d.areas[0])))].filter((a) => a && a !== "all").sort();
   const collected = st.on.some((x) => x.id === "sources") ? st.mod.sources.items : [];
-  return names.map((a) => {
-    const here2 = ([, own2]) => own2.some((x) => sameArea(x, a)), mine2 = picks.filter((d) => sameArea(d.areas[0], a)), now2 = answer(st, a);
-    const earlier = mine2.filter((d) => d.superseded && !d.proposed).reverse(), its = { tasks: tasks.filter(here2).map(([id]) => id), waves: waves.filter(here2).map(([w]) => w) };
+  return names2.map((a) => {
+    const here = ([, own2]) => own2.some((x) => sameArea(x, a)), mine2 = picks.filter((d) => sameArea(d.areas[0], a)), now2 = answer(st, a);
+    const earlier = mine2.filter((d) => d.superseded && !d.proposed).reverse(), its = { tasks: tasks.filter(here).map(([id]) => id), waves: waves.filter(here).map(([w]) => w) };
     const cites = (src) => [now2, ...earlier].some((d) => d && (d.evidence.some((e) => e.type === "url" && e.ref === src.url) || d.from && d.from === src.task));
     return {
       area: a,
@@ -12210,18 +12274,18 @@ var standards_default = {
       usage: `standards    the goals, the approach, what it is built on and the practices   |   standards --start base,money    begin from: ${Object.keys(PACKS).join(", ")}`,
       flags: ["--start"],
       run: ({ project, st, flag, who, append: append2 }) => {
-        const names = flag.list("--start");
-        if (!names.length) {
+        const names2 = flag.list("--start");
+        if (!names2.length) {
           console.log(list(st));
           return 0;
         }
-        const odd = names.find((n) => !Object.hasOwn(PACKS, n));
+        const odd = names2.find((n) => !Object.hasOwn(PACKS, n));
         if (odd) {
           console.log(`refused: no pack "${odd}"
   fix: choose from ${Object.keys(PACKS).join(", ")}`);
           return 1;
         }
-        const r = append2(project, (now2) => names.flatMap((n) => {
+        const r = append2(project, (now2) => names2.flatMap((n) => {
           const [where, basis, rows] = PACKS[n];
           return rows.map(([text2, check3]) => ({ kind: "practice", who, text: text2, check: check3, area: where, basis }));
         }).filter((l) => !active(S(now2).practices).some((p) => p.area === l.area && same(p.text, l.text))), { who });
@@ -12416,7 +12480,7 @@ var active2 = (rows) => rows.filter((r) => !r.superseded);
 function patterns(st) {
   const n = /* @__PURE__ */ new Map();
   for (const l of active2(st.mod.knowledge.lessons)) if (l.pattern) n.set(l.pattern, (n.get(l.pattern) ?? 0) + 1);
-  return [...n].map(([pattern, count2]) => ({ pattern, count: count2 })).sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
+  return [...n].map(([pattern2, count2]) => ({ pattern: pattern2, count: count2 })).sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern));
 }
 var entry = (kind) => ({
   usage: `${kind} "one sentence"${kind === "lesson" ? " --pattern <tag>" : ""} [--scope <where>] [--supersedes ${TYPES[kind].prefix}1]`,
@@ -12546,6 +12610,7 @@ var KINDS2 = ["teams", "skills", "workers", "tools", "workflows"];
 var NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
 var MOST_LINES = 30;
 var MODELS = ["light", "standard", "strong", "top"];
+var SOLO = "solo";
 var isMap2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var called = (at) => typeof at.at(-1) === "number" ? `${at.at(-2).replace(/s$/, "")} ${at.at(-1) + 1}` : at.at(-1);
 var must = (at, what) => [{ at, why: `wrong ${called(at)}`, fix: `${called(at)} is ${what}` }];
@@ -12578,7 +12643,8 @@ var SHAPES = {
     share_minutes: is((v) => Number.isInteger(v) && v >= 1 && v <= 1440, "a whole number of minutes, up to 1440"),
     models: record3("models", Object.fromEntries(MODELS.map((m) => [m, words2(40)])), MODELS)
   }, ["models"]),
-  tools: record3("a tool", { use_when: sentence, run: words2(200) }, ["use_when", "run"]),
+  // The command is the project's own, so a tool may come with none: the core ones do.
+  tools: record3("a tool", { use_when: sentence, run: words2(200) }, ["use_when"]),
   workflows: record3("a workflow", {
     use_when: sentence,
     not_when: sentence,
@@ -12586,9 +12652,9 @@ var SHAPES = {
   }, ["use_when", "tasks"])
 };
 var STEP_WORDS = ["read wave", "read task", "tell task", "do task"];
-var listed4 = (all2) => Object.keys(all2).sort().join(", ") || "none";
-var missing2 = (all2, name, kind, at) => name === void 0 || Object.hasOwn(all2, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: `${kind}s here: ${listed4(all2)}` }];
-function followable({ roles: here2, flow }) {
+var choices = (kind, all2) => [`${kind}s here: ${Object.keys(all2).sort().join(", ")}`, Object.keys(all2).sort().map((n) => `  ${n}: ${all2[n]?.use_when ?? ""}`).join("\n")];
+var missing2 = (all2, name, kind, at) => name === void 0 || Object.hasOwn(all2, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: choices(kind, all2).join("\n") }];
+function followable({ roles: here, flow }) {
   const steps = flow.map((s) => Object.entries(s)[0]), read5 = /* @__PURE__ */ new Set();
   for (const [i, [who, what]] of steps.entries()) {
     if (what.startsWith("read ")) {
@@ -12598,16 +12664,16 @@ function followable({ roles: here2, flow }) {
     if (!read5.has(who)) return [{ at: ["flow", i], why: `${who} is to ${what.split(" ")[0]} before reading, or being shared with`, fix: `put - ${who}: read task first` }];
     if (what.startsWith("share ")) read5.add(what.slice("share ".length));
   }
-  const idle = Object.keys(here2).find((name) => !steps.some(([who]) => who === name));
+  const idle = Object.keys(here).find((name) => !steps.some(([who]) => who === name));
   if (idle) return [{ at: ["roles", idle], why: `role "${idle}" has no step`, fix: `give ${idle} a step, or take the role out` }];
   return steps.at(-1)[1] === "do task" ? [] : [{ at: ["flow", steps.length - 1], why: 'the last step is not "do task"', fix: "end the flow with - <role>: do task" }];
 }
 function teamLinks(team) {
-  const here2 = Object.keys(team.roles);
+  const here = Object.keys(team.roles);
   const wrong = team.flow.flatMap((s, i) => {
     const [[who, what]] = Object.entries(s), at = ["flow", i];
-    if (!here2.includes(who)) return [{ at, why: `no role "${who}"`, fix: `roles here: ${here2.join(", ")}` }];
-    const shares = here2.some((other) => other !== who && what === `share ${other}`);
+    if (!here.includes(who)) return [{ at, why: `no role "${who}"`, fix: `roles here: ${here.join(", ")}` }];
+    const shares = here.some((other) => other !== who && what === `share ${other}`);
     return STEP_WORDS.includes(what) || shares ? [] : [{ at, why: `"${what}" is not a step`, fix: "a step is: read wave, read task, share <role>, tell task, do task" }];
   });
   return wrong.length ? wrong : followable(team);
@@ -12634,39 +12700,57 @@ function parsed(root, file) {
   const doc = browser_default.parseDocument(text2, { lineCounter: counter });
   if (doc.errors.length) return { ...fault(file, counter.linePos(doc.errors[0].pos[0]).line, "not readable YAML", "correct the YAML on that line, or the one before it"), kind, name };
   if (text2.trimEnd().split("\n").length > MOST_LINES) return { ...fault(file, MOST_LINES + 1, `over ${MOST_LINES} lines`, "cut it: a pattern is read in ten seconds"), kind, name };
-  const data = doc.toJS(), at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
+  const said2 = doc.toJS(), data = kind === "tools" && isMap2(said2) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said2 } : said2;
+  const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
   return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
 }
 function found(root) {
-  let names;
+  let names2;
   try {
-    names = readdirSync3(root, { recursive: true });
+    names2 = readdirSync3(root, { recursive: true });
   } catch {
     return [];
   }
-  return names.map((n) => String(n).replaceAll("\\", "/")).filter((n) => !/(^|\/)\./.test(n) && statSync(join4(root, n), { throwIfNoEntry: false })?.isFile()).sort();
+  return names2.map((n) => String(n).replaceAll("\\", "/")).filter((n) => !/(^|\/)\./.test(n) && statSync(join4(root, n), { throwIfNoEntry: false })?.isFile()).sort();
 }
 var byKind2 = () => Object.fromEntries(KINDS2.map((k) => [k, bare()]));
+var shipped;
+function core() {
+  if (!shipped) {
+    shipped = byKind2();
+    for (const [file, text2] of carried("patterns")) {
+      const [, kind, name] = NAME.exec(file);
+      shipped[kind][name] = browser_default.parse(text2);
+    }
+  }
+  return shipped;
+}
+var released2 = (st, kind) => st.contract?.patterns?.[kind] ?? {};
+function pattern(st, kind, name) {
+  if (Object.hasOwn(released2(st, kind), name)) return { is: released2(st, kind)[name], from: "yours" };
+  return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: "core" } : null;
+}
+var names = (st, kind) => [.../* @__PURE__ */ new Set([...Object.keys(released2(st, kind)), ...Object.keys(core()[kind])])];
 function read(dir) {
   const root = join4(dir, "patterns"), all2 = found(root).map((file) => parsed(root, file)), there3 = byKind2(), good = byKind2();
+  for (const kind of KINDS2) Object.assign(there3[kind], core()[kind]);
   for (const f of all2) if (f.kind) there3[f.kind][f.name] = f.data;
   for (const f of all2) if (!f.faults.length) f.faults = (LINKS[f.kind]?.(f.data, there3) ?? []).map(f.at);
   for (const f of all2) if (!f.faults.length) good[f.kind][f.name] = f.data;
   return { files: all2.length, good, problems: all2.flatMap((f) => f.faults.map((x) => `patterns/${f.file} line ${x.line}: ${x.why}
   fix: ${x.fix}`)) };
 }
-var here = (st) => st.contract?.patterns;
 var skillsOf = (st, t) => [...new Set([st.waves[t.wave]?.skills, t.skills].flatMap((x) => Array.isArray(x) ? x : []))];
+var skillsHere = (st, list3) => list3.map((name) => ({ name, is: pattern(st, "skills", name)?.is })).filter((s) => s.is);
 function fill(st, l) {
-  const p = here(st);
-  if (!p || l.kind !== "task" || l.imported) return;
-  const used = [l.skills ?? []].flat().map((s) => p.skills[s]).filter(Boolean);
+  if (l.kind !== "task" || l.imported) return;
+  const used = skillsHere(st, [l.skills ?? []].flat()).map((s) => s.is);
   if (used.length && !l.steps?.length) l.steps = [...used[0].steps];
-  const run = p.tools[used.find((s) => s.tool)?.tool]?.run;
+  const tool = used.find((s) => s.tool)?.tool, run = tool && pattern(st, "tools", tool)?.is.run;
   if (run && !l.rerun && st.on.some((m) => m.id === "recheck")) l.rerun = run;
 }
 function workflowTasks(st, line) {
-  const steps = here(st)?.workflows[line.workflow]?.tasks;
+  const steps = pattern(st, "workflows", line.workflow)?.is.tasks;
   if (!steps) return null;
   const made = [];
   for (const [i, step] of steps.entries()) {
@@ -12696,14 +12780,14 @@ var score2 = (r) => r ? `${r.first} of ${r.judged} passed first time` : "";
 var after = (r) => r ? `: ${score2(r)}` : "";
 function commit2(st, l) {
   const m = st.mod.patterns, t = st.tasks[l.task];
-  if (l.kind === "start") m.team[l.task] = typeof l.team === "string" ? l.team : "solo";
+  if (l.kind === "start") m.team[l.task] = typeof l.team === "string" ? l.team : SOLO;
   if (l.kind !== "verdict" || !t || m.graded[l.task]) return;
   m.graded[l.task] = true;
   for (const skill of skillsOf(st, t)) count(m.skills, skill, l.result);
-  count(m.teams, m.team[l.task] ?? "solo", l.result);
+  count(m.teams, m.team[l.task] ?? SOLO, l.result);
 }
 function took(st, team, tasks) {
-  const uses = (t) => added(st.uses.filter((u) => u.task === t.id), "work"), teamOf = (t) => st.mod.patterns.team[t.id] ?? "solo";
+  const uses = (t) => added(st.uses.filter((u) => u.task === t.id), "work"), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
   const counted3 = tasks.filter((t) => {
     const { used, unknown } = uses(t);
     return used && !unknown.length;
@@ -12716,25 +12800,30 @@ function took(st, team, tasks) {
   return `${team} ${many(Math.round(all2.tokens / counted3.length))}${cached} (${counted3.length} of ${tasks.length} counted${out.length ? `, lead's read of ${out.length > 3 ? `${out.length} waves` : out.join(", ")} left out` : ""})`;
 }
 function tookRow(st) {
-  const passed = Object.values(st.tasks).filter((t) => t.status === "passed"), teamOf = (t) => st.mod.patterns.team[t.id] ?? "solo";
-  const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === "solo") - (b === "solo") || a.localeCompare(b));
+  const passed = Object.values(st.tasks).filter((t) => t.status === "passed"), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
+  if (!st.contract?.patterns && passed.every((t) => teamOf(t) === SOLO)) return [];
+  const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join("; ")}`] : [];
 }
-var nameless = (st, kind, name) => {
-  const all2 = here(st)?.[`${kind}s`] ?? {};
-  return Object.keys(all2).length ? [`no ${kind} "${name}" in contract ${st.contract.version}; ${kind}s here: ${listed4(all2)}`, `name one of them, or leave --${kind} out`] : [`no ${kind} "${name}": no ${kind} is released here`, `leave --${kind} out, or add it: ldgr draft, then the owner types ldgr release`];
-};
-var known = (st, kind, name) => Object.hasOwn(here(st)?.[`${kind}s`] ?? {}, name);
-function staffed(p, { model, effort, count: number }) {
-  const workers = Object.entries(p.workers);
-  const names = workers.map(([worker, w]) => workers.length > 1 ? `${w.models[model]} on ${worker}` : w.models[model]);
-  const which = model === "same" ? "same model" : names.join(", ") || `${model} model`;
+function nameless(st, kind, name) {
+  const [here, each] = choices(kind, Object.fromEntries(names(st, `${kind}s`).map((n) => [n, pattern(st, `${kind}s`, n).is])));
+  return [`no ${kind} "${name}"; ${here}`, `name one of them, or leave --${kind} out
+${each.replace(/^/gm, "     ")}`];
+}
+var known = (st, kind, name) => pattern(st, `${kind}s`, name) !== null;
+function staffed(st, { model, effort, count: number }) {
+  const workers = names(st, "workers");
+  const models = workers.map((worker) => {
+    const m = pattern(st, "workers", worker).is.models[model];
+    return workers.length > 1 ? `${m} on ${worker}` : m;
+  });
+  const which = model === "same" ? "same model" : models.join(", ");
   return [which, effort && `${effort} effort`, number && `${number} of them`].filter(Boolean).join(", ");
 }
 var SHARED = { fork: (who) => `start ${who} as forks of this session`, prefix: (who) => `give ${who} the same opening, word for word` };
-function share(p, who) {
-  const [w] = Object.values(p.workers), how = SHARED[w?.share];
+function share(st, who) {
+  const w = pattern(st, "workers", names(st, "workers")[0])?.is, how = SHARED[w?.share];
   if (!how) return `tell ${who} what you read`;
   return `${how(who)}${w.share_minutes ? `, within ${w.share_minutes} min` : ""}`;
 }
@@ -12750,43 +12839,41 @@ var CALLS = {
   }
 };
 function teamRows(st, t, name, reader2) {
-  if (!known(st, "team", name)) throw new Violation("unknown-team", ...nameless(st, "team", name));
-  const p = here(st), team = p.teams[name], records2 = st.mod.patterns.teams;
-  const solo = name !== "solo" && records2[name] && records2.solo ? ` (solo ${records2.solo.first} of ${records2.solo.judged})` : "";
+  const found2 = pattern(st, "teams", name);
+  if (!found2) throw new Violation("unknown-team", ...nameless(st, "team", name));
+  const team = found2.is, records2 = st.mod.patterns.teams, base = records2[SOLO];
+  const solo = name !== SOLO && records2[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
+  const whose = found2.from === "core" ? found2.from : `${found2.from}, ${st.contract.version}`;
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
   const rows = [
-    `team     ${name} (${st.contract.version})${after(records2[name])}${solo}`,
-    ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(p, r)}`)
+    `team     ${name} (${whose})${after(records2[name])}${solo}`,
+    ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)
   ];
   team.flow.forEach((s, i) => {
     const [[role2, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st, reader2) ?? [share(p, what.slice("share ".length))];
+    const calls = CALLS[what]?.(t, name, st, reader2) ?? [share(st, what.slice("share ".length))];
     rows.push(...calls.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : role2).padEnd(wide)}  ${c}`));
   });
   return rows;
 }
-function check2(st, l, { bad: bad2, soft, replay: replay2 }) {
+function check2(st, l, { bad: bad2, replay: replay2 }) {
   if (replay2 || l.imported) return;
   if (l.kind === "start" && l.team !== void 0 && !known(st, "team", l.team)) bad2("unknown-team", ...nameless(st, "team", l.team));
   if (l.kind === "task" && l.workflow !== void 0 && !known(st, "workflow", l.workflow)) bad2("unknown-workflow", ...nameless(st, "workflow", l.workflow));
-  const skills = here(st)?.skills ?? {};
-  if (!["task", "wave"].includes(l.kind) || !Object.keys(skills).length) return;
-  const odd = [l.skills ?? []].flat().filter((s) => !Object.hasOwn(skills, s));
-  if (odd.length) soft("unknown-skill", `no skill ${odd.join(", ")}; skills here: ${listed4(skills)}`, "use one of those; the word stays on the card");
+  if (!["task", "wave"].includes(l.kind)) return;
+  const own2 = (s) => [...Object.values(st.tasks), ...Object.values(st.waves)].some((x) => x.skills.includes(s)), odd = [l.skills ?? []].flat().find((s) => !known(st, "skill", s) && !own2(s));
+  if (odd !== void 0) bad2("unknown-skill", ...nameless(st, "skill", odd));
 }
 var teamAsked = (flag) => flag.one("--team");
 var patterns_default = {
   id: "patterns",
-  offer: { runs: ["agents"] },
-  // never switched on by init: its files are the owner's to ask for, and to release
-  seeds: ["patterns"],
+  core: true,
   reads: (dir) => {
     const r = read(dir);
     return r.files ? r.good : null;
   },
   problems: (dir) => read(dir).problems,
-  dayOne: ["unknown-team", "unknown-workflow"],
-  rules: ["unknown-skill"],
+  dayOne: ["unknown-team", "unknown-workflow", "unknown-skill"],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
   check: check2,
   commit: commit2,
@@ -12804,21 +12891,27 @@ var patterns_default = {
     start: {
       flags: ["--team"],
       usage: "[--team name]",
-      // The version in force is kept with the name: a later release changes nothing for work already taken.
-      line: ({ flag, st }) => teamAsked(flag) === void 0 ? {} : { team: teamAsked(flag), contract: st.contract?.version }
+      // Whose the team is and the version go with the name, so an old ledger reads the same after a file changes.
+      line: ({ flag, st }) => {
+        const team = teamAsked(flag);
+        if (team === void 0) return {};
+        const from = pattern(st, "teams", team)?.from;
+        return { team, from, contract: st.contract?.version, ...from === "core" ? { ldgr: VERSION } : {} };
+      }
     },
     brief: { flags: ["--team"], line: ({ flag }) => ({ team: teamAsked(flag) }) }
   },
   brief(st, t, { team } = {}, who) {
-    const skills = here(st)?.skills ?? {};
-    const proofs = skillsOf(st, t).filter((s) => Object.hasOwn(skills, s)).flatMap((s) => wrapped("proof", skills[s].proof));
-    return [...proofs, ...team === void 0 ? [] : teamRows(st, t, team, who)];
+    const skills = skillsHere(st, skillsOf(st, t)).map((s) => s.is);
+    const proofs = skills.flatMap((s) => wrapped("proof", s.proof));
+    const empty2 = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, "tools", tool)?.is.run);
+    const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`));
+    return [...proofs, ...fills, ...team === void 0 ? [] : teamRows(st, t, team, who)];
   },
   listed(st, id) {
-    const skills = here(st)?.skills ?? {};
-    return skillsOf(st, st.tasks[id]).filter((s) => Object.hasOwn(skills, s)).map((s) => ` · ${s}${after(st.mod.patterns.skills[s])}`).join("");
+    return skillsHere(st, skillsOf(st, st.tasks[id])).map(({ name }) => ` · ${name}${after(st.mod.patterns.skills[name])}`).join("");
   },
-  go: (st, { level }) => level === "lead" && here(st) ? tookRow(st) : [],
+  go: (st, { level }) => level === "lead" ? tookRow(st) : [],
   view: () => ({})
 };
 
@@ -14040,7 +14133,7 @@ var afterRow = (st, t) => {
 var openRow = (st, t) => `  ${t.id} [${stateOf(st, t)}] ${cut(t.title, 70)}${afterRow(st, t)}`;
 var runningOf = (st, now2) => st.on.flatMap((m) => m.running?.(st, { now: now2 }) ?? []);
 var openWaves = (st) => Object.keys(st.waves).filter((w) => waveStatus(st, w) === "open");
-var listed5 = (all2, most) => all2.length > most ? `${all2.slice(0, most).join(", ")} and ${all2.length - most} more` : all2.join(", ");
+var listed4 = (all2, most) => all2.length > most ? `${all2.slice(0, most).join(", ")} and ${all2.length - most} more` : all2.join(", ");
 function crewOf(st, w, but) {
   const crew = /* @__PURE__ */ new Map();
   for (const t of tasksOf(st)) {
@@ -14073,17 +14166,17 @@ function freeSaid(ready2, w) {
   for (const { t, beside: held } of ready2.filter((x) => x.t.wave === w)) {
     if (!held.length) free.push(t.id);
     else {
-      const by = listed5(held, 2);
+      const by = listed4(held, 2);
       beside.set(by, [...beside.get(by) ?? [], t.id]);
     }
   }
-  const waits2 = [...beside].map(([by, ids]) => `${listed5(ids, 3)} ${ids.length > 1 ? "wait" : "waits"} beside ${by}`);
+  const waits2 = [...beside].map(([by, ids]) => `${listed4(ids, 3)} ${ids.length > 1 ? "wait" : "waits"} beside ${by}`);
   const more = [...beside.values()].slice(2).reduce((n, ids) => n + ids.length, 0);
-  return [`free now: ${listed5(free, 5) || "none"}`, ...waits2.slice(0, 2), ...more ? [`${more} more ${more > 1 ? "wait" : "waits"}`] : []].join(" · ");
+  return [`free now: ${listed4(free, 5) || "none"}`, ...waits2.slice(0, 2), ...more ? [`${more} more ${more > 1 ? "wait" : "waits"}`] : []].join(" · ");
 }
 function crewSaid(st, w, ready2, { running: running2, now: now2 }) {
-  const crew = [...crewOf(st, w).values()], names = listed5(crew.map((a) => agentSaid(st, a, running2, now2)), 4);
-  return `${crew.length} working${names ? ` (${names})` : ""}, ${mostSaid(st.mod.sessions.most[w], crew.length)} · ${freeSaid(ready2, w)}`;
+  const crew = [...crewOf(st, w).values()], names2 = listed4(crew.map((a) => agentSaid(st, a, running2, now2)), 4);
+  return `${crew.length} working${names2 ? ` (${names2})` : ""}, ${mostSaid(st.mod.sessions.most[w], crew.length)} · ${freeSaid(ready2, w)}`;
 }
 var LEAD_CREWS = 3;
 function crewRows(st, { level, wave, now: now2 }, running2) {
@@ -14134,7 +14227,7 @@ function gradeRows(st, signs2) {
 }
 function handOutRows(st) {
   const beside = new Map(startable(st).map((x) => [x.t.id, x.beside])), waits2 = (t) => Number(beside.get(t.id).length > 0);
-  return toHandOut(st).sort((a, b) => waits2(a) - waits2(b)).map((t) => `  ${t.id} ${cut(t.title, 40)}${waits2(t) ? ` (waits beside ${listed5(beside.get(t.id), 2)})` : ""}: ldgr brief ${t.id}`);
+  return toHandOut(st).sort((a, b) => waits2(a) - waits2(b)).map((t) => `  ${t.id} ${cut(t.title, 40)}${waits2(t) ? ` (waits beside ${listed4(beside.get(t.id), 2)})` : ""}: ldgr brief ${t.id}`);
 }
 function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
@@ -15341,6 +15434,23 @@ var throwNone = (from) => {
   throw new Refused(`no .ldgr/ here or above ${resolve5(from)}`, "run ldgr init, or name the project with --project <dir>");
 };
 var folderGone = () => new Refused("the ledger moved while this command waited, so nothing was written", "run it again");
+function switchedOff(project, id) {
+  let text2 = "";
+  try {
+    text2 = readFileSync5(project.ledger, "utf8");
+  } catch {
+  }
+  if (!text2.includes(`"module ${id} off`)) return false;
+  const turns = text2.split("\n").filter((line) => line.includes(`"module ${id} `)).flatMap((line) => {
+    try {
+      const l = JSON.parse(line);
+      return l.kind === "decision" && l.evidence?.[0]?.type === "config" ? [l.text] : [];
+    } catch {
+      return [];
+    }
+  });
+  return turns.at(-1)?.startsWith(`module ${id} off`) ?? false;
+}
 function readConfig(project) {
   if (!existsSync4(project.dir)) throw folderGone();
   const c = parseYaml(project.config);
@@ -15351,6 +15461,9 @@ function readConfig(project) {
   c.modules ??= [];
   if (!Array.isArray(c.modules)) wrong("modules is a list");
   for (const id of c.modules) if (!moduleById(id)) wrong(`unknown module "${id}" (known: ${modules_default.map((m) => m.id).join(", ")})`);
+  const unlisted = modules_default.filter((m) => m.core && !c.modules.includes(m.id) && !switchedOff(project, m.id)).map((m) => m.id);
+  c.modules.push(...unlisted);
+  Object.defineProperty(c, "unlisted", { value: unlisted });
   if (c.budget != null && !isAmount(c.budget)) wrong(`budget must be a number of zero or more, not ${JSON.stringify(c.budget)}`);
   c.name = String(c.name ?? basename2(project.root));
   return c;
@@ -15471,9 +15584,9 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
     if (changed2.length) throw new Refused(`${v.name} was changed after release: ${changed2[0]}`, "restore it from version control");
     files = v.release.files ?? {};
   } else {
-    const names = filesOf2(v.dir);
-    checkDraft(v, names, config.modules, folderOf(project));
-    files = Object.fromEntries(names.map((f) => [f, fingerprint(join6(v.dir, f))]));
+    const names2 = filesOf2(v.dir);
+    checkDraft(v, names2, config.modules, folderOf(project));
+    files = Object.fromEntries(names2.map((f) => [f, fingerprint(join6(v.dir, f))]));
     writeFileSync(join6(v.dir, RELEASE), `# Contract ${v.name} release record (written by ldgr; never edited).
 ${browser_default.stringify({ version: v.name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`, { flag: "wx" });
   }
@@ -15489,6 +15602,7 @@ ${browser_default.stringify({ version: v.name.slice(1), released_on: on, release
 var release = (project, name, options) => withLock(project.lock, () => releaseHeld(project, name, options));
 var objects = (x) => Array.isArray(x) ? x.filter(isObject) : [];
 var object = (x) => isObject(x) ? x : {};
+var carried = (dir) => TEMPLATE.names().filter((n) => n.startsWith(`${dir}/`)).map((n) => [n.slice(dir.length + 1), TEMPLATE.read(n)]);
 function readByModules(terms, on, dir) {
   for (const m of modules_default.filter((x) => x.reads && on.includes(x.id))) {
     let read5;
@@ -16155,6 +16269,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
   ];
   const { error, ok, head, lines: count2 } = chain;
   const marked = (rows) => st.owner ? rows.map((r) => ({ ...r, signed: r.signed ?? null })) : rows;
+  const listed5 = st.on.filter((m) => !config.unlisted.includes(m.id)), unshown = new Set(st.on.filter((m) => !listed5.includes(m)).flatMap((m) => m.dayOne ?? []));
   return {
     name: config.name,
     run: RUN,
@@ -16163,7 +16278,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     last: newest[0]?.l.ts ?? null,
     chain: { ok, lines: count2, head, error },
     north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ""), positioning: String(star.positioning ?? "") },
-    modules_on: st.on.map((m) => m.id),
+    modules_on: listed5.map((m) => m.id),
     counts: { ...counted2(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
     velocity: { last7: passedIn(t - 7 * DAY2, t), prev7: passedIn(t - 14 * DAY2, t - 7 * DAY2), says: "Tasks a different agent passed in the last seven days." },
     // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
@@ -16197,12 +16312,12 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: read5(l), task: l.task ?? null })),
     rules: {
       five: contract2?.rules.ledger?.five_rules ?? [],
-      day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r)),
+      day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r) && !unshown.has(r)),
       ready_after: READY_AFTER,
       enforced: Object.entries(st.modes).filter(([r, m]) => m === "enforce" && !st.advice.has(r) && !ruleIsOff(st, r)).map(([r]) => r),
       warnings: warningViews(st)
     },
-    modules: Object.fromEntries(st.on.map((m) => [m.id, m.view(st, { config, now: now2, contract: contract2 })])),
+    modules: Object.fromEntries(listed5.map((m) => [m.id, m.view(st, { config, now: now2, contract: contract2 })])),
     ...st.owner ? { owner: { fingerprint: fingerprintOf(st.owner.key), since: st.owner.since, who: st.owner.who, unsigned: st.approvals.filter((a) => a.row?.signed === false).length } } : {}
   };
 }
@@ -16704,8 +16819,8 @@ function ask3(box, more, paths) {
   const said2 = new Map(paths.map((p) => [p, { rule: null, attrs: {}, by: [] }]));
   const ignored = batch(git, ["check-ignore", "--no-index", "-v", "-n"], paths);
   for (let i = 0; i < ignored.length; i += 4) {
-    const [source2, line, pattern, path] = ignored.slice(i, i + 4), copy = resolve6(tree, source2);
-    if (pattern) said2.get(path).rule = { source: rules.find((r) => join9(tree, r.to) === copy)?.file ?? join9(top, relative3(tree, copy)), line: Number(line), pattern };
+    const [source2, line, pattern2, path] = ignored.slice(i, i + 4), copy = resolve6(tree, source2);
+    if (pattern2) said2.get(path).rule = { source: rules.find((r) => join9(tree, r.to) === copy)?.file ?? join9(top, relative3(tree, copy)), line: Number(line), pattern: pattern2 };
   }
   const attrs = batch(git, ["check-attr", "-a"], paths);
   for (let i = 0; i < attrs.length; i += 3) {
@@ -16720,8 +16835,8 @@ function compare(said2, files) {
   const whole2 = hides(said2.get(OLD).rule) && !said2.get(NEW2).rule;
   const differ = files.flatMap((rel) => {
     const was = said2.get(named2(OLD, rel)), is2 = said2.get(named2(NEW2, rel));
-    const names = [.../* @__PURE__ */ new Set([...Object.keys(was.attrs), ...Object.keys(is2.attrs)])].filter((n) => was.attrs[n] !== is2.attrs[n]);
-    return names.length || !whole2 && hides(was.rule) !== hides(is2.rule) ? [{ rel, names }] : [];
+    const names2 = [.../* @__PURE__ */ new Set([...Object.keys(was.attrs), ...Object.keys(is2.attrs)])].filter((n) => was.attrs[n] !== is2.attrs[n]);
+    return names2.length || !whole2 && hides(was.rule) !== hides(is2.rule) ? [{ rel, names: names2 }] : [];
   });
   return { whole: whole2, differ };
 }
@@ -16734,11 +16849,11 @@ function saidAgain(rules) {
 }
 var toType = (add) => [...add].map(([file, lines], i) => `${i ? "  and" : "add"} ${lines.length > 1 ? `these ${lines.length} lines` : "this line"} at the end of ${file}:
 ${lines.join("\n")}`).join("\n");
-var deciding = (by, names) => by.filter(({ pattern }) => pattern.split(/\s+/).slice(1).some((word) => names.includes(word.replace(/^[-!]/, "").split("=")[0]))).sort((a, b) => a.rank - b.rank || b.line - a.line)[0];
-function whichRule({ rel, names }, said2) {
-  const [old, now2] = [OLD, NEW2].map((folder2) => said2.get(named2(folder2, rel))).map((s) => names.length ? deciding(s.by, names) : s.rule);
-  const at = !old || !names.length && hides(now2) ? now2 : old;
-  return [names.length ? `their attributes differ (${names.join(", ")})` : "", at ? `the rule "${at.pattern}" at ${at.source} line ${at.line} decides ${named2(at === now2 ? NEW2 : OLD, rel)}` : ""].filter(Boolean).join(": ");
+var deciding = (by, names2) => by.filter(({ pattern: pattern2 }) => pattern2.split(/\s+/).slice(1).some((word) => names2.includes(word.replace(/^[-!]/, "").split("=")[0]))).sort((a, b) => a.rank - b.rank || b.line - a.line)[0];
+function whichRule({ rel, names: names2 }, said2) {
+  const [old, now2] = [OLD, NEW2].map((folder2) => said2.get(named2(folder2, rel))).map((s) => names2.length ? deciding(s.by, names2) : s.rule);
+  const at = !old || !names2.length && hides(now2) ? now2 : old;
+  return [names2.length ? `their attributes differ (${names2.join(", ")})` : "", at ? `the rule "${at.pattern}" at ${at.source} line ${at.line} decides ${named2(at === now2 ? NEW2 : OLD, rel)}` : ""].filter(Boolean).join(": ");
 }
 function judgeNames(box, { dir, linked }, files, again) {
   const paths = [OLD, NEW2, ...files.flatMap((rel) => rel ? [named2(OLD, rel), named2(NEW2, rel)] : [])];
@@ -16756,25 +16871,25 @@ function judgeNames(box, { dir, linked }, files, again) {
   then: ${again}`
   );
 }
-function theirsOf(here2, git, kit, rules) {
+function theirsOf(here, git, kit, rules) {
   const changed2 = (path) => git(["status", "--porcelain", "--", path]).out !== "";
   const edited = Object.entries(kit).filter(([path, makes]) => {
     if (!git(["ls-files", "--error-unmatch", "--", path]).ok || !changed2(path)) return false;
     const head = git(["cat-file", "--filters", `HEAD:./${path}`]);
-    return !head.ok || readText(join9(here2, path)) !== makes(head.raw);
+    return !head.ok || readText(join9(here, path)) !== makes(head.raw);
   }).map(([path]) => path);
-  const ruled = rules.filter((r) => r.inTree && linesOf(r.text).some((l) => isRule(l) && l.includes(NEW2)) && changed2(r.file)).map((r) => relative3(here2, r.file));
+  const ruled = rules.filter((r) => r.inTree && linesOf(r.text).some((l) => isRule(l) && l.includes(NEW2)) && changed2(r.file)).map((r) => relative3(here, r.file));
   return [...edited, ...ruled];
 }
 function gitView(project, { linked, copyGoes, kit }) {
   const { root, dir } = project, git = gitIn(root);
   const where = git(["rev-parse", "--show-toplevel", "--show-prefix"]);
   if (!where.ok) return { git, unasked: gitAbove(root) };
-  const [top, prefix] = where.out.split("\n"), here2 = join9(top, prefix);
+  const [top, prefix] = where.out.split("\n"), here = join9(top, prefix);
   judgeIdle(root, git);
   const rules = ruleFiles(root, git, { top, prefix });
   const again = `node ${shellQuote(join9(homeOf(), "ldgr.mjs"))} upgrade --project ${shellQuote(root)}`;
-  const inside = rules.find((r) => r.text && r.file.startsWith(`${join9(here2, OLD)}${sep4}`));
+  const inside = rules.find((r) => r.text && r.file.startsWith(`${join9(here, OLD)}${sep4}`));
   if (inside) throw new Refused(`git reads rules from ${inside.file}, which would move with the folder; nothing was changed`, `${BY_HAND}
   then: ${again}`);
   const ownLine = `/${prefix}${NEW2}${linked ? "" : "/"}`, files = judged2(git, project, { linked, copyGoes });
@@ -16792,7 +16907,7 @@ function gitView(project, { linked, copyGoes, kit }) {
     ];
     return judgeNames({ tree, top, prefix, rules, ownLine, git: gitIn(join9(tree, prefix), flags2) }, { dir, linked }, files, again);
   });
-  return { git, theirs: theirsOf(here2, git, kit, rules), exclude: rules[0].file, line: ownLine, whole: whole2 };
+  return { git, theirs: theirsOf(here, git, kit, rules), exclude: rules[0].file, line: ownLine, whole: whole2 };
 }
 function keepIgnored({ exclude, line, whole: whole2 }) {
   const now2 = line ? readText(exclude) ?? "" : "", lines = now2.split("\n");
@@ -17521,7 +17636,7 @@ function setModule(project, state, id, { budget, who = "agent" } = {}) {
     if (config.modules.includes(id) === on && amount === void 0) return [`${id} is already ${state}`];
     const busy = on ? null : m.busy?.(st);
     if (busy) throw new Refused(`${id} stays on: ${busy[0]}`, busy[1]);
-    const ids = modules_default.map((x) => x.id).filter((x) => x === id ? on : config.modules.includes(x));
+    const ids = modules_default.map((x) => x.id).filter((x) => x === id ? on : config.modules.includes(x) && !config.unlisted.includes(x));
     const changes = { modules: ids, ...amount === void 0 ? {} : { budget: amount } };
     const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};
     const r = commit3(changes, {
@@ -17891,8 +18006,8 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
   const flags2 = [...def.flags ?? [], "--who", ...moduleVerb ? [] : ["--evidence", ...extensions.flatMap((e) => e.flags)]];
   onlyFlags(flag, flags2, verb, words4);
   const who = whoIs(flag);
-  const pattern = def.id === void 0 ? moduleVerb ? null : /./ : def.id;
-  const hasId = pattern && words4.length > 0 && pattern.test(words4[0]);
+  const pattern2 = def.id === void 0 ? moduleVerb ? null : /./ : def.id;
+  const hasId = pattern2 && words4.length > 0 && pattern2.test(words4[0]);
   const id = hasId ? words4[0] : void 0;
   if (cut3 && cut3.at > (hasId ? 1 : 0)) usage(`"${cut3.word}" is outside the sentence, and outside ${cut3.name} ${cut3.value}`, `put quotes round a value of several words: ${cut3.name} "${cut3.value} ${cut3.word}"`);
   const text2 = words4.slice(hasId ? 1 : 0).join(" ");

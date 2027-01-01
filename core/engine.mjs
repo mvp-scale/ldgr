@@ -63,7 +63,7 @@ export const DAY_ONE = new Set(['bad-kind', 'module-off', 'no-who', 'no-text', '
   'no-new-evidence', 'bad-mode', 'bad-block-type', 'no-order', 'no-rule', 'too-long', 'duplicate-note', 'bad-release', 'duplicate-release', 'unknown-rule', 'unproven-rule', 'bad-used']);
 
 /** The core rules that only ever warn, each with why no decision can make it refuse. */
-const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'unknown-skill': 'old ledgers hold skills that are free words', 'over-agents': 'the most agents of a wave is guidance' };
+const CORE_ADVICE = { 'shared-files': "a card's list of files may be out of date", 'over-agents': 'the most agents of a wave is guidance' };
 
 /** The core rules that start in warn mode. A module lists its own in `rules`. A decision can set only a rule named in one of them. */
 export const WARN_RULES = new Set(['bad-skills', 'no-title', 'title-too-long', 'no-goal', 'goal-too-long', 'no-acceptance', 'acceptance-too-long', 'bad-steps',

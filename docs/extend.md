@@ -1,21 +1,26 @@
 # Add your own ways of working
 
-Learn, Do, Grade, Repeat stays as it is. What you add here is optional: until you switch it on, nothing is read and nothing changes. `ldgr` is short for `node ~/.ldgr/ldgr.mjs`, typed in the project's folder.
+Learn, Do, Grade, Repeat stays as it is. What you add here is optional: until you name one, nothing is said of it. `ldgr` is short for `node ~/.ldgr/ldgr.mjs`, typed in the project's folder.
 
-A **pattern** is a small file that says how this project likes its work done. There are five kinds. Switch them on once, and LDGR puts a few examples in a draft of the contract:
+A **pattern** is a small file that says how a kind of work is done. There are five kinds, and LDGR brings a core set of each: [the list, with when to use each](patterns.md).
+
+Use one by its name: `--team scout` on `brief` or `start`, `--skill fix` or `--workflow release` on `task`. Nothing is drafted or switched on for these. A name that is not there is refused, with each one there is and when to use it. Every project has them; `ldgr module off patterns` switches them off.
+
+## Your own
+
+A file of yours with the same name as a core one takes its place: `brief` says `captain (yours, v1.2)` instead of `captain (core)`. A file with another name is added beside them. Put it under `patterns/` in a draft of the contract:
 
 ```sh
-ldgr module on patterns
 ldgr draft
 ```
 
-`draft` names the folder, such as `.ldgr/contract/v1.1/`. Change the files under its `patterns/`, then `ldgr draft` again lists every mistake with its file, its line and its fix. When it lists none, the owner releases it, in their own terminal. Before the first release they set their key there, once: `ldgr key`.
+`draft` names the folder, such as `.ldgr/contract/v1.1/`. Write the file under its `patterns/`, then `ldgr draft` again lists every mistake with its file, its line and its fix. When it lists none, the owner releases it, in their own terminal. Before the first release they set their key there, once: `ldgr key`.
 
 ```sh
 ldgr release --by owner
 ```
 
-Only released files are used. A file holds at most 30 lines. To change one later: `ldgr draft`, change it, release again.
+Only released files are used. A file holds at most 30 lines. To change one later: `ldgr draft`, change it, release again. No file changes LDGR's own rules: nobody grades their own work, and `done` needs proof.
 
 ## I want to…
 
@@ -39,7 +44,7 @@ ldgr ready
 
 The task takes the skill's steps, the brief shows its proof, and `ready` shows how often tasks with this skill passed first time.
 
-### run a wave as captain and crew: a team
+### run a wave as a captain with workers: a team
 
 ```yaml
 # patterns/teams/captain.yaml
@@ -47,22 +52,22 @@ use_when: 2 or more tasks of a wave need the same long read
 not_when: the tasks change the same files
 roles:
   captain: {model: strong, effort: high}
-  crew: {model: same, effort: same, count: 2-5}
+  worker: {model: same, effort: same, count: 2-5}
 flow:
   - captain: read wave
-  - captain: share crew
-  - crew: read task
-  - crew: do task
+  - captain: share worker
+  - worker: read task
+  - worker: do task
 ```
 
 A step is `read wave`, `read task`, `share <role>`, `tell task` or `do task`. Grading and the lesson follow every task, so no file says them.
 
 ```sh
 ldgr brief T1 --team captain
-ldgr start T1 --who ana --team captain
+ldgr start T1 --who worker-1 --team captain
 ```
 
-The brief prints the team as commands. `start` records the team, so its first-time passes are counted beside working solo.
+The brief prints the team as commands. `start` records the team, whose it is and the version, so its first-time passes are counted beside working solo.
 
 ### say which model is light or strong here: a worker
 
@@ -92,7 +97,7 @@ proof: the link check passes
 tool: links
 ```
 
-The command prints one line of JSON and ends with 0 only when the work is right:
+The core tools, `unit-tests`, `page-render` and `link-check`, carry no command: a file of yours with that name need hold only `run:`. Until then the brief says what to fill in, and nothing is checked by it. The command prints one line of JSON and ends with 0 only when the work is right:
 
 ```js
 // links.mjs

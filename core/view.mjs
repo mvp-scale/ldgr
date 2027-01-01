@@ -149,11 +149,13 @@ export function view(project, { now = new Date().toISOString() } = {}) {
   const { error, ok, head, lines: count } = chain;
   // With an owner key, every approval says whether it was signed: null where a line needed no owner.
   const marked = (rows) => (st.owner ? rows.map((r) => ({ ...r, signed: r.signed ?? null })) : rows);
+  // A core part the project does not list is on and not shown: the view holds what it held.
+  const listed = st.on.filter((m) => !config.unlisted.includes(m.id)), unshown = new Set(st.on.filter((m) => !listed.includes(m)).flatMap((m) => m.dayOne ?? []));
   return {
     name: config.name, run: RUN, built: now, contract: contract?.version ?? null, last: newest[0]?.l.ts ?? null,
     chain: { ok, lines: count, head, error },
     north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ''), positioning: String(star.positioning ?? '') },
-    modules_on: st.on.map((m) => m.id),
+    modules_on: listed.map((m) => m.id),
     counts: { ...counted(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
     velocity: { last7: passedIn(t - 7 * DAY, t), prev7: passedIn(t - 14 * DAY, t - 7 * DAY), says: 'Tasks a different agent passed in the last seven days.' },
     // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
@@ -174,12 +176,12 @@ export function view(project, { now = new Date().toISOString() } = {}) {
     feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: read(l), task: l.task ?? null })),
     rules: {
       five: contract?.rules.ledger?.five_rules ?? [],
-      day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r)),
+      day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r) && !unshown.has(r)),
       ready_after: READY_AFTER,
       enforced: Object.entries(st.modes).filter(([r, m]) => m === 'enforce' && !st.advice.has(r) && !ruleIsOff(st, r)).map(([r]) => r),
       warnings: warningViews(st),
     },
-    modules: Object.fromEntries(st.on.map((m) => [m.id, m.view(st, { config, now, contract })])),
+    modules: Object.fromEntries(listed.map((m) => [m.id, m.view(st, { config, now, contract })])),
     ...(st.owner ? { owner: { fingerprint: fingerprintOf(st.owner.key), since: st.owner.since, who: st.owner.who, unsigned: st.approvals.filter((a) => a.row?.signed === false).length } } : {}),
   };
 }

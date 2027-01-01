@@ -1,0 +1,3 @@
+# The command is yours: put run: <command> in a file of this name, patterns/tools/page-render.yaml.
+# It prints one line of JSON, and ends with 0 only when the work is right.
+use_when: a page or screen is changed

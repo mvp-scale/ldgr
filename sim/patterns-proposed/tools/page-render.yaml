@@ -1,2 +1,0 @@
-use_when: a page or screen is changed
-run: node page-render.mjs

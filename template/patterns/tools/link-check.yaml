@@ -1,0 +1,3 @@
+# The command is yours: put run: <command> in a file of this name, patterns/tools/link-check.yaml.
+# It prints one line of JSON, and ends with 0 only when the work is right.
+use_when: pages or documents link to each other

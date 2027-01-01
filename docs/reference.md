@@ -150,7 +150,7 @@ hold:
 | foundation | `foundation`: pitch, domain, journey, goals and stack, each not needed yet, missing, proposed or yours; one small question at a time, once the work needs it; an agent proposes and the owner signs |
 | standards | `goal`, `approach` and `practice`; `decision --pick` and `--approves` for what each area is built on; every task's brief shows the ones that apply; `standards` lists them all |
 | sources | `source` and `has-source`: nothing is collected twice |
-| patterns | your skills, teams, workers, tools and workflows, from the contract: see [extend.md](extend.md). Off until `ldgr module on patterns` |
+| patterns | `--team`, `--workflow` and `--skill`, with a core set ready and your own beside it: see [patterns.md](patterns.md) and [extend.md](extend.md). On in every project until `ldgr module off patterns` |
 | tryout | `try W1`: play a wave with stand-in agents, writing nothing. Off until `ldgr module on tryout` |
 | journey | stages, domains, capabilities and people from the contract; tasks name where they work |
 

@@ -2,9 +2,9 @@ use_when: 2 or more tasks of a wave need the same long read
 not_when: the tasks change the same files
 roles:
   captain: {model: strong, effort: high}
-  crew: {model: same, effort: same, count: 2-5}
+  worker: {model: same, effort: same, count: 2-5}
 flow:
   - captain: read wave
-  - captain: share crew
-  - crew: read task
-  - crew: do task
+  - captain: share worker
+  - worker: read task
+  - worker: do task

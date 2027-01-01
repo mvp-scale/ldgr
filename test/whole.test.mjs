@@ -179,8 +179,6 @@ test('a part nobody counted is named as unknown, tokens alone are no money, and 
 
 test('the lead sees what a passed task took, team beside solo, with how many were counted', (t) => {
   const p = paid(t), s = session(t, p);
-  p.ok('module', 'on', 'patterns');
-  p.owner('release', 'v1.1', '--by', 'owner');
   assert.doesNotMatch(p.ok('go'), /a passed task/);
   const pass = (id, wave, tokens, team, read) => {
     p.task(`Do ${id}`, '--wave', wave);

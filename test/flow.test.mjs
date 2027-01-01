@@ -7,7 +7,7 @@ import { cpSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODULES, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
-import { KIT, atTerminal, project, run, tmp } from './helpers.mjs';
+import { KIT, project, run, tmp } from './helpers.mjs';
 
 const verbs = (out) => [...out.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]);
 const all = { runs: 'people,agents,jobs,paid-models', recheck: 'yes', research: 'yes', journey: 'yes' };
@@ -284,8 +284,6 @@ test('a wave\'s own screen says how failed work with no reason goes on', (t) => 
 
 test('a team brief prints a start only where a start is taken', (t) => {
   const p = project(t);
-  p.ok('module', 'on', 'patterns');
-  p.key(); assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
   p.ok('task', 'One', '--accept', 'ok', '--step', 's'); p.ok('task', 'Two', '--accept', 'ok', '--step', 's', '--needs', 'T1');
   const team = (id, who) => p.ok('brief', id, '--team', 'solo', ...(who ? ['--who', who] : [])).split('\nteam ')[1].split('\nsteps')[0];
   assert.match(team('T1'), /ldgr start T1 --who <you> --team solo\n.*ldgr done T1 /);

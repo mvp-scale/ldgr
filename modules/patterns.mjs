@@ -1,12 +1,14 @@
-// Patterns: how a project likes its work done, in small files under patterns/ in its contract. A skill says how one kind of task is done
+// Patterns: how work is done here, in small files. LDGR carries a core set in template/patterns/; a project adds its own under patterns/ in
+// its contract, and its own wins by the same name. A skill says how one kind of task is done
 // well, a team who works on it, a worker which model is light or strong here, a tool one named check, and a workflow tasks in a fixed
-// order. Optional: with the module off, or with no files, nothing is read and nothing said. A file holds words, never code. The one
+// order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words, never code. The one
 // command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Only a released version
 // is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and passed over by every reader.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, repeatOf, wrapped } from '../core/engine.mjs';
+import { VERSION, carried } from '../core/store.mjs';
 import { takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
@@ -14,6 +16,8 @@ const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
 const NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
 const MOST_LINES = 30;
 const MODELS = ['light', 'standard', 'strong', 'top'];
+/** The team of a start that names none: the one pattern the code names. */
+const SOLO = 'solo';
 
 // ---------- the shape of each kind: a rule says what is wrong with a value, where, and how to put it right ----------
 
@@ -46,7 +50,8 @@ const SHAPES = {
   skills: record('a skill', { use_when: sentence, not_when: sentence, steps: outcomes, proof: sentence, tool: words(30) }, ['use_when', 'steps', 'proof']),
   workers: record('a worker', { share: one(['fork', 'prefix', 'none']), share_minutes: is((v) => Number.isInteger(v) && v >= 1 && v <= 1440, 'a whole number of minutes, up to 1440'),
     models: record('models', Object.fromEntries(MODELS.map((m) => [m, words(40)])), MODELS) }, ['models']),
-  tools: record('a tool', { use_when: sentence, run: words(200) }, ['use_when', 'run']),
+  // The command is the project's own, so a tool may come with none: the core ones do.
+  tools: record('a tool', { use_when: sentence, run: words(200) }, ['use_when']),
   workflows: record('a workflow', { use_when: sentence, not_when: sentence,
     tasks: list(record('a task', { title: words(30), accept: words(90), skill: words(30), steps: outcomes }, ['title', 'accept']), 2, 6) }, ['use_when', 'tasks']),
 };
@@ -54,8 +59,9 @@ const SHAPES = {
 // ---------- what one file says of another, and whether a team's flow can be followed ----------
 
 const STEP_WORDS = ['read wave', 'read task', 'tell task', 'do task'];
-const listed = (all) => Object.keys(all).sort().join(', ') || 'none';
-const missing = (all, name, kind, at) => (name === undefined || Object.hasOwn(all, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: `${kind}s here: ${listed(all)}` }]);
+/** The names there are, and under them when to use each: what a refusal of an unknown one offers. */
+const choices = (kind, all) => [`${kind}s here: ${Object.keys(all).sort().join(', ')}`, Object.keys(all).sort().map((n) => `  ${n}: ${all[n]?.use_when ?? ''}`).join('\n')];
+const missing = (all, name, kind, at) => (name === undefined || Object.hasOwn(all, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: choices(kind, all).join('\n') }]);
 
 /** A role reads, or is shared with, before it shares, tells or does; each role has a step; and the last step does the task. */
 function followable({ roles: here, flow }) {
@@ -110,7 +116,9 @@ function parsed(root, file) {
   const doc = YAML.parseDocument(text, { lineCounter: counter });
   if (doc.errors.length) return { ...fault(file, counter.linePos(doc.errors[0].pos[0]).line, 'not readable YAML', 'correct the YAML on that line, or the one before it'), kind, name };
   if (text.trimEnd().split('\n').length > MOST_LINES) return { ...fault(file, MOST_LINES + 1, `over ${MOST_LINES} lines`, 'cut it: a pattern is read in ten seconds'), kind, name };
-  const data = doc.toJS(), at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
+  // A tool of a core name may say only what is the project's own, its command: the rest comes from the core's.
+  const said = doc.toJS(), data = kind === 'tools' && isMap(said) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said } : said;
+  const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
   return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
 }
 
@@ -123,9 +131,35 @@ function found(root) {
 
 const byKind = () => Object.fromEntries(KINDS.map((k) => [k, bare()]));
 
+let shipped;
+/** The core set, read once from the files LDGR carries. A test holds them to the same checks as a project's. */
+function core() {
+  if (!shipped) {
+    shipped = byKind();
+    for (const [file, text] of carried('patterns')) {
+      const [, kind, name] = NAME.exec(file);
+      shipped[kind][name] = YAML.parse(text);
+    }
+  }
+  return shipped;
+}
+
+// ---------- what is here ----------
+
+const released = (st, kind) => st.contract?.patterns?.[kind] ?? {};
+/** The pattern of this name here, and whose it is: the project's released file, else the core one. Every reader asks this. */
+function pattern(st, kind, name) {
+  if (Object.hasOwn(released(st, kind), name)) return { is: released(st, kind)[name], from: 'yours' };
+  return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: 'core' } : null;
+}
+/** The names there are here, the project's own first. */
+const names = (st, kind) => [...new Set([...Object.keys(released(st, kind)), ...Object.keys(core()[kind])])];
+
 /** What a version's patterns hold: the good files by kind and name, and every problem with the rest. */
 function read(dir) {
   const root = join(dir, 'patterns'), all = found(root).map((file) => parsed(root, file)), there = byKind(), good = byKind();
+  // A project's file may name a core one.
+  for (const kind of KINDS) Object.assign(there[kind], core()[kind]);
   for (const f of all) if (f.kind) there[f.kind][f.name] = f.data;
   for (const f of all) if (!f.faults.length) f.faults = (LINKS[f.kind]?.(f.data, there) ?? []).map(f.at);
   for (const f of all) if (!f.faults.length) good[f.kind][f.name] = f.data;
@@ -134,16 +168,17 @@ function read(dir) {
 
 // ---------- what a task's card takes from its skills ----------
 
-const here = (st) => st.contract?.patterns;
 const skillsOf = (st, t) => [...new Set([st.waves[t.wave]?.skills, t.skills].flatMap((x) => (Array.isArray(x) ? x : [])))];
+
+/** The skills here that these names are; a word that is none is left out. */
+const skillsHere = (st, list) => list.map((name) => ({ name, is: pattern(st, 'skills', name)?.is })).filter((s) => s.is);
 
 /** A card with no steps takes its skill's, and the check its skill names, which only the recheck module runs. */
 function fill(st, l) {
-  const p = here(st);
-  if (!p || l.kind !== 'task' || l.imported) return;
-  const used = [l.skills ?? []].flat().map((s) => p.skills[s]).filter(Boolean);
+  if (l.kind !== 'task' || l.imported) return;
+  const used = skillsHere(st, [l.skills ?? []].flat()).map((s) => s.is);
   if (used.length && !l.steps?.length) l.steps = [...used[0].steps];
-  const run = p.tools[used.find((s) => s.tool)?.tool]?.run;
+  const tool = used.find((s) => s.tool)?.tool, run = tool && pattern(st, 'tools', tool)?.is.run;
   if (run && !l.rerun && st.on.some((m) => m.id === 'recheck')) l.rerun = run;
 }
 
@@ -151,7 +186,7 @@ function fill(st, l) {
 
 /** The tasks a workflow files, in its order: each needs the one before, so none starts until that one has passed. */
 function workflowTasks(st, line) {
-  const steps = here(st)?.workflows[line.workflow]?.tasks;
+  const steps = pattern(st, 'workflows', line.workflow)?.is.tasks;
   if (!steps) return null;
   const made = [];
   for (const [i, step] of steps.entries()) {
@@ -179,17 +214,17 @@ const after = (r) => (r ? `: ${score(r)}` : '');
 
 function commit(st, l) {
   const m = st.mod.patterns, t = st.tasks[l.task];
-  if (l.kind === 'start') m.team[l.task] = typeof l.team === 'string' ? l.team : 'solo';
+  if (l.kind === 'start') m.team[l.task] = typeof l.team === 'string' ? l.team : SOLO;
   if (l.kind !== 'verdict' || !t || m.graded[l.task]) return;
   m.graded[l.task] = true;
   for (const skill of skillsOf(st, t)) count(m.skills, skill, l.result);
-  count(m.teams, m.team[l.task] ?? 'solo', l.result);
+  count(m.teams, m.team[l.task] ?? SOLO, l.result);
 }
 
 /** What one team's passed tasks took each, its lead's shared read with them. That read is a team's own only where the whole wave was its
  *  work, all of it counted; a wave where it is not, or was never said, is named as left out. */
 function took(st, team, tasks) {
-  const uses = (t) => added(st.uses.filter((u) => u.task === t.id), 'work'), teamOf = (t) => st.mod.patterns.team[t.id] ?? 'solo';
+  const uses = (t) => added(st.uses.filter((u) => u.task === t.id), 'work'), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
   const counted = tasks.filter((t) => { const { used, unknown } = uses(t); return used && !unknown.length; });
   if (!counted.length) return null;
   const waves = [...new Set(counted.map((t) => t.wave).filter(Boolean))];
@@ -199,36 +234,37 @@ function took(st, team, tasks) {
   return `${team} ${many(Math.round(all.tokens / counted.length))}${cached} (${counted.length} of ${tasks.length} counted${out.length ? `, lead's read of ${out.length > 3 ? `${out.length} waves` : out.join(', ')} left out` : ''})`;
 }
 
-/** One line for whoever leads: what a passed task took, each team beside solo. Nothing counted, nothing said. */
+/** One line for whoever leads: what a passed task took, each team beside the default. Nothing counted, nothing said; nor is anything
+ *  where no team was ever named and the project has no pattern of its own. */
 function tookRow(st) {
-  const passed = Object.values(st.tasks).filter((t) => t.status === 'passed'), teamOf = (t) => st.mod.patterns.team[t.id] ?? 'solo';
-  const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === 'solo') - (b === 'solo') || a.localeCompare(b));
+  const passed = Object.values(st.tasks).filter((t) => t.status === 'passed'), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
+  if (!st.contract?.patterns && passed.every((t) => teamOf(t) === SOLO)) return [];
+  const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join('; ')}`] : [];
 }
 
 // ---------- a team, as calls ----------
 
-const nameless = (st, kind, name) => {
-  const all = here(st)?.[`${kind}s`] ?? {};
-  return Object.keys(all).length
-    ? [`no ${kind} "${name}" in contract ${st.contract.version}; ${kind}s here: ${listed(all)}`, `name one of them, or leave --${kind} out`]
-    : [`no ${kind} "${name}": no ${kind} is released here`, `leave --${kind} out, or add it: ldgr draft, then the owner types ldgr release`];
-};
-const known = (st, kind, name) => Object.hasOwn(here(st)?.[`${kind}s`] ?? {}, name);
+/** A name that is not here: the ones that are, each with when to use it. */
+function nameless(st, kind, name) {
+  const [here, each] = choices(kind, Object.fromEntries(names(st, `${kind}s`).map((n) => [n, pattern(st, `${kind}s`, n).is])));
+  return [`no ${kind} "${name}"; ${here}`, `name one of them, or leave --${kind} out\n${each.replace(/^/gm, '     ')}`];
+}
+const known = (st, kind, name) => pattern(st, `${kind}s`, name) !== null;
 
 /** Which model a role runs on here, as the worker files name it. */
-function staffed(p, { model, effort, count: number }) {
-  const workers = Object.entries(p.workers);
-  const names = workers.map(([worker, w]) => (workers.length > 1 ? `${w.models[model]} on ${worker}` : w.models[model]));
-  const which = model === 'same' ? 'same model' : names.join(', ') || `${model} model`;
+function staffed(st, { model, effort, count: number }) {
+  const workers = names(st, 'workers');
+  const models = workers.map((worker) => { const m = pattern(st, 'workers', worker).is.models[model]; return workers.length > 1 ? `${m} on ${worker}` : m; });
+  const which = model === 'same' ? 'same model' : models.join(', ');
   return [which, effort && `${effort} effort`, number && `${number} of them`].filter(Boolean).join(', ');
 }
 
 const SHARED = { fork: (who) => `start ${who} as forks of this session`, prefix: (who) => `give ${who} the same opening, word for word` };
 /** How what one role has read reaches another, on the worker this project names first. */
-function share(p, who) {
-  const [w] = Object.values(p.workers), how = SHARED[w?.share];
+function share(st, who) {
+  const w = pattern(st, 'workers', names(st, 'workers')[0])?.is, how = SHARED[w?.share];
   if (!how) return `tell ${who} what you read`;
   return `${how(who)}${w.share_minutes ? `, within ${w.share_minutes} min` : ''}`;
 }
@@ -247,15 +283,17 @@ const CALLS = {
 
 /** A team for this task: its roles, then its flow as calls, each under the role that types it. */
 function teamRows(st, t, name, reader) {
-  if (!known(st, 'team', name)) throw new Violation('unknown-team', ...nameless(st, 'team', name));
-  const p = here(st), team = p.teams[name], records = st.mod.patterns.teams;
-  const solo = name !== 'solo' && records[name] && records.solo ? ` (solo ${records.solo.first} of ${records.solo.judged})` : '';
+  const found = pattern(st, 'teams', name);
+  if (!found) throw new Violation('unknown-team', ...nameless(st, 'team', name));
+  const team = found.is, records = st.mod.patterns.teams, base = records[SOLO];
+  const solo = name !== SOLO && records[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : '';
+  const whose = found.from === 'core' ? found.from : `${found.from}, ${st.contract.version}`;
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
-  const rows = [`team     ${name} (${st.contract.version})${after(records[name])}${solo}`,
-    ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(p, r)}`)];
+  const rows = [`team     ${name} (${whose})${after(records[name])}${solo}`,
+    ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)];
   team.flow.forEach((s, i) => {
     const [[role, what]] = Object.entries(s);
-    const calls = CALLS[what]?.(t, name, st, reader) ?? [share(p, what.slice('share '.length))];
+    const calls = CALLS[what]?.(t, name, st, reader) ?? [share(st, what.slice('share '.length))];
     rows.push(...calls.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : role).padEnd(wide)}  ${c}`));
   });
   return rows;
@@ -264,26 +302,24 @@ function teamRows(st, t, name, reader) {
 // ---------- the module ----------
 
 /** Judged on new lines only: an old ledger holds free words, and a team or workflow may since have gone. */
-function check(st, l, { bad, soft, replay }) {
+function check(st, l, { bad, replay }) {
   if (replay || l.imported) return;
   if (l.kind === 'start' && l.team !== undefined && !known(st, 'team', l.team)) bad('unknown-team', ...nameless(st, 'team', l.team));
   if (l.kind === 'task' && l.workflow !== undefined && !known(st, 'workflow', l.workflow)) bad('unknown-workflow', ...nameless(st, 'workflow', l.workflow));
-  const skills = here(st)?.skills ?? {};
-  if (!['task', 'wave'].includes(l.kind) || !Object.keys(skills).length) return;
-  const odd = [l.skills ?? []].flat().filter((s) => !Object.hasOwn(skills, s));
-  if (odd.length) soft('unknown-skill', `no skill ${odd.join(', ')}; skills here: ${listed(skills)}`, 'use one of those; the word stays on the card');
+  if (!['task', 'wave'].includes(l.kind)) return;
+  // A name this ledger already files work under is the project's own free word, from before skills had files: it goes on.
+  const own = (s) => [...Object.values(st.tasks), ...Object.values(st.waves)].some((x) => x.skills.includes(s)), odd = [l.skills ?? []].flat().find((s) => !known(st, 'skill', s) && !own(s));
+  if (odd !== undefined) bad('unknown-skill', ...nameless(st, 'skill', odd));
 }
 
 const teamAsked = (flag) => flag.one('--team');
 
 export default {
   id: 'patterns',
-  offer: { runs: ['agents'] },       // never switched on by init: its files are the owner's to ask for, and to release
-  seeds: ['patterns'],
+  core: true,
   reads: (dir) => { const r = read(dir); return r.files ? r.good : null; },
   problems: (dir) => read(dir).problems,
-  dayOne: ['unknown-team', 'unknown-workflow'],
-  rules: ['unknown-skill'],
+  dayOne: ['unknown-team', 'unknown-workflow', 'unknown-skill'],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
   check,
   commit,
@@ -298,20 +334,27 @@ export default {
     start: {
       flags: ['--team'],
       usage: '[--team name]',
-      // The version in force is kept with the name: a later release changes nothing for work already taken.
-      line: ({ flag, st }) => (teamAsked(flag) === undefined ? {} : { team: teamAsked(flag), contract: st.contract?.version }),
+      // Whose the team is and the version go with the name, so an old ledger reads the same after a file changes.
+      line: ({ flag, st }) => {
+        const team = teamAsked(flag);
+        if (team === undefined) return {};
+        const from = pattern(st, 'teams', team)?.from;
+        return { team, from, contract: st.contract?.version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
+      },
     },
     brief: { flags: ['--team'], line: ({ flag }) => ({ team: teamAsked(flag) }) },
   },
   brief(st, t, { team } = {}, who) {
-    const skills = here(st)?.skills ?? {};
-    const proofs = skillsOf(st, t).filter((s) => Object.hasOwn(skills, s)).flatMap((s) => wrapped('proof', skills[s].proof));
-    return [...proofs, ...(team === undefined ? [] : teamRows(st, t, team, who))];
+    const skills = skillsHere(st, skillsOf(st, t)).map((s) => s.is);
+    const proofs = skills.flatMap((s) => wrapped('proof', s.proof));
+    // A tool with no command here checks nothing by itself: what to fill in is said.
+    const empty = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, 'tools', tool)?.is.run);
+    const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`));
+    return [...proofs, ...fills, ...(team === undefined ? [] : teamRows(st, t, team, who))];
   },
   listed(st, id) {
-    const skills = here(st)?.skills ?? {};
-    return skillsOf(st, st.tasks[id]).filter((s) => Object.hasOwn(skills, s)).map((s) => ` · ${s}${after(st.mod.patterns.skills[s])}`).join('');
+    return skillsHere(st, skillsOf(st, st.tasks[id])).map(({ name }) => ` · ${name}${after(st.mod.patterns.skills[name])}`).join('');
   },
-  go: (st, { level }) => (level === 'lead' && here(st) ? tookRow(st) : []),
+  go: (st, { level }) => (level === 'lead' ? tookRow(st) : []),
   view: () => ({}),
 };

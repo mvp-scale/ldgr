@@ -67,7 +67,7 @@ test('every command and pattern file in the guide, in the order it gives them', 
 
   assert.match(out.get('ldgr brief T1'), /^proof +the page, and what a new reader did/m);
   assert.match(out.get('ldgr ready'), /· write/);
-  assert.match(out.get('ldgr brief T1 --team captain'), /^team {5}captain[\s\S]*crew {5}ldgr brief T1/m);
+  assert.match(out.get('ldgr brief T1 --team captain'), /^team {5}captain[\s\S]*worker {3}ldgr brief T1/m);
   assert.match(out.get('ldgr done T2 --who ben --evidence test:links.mjs'), /T2 done recorded/);
   assert.equal(p.lines().find((l) => l.kind === 'done' && l.task === 'T2').claim, '{"broken":0}');
   assert.match(out.get('ldgr task "Share by link" --workflow small-change'), /^T3, T4 task recorded/m);

@@ -18,7 +18,7 @@ const owner = (...a) => { const r = look(a, DIR, { type: a[0] === 'key' ? [PASS,
 const EV = ['--evidence', 'test:t.mjs'], NOTE = ['--evidence', 'file:notes.md'];
 
 init(); put('t.mjs', ''); put('notes.md', 'Two shops, one list of orders\n');
-owner('key'); owner('module', 'on', 'patterns'); owner('release', 'v1.1', '--by', 'pam');
+owner('key');
 type('pam', ['standards', '--start', 'base', '--who', 'pam']);
 type('pam', ['goal', 'Both shops show the same orders at every moment', '--measure', 'orders that differ', '--target', '0 of 1000', '--who', 'pam']);
 const second = type('rae', ['goal', 'An order page never waits for the other shop', '--measure', 'pages that waited', '--target', '0 of 1000', '--who', 'rae']);

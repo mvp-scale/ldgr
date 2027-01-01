@@ -18,7 +18,7 @@ Agreed on 29 December (`sim/PATTERNS.md`): solo, captain, pod, scout, ladder, re
 
 | Pattern | Roles: strength, how many | Steps, each a ledger call | Built? |
 |---|---|---|---|
-| **solo** | worker: standard, 1 (the file says "agent") | `brief T1` · `start T1` … `done T1` | Yes: `template/contract-v1.0/patterns/teams/solo.yaml:1` |
+| **solo** | worker: standard, 1 | `brief T1` · `start T1` … `done T1` | Yes: `template/patterns/teams/solo.yaml:1` |
 | **captain** | captain: strong, 1 · crew: same model as the captain, 2 to 5 | captain `go W1` · captain shares (a fork; no call) · each crew `brief`, `start --team captain` … `done` | Yes: `…/teams/captain.yaml:1`, but only task by task |
 | **pod** | holder: strong, 1 · member: standard, 2 to 3 | each member `brief`, `note T1 "what you found"` · holder `brief`, `start` … `decision` … `done` | Yes: `…/teams/pod.yaml:1` |
 | **scout** | worker: strong, 1 · scout: light, 1 to 3 | each scout `brief`, `note T1 "what you found"` · worker `brief`, `start` … `done` | No file. Its steps are the pod's four, so it needs no code |

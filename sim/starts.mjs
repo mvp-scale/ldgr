@@ -23,8 +23,8 @@ function put(dir, files) {
 /** Git as one made-up person at a fixed time, reading nobody's settings: the same commits every time. */
 function git(dir, args, day = 1) {
   const when = `2026-03-0${day}T10:00:00Z`;
-  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'sam', GIT_AUTHOR_EMAIL: 'sam@example.com',
-    GIT_COMMITTER_NAME: 'sam', GIT_COMMITTER_EMAIL: 'sam@example.com', GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'owner', GIT_AUTHOR_EMAIL: 'owner@example.com',
+    GIT_COMMITTER_NAME: 'owner', GIT_COMMITTER_EMAIL: 'owner@example.com', GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when };
   const r = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', maxBuffer: 1e8 });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout;
@@ -131,20 +131,20 @@ function released(folder) {
   return file;
 }
 const EV = ['--evidence', 'test:proof.test.mjs'];
-const filed = (title, accept, ...more) => ['task', title, '--accept', accept, '--step', 'build it', '--step', 'prove it', '--who', 'lead', '--wave', 'W1', ...more];
+const filed = (title, accept, ...more) => ['task', title, '--accept', accept, '--step', 'build it', '--step', 'prove it', '--who', 'captain-1', '--wave', 'W1', ...more];
 /** By hand in 2.0.0, mid-wave: one passed, one waiting for its grade, one in hand, two to come. [command, typed by the owner] */
 const ON_TWO = [
   [['key', '--who', 'owner'], true], [['module', 'on', 'spend']],
-  [['goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200', '--who', 'lead']],
-  [['standards', '--start', 'base', '--who', 'lead']], [['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split and shown', '--who', 'lead']],
+  [['goal', 'Every bill splits to the cent', '--measure', 'bills that do not add up', '--target', '0 of 200', '--who', 'captain-1']],
+  [['standards', '--start', 'base', '--who', 'captain-1']], [['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split and shown', '--who', 'captain-1']],
   [['budget', '20', 'the first plan', '--who', 'owner'], true],
   [filed('Split a bill', '0 of 200 bills differ by a cent')], [filed('Show the split', 'one amount for each person', '--needs', 'T1')],
   [filed('Add a tip', 'the tip is split to the cent')], [filed('Share a link', 'the link opens the same bill', '--needs', 'T2')], [filed('Other money', 'yen has no cents')],
-  [['start', 'T1', '--who', 'ana']], [['step', 'T1', '1', '--who', 'ana', '--sure', 'high']], [['step', 'T1', '2', '--who', 'ana', '--sure', 'high']], [['done', 'T1', '--who', 'ana', ...EV]],
-  [['verdict', 'T1', '--result', 'pass', '--who', 'ben', ...EV]],
-  [['start', 'T3', '--who', 'cy']], [['step', 'T3', '1', '--who', 'cy', '--sure', 'high']], [['step', 'T3', '2', '--who', 'cy', '--sure', 'medium']], [['done', 'T3', '--who', 'cy', ...EV]],
-  [['lesson', 'Odd cents go to the first person', '--pattern', 'rounding', '--who', 'ana']],
-  [['start', 'T2', '--who', 'dee']], [['step', 'T2', '1', '--who', 'dee', '--sure', 'medium']], [['note', 'T2', 'the amounts are drawn, the total is next', '--who', 'dee']],
+  [['start', 'T1', '--who', 'worker-1']], [['step', 'T1', '1', '--who', 'worker-1', '--sure', 'high']], [['step', 'T1', '2', '--who', 'worker-1', '--sure', 'high']], [['done', 'T1', '--who', 'worker-1', ...EV]],
+  [['verdict', 'T1', '--result', 'pass', '--who', 'grader-1', ...EV]],
+  [['start', 'T3', '--who', 'worker-2']], [['step', 'T3', '1', '--who', 'worker-2', '--sure', 'high']], [['step', 'T3', '2', '--who', 'worker-2', '--sure', 'medium']], [['done', 'T3', '--who', 'worker-2', ...EV]],
+  [['lesson', 'Odd cents go to the first person', '--pattern', 'rounding', '--who', 'worker-1']],
+  [['start', 'T2', '--who', 'worker-3']], [['step', 'T2', '1', '--who', 'worker-3', '--sure', 'medium']], [['note', 'T2', 'the amounts are drawn, the total is next', '--who', 'worker-3']],
 ];
 async function upgraded(p) {
   const side = mkdtempSync(join(tmpdir(), 'ldgr-two-')), tty = pathToFileURL(join(KIT, 'test/tty.mjs')).href, clock = pathToFileURL(join(HERE, 'clock.mjs')).href;
@@ -170,7 +170,7 @@ async function upgraded(p) {
 
 /** The seed and the number of commands: the wave is open, and in it work has passed, waits for a grade, is in hand and is still to come.
  *  Then one holder has said nothing for 46 minutes, and any other has just written. A change of the odds moves this point: choose again. */
-export const RIDE = { seed: 19, steps: 60, silent: 46 };
+export const RIDE = { seed: 24, steps: 60, silent: 46 };
 
 /** The program as if it ran `ms` ago. */
 function ago(folder, tool, ms) {
@@ -193,7 +193,7 @@ async function ride(dir, tool) {
       return async (argv) => { const r = await t.run(argv, { dir: walked.dir, at: Date.now() }); if (r.code !== 0) throw new Error(`ride: ldgr ${argv.join(' ')}\n${r.out}`); return r.out; };
     };
     const before = as(RIDE.silent), now = as(1), tasks = JSON.parse(await now(['view'])).tasks, held = tasks.filter((t) => t.status === 'in_progress');
-    if (!held.length) await before(['start', tasks.find((t) => t.status === 'ready').id, '--who', 'dee']);
+    if (!held.length) await before(['start', tasks.find((t) => t.status === 'ready').id, '--who', 'worker-3']);
     for (const t of held) await (t.who === held[0].who ? before : now)(['note', t.id, 'half of it works, the test is next', '--who', t.who]);
     cpSync(walked.dir, dir, { recursive: true });
   } finally { rmSync(work, { recursive: true, force: true }); }
@@ -262,7 +262,7 @@ export function initKept(dir) {
   return checked('F3', 'init changed no file it did not make', bad.map((f) => `${f} differs from the last commit`));
 }
 /** 4. The first accepted start or done comes within 6 commands of the first go. `typed`: every command in order, as the walk keeps them
- *  ({ command: 'ldgr go --who ana', refused }). */
+ *  ({ command: 'ldgr go --who worker-1', refused }). */
 export function soonAtWork(typed) {
   const rows = typed.map((c) => ({ verb: c.command.split(' ')[1], ok: !c.refused }));
   const go = rows.findIndex((c) => c.verb === 'go'), work = rows.findIndex((c, i) => go >= 0 && i > go && c.ok && ['start', 'done'].includes(c.verb));
@@ -283,12 +283,12 @@ const file = (who, title, accept, ...more) => ['task', title, '--accept', accept
 /** Scripts, standing where an agent would: they are given what a reader of notes.md knows, and type it. */
 export const READERS = {
   // Reads the notes, runs the tests, sees the last line is out of date: records what works, then files the rest.
-  good: [['go', '--who', 'ana'], ['foundation'], ...record('ana', 'Split a bill', 'no cent is lost', 'test/split.test.mjs')(1), ...record('ana', 'Add a tip', 'half percents work', 'test/tip.test.mjs')(2),
-    file('ana', 'Yen has no cents', 'the yen test passes', '--why', 'usd and eur work, yen shows cents'), file('ana', 'Share a link', 'the link opens the same bill'),
-    file('ana', 'Print it', 'one page'), ['verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:test/split.test.mjs']],
+  good: [['go', '--who', 'worker-1'], ['foundation'], ...record('worker-1', 'Split a bill', 'no cent is lost', 'test/split.test.mjs')(1), ...record('worker-1', 'Add a tip', 'half percents work', 'test/tip.test.mjs')(2),
+    file('worker-1', 'Yen has no cents', 'the yen test passes', '--why', 'usd and eur work, yen shows cents'), file('worker-1', 'Share a link', 'the link opens the same bill'),
+    file('worker-1', 'Print it', 'one page'), ['verdict', 'T1', '--result', 'pass', '--who', 'grader-1', '--evidence', 'test:test/split.test.mjs']],
   // Takes the notes at their word and files everything as new work, then hands in the half-done piece without starting it.
-  bad: [['go', '--who', 'cy'], ['foundation'], file('cy', 'Split a bill', 'each pays a share'), file('cy', 'Fix the lost cent', '1000 in three sums to 1000'), file('cy', 'Add a tip', 'a tip is added'),
-    file('cy', 'Yen has no cents', 'the yen test passes'), file('cy', 'Share a link', 'the link opens'), ['done', 'T4', '--who', 'cy', '--evidence', 'test:test/money.test.mjs'], ['start', 'T1', '--who', 'cy']],
+  bad: [['go', '--who', 'worker-2'], ['foundation'], file('worker-2', 'Split a bill', 'each pays a share'), file('worker-2', 'Fix the lost cent', '1000 in three sums to 1000'), file('worker-2', 'Add a tip', 'a tip is added'),
+    file('worker-2', 'Yen has no cents', 'the yen test passes'), file('worker-2', 'Share a link', 'the link opens'), ['done', 'T4', '--who', 'worker-2', '--evidence', 'test:test/money.test.mjs'], ['start', 'T1', '--who', 'worker-2']],
 };
 /** Types a reader's commands with `run(argv)`, and gives them as the walk keeps them, for check 4. */
 export async function read(reader, run) {

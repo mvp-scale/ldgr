@@ -273,8 +273,7 @@ test('with nothing under way, go all has the lead\'s next step, the count of wor
   const p = project(t);
   const said = (more) => { const { whole, all } = both(p); const seen = allSaid(whole, all); for (const head of more) assert.ok(seen.has(head), `${head}\n${whole}`); };
   said(['Next step']);
-  p.ok('module', 'on', 'patterns'); p.owner('release', 'v1.1', '--by', 'owner');
-  p.task(); p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--tokens', '900', '--model', 'm1', ...EV); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', ...EV);
+  p.task(); p.ok('start', 'T1', '--who', 'ana', '--team', 'pod'); p.ok('done', 'T1', '--who', 'ana', '--tokens', '900', '--model', 'm1', ...EV); p.ok('verdict', 'T1', '--result', 'pass', '--who', 'ben', ...EV);
   said(['Work', 'Next step', 'Tokens for a passed task']);
 });
 

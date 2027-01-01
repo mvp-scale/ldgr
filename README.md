@@ -96,6 +96,7 @@ ldgr serve
 - [How it works](docs/how-ldgr-works.md)
 - [Every command, with an example](docs/commands.md)
 - [Reference](docs/reference.md)
+- [Ready-made teams, workflows, skills and tools](docs/patterns.md), and [how to add your own](docs/extend.md)
 - [Writing a pass mark](docs/acceptance-criteria.md)
 - [Working on LDGR](AGENTS.md)
 

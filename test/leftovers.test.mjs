@@ -158,7 +158,7 @@ test('upgrade names a part this project\'s answers call for and does not have on
   const p = project(t);
   const config = readConfig(openProject(p.dir));
   // The optional layer is told of, and init never switches it on; a project has nothing else to be offered.
-  assert.deepEqual(offered(config).map((said) => /also has (\w+)/.exec(said)[1]), ['patterns', 'tryout']);
+  assert.deepEqual(offered(config).map((said) => /also has (\w+)/.exec(said)[1]), ['tryout']);
   const lacks = { ...config, modules: config.modules.filter((m) => m !== 'reports') };
   assert.match(offered(lacks).join('\n'), /ldgr module on reports/);
 });

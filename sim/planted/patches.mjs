@@ -6,8 +6,8 @@ export default [
   { check: 'I1', slip: 'the board does not count warnings as lines', swap: [
     ['chain: { ok, lines: count2, head, error },', 'chain: { ok, lines: count2 - st.warnings.length, head, error },']] },
   { check: 'I2', slip: 'a refused start is noted on the task, for the lead', swap: [
-    ['if (!r.ok) return refusal(r.why, [r.fix, ...extensions',
-      'if (!r.ok && verb === "start" && before?.tasks[id]) append(project, { kind: "note", who, task: id, text: "start refused" }, { who });\n  if (!r.ok) return refusal(r.why, [r.fix, ...extensions']] },
+    ['if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions',
+      'if (!r.ok && verb === "start" && before?.tasks[id]) append(project, { kind: "note", who, task: id, text: "start refused" }, { who });\n  if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions']] },
   { check: 'I3', slip: 'go all forgets that a question was answered', swap: [
     ['var stateOf = (st, t) => answered(st, t) ? ANSWERED : stateSaid(stateNow(st, t));', 'var stateOf = (st, t) => stateSaid(stateNow(st, t));']] },
   { check: 'I3', slip: 'the console builds its board again only when the settings change', swap: [
@@ -34,4 +34,8 @@ export default [
   { check: 'I9', slip: 'work that needs a dropped task waits for ever', swap: [
     ['var unmet = (st, t) => t.needs.filter((n) => !["passed", "dropped"].includes(st.tasks[n].status));',
       'var unmet = (st, t) => t.needs.filter((n) => st.tasks[n].status !== "passed");']] },
+  { check: 'I7', slip: "a team's brief reads its holder as a stranger", swap: [
+    ['takeUp(st, t, who, ` --team ${team}`)', 'takeUp(st, t, t.status === "in_progress" && (!who || who === "agent") ? "grader-9" : who, ` --team ${team}`)']] },
+  { check: 'I4', slip: "a team's brief has a member note with a flag that is not there", swap: [
+    ['"tell task": (t) => [`ldgr note ${t.id} "what you found" --who <you>`]', '"tell task": (t) => [`ldgr note ${t.id} "what you found" --by <you>`]']] },
 ];

@@ -90,6 +90,7 @@ const hooks = [
   { hook: 'verbs', in: 'bin/ldgr.mjs', holds: 'own(m.verbs, cmd)', say: 'its own commands' },
   { hook: 'on', in: 'core/setup.mjs', holds: 'calls = (m) => m.on', say: 'the setup answers that switch it on' },
   { hook: 'offer', in: 'core/setup.mjs', holds: 'm.on ?? m.offer', say: 'the answers under which an older project is told of it' },
+  { hook: 'core', in: 'core/store.mjs', holds: 'm.core && !c.modules.includes', say: 'on unless the project switched it off' },
   { hook: 'reads', in: 'core/store.mjs', holds: 'm.reads(dir)', say: 'what it reads from its folder of the released contract' },
   { hook: 'problems', in: 'core/store.mjs', holds: 'm.problems?.(dir)', say: 'every problem in its files of a contract version' },
   { hook: 'fill', in: 'core/store.mjs', holds: 'm.fill?.(st, line)', say: 'what a typed line takes from the contract' },

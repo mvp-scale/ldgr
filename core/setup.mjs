@@ -427,7 +427,7 @@ export function setModule(project, state, id, { budget, who = 'agent' } = {}) {
     if (config.modules.includes(id) === on && amount === undefined) return [`${id} is already ${state}`];
     const busy = on ? null : m.busy?.(st);
     if (busy) throw new Refused(`${id} stays on: ${busy[0]}`, busy[1]);
-    const ids = MODULES.map((x) => x.id).filter((x) => (x === id ? on : config.modules.includes(x)));
+    const ids = MODULES.map((x) => x.id).filter((x) => (x === id ? on : config.modules.includes(x) && !config.unlisted.includes(x)));
     const changes = { modules: ids, ...(amount === undefined ? {} : { budget: amount }) };
     const opening = on ? m.opening?.({ ...config, ...changes }) ?? {} : {};
     const r = commit(changes, { kind: 'decision', who, text: `module ${id} ${state}${amount === undefined ? '' : `, budget ${amount}`}`, ...opening,

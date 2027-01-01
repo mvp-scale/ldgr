@@ -9,7 +9,7 @@ import YAML from 'yaml';
 import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, runsBy, serialise } from './engine.mjs';
 import { homeOf, realOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
-import { TEMPLATE, TOOL } from './assets.mjs';
+import { TEMPLATE, TOOL, VERSION } from './assets.mjs';
 import { missingProof } from './proof.mjs';
 import MODULES from '../modules/index.mjs';
 
@@ -203,6 +203,17 @@ const throwNone = (from) => { throw new Refused(`no .ldgr/ here or above ${resol
 /** A command that waited, or read, while `upgrade` moved the folder under it. */
 const folderGone = () => new Refused('the ledger moved while this command waited, so nothing was written', 'run it again');
 
+/** Whether the project's own recorded decision last switched a module off. */
+function switchedOff(project, id) {
+  let text = '';
+  try { text = readFileSync(project.ledger, 'utf8'); } catch { /* no ledger, so nothing was switched */ }
+  if (!text.includes(`"module ${id} off`)) return false;
+  const turns = text.split('\n').filter((line) => line.includes(`"module ${id} `)).flatMap((line) => {
+    try { const l = JSON.parse(line); return l.kind === 'decision' && l.evidence?.[0]?.type === 'config' ? [l.text] : []; } catch { return []; }
+  });
+  return turns.at(-1)?.startsWith(`module ${id} off`) ?? false;
+}
+
 export function readConfig(project) {
   if (!existsSync(project.dir)) throw folderGone();
   const c = parseYaml(project.config);
@@ -211,6 +222,11 @@ export function readConfig(project) {
   c.modules ??= [];
   if (!Array.isArray(c.modules)) wrong('modules is a list');
   for (const id of c.modules) if (!moduleById(id)) wrong(`unknown module "${id}" (known: ${MODULES.map((m) => m.id).join(', ')})`);
+  // A core module is on wherever the project has not switched it off itself. `unlisted` names those the file does not list: nothing is
+  // written for them, and the view holds what it held.
+  const unlisted = MODULES.filter((m) => m.core && !c.modules.includes(m.id) && !switchedOff(project, m.id)).map((m) => m.id);
+  c.modules.push(...unlisted);
+  Object.defineProperty(c, 'unlisted', { value: unlisted });
   if (c.budget != null && !isAmount(c.budget)) wrong(`budget must be a number of zero or more, not ${JSON.stringify(c.budget)}`);
   c.name = String(c.name ?? basename(project.root));
   return c;
@@ -363,6 +379,10 @@ export const release = (project, name, options) => withLock(project.lock, () => 
 
 const objects = (x) => (Array.isArray(x) ? x.filter(isObject) : []);
 const object = (x) => (isObject(x) ? x : {});
+
+export { VERSION };
+/** The files LDGR carries under one folder of its templates, each with its name from there. */
+export const carried = (dir) => TEMPLATE.names().filter((n) => n.startsWith(`${dir}/`)).map((n) => [n.slice(dir.length + 1), TEMPLATE.read(n)]);
 
 /** Puts on the contract what each module that is on reads from its folder of the version, under the module's name. A folder is read when
  *  it is first asked for, once: most commands never ask, and so take no longer for it. */

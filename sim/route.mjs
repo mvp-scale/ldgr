@@ -137,19 +137,36 @@ function onTheWay(lines, sessions, rung, mistakes) {
     dropped && [many(dropped, 'dropped task'), dropped, 'dropped'], twice && [`two agents started at once${twice === 1 ? '' : ` ${twice} times`}`, twice, 'twice'],
     wrong && [`${many(wrong, 'mistake')} made on purpose`, wrong, 'mistake']].filter(Boolean);
 }
+/** How the work of a random run was done, from the teams on its starts and its sessions: "2 waves: a captain and 3 workers; a pod for one
+ *  decision; 1 batch-research". Null where no team or workflow was used. */
+function worked(lines, sessions) {
+  const tasks = (team) => new Set(lines.filter((l) => l.kind === 'start' && l.team === team).map((l) => l.task)).size;
+  const crew = new Set(sessions.filter((s) => s.team === 'captain' && s.role === 'worker').map((s) => s.who)).size;
+  const relayed = new Set(sessions.filter((s) => s.team === 'relay').flatMap((s) => s.typed.filter((c) => c.verb === 'start' && !c.refused).map((c) => `${c.task} ${s.who}`))).size >> 1;
+  const flows = {};
+  for (const { workflow } of sessions) if (workflow) flows[workflow] = (flows[workflow] ?? 0) + 1;
+  const pod = tasks('pod'), scout = tasks('scout'), solo = tasks('solo');
+  const parts = [crew && `a captain and ${many(crew, 'worker')}`, pod && `a pod for ${pod === 1 ? 'one decision' : `${pod} decisions`}`, scout && `scouts for ${many(scout, 'task')}`,
+    relayed && many(relayed, 'relay'), solo && many(solo, 'solo task'), ...Object.entries(flows).map(([name, n]) => `${n} ${name}`)].filter(Boolean);
+  const waves = lines.filter((l) => l.kind === 'wave').length;
+  return parts.length ? `${waves ? `${many(waves, 'wave')}: ` : ''}${parts.join('; ')}.` : null;
+}
 /** The plan of a run in two lines, counted from its ledger and its sessions. A random run that broke was cut down to what breaks it. A count
  *  is a link only where the calls found for it are exactly that many. `begun` is how many tasks the first scene has, where it shows the plan. */
 function planOf(lines, sessions, r, scenes, begun) {
   const tasks = lines.filter((l) => l.kind === 'task'), first = (kind, more = () => true) => lines.find((l) => l.kind === kind && more(l));
   const project = String(first('aim')?.text ?? first('foundation', (l) => l.part === 'pitch')?.text ?? tasks[0]?.title ?? tasks[0]?.text ?? r.name ?? 'A project').replace(/\.$/, '');
-  const who = new Set(sessions.filter((s) => s.typed?.length).map((s) => s.who)), agents = [...who].filter((w) => !['setup', 'lead', 'owner'].includes(w)).length;
+  // A random run's lead is the captain of its waves.
+  const lead = r.rung === 'random' ? ['lead', 'captain-1'] : ['lead'];
+  const who = new Set(sessions.filter((s) => s.typed?.length).map((s) => s.who)), agents = [...who].filter((w) => !['setup', 'owner', ...lead].includes(w)).length;
   const size = begun === undefined || begun === tasks.length ? many(tasks.length, 'task') : `${many(tasks.length, 'task')} (${begun} to begin with)`;
-  const crew = [size, agents && many(agents, 'agent'), who.has('lead') && 'a lead', (who.has('owner') || lines.some((l) => l.who === 'owner')) && 'one owner'].filter(Boolean);
+  const crew = [size, agents && many(agents, 'agent'), lead.some((w) => who.has(w)) && 'a lead', (who.has('owner') || lines.some((l) => l.who === 'owner')) && 'one owner'].filter(Boolean);
   const calls = sessions.filter((s) => s.who !== 'setup').reduce((n, s) => n + (s.typed?.length ?? 0), 0), typed = scenes.flatMap((s) => s.typed), found = (key) => typed.filter((c) => c.is.includes(key)).length;
   const way = onTheWay(lines, sessions.filter((s) => s.who !== 'setup' && s.typed), r.rung, found('mistake')), said = way.map(([words]) => words).join(', ');
   const cut = r.rung === 'random' && r.checks?.some((c) => !c.ok);
   const drawn = cut ? `Cut down to the ${many(calls, 'call')} after set-up that ${calls === 1 ? 'breaks' : 'break'} it.${said ? ` On the way: ${said}.` : ''}` : `${r.rung === 'random' ? 'What happened by chance' : 'On the way'}: ${said || 'nothing out of the way'}.`;
-  return { title: `${project}: ${crew.join(', ')}.`, drawn, links: way.filter(([, n, key]) => key && found(key) === n).map(([words, , key]) => [words, key]) };
+  const teams = r.rung === 'random' && worked(lines, sessions);
+  return { title: `${project}: ${crew.join(', ')}.`, drawn: teams ? `${teams} ${drawn}` : drawn, links: way.filter(([, n, key]) => key && found(key) === n).map(([words, , key]) => [words, key]) };
 }
 /** The last word of a run that held. */
 function heldLine(lines, checks) {
