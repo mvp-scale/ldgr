@@ -758,6 +758,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   const state = failure ? empty(opts) : st;
   state.files = Object.fromEntries(kept().map((n) => [n, readKept(project, n)]));
   state.root = project.root;                                        // where a cited proof is looked for
+  state.folder = project.dir;                                       // where a module looks for what is put in it by hand
   const chain = { ok: !failure, lines: lines.length, head: lines.length ? hashOf(lines.at(-1)).slice(0, 12) : '', error: failure?.error ?? null, fix: failure?.fix ?? null };
   return { st: state, chain, config, contract: terms, buf: snap.buf };
 }

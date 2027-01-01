@@ -117,24 +117,34 @@ export function ownSettings(said) {
   return { set, faults: found.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map((x) => x.fault) };
 }
 
-/** The one warned line for files of a project's plugins that are not taken as written, and its fixes under it; no faults, no line. Each
- *  fault is `{ file, why, fix }`. */
+/** What go says of files of a project's plugins that are not taken as written: three faults at most, one warned line to each file or
+ *  place with its fixes under it, and how many more there are. Each fault is `{ file, why, fix }`; no faults, no line. */
 export function warnedRows(faults) {
-  if (!faults.length) return [];
-  const most = faults.slice(0, 3), more = faults.length - most.length;
-  const said = most.map((f, i) => (f.file === most[i - 1]?.file ? f.why : `${f.file}: ${f.why}`));
-  return [`warned: ${said.join('; ')}${more ? `; and ${more} more` : ''}`, `  fix: ${[...new Set(most.map((f) => f.fix))].join('; ')}`];
+  const most = faults.slice(0, 3), more = faults.length - most.length, files = [...new Set(most.map((f) => f.file))];
+  return files.flatMap((file, i) => {
+    const of = most.filter((f) => f.file === file), rest = more && i === files.length - 1 ? `; and ${more} more: ldgr check` : '';
+    return [`warned: ${file}: ${of.map((f) => f.why).join('; ')}${rest}`, `  fix: ${[...new Set(of.map((f) => f.fix))].join('; ')}`];
+  });
 }
-/** What `go` says of the project's own rules file: what is in force from it, named as the project's, then what is wrong with it. */
-export function ownRows({ own }) {
-  if (!own) return [];
+/** All the faults in one line, for a screen with no room: how many, and where they are read with their fixes. A file the reader's own
+ *  work uses is named, by its kind and name. */
+export function foldedRow(faults) {
+  const own = faults.find((f) => f.theirs);
+  return `warned: ${faults.length} plugin fault${faults.length === 1 ? '' : 's'}, ${own ? `one in ${own.of}` : 'passed over'}: ldgr check`;
+}
+/** What `go` says of the project's own plugins and rules file: what is wrong with them, `theirs` first, and what is in force from the
+ *  rules, named as the project's. With `yours`, the names in force, and no fault, it is all one line. */
+export function ownRows({ own }, theirs = [], yours = []) {
   // In the table's order, so that the numbers that decide who holds work are never behind the cut.
-  const set = Object.entries(SETTINGS).filter(([key]) => Object.hasOwn(own.set, key)).flatMap(([key, { core }]) => {
+  const set = Object.entries(SETTINGS).filter(([key]) => Object.hasOwn(own?.set ?? {}, key)).flatMap(([key, { core }]) => {
     if (!Array.isArray(core)) return [`${key} ${own.set[key]}`];
     const added = own.set[key].filter((word) => !core.includes(word));
     return added.length ? [`${key} adds ${added.join(', ')}`] : [];
   }), more = set.length - 4;
-  return [...(set.length ? [`Yours, from ${OWN_FILE}: ${set.slice(0, 4).join(' · ')}${more > 0 ? ` · and ${more} more` : ''}`] : []), ...warnedRows(own.faults)];
+  const numbers = set.length ? `${set.slice(0, 4).join(' · ')}${more > 0 ? ` · and ${more} more` : ''}` : '';
+  const faults = [...theirs, ...(own?.faults ?? [])], others = yours.length - 6;
+  if (yours.length && !faults.length) return [`plugins  yours: ${yours.slice(0, 6).join(', ')}${others > 0 ? ` and ${others} more` : ''}${numbers ? ` · rules.yaml: ${numbers}` : ''}`];
+  return [...(numbers ? [`Yours, from ${OWN_FILE}: ${numbers}`] : []), ...warnedRows(faults)];
 }
 
 export const LIMITS = { title: 50, goal: 90, criterion: 90, criteria: 6, steps: 4, step: 60, width: 80, model: 60, text: 200, field: 500, evidence: 10, notes: 5 };

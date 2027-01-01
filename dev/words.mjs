@@ -97,6 +97,7 @@ const hooks = [
   { hook: 'reads', in: 'core/store.mjs', holds: 'm.reads(dir)', say: 'what it reads from its folder of the released contract' },
   { hook: 'problems', in: 'core/store.mjs', holds: 'm.problems?.(dir)', say: 'every problem in its files of a contract version' },
   { hook: 'plugins', in: 'core/store.mjs', holds: 'm.plugins(dir, terms)', say: "what it reads from the project's own plugins folder" },
+  { hook: 'plugged', in: 'modules/sessions.mjs', holds: 'm.plugged?.(st, mine)', say: "which of the project's plugins are not taken, and which are in force" },
   { hook: 'fill', in: 'core/store.mjs', holds: 'm.fill?.(st, line)', say: 'what a typed line takes from the contract' },
   { hook: 'listed', in: 'bin/ldgr.mjs', holds: 'm.listed?.(st, t.task)', say: 'what stands after a task in ready' },
   { hook: 'screen', in: 'modules/tryout.mjs', holds: 'm.screen?.(d.st, ctx)', say: 'a go screen as text' },

@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
-import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation } from '../core/engine.mjs';
+import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation, warnedRows } from '../core/engine.mjs';
 import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, ownRules, pinHead, readConfig, readSound, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
 import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
 import { secretAsker } from '../core/terminal.mjs';
@@ -505,6 +505,8 @@ async function main(argv) {
         const unsigned = st.approvals.filter((a) => a.row?.signed === false).length;
         console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned ? `; ${unsigned} approval${unsigned === 1 ? ' from before it is' : 's from before it are'} not signed` : ''}`);
       }
+      // Every fault of every plugin. No work is harmed by one, so the check still passes.
+      for (const fault of [...st.on.flatMap((m) => m.plugged?.(st).faults ?? []), ...(st.own?.faults ?? [])]) for (const row of warnedRows([fault])) console.log(row);
       return 0;
     }
     case 'key':

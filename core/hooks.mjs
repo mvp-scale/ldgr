@@ -21,6 +21,7 @@ export const HOOKS = [
   'reads', // what it reads from its folder of the released contract, while it is on
   'problems', // every problem in its files of a contract version: a draft is told them, and a release is refused
   'plugins', // what it reads from the project's own .ldgr/plugins/ folder, while it is on
+  'plugged', // called by sessions and check: which of the project's plugins are not taken as written, and which are in force
   // The owner
   'needsOwner', // which lines only the owner may write
   'approvalForms', // the one form each of its approval fields takes

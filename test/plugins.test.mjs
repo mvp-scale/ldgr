@@ -163,9 +163,9 @@ function drafted(p, file, text) {
 
 test('the draft check and the release give a file that is too big the fault of one that is too long', (t) => {
   const p = project(t);
-  assert.match(drafted(p, 'skills/fix.yaml', LONG_LINE), /patterns\/skills\/fix\.yaml line 31: over 30 lines/);
+  assert.match(drafted(p, 'skills/fix.yaml', LONG_LINE), /patterns\/skills\/fix\.yaml line 1: over 8192 bytes/);
   p.key();
-  assert.match(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).out, /line 31: over 30 lines/);
+  assert.match(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).out, /line 1: over 8192 bytes/);
 });
 
 test('a released file that is too big is passed over too', (t) => {
@@ -401,4 +401,244 @@ test('a ledger written with plugins gives the same view after each plugin is cha
     same(`${file} removed`);
   }
   assert.equal(p.read(), held, 'reading writes nothing');
+});
+
+// ---------- go says what is wrong with a plugin, and carries on ----------
+
+/** What go says of plugins not taken as written: each warned line with the fix under it. */
+const faultsOf = (said) => [...said.matchAll(/^warned: (.*)\n {2}fix: (.*)$/gm)].map(([, why, fix]) => [why, fix]);
+const warnedBy = (p, ...args) => faultsOf(p.ok('go', ...args));
+const NAMES = 'teams|skills|workers|tools|workflows';
+
+const FAULTS = [
+  ['is not YAML', 'skills/fix.yaml', 'use_when: it broke\nsteps:\n\t- one\n', /^\.ldgr\/plugins\/skills\/fix\.yaml line 3: not readable YAML; core fix is used$/, /correct the YAML/],
+  ['has a wrong shape and a new name', 'skills/mine.yaml', 'use_when: a test\nproof: a test\n', /^\.ldgr\/plugins\/skills\/mine\.yaml line 1: a skill has no steps; it is not used$/, /add steps:/],
+  ['names a tool that is not there', 'skills/fix.yaml', `${FIX}tool: nosuch\n`, /^\.ldgr\/plugins\/skills\/fix\.yaml line 6: no tool "nosuch"; core fix is used$/, /tools here: /],
+  ['is 31 lines', 'skills/fix.yaml', `${FIX}${'# more\n'.repeat(26)}`, /^\.ldgr\/plugins\/skills\/fix\.yaml line 31: over 30 lines; core fix is used$/, /cut it/],
+  ['is 8193 bytes of 5 lines', 'skills/fix.yaml', `a: 1\nb: 1\nc: 1\nd: 1\n#${'x'.repeat(8171)}\n`, /^\.ldgr\/plugins\/skills\/fix\.yaml line 1: over 8192 bytes; core fix is used$/, /cut it/],
+  ['has a capital in its name', 'skills/Fix.yaml', FIX, /^\.ldgr\/plugins\/skills\/Fix\.yaml: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
+  ['ends .yml', 'skills/fix.yml', FIX, /^\.ldgr\/plugins\/skills\/fix\.yml: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
+  ['ends .yaml.txt', 'skills/fix.yaml.txt', FIX, /^\.ldgr\/plugins\/skills\/fix\.yaml\.txt: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
+  ['is outside a kind folder', 'fix.yaml', FIX, /^\.ldgr\/plugins\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/$/],
+  ['is a folder too deep', 'patterns/skills/fix.yaml', FIX, /^\.ldgr\/plugins\/patterns\/skills\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/$/],
+  ['is a program', 'modules/x.mjs', 'export default 1;\n', /^\.ldgr\/plugins\/modules\/x\.mjs: a plugin is words: code is not read$/, /.+/],
+  ['stands where a folder belongs', 'teams', 'words\n', /^\.ldgr\/plugins\/teams: a file where a folder belongs$/, /.+/],
+];
+
+for (const [what, file, text, why, fix] of FAULTS) {
+  test(`go names a plugin that ${what}, at every level, and refuses nothing`, (t) => {
+    const p = project(t);
+    task(p, '--skill', 'fix');
+    put(p, file, text);
+    for (const args of [[], ['all'], ['--who', 'worker-1']]) {
+      const said = warnedBy(p, ...args);
+      assert.equal(said.length, 1, `${args}: ${p.ok('go', ...args)}`);
+      assert.match(said[0][0], why);
+      assert.match(said[0][1], fix);
+    }
+    p.ok('start', 'T1', '--who', 'worker-1');
+    assert.equal(warnedBy(p, '--who', 'worker-1').length, 1);
+    assert.equal(faultsOf(p.ok('check')).length, 1);
+    assert.equal(readFileSync(plugin(p, file), 'utf8'), text);
+  });
+}
+
+test('an unknown name whose own file is not sound is refused as before, with the fault and its line', (t) => {
+  const p = project(t);
+  put(p, 'skills/mine.yaml', 'use_when: a test\nproof: a test\n');
+  put(p, 'teams/ours.yaml', 'use_when: a test\n');
+  const fault = /\.ldgr\/plugins\/skills\/mine\.yaml line 1: a skill has no steps/;
+  const said = p.no('task', 'Do it', '--accept', 'it works', '--skill', 'mine');
+  assert.match(said, /unknown-skill: no skill "mine"; skills here: /);
+  assert.match(said, fault);
+  task(p);
+  assert.match(p.no('brief', 'T1', '--team', 'ours'), /no team "ours"[^]*\.ldgr\/plugins\/teams\/ours\.yaml line 1: /);
+  assert.doesNotMatch(p.no('brief', 'T1', '--team', 'nosuch'), /plugins/);
+});
+
+test('a file in a place LDGR does not read is named, with the folder it belongs in', (t) => {
+  const p = project(t);
+  for (const [file, to] of [['skills/fix.yaml', 'skills/'], ['patterns/teams/captain.yaml', 'teams/'], ['plugin/tools/check.yaml', 'tools/']]) {
+    write(join(ledgerIn(p.dir), file), FIX);
+    assert.deepEqual(warnedBy(p), [[`.ldgr/${file}: not read here`, `move it to .ldgr/plugins/${to}`]], file);
+    rmSync(join(ledgerIn(p.dir), file));
+    assert.deepEqual(warnedBy(p), [], 'an empty folder says nothing');
+  }
+  assert.equal(existsSync(plugin(p)), false);
+});
+
+test('a plugin in the home is named: the home is core and holds none', (t) => {
+  const p = project(t), home = tmp(t), env = { LDGR_HOME: home };
+  assert.deepEqual(faultsOf(p.call(['go'], { env }).out), []);
+  write(join(home, 'plugins/skills/fix.yaml'), FIX);
+  const [[why, fix], ...more] = faultsOf(p.call(['go'], { env }).out);
+  assert.equal(why, `${home}/plugins/skills/fix.yaml: the home is core and holds no plugins`);
+  assert.equal(fix, "put it in this project's .ldgr/plugins/");
+  assert.equal(more.length, 0);
+});
+
+test('a link that leads out of the folder is named, and not followed', (t) => {
+  const away = tmp(t);
+  write(join(away, 'skills/fix.yaml'), FIX);
+  write(join(away, 'skills/secret.txt'), 'x\n');
+  for (const [named, link] of [
+    ['skills/fix.yaml', (p) => { mkdirSync(plugin(p, 'skills'), { recursive: true }); symlinkSync(join(away, 'skills/fix.yaml'), plugin(p, 'skills/fix.yaml')); }],
+    ['skills', (p) => { mkdirSync(plugin(p), { recursive: true }); symlinkSync(join(away, 'skills'), plugin(p, 'skills')); }],
+    ['', (p) => symlinkSync(away, plugin(p))],
+  ]) {
+    const p = project(t);
+    link(p);
+    const said = p.ok('go');
+    assert.deepEqual(faultsOf(said).map(([why]) => why), [`.ldgr/plugins${named && `/${named}`}: a link that leads out of the folder is not followed${named.endsWith('.yaml') ? '; core fix is used' : ''}`]);
+    assert.doesNotMatch(said, /secret/);
+  }
+});
+
+test('what an editor or the system leaves behind is not spoken of', (t) => {
+  const p = project(t);
+  for (const file of ['.DS_Store', 'skills/.fix.yaml.swp', 'skills/.#fix.yaml', 'skills/fix.yaml~', 'skills/fix.yaml.lock', 'Thumbs.db']) put(p, file, 'x\n');
+  write(join(ledgerIn(p.dir), 'skills/.DS_Store'), 'x\n');
+  assert.doesNotMatch(p.ok('go'), /^warned:|^plugins/m);
+});
+
+test('of forty faults go shows three and how many more, and check lists them all', (t) => {
+  const p = project(t);
+  for (let i = 10; i < 48; i++) put(p, `skills/s${i}.yaml`, 'use_when: a test\n');
+  put(p, 'rules.yaml', 'limits: 1\nhold: {free_minutes: 2}\n');
+  const said = p.ok('go');
+  assert.equal(faultsOf(said).length, 3, said);
+  assert.match(said, /; and \d+ more: ldgr check$/m);
+  const shown = faultsOf(said).length, all = faultsOf(p.ok('check'));
+  assert.equal(all.length, 38 + 2, 'one line a skill, and the two of rules.yaml');
+  assert.match(said, new RegExp(`; and ${all.length - shown} more: ldgr check$`, 'm'));
+});
+
+test('forty files with a fault each: three, and 37 more', (t) => {
+  const p = project(t);
+  for (let i = 10; i < 50; i++) put(p, `skills/s${i}.yml`, FIX);
+  assert.match(p.ok('go'), /; and 37 more: ldgr check$/m);
+  assert.equal(faultsOf(p.ok('check')).length, 40);
+});
+
+test('go shows a fault in a file the reader\'s own task uses, however many others there are', (t) => {
+  const p = project(t);
+  task(p, '--skill', 'review');
+  p.ok('start', 'T1', '--who', 'worker-1');
+  for (const name of ['a', 'b', 'c', 'd']) put(p, `skills/${name}.yaml`, 'use_when: a test\n');
+  put(p, 'skills/review.yaml', 'use_when: a test\n');
+  // With room, that file's fault is among the three; on a full screen the one line names it.
+  for (const args of [[], ['all'], ['--who', 'worker-1']]) assert.match(p.ok('go', ...args), /^warned: (\.ldgr\/plugins\/skills\/review\.yaml line 1: |5 plugin faults, one in skills\/review: ldgr check$)/m, args.join(' '));
+});
+
+test('with no fault, the lead is told in one line what is yours', (t) => {
+  const p = project(t);
+  task(p);
+  put(p, 'teams/captain.yaml', CAPTAIN);
+  put(p, 'skills/fix.yaml', FIX);
+  assert.match(p.ok('go'), /^plugins {2}yours: skills\/fix, teams\/captain$/m);
+  assert.match(p.ok('go', 'all'), /^plugins {2}yours: skills\/fix, teams\/captain$/m);
+  assert.doesNotMatch(p.ok('go', '--who', 'worker-1'), /^plugins/m);
+  put(p, 'rules.yaml', 'hold: {free_minutes: 45}\n');
+  assert.match(p.ok('go'), /^plugins {2}yours: skills\/fix, teams\/captain · rules\.yaml: hold\.free_minutes 45$/m);
+  assert.doesNotMatch(p.ok('go'), /^Yours, from/m, 'said once');
+  assert.match(p.ok('go', '--who', 'worker-1'), /^Yours, from plugins\/rules\.yaml: hold\.free_minutes 45$/m);
+  put(p, 'skills/broken.yaml', 'use_when: a test\n');
+  assert.doesNotMatch(p.ok('go'), /^plugins {2}yours/m);
+});
+
+test('with the patterns module off, no plugin file is spoken of', (t) => {
+  const p = project(t);
+  p.ok('module', 'off', 'patterns');
+  put(p, 'skills/fix.yml', FIX);
+  write(join(ledgerIn(p.dir), 'skills/fix.yaml'), FIX);
+  assert.doesNotMatch(p.ok('go'), /^warned:|^plugins/m);
+  assert.doesNotMatch(p.ok('check'), /^warned:/m);
+});
+
+// ---------- a full screen: plugins take one line from the work at most ----------
+
+/** A project whose screens are full: fourteen tasks in hand, five of them handed in, and six more ready, all in one wave. */
+function busy(t) {
+  const p = project(t);
+  p.ok('goal', 'Every button exports', '--measure', 'buttons that fail', '--target', '0 of 20');
+  p.ok('standards', '--start', 'base');
+  p.ok('wave', 'open', '--title', 'Buttons');
+  for (let i = 1; i <= 14; i++) p.ok('task', `Export button number ${i}`, '--accept', 'it works', '--wave', 'W1');
+  for (let i = 1; i <= 14; i++) p.ok('start', `T${i}`, '--who', `worker-${i}`);
+  p.file('proof.txt', 'x\n');
+  for (let i = 1; i <= 5; i++) p.ok('done', `T${i}`, '--who', `worker-${i}`, '--evidence', 'test:proof.txt');
+  for (let i = 15; i <= 20; i++) p.ok('task', `Another button job ${i}`, '--accept', 'it works', '--wave', 'W1');
+  return p;
+}
+const LEVELS = [[], ['all'], ['W1'], ['--who', 'worker-6'], ['--who', 'grader-1']];
+const taskRows = (said) => (said.match(/^ {2}T\d+ /gm) ?? []).length;
+const screens = (p) => LEVELS.map((args) => p.ok('go', ...args));
+
+test('on a full screen every fault folds to one line that says where to read them', (t) => {
+  const p = busy(t), before = screens(p);
+  for (const name of ['alpha', 'bravo', 'charlie']) put(p, `skills/${name}.yaml`, 'use_when: a test\nproof: a test\n');
+  put(p, 'rules.yaml', 'hold: {free_minutes: 45, rule: mine}\n');
+  const folded = screens(p).map((said, i) => {
+    const level = LEVELS[i].join(' ') || 'lead', warned = said.match(/^warned:.*$/gm) ?? [];
+    assert.ok(taskRows(said) >= taskRows(before[i]) - 1, `${level}: ${taskRows(before[i])} task rows, then ${taskRows(said)}\n${said}`);
+    // Where there is room, as ever: each fault with its fix, and no row of the work gone.
+    if (faultsOf(said).length) { assert.equal(faultsOf(said).length, warned.length, level); assert.equal(taskRows(said), taskRows(before[i]), level); return false; }
+    assert.deepEqual(warned, ['warned: 4 plugin faults, passed over: ldgr check'], `${level}\n${said}`);
+    assert.doesNotMatch(said, /^ {2}fix: |^Yours, from|^plugins/m, level);
+    return true;
+  });
+  assert.deepEqual([folded[0], folded[4]], [true, true], 'the lead\'s screen and the grader\'s are full');
+  assert.equal(faultsOf(p.ok('check')).length, 4);
+});
+
+test('a folded line names a file the reader\'s own task uses', (t) => {
+  const p = busy(t);
+  p.ok('task', 'Look at it', '--accept', 'it works', '--skill', 'review', '--wave', 'W1');
+  p.ok('start', 'T21', '--who', 'reviewer-1');
+  for (const name of ['a', 'b', 'review']) put(p, `skills/${name}.yaml`, 'use_when: a test\n');
+  for (const args of LEVELS.slice(0, 3)) assert.match(p.ok('go', ...args), /^warned: (3 plugin faults, one in skills\/review: ldgr check|\.ldgr\/plugins\/skills\/review\.yaml)/m, args.join(' '));
+});
+
+test('on a full screen what is yours takes only the room the work leaves', (t) => {
+  const p = busy(t), before = screens(p);
+  put(p, 'skills/fix.yaml', FIX);
+  put(p, 'rules.yaml', 'hold: {free_minutes: 45}\n');
+  screens(p).forEach((said, i) => assert.ok(taskRows(said) >= taskRows(before[i]), `${LEVELS[i].join(' ')}\n${said}`));
+});
+
+// ---------- what is read is never named as not read ----------
+
+test('a kind folder or a file linked inside plugins/ is read, and neither end of the link is named', (t) => {
+  for (const link of [
+    (p) => { put(p, 's2/fix.yaml', FIX); symlinkSync('s2', plugin(p, 'skills')); },
+    (p) => { put(p, 'store/fix.yaml', FIX); mkdirSync(plugin(p, 'skills')); symlinkSync('../store/fix.yaml', plugin(p, 'skills/fix.yaml')); },
+    (p) => { put(p, 'skills/fix.yaml', FIX); symlinkSync('plugins/skills', join(ledgerIn(p.dir), 'skills')); },
+  ]) {
+    const p = project(t);
+    link(p);
+    assert.deepEqual(warnedBy(p), []);
+    task(p, '--skill', 'fix');
+    assert.match(p.ok('brief', 'T1'), /^skills {3}fix \(yours\)$/m);
+  }
+});
+
+test('a bad file in a linked kind folder is named once', (t) => {
+  const p = project(t);
+  put(p, 's2/Fix.yaml', FIX);
+  symlinkSync('s2', plugin(p, 'skills'));
+  assert.deepEqual(warnedBy(p), [['.ldgr/plugins/skills/Fix.yaml: not a plugin file', 'name it skills/<name>.yaml, in small letters']]);
+});
+
+test('a file that is not yaml is told no folder to move to, and a name of no kind is told the five', (t) => {
+  const p = project(t);
+  write(join(ledgerIn(p.dir), 'tools/check.sh'), '#!/bin/sh\n');
+  const [[why, fix]] = warnedBy(p);
+  assert.equal(why, '.ldgr/tools/check.sh: a plugin is words: code is not read');
+  assert.doesNotMatch(fix, /move|</);
+  rmSync(join(ledgerIn(p.dir), 'tools'), { recursive: true });
+  for (const [file, to] of [['patterns/mine.yaml', '.ldgr/plugins/'], ['plugins/mine.yaml', '.ldgr/plugins/']]) {
+    write(join(ledgerIn(p.dir), file), FIX);
+    assert.deepEqual(warnedBy(p), [[`.ldgr/${file}: not read here`, `move it into one of teams, skills, workers, tools, workflows in ${to}`]]);
+    rmSync(join(ledgerIn(p.dir), file));
+  }
 });

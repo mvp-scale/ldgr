@@ -4,13 +4,15 @@
 // workflow tasks in a fixed order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words,
 // never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Of the
 // contract only a released version is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and
-// passed over by every reader. LDGR writes nothing under plugins/.
+// passed over by every reader; one of a plugin's, or one put where nothing reads it, `go` and `check` name. LDGR writes nothing under
+// plugins/.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
 import { VERSION, carried, isLitter } from '../core/store.mjs';
+import { homeOf, realOf } from '../core/home.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
 
@@ -118,8 +120,8 @@ function parsed(root, file) {
   if (!named) return fault(file, 1, 'not a pattern file', `name it ${KINDS.join('|')}/<name>.yaml, in small letters`);
   const [, kind, name] = named, path = join(root, file);
   const bad = (line, why, fix) => ({ ...fault(file, line, why, fix), kind, name });
-  const long = () => bad(MOST_LINES + 1, `over ${MOST_LINES} lines`, 'cut it: a pattern is read in ten seconds');
-  if (statSync(path).size > MOST_BYTES) return long();
+  const cutIt = 'cut it: a pattern is read in ten seconds', long = () => bad(MOST_LINES + 1, `over ${MOST_LINES} lines`, cutIt);
+  if (statSync(path).size > MOST_BYTES) return bad(1, `over ${MOST_BYTES} bytes`, cutIt);
   const bytes = readFileSync(path), text = bytes.toString('utf8');
   if (text.trimEnd().split('\n').length > MOST_LINES) return long();
   const unreadable = (line) => bad(line, 'not readable YAML', 'correct the YAML on that line, or the one before it');
@@ -160,10 +162,15 @@ function core() {
 
 // ---------- a project's own plugins ----------
 
+/** Whether a path of the plugins folder stays in it, links followed. */
+function inFolder(dir) {
+  const inside = join(realpathSync(dirname(dir)), basename(dir)) + sep;
+  return (path) => (realpathSync(path) + sep).startsWith(inside);
+}
+
 /** The files of plugins/ that may be read: <kind>/<name>.yaml of the five kinds, each a plain file that no link leads out of the folder. */
 function pluggedFiles(dir) {
-  const inside = join(realpathSync(dirname(dir)), basename(dir)) + sep;
-  const here = (path) => realpathSync(path).startsWith(inside);
+  const here = inFolder(dir);
   return KINDS.flatMap((kind) => {
     let files;
     try { files = here(join(dir, kind)) ? readdirSync(join(dir, kind)).sort().map((n) => `${kind}/${n}`) : []; } catch { return []; }
@@ -173,25 +180,158 @@ function pluggedFiles(dir) {
   });
 }
 
+// ---------- what is not taken as written ----------
+
+/** The ledger's folder, or one in it, as it is written from the project: .ldgr/plugins. */
+const placeOf = (dir) => {
+  const parts = dir.split(sep), at = Math.max(parts.lastIndexOf('.ldgr'), parts.lastIndexOf('.ledger'));
+  return parts.slice(at).join('/');
+};
+/** What an editor or the system leaves behind: it is nobody's plugin, and nothing is said of it. */
+const leftBehind = (name) => isLitter(`patterns/${name}`) || name.endsWith('.lock');
+/** A line of a screen stays one line, whatever a file or its name holds. */
+const oneLine = (words, most) => words.replace(/\s+/g, ' ').slice(0, most);
+/** The kind and name a file was meant for, however it was named: skills/Fix.yml is meant for skills/fix. */
+const meant = (rel) => rel.replace(/\.ya?ml\b.*$/i, '').toLowerCase();
+
+/** What is used of a kind and name when the project's own file is not taken. */
+function instead(contract, kind, name) {
+  const has = (all) => Object.hasOwn(all ?? {}, name);
+  const whose = (has(contract?.patterns?.[kind]) && 'released') || (has(core()[kind]) && 'core');
+  return whose ? `${whose} ${name} is used` : 'it is not used';
+}
+
+/** The faults of one file, one to each of its lines that has any. */
+function unsound(dir, contract, { file, kind, name }, faults) {
+  return [...new Set(faults.map((x) => x.line))].map((line) => {
+    const on = faults.filter((x) => x.line === line);
+    return { of: `${kind}/${name}`, file: `${placeOf(dir)}/${file} line ${line}`, why: `${oneLine(on.map((x) => x.why).join(', '), 100)}; ${instead(contract, kind, name)}`,
+      fix: oneLine([...new Set(on.map((x) => x.fix.split('\n')[0]))].join(', '), 160) };
+  });
+}
+
+/** The folder a file belongs in: the one its path names, else that of the core pattern of its name. */
+function folderFor(rel) {
+  const parts = meant(rel).split('/'), name = parts.at(-1);
+  if (name === 'rules') return '';
+  const holds = KINDS.filter((kind) => Object.hasOwn(core()[kind], name));
+  const kind = parts.find((part) => KINDS.includes(part)) ?? (holds.length === 1 ? holds[0] : null);
+  return kind && `${kind}/`;
+}
+
+/** Where to move a file that is not read; where nothing says which kind it is, the kinds to choose from. */
+function moveTo(place, rel) {
+  const to = folderFor(rel);
+  return to === null ? `move it into one of ${KINDS.join(', ')} in ${place}/` : `move it to ${place}/${to}`;
+}
+
+const isYaml = (rel) => /\.ya?ml\b/i.test(rel.split('/').at(-1));
+/** A file that is no YAML is no plugin wherever it is put, so no move is named. */
+const CODE = 'a plugin is words: code is not read';
+
+/** Why a plain file of plugins/ is no plugin, and what to do with it; null for one that is read. */
+function misplaced(place, rel) {
+  if (NAME.test(rel)) return null;
+  const parts = rel.split('/');
+  if (KINDS.includes(rel)) return ['a file where a folder belongs', `make ${rel}/ a folder, and put <name>.yaml in it`];
+  if (!isYaml(rel)) return [CODE, 'take it out; a plugin is a .yaml file'];
+  if (parts.length === 2 && KINDS.includes(parts[0])) return ['not a plugin file', `name it ${parts[0]}/<name>.yaml, in small letters`];
+  if (meant(rel) === 'rules') return ['not a plugin file', 'name it rules.yaml, in small letters'];
+  return ['not read here', moveTo(place, rel)];
+}
+
+/** Everything under plugins/ that is not read, and why. A link is followed only while it stays in the folder. rules.yaml is the core's
+ *  to judge. */
+function strays(dir, contract) {
+  if (!existsSync(dir)) return [];
+  const place = placeOf(dir), out = [], here = inFolder(dir);
+  // What is read under one name is not spoken of under another, and a folder a kind's link leads to is looked at as that kind.
+  const read = new Set(pluggedFiles(dir).map((file) => realpathSync(join(dir, file))));
+  const linked = new Set(KINDS.flatMap((kind) => {
+    const path = join(dir, kind);
+    try { return lstatSync(path).isSymbolicLink() ? [realpathSync(path)] : []; } catch { return []; }
+  }));
+  const say = (rel, why, fix) => {
+    const named = NAME.exec(rel);
+    out.push({ of: meant(rel), file: oneLine(rel ? `${place}/${rel}` : place, 100), why: named ? `${why}; ${instead(contract, named[1], named[2])}` : why, fix });
+  };
+  const inside = (path, rel) => {
+    if (NAME.test(rel)) return say(rel, 'a folder, not a file', 'put the file itself there');
+    if (!KINDS.includes(rel) && linked.has(realpathSync(path))) return;
+    // Only a kind's folder may be a link: any other could lead round in a circle.
+    if (rel.includes('/') && lstatSync(path).isSymbolicLink()) return say(rel, 'a link to a folder is not followed', 'put the folder itself there');
+    for (const name of readdirSync(path).sort()) if (!leftBehind(name) && (rel || name !== 'rules.yaml')) look(join(path, name), rel ? `${rel}/${name}` : name);
+  };
+  const look = (path, rel) => {
+    try {
+      if (!here(path)) return say(rel, 'a link that leads out of the folder is not followed', 'put the file itself there');
+      const is = statSync(path);
+      if (is.isDirectory()) return inside(path, rel);
+      if (!rel) return say(rel, 'a file where a folder belongs', `make ${place}/ a folder`);
+      if (is.isFile() && read.has(realpathSync(path))) return;
+      const wrong = is.isFile() ? misplaced(place, rel) : ['not a plain file', 'put the file itself there'];
+      if (wrong) say(rel, ...wrong);
+    } catch (e) { say(rel, e.code === 'ENOENT' ? 'a link to nothing' : 'cannot be read', 'make it a readable file, or take it out'); }
+  };
+  look(dir, '');
+  return out;
+}
+
+/** Every file under a path, by its names from there, litter left out; a link is named and never followed. */
+function filesAt(path, names = []) {
+  try {
+    if (!lstatSync(path).isDirectory()) return [names.join('/')];
+    return readdirSync(path).sort().filter((name) => !leftBehind(name)).flatMap((name) => filesAt(join(path, name), [...names, name]));
+  } catch { return []; }   // not there, which is the usual case, or not ours to list
+}
+
+/** Where a plugin is put by mistake and would never be missed: beside plugins/, and in the home, which is core's. Each is one question to
+ *  the disk where there is nothing. */
+function elsewhere(folder) {
+  const place = placeOf(folder), out = [];
+  for (const wrong of ['patterns', 'plugin', ...KINDS]) {
+    for (const file of filesAt(join(folder, wrong))) {
+      // A link into plugins/ leads to what is read there.
+      if (!file && realOf(join(folder, wrong)).startsWith(`${realOf(join(folder, 'plugins'))}${sep}`)) continue;
+      const rel = file ? `${wrong}/${file}` : wrong;
+      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, rel)] : [CODE, 'take it out; a plugin is a .yaml file'];
+      out.push({ of: meant(rel.replace(/^(patterns|plugin)\//, '')), file: oneLine(`${place}/${rel}`, 100), why, fix });
+    }
+  }
+  let home;
+  try { home = join(homeOf(), 'plugins'); } catch { return out; }   // a home that is not a full path is refused where it is used
+  if (realOf(home) === realOf(join(folder, 'plugins'))) return out;
+  return [...out, ...filesAt(home).map((file) => ({ of: meant(file), file: oneLine(file ? `${home}/${file}` : home, 200), why: 'the home is core and holds no plugins', fix: `put it in this project's ${place}/plugins/` }))];
+}
+
 /** The print of the file each plugin in force was read from. */
 const prints = new WeakMap();
 
-/** The sound files of plugins/, by kind and name, as they are now. Any other is passed over: nothing is refused for it. */
+/** The sound files of plugins/, by kind and name, as they are now, and the faults of the others. Any other is passed over: nothing is
+ *  refused for it. */
 function plugins(dir, contract) {
-  const good = byKind(), there = byKind();
+  const good = byKind(), there = byKind(), faults = [];
+  const passOver = (f, why) => faults.push(...unsound(dir, contract, f, why));
   for (const kind of KINDS) Object.assign(there[kind], core()[kind], contract?.patterns?.[kind]);
   const all = pluggedFiles(dir).flatMap((file) => {
-    try { const f = parsed(dir, file); return f.faults.length ? [] : [f]; } catch { return []; }   // gone, or not ours to read
+    const [, kind, name] = NAME.exec(file);
+    try {
+      const f = parsed(dir, file);
+      if (!f.faults.length) return [f];
+      passOver(f, f.faults);
+    } catch { passOver({ file, kind, name }, [{ line: 1, why: 'cannot be read', fix: 'make it a readable file' }]); }   // gone, or not ours to read
+    return [];
   });
   // Only what is sound may be named, so each kind comes after the one it names.
   for (const kind of ['tools', 'workers', 'teams', 'skills', 'workflows']) {
     for (const f of all.filter((x) => x.kind === kind)) {
-      if (LINKS[kind]?.(f.data, there).length) continue;
+      const wrong = LINKS[kind]?.(f.data, there) ?? [];
+      if (wrong.length) { passOver(f, wrong.map(f.at)); continue; }
       good[kind][f.name] = there[kind][f.name] = f.data;
       prints.set(f.data, f.print);
     }
   }
-  return good;
+  return { ...good, faults };
 }
 
 // ---------- what is here ----------
@@ -254,6 +394,17 @@ function workflowTasks(st, line) {
   return repeatOf(st, first) ? [first] : made;
 }
 
+// ---------- what go and check say of the plugins ----------
+
+/** Each plugin not taken as written, those meant for a file one of these tasks uses first; and the names of those in force. */
+function ofPlugins(st, tasks = []) {
+  const used = new Set(tasks.flatMap((t) => [...skillsOf(st, t).flatMap((s) => [`skills/${s}`, `tools/${pattern(st, 'skills', s)?.is.tool}`]), `teams/${st.mod.patterns.team[t.id] ?? SOLO}`]));
+  const theirs = (f) => used.has(f.of) || (tasks.length > 0 && f.of.startsWith('workers/'));
+  const found = st.folder ? [...strays(join(st.folder, 'plugins'), st.contract), ...elsewhere(st.folder)] : [];
+  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...f, theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
+  return { faults, yours: KINDS.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
+}
+
 // ---------- records: counted at a task's first grade ----------
 
 function count(records, name, result) {
@@ -299,10 +450,11 @@ function tookRow(st) {
 
 // ---------- a team, as calls ----------
 
-/** A name that is not here: the ones that are, each with when to use it. */
+/** A name that is not here: the ones that are, each with when to use it, and what is wrong with the project's own file of it. */
 function nameless(st, kind, name) {
   const [here, each] = choices(kind, Object.fromEntries(names(st, `${kind}s`).map((n) => [n, pattern(st, `${kind}s`, n).is])));
-  return [`no ${kind} "${name}"; ${here}`, `name one of them, or leave --${kind} out\n${each.replace(/^/gm, '     ')}`];
+  const own = (st.plugins?.patterns?.faults ?? []).filter((f) => f.of === `${kind}s/${name}`).map((f) => `\n     your file is passed over: ${f.file}: ${f.why}`);
+  return [`no ${kind} "${name}"; ${here}`, `name one of them, or leave --${kind} out\n${each.replace(/^/gm, '     ')}${own.join('')}`];
 }
 const known = (st, kind, name) => pattern(st, `${kind}s`, name) !== null;
 
@@ -391,6 +543,7 @@ export default {
   reads: (dir) => { const r = read(dir); return r.files ? r.good : null; },
   problems: (dir) => read(dir).problems,
   plugins,
+  plugged: ofPlugins,
   dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill'],
   /** A start typed again says the same only with the same team, or with none. */
   sameStart: (st, l) => l.team === undefined || l.team === st.mod.patterns.team[l.task],

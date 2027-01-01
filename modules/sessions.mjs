@@ -1,7 +1,7 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project. It also
 // keeps the most agents a wave is to have at once, which is guidance: `go` says it beside who is working, and nothing is refused over it.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, ownRows, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, foldedRow, ownRows, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -108,6 +108,18 @@ function firstLine(name, level, loose, who) {
   return part(0, null, [`${name} · ${level} · safe to clear: ${safe}`]);
 }
 const unprotected = (st) => part(0, null, st.owner ? [] : ['Approvals are not protected: no owner key is set']);
+
+/** The project's plugins and rules file, as each module and the core say them, to every level; the faults of the reader's own work
+ *  first. Whoever leads is told in one line what is theirs when nothing is wrong. `whole` is for a screen with room for all of it.
+ *  `tight` is for a full one: faults are one line, the only room plugins ever take from the work, and with no fault nothing takes any. */
+function pluginParts(st, { level, wave, who }) {
+  const mine = tasksOf(st).filter((t) => isOpen(t) && (level === 'worker' ? same(t.who, who) : !wave || t.wave === wave));
+  const said = st.on.flatMap((m) => m.plugged?.(st, mine) ?? []), faults = said.flatMap((s) => s.faults);
+  const leads = level === 'lead' || (level === 'planner' && !wave);
+  const names = leads && !faults.length && !st.own?.faults.length ? said.flatMap((s) => s.yours) : [];
+  const whole = part(0, null, ownRows(st, faults, names), 'Plugins'), all = [...faults, ...(st.own?.faults ?? [])];
+  return { whole, tight: all.length ? part(0, null, [foldedRow(all)], 'Plugins') : whole.map((p) => ({ ...p, rank: 9, spare: true })) };
+}
 
 // ---------- what the parts hold ----------
 
@@ -540,12 +552,14 @@ function screen(st, ctx) {
   // With no module to say what is loose, nothing is known to be safe.
   const loose = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now }) ?? []) : null;
   const read = { loose, running: runningOf(st, now) };
-  const build = (sends) => [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...part(0, null, ownRows(st)), ...PARTS[level](st, { ...ctx, sends }, read)];
+  const said = pluginParts(st, ctx), limit = ctx.limit ?? LIMITS[level];
+  const build = (sends, plugins) => [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...plugins, ...PARTS[level](st, { ...ctx, sends }, read)];
+  const plugins = size(wholeOf(build(true, said.whole))) <= limit * 4 ? said.whole : said.tight;
   // A planner's send lines are the first to go: when the screen is full with them, it is shown without any, so no task row goes for them.
-  const withSends = build(true);
-  const parts = level === 'planner' && overfull(withSends, LIMITS[level]) ? build(false) : withSends;
+  const withSends = build(true, plugins);
+  const parts = level === 'planner' && overfull(withSends, limit) ? build(false, plugins) : withSends;
   const all = level === 'planner' && !wave;
-  return fill(parts, ctx.limit ?? LIMITS[level], all ? ALL_REST : REST[level], all ? `Cut to fit, all of it: ${ALL_REST}` : undefined);
+  return fill(parts, limit, all ? ALL_REST : REST[level], all ? `Cut to fit, all of it: ${ALL_REST}` : undefined);
 }
 
 function go({ st, config, who, args = [] }) {
