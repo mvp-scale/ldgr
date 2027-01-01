@@ -117,8 +117,9 @@ stop('worker-2', 'Failed twice: stop and ask.', 'A third try with the same idea 
 owner('The owner settles it.', 'A new idea, from the one who can choose.', ['answer', T2, 'The first people get one each']);
 stop('worker-2', 'A better idea.', 'Another worker takes it, with the answer in its brief.', { read: brief('worker-2', T2), due: new RegExp(`ldgr start ${T2}`), type: ['start', T2, '--who', 'worker-2'], asks: ['done', 'tried', 'next'] });
 stop('worker-2', 'Handed in, a third time.', 'This time it adds up.', { due: new RegExp(`ldgr done ${T2}`), type: ['done', T2, '--who', 'worker-2', '--evidence', 'test:more.test.mjs'] });
-stop(G, 'It passes.', 'The task that waited is free now.', { read: brief(G, T2), due: new RegExp(`ldgr verdict ${T2}`), type: ['verdict', T2, '--result', 'pass', '--who', G, '--evidence', TEST] });
-stop(G, 'What was learned is saved.', 'Whoever passed it was told why it failed first.', { read: [['go']], due: /ldgr lesson/, type: ['lesson', 'Share out the odd cents, never round each share', '--pattern', 'rounding', '--who', G] });
+const passed = stop(G, 'It passes.', 'The task that waited is free now.', { read: brief(G, T2), due: new RegExp(`ldgr verdict ${T2}`), type: ['verdict', T2, '--result', 'pass', '--who', G, '--evidence', TEST] });
+stop(G, 'What was learned is saved.', 'Whoever passed it was told why it failed first.', { read: [['go']], type: ['lesson', 'Share out the odd cents, never round each share', '--pattern', 'rounding', '--who', G] });
+check('found', `What was learned is saved (${G})`, /ldgr lesson/.test(plainOf(passed.out)), 'on the reply to the verdict');
 
 // ---------------------------------------------------------------- 4. somebody leaves, somebody else goes on
 const L = 'worker-3', M = 'worker-4';
@@ -127,7 +128,7 @@ stop(L, 'It leaves a note.', 'What is done, and what is next.', { due: new RegEx
 clock += 45 * 60000;
 stop(M, 'It never comes back.', 'After 45 minutes the work is free. Another worker takes it over, note and all.', { read: [['go', '--who', M], ['brief', T3, '--who', M]], due: new RegExp(`ldgr start ${T3}`), type: ['start', T3, '--who', M], asks: ['mine', 'done', 'tried', 'next'] });
 stop(M, 'It closes a step.', 'Cleared, and still at the right place.', { due: new RegExp(`ldgr step ${T3} 1`), type: ['step', T3, '1', '--who', M, '--sure', 'high'] });
-stop(M, 'It ends its session properly.', 'A handoff: what this session did, and what the next one does first.', { due: /ldgr handoff/, type: ['handoff', '--did', 'the page shows every share', '--next', 'prove it with three people', '--who', M] });
+stop(M, 'It ends its session properly.', 'A handoff: what this session did, and what the next one does first.', { due: new RegExp(`ldgr note ${T3}`), type: ['handoff', '--did', 'the page shows every share', '--next', 'prove it with three people', '--who', M] });
 stop(M, 'A new session goes on.', 'Cleared. It closes the last step.', { due: new RegExp(`ldgr step ${T3} 2`), type: ['step', T3, '2', '--who', M, '--sure', 'high'], asks: ['where', 'mine', 'next'] });
 stop(M, 'The page is handed in.', 'With its test.', { due: new RegExp(`ldgr done ${T3}`), type: ['done', T3, '--who', M, '--evidence', 'test:page.test.mjs'] });
 
@@ -139,7 +140,7 @@ stop('grader-3', 'Work goes on after the repair.', 'Nothing was lost. The page i
 
 // ---------------------------------------------------------------- 6. the wave ends, and the next begins
 const C = 'captain-1';
-stop(C, 'A lesson becomes a rule.', 'From now on every brief for money carries it.', { read: [['go'], ['go', 'all']], due: /ldgr practice/, type: ['practice', 'The shares add up to the bill', '--check', 'sum the shares of 200 bills', '--area', 'money', '--from', 'K1', '--who', C] });
+stop(C, 'A lesson becomes a rule.', 'From now on every brief for money carries it.', { read: [['go'], ['go', 'all']], type: ['practice', 'The shares add up to the bill', '--check', 'sum the shares of 200 bills', '--area', 'money', '--from', 'K1', '--who', C] });
 if (!linesOf(DIR).some((l) => l.kind === 'ceremony')) stop(C, 'The wave is closed.', 'With what was learned.', { read: [['go']], due: /ldgr ceremony --closes W1/, type: ['ceremony', '--closes', 'W1', '--who', C, 'odd cents need an owner, not a formula'], asks: ['where', 'next'] });
 stop(C, 'The goal is counted.', 'Is it reached? A number, with its proof.', { read: [['go']], due: /ldgr goal G1 --now/, type: ['goal', 'G1', '--now', '0 of 200', '--evidence', TEST, '--who', C] });
 stop(P, 'The next wave begins.', 'Cleared, and months could have passed. go has to say how a new round starts.', { read: [['go'], ['go', 'all']], due: /ldgr wave/, type: ['wave', 'W2', '--title', 'Share', '--goal', 'The split can be sent to friends', '--who', P], asks: ['where', 'next'] });

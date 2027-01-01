@@ -156,7 +156,7 @@ test('the chain goes from no ledger to the lock, every agent cleared before ever
   for (const id of ['broken', 'five', 'go', 'quiet', 'loaded', 'once', 'pitch', 'compare']) assert.deepEqual(missed(id), [], r.stdout);
   const [chain] = latest(out).filter((x) => x.id === 'chain'), { scenes } = chain.route, end = went(chain.route, scenes.length - 1);
   assert.deepEqual(Object.entries(end.stops).filter(([, s]) => s === 'no').map(([id]) => id), [], 'every call of the map is used');
-  assert.deepEqual(kept.checks.filter((c) => c.id === 'found' && !c.ok).map((c) => c.what), ['What was learned is saved. (grader-2)', 'It ends its session properly. (worker-4)', 'A lesson becomes a rule. (captain-1)'], 'the gaps still open, and no others');
+  assert.deepEqual(kept.checks.filter((c) => c.id === 'found' && !c.ok).map((c) => c.what), [], 'the gaps still open, and no others');
   assert.equal(scenes.length, kept.runs[0].sessions.length, 'one scene to a stop'); assert.equal(scenes.filter((s) => /^Gap/.test(s.state[1])).length, missed('found').length, 'each gap is shown where it is');
   // Cleared each time, an agent begins at nothing, and knows what it has been told since.
   for (const s of scenes) { let sum = 0; for (const c of s.typed) { sum += c.tokens; assert.equal(c.knows.tokens, sum); } }

@@ -681,8 +681,13 @@ function checkCeremony(line) {
   checkPatterns(line);
   for (const id of l.retires ?? []) if (st.opps[id]?.status !== "pooled") soft("bad-retire", `${id} is not pooled`, "retire only pooled opportunities");
 }
-function checkFocus({ l, evidenceRule, proven: proven2 }) {
+function checkFocus({ st, l, replay: replay2, evidenceRule, proven: proven2 }) {
   if (!Array.isArray(l.order) || !l.order.length) bad("no-order", "a focus line lists what comes first", "add --order <id>, first first");
+  const gone2 = replay2 || l.imported ? null : l.order.find((x) => /^[TBW]\d+$/i.test(x) && !st.tasks[x] && !st.waves[x]);
+  if (gone2) {
+    const what = /^w/i.test(gone2) ? "wave" : "task";
+    bad(`unknown-${what}`, `${gone2} is not a ${what}`, "the order in force stays; see what is filed: ldgr go all");
+  }
   if (!proven2(l.evidence)) evidenceRule("no-evidence", "a change of focus says why, with evidence", "add --evidence type:ref");
 }
 function checkException({ l, evidenceRule, proven: proven2, mustTask }) {
@@ -13806,10 +13811,20 @@ function checkOverrule(st, l, q, bad2) {
   if (!st.owner) bad2("bad-answer", `${had}, and with no owner key nobody can overrule it`, `the owner sets one, once, in their own terminal: ${RUN} key`);
   if (!namesOwner(st, l.who)) bad2("bad-answer", had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], q.who)}`);
 }
+function whichAnswer(st, l) {
+  const waits2 = Object.keys(st.mod.reports.asked).filter((id) => st.tasks[id]?.status === "blocked" && !st.mod.reports.asked[id].answer);
+  if (!waits2.length) return null;
+  const typed4 = l.task ?? /^[tb]\d+\b/i.exec(l.text)?.[0];
+  const meant = typed4 ? waits2.find((id) => id === typed4.toUpperCase()) : waits2.length === 1 && waits2[0];
+  const line = ((meant ? [meant] : waits2).every((id) => forOwner(st.tasks[id].blockType)) ? ownerTypes : answerWith)(meant || "<id>");
+  if (meant) return `name the task whose question you answer: ${line}`;
+  const those = waits2.length > 1 ? `${waits2.slice(0, -1).join(", ")} and ${waits2.at(-1)} wait` : `${waits2[0]} waits`;
+  return `${those}; name the one you answer: ${line}`;
+}
 function checkReply(st, l, bad2) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
-  if (!t) bad2("unknown-task", `no task "${l.task ?? ""}"`, 'name the task whose question you answer: ldgr answer T1 "..."');
-  if (t.status !== "blocked" || !q) bad2("bad-answer", `${t.id} is not waiting for an answer`, "ldgr go says what is");
+  if (!t) bad2("unknown-task", l.task ? `no task "${l.task}"` : "no task was named", whichAnswer(st, l) ?? 'name the task whose question you answer: ldgr answer T1 "..."');
+  if (t.status !== "blocked" || !q) bad2("bad-answer", `${t.id} is not waiting for an answer`, whichAnswer(st, l) ?? "ldgr go says what is");
   if (q.answer) checkOverrule(st, l, q, bad2);
   if (SLOTS.some((s) => same2(s, l.text))) bad2("bad-answer", `"${l.text}" only shows where the answer goes`, `put your own answer in its place: ldgr answer ${t.id} "..." --who ${shellWord(l.who)}`);
   if (normWho(l.who) === "agent") bad2("bad-answer", "an answer says who gave it", `ldgr answer ${t.id} "..." --who <your name>`);

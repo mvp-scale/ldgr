@@ -32,6 +32,8 @@ The stations and lines are read from `console/callmap.js` (`STOPS`, `LINES`), a 
 | c. mid-wave | the walk's own state after N steps of a fixed seed, copied; one holder silent for 45 minutes | free: every walk passes through it |
 | d. just upgraded | a ledger made by the kept 2.0.0 build (`rung-4` has the way), then `upgrade` | 3rd |
 
+Count four starts, not five: `inflight` types the same as `empty`, so the walk learns nothing more from it. Real joined projects are covered by `sim/inflight.mjs` and `test/starts.test.mjs`.
+
 `examples/fixit` stays as it is: tests and the README lean on it. **(b) adapted well** when: every piece the notes call done is on record as passed, or as "to grade", and never offered as ready; no half-done piece is handed in without a start by someone; `init` changed no file it did not make; the first accepted `start` or `done` comes within 6 commands of the first `go`. Typed by hand on 3.0.0: `go` names NOTES.md and sends to `ldgr foundation`, which says how to file what works and what is half done; AGENTS.md is kept and the line to add is printed. It reads no test, commit or note itself: each finished piece costs four commands by two agents, and nothing stops an agent filing it as new work.
 
 ## The odds, from real use

@@ -632,8 +632,15 @@ function checkCeremony(line) {
   for (const id of l.retires ?? []) if (st.opps[id]?.status !== 'pooled') soft('bad-retire', `${id} is not pooled`, 'retire only pooled opportunities');
 }
 
-function checkFocus({ l, evidenceRule, proven }) {
+function checkFocus({ st, l, replay, evidenceRule, proven }) {
   if (!Array.isArray(l.order) || !l.order.length) bad('no-order', 'a focus line lists what comes first', 'add --order <id>, first first');
+  // Only a new line is judged: an old one is read as it was written. A name that is no id (a capability, a domain) is free;
+  // an id in small letters is no id of anything, here as in start and brief.
+  const gone = replay || l.imported ? null : l.order.find((x) => /^[TBW]\d+$/i.test(x) && !st.tasks[x] && !st.waves[x]);
+  if (gone) {
+    const what = /^w/i.test(gone) ? 'wave' : 'task';
+    bad(`unknown-${what}`, `${gone} is not a ${what}`, 'the order in force stays; see what is filed: ldgr go all');
+  }
   if (!proven(l.evidence)) evidenceRule('no-evidence', 'a change of focus says why, with evidence','add --evidence type:ref');
 }
 

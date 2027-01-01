@@ -506,10 +506,23 @@ function checkOverrule(st, l, q, bad) {
   if (!namesOwner(st, l.who)) bad('bad-answer', had, `whoever asked goes on: ${takeUp(st, st.tasks[l.task], q.who)}`);
 }
 
+/** The fix for an answer given to no waiting task; none while nothing waits. A task is filled in only when it is the one typed, or
+ *  the only one that waits and none was typed. */
+function whichAnswer(st, l) {
+  const waits = Object.keys(st.mod.reports.asked).filter((id) => st.tasks[id]?.status === 'blocked' && !st.mod.reports.asked[id].answer);
+  if (!waits.length) return null;
+  const typed = l.task ?? /^[tb]\d+\b/i.exec(l.text)?.[0];
+  const meant = typed ? waits.find((id) => id === typed.toUpperCase()) : waits.length === 1 && waits[0];
+  const line = ((meant ? [meant] : waits).every((id) => forOwner(st.tasks[id].blockType)) ? ownerTypes : answerWith)(meant || '<id>');
+  if (meant) return `name the task whose question you answer: ${line}`;
+  const those = waits.length > 1 ? `${waits.slice(0, -1).join(', ')} and ${waits.at(-1)} wait` : `${waits[0]} waits`;
+  return `${those}; name the one you answer: ${line}`;
+}
+
 function checkReply(st, l, bad) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
-  if (!t) bad('unknown-task', `no task "${l.task ?? ''}"`, 'name the task whose question you answer: ldgr answer T1 "..."');
-  if (t.status !== 'blocked' || !q) bad('bad-answer', `${t.id} is not waiting for an answer`, 'ldgr go says what is');
+  if (!t) bad('unknown-task', l.task ? `no task "${l.task}"` : 'no task was named', whichAnswer(st, l) ?? 'name the task whose question you answer: ldgr answer T1 "..."');
+  if (t.status !== 'blocked' || !q) bad('bad-answer', `${t.id} is not waiting for an answer`, whichAnswer(st, l) ?? 'ldgr go says what is');
   if (q.answer) checkOverrule(st, l, q, bad);
   if (SLOTS.some((s) => same(s, l.text))) bad('bad-answer', `"${l.text}" only shows where the answer goes`, `put your own answer in its place: ldgr answer ${t.id} "..." --who ${shellWord(l.who)}`);
   // `agent` is what a line is signed with when nobody gave a name.
