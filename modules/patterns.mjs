@@ -5,6 +5,7 @@
 // never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Of the
 // contract only a released version is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and
 // passed over by every reader. LDGR writes nothing under plugins/.
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
@@ -119,7 +120,7 @@ function parsed(root, file) {
   const bad = (line, why, fix) => ({ ...fault(file, line, why, fix), kind, name });
   const long = () => bad(MOST_LINES + 1, `over ${MOST_LINES} lines`, 'cut it: a pattern is read in ten seconds');
   if (statSync(path).size > MOST_BYTES) return long();
-  const text = readFileSync(path, 'utf8');
+  const bytes = readFileSync(path), text = bytes.toString('utf8');
   if (text.trimEnd().split('\n').length > MOST_LINES) return long();
   const unreadable = (line) => bad(line, 'not readable YAML', 'correct the YAML on that line, or the one before it');
   // Thirty lines can still be built to blow up, as aliases of aliases do: that is a fault of the file like any other.
@@ -130,7 +131,8 @@ function parsed(root, file) {
     // A tool of a core name may say only what is the project's own, its command: the rest comes from the core's.
     const said = doc.toJS(), data = kind === 'tools' && isMap(said) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said } : said;
     const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-    return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+    const print = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    return { file, kind, name, data, print, at, faults: SHAPES[kind](data, []).map(at) };
   } catch { return unreadable(1); }
 }
 
@@ -171,6 +173,9 @@ function pluggedFiles(dir) {
   });
 }
 
+/** The print of the file each plugin in force was read from. */
+const prints = new WeakMap();
+
 /** The sound files of plugins/, by kind and name, as they are now. Any other is passed over: nothing is refused for it. */
 function plugins(dir, contract) {
   const good = byKind(), there = byKind();
@@ -180,7 +185,11 @@ function plugins(dir, contract) {
   });
   // Only what is sound may be named, so each kind comes after the one it names.
   for (const kind of ['tools', 'workers', 'teams', 'skills', 'workflows']) {
-    for (const f of all.filter((x) => x.kind === kind)) if (!LINKS[kind]?.(f.data, there).length) good[kind][f.name] = there[kind][f.name] = f.data;
+    for (const f of all.filter((x) => x.kind === kind)) {
+      if (LINKS[kind]?.(f.data, there).length) continue;
+      good[kind][f.name] = there[kind][f.name] = f.data;
+      prints.set(f.data, f.print);
+    }
   }
   return good;
 }
@@ -192,7 +201,7 @@ const released = (st, kind) => st.contract?.patterns?.[kind] ?? {};
 /** The pattern of this name here, and whose it is: the project's plugin, else its released file, else the core one. Every reader asks
  *  this. */
 function pattern(st, kind, name) {
-  if (Object.hasOwn(plugged(st, kind), name)) return { is: plugged(st, kind)[name], from: 'yours' };
+  if (Object.hasOwn(plugged(st, kind), name)) { const is = plugged(st, kind)[name]; return { is, from: 'yours', print: prints.get(is) }; }
   if (Object.hasOwn(released(st, kind), name)) return { is: released(st, kind)[name], from: 'yours', version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: 'core' } : null;
 }
@@ -399,12 +408,13 @@ export default {
     start: {
       flags: ['--team'],
       usage: '[--team name]',
-      // Whose the team is and the version go with the name, so an old ledger reads the same after a file changes.
+      // Whose the team is goes with the name, with the version it is from, or for a plugin, which has none, the print of its file: so the
+      // line itself tells what was used after a file changes.
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === undefined) return {};
-        const { from, version } = pattern(st, 'teams', team) ?? {};
-        return { team, from, contract: from === 'core' ? st.contract?.version : version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
+        const { from, version, print } = pattern(st, 'teams', team) ?? {};
+        return { team, from, print, contract: from === 'core' ? st.contract?.version : version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
       },
     },
     brief: { flags: ['--team'], line: ({ flag }) => ({ team: teamAsked(flag) }) },

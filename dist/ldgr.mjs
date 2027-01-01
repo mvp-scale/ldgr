@@ -1206,7 +1206,7 @@ function brief(st, id, asked, who) {
 // core/store.mjs
 import { accessSync, chmodSync, closeSync, constants, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync3, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import { basename as basename3, dirname as dirname5, isAbsolute as isAbsolute3, join as join6, relative as relative2, resolve as resolve5, sep as sep4 } from "node:path";
 
 // node_modules/yaml/browser/dist/index.js
@@ -12714,6 +12714,7 @@ var knowledge_default = {
 };
 
 // modules/patterns.mjs
+import { createHash as createHash3 } from "node:crypto";
 import { readFileSync as readFileSync2, readdirSync as readdirSync3, realpathSync as realpathSync2, statSync } from "node:fs";
 import { basename as basename2, dirname as dirname3, join as join4, sep as sep2 } from "node:path";
 var KINDS2 = ["teams", "skills", "workers", "tools", "workflows"];
@@ -12811,7 +12812,7 @@ function parsed(root, file) {
   const bad2 = (line, why2, fix) => ({ ...fault(file, line, why2, fix), kind, name });
   const long = () => bad2(MOST_LINES + 1, `over ${MOST_LINES} lines`, "cut it: a pattern is read in ten seconds");
   if (statSync(path).size > MOST_BYTES) return long();
-  const text2 = readFileSync2(path, "utf8");
+  const bytes = readFileSync2(path), text2 = bytes.toString("utf8");
   if (text2.trimEnd().split("\n").length > MOST_LINES) return long();
   const unreadable2 = (line) => bad2(line, "not readable YAML", "correct the YAML on that line, or the one before it");
   try {
@@ -12819,7 +12820,8 @@ function parsed(root, file) {
     if (doc.errors.length) return unreadable2(counter.linePos(doc.errors[0].pos[0]).line);
     const said2 = doc.toJS(), data = kind === "tools" && isMap2(said2) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said2 } : said2;
     const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-    return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+    const print2 = createHash3("sha256").update(bytes).digest("hex").slice(0, 12);
+    return { file, kind, name, data, print: print2, at, faults: SHAPES[kind](data, []).map(at) };
   } catch {
     return unreadable2(1);
   }
@@ -12864,6 +12866,7 @@ function pluggedFiles(dir) {
     });
   });
 }
+var prints = /* @__PURE__ */ new WeakMap();
 function plugins(dir, contract2) {
   const good = byKind2(), there3 = byKind2();
   for (const kind of KINDS2) Object.assign(there3[kind], core()[kind], contract2?.patterns?.[kind]);
@@ -12876,14 +12879,21 @@ function plugins(dir, contract2) {
     }
   });
   for (const kind of ["tools", "workers", "teams", "skills", "workflows"]) {
-    for (const f of all2.filter((x) => x.kind === kind)) if (!LINKS[kind]?.(f.data, there3).length) good[kind][f.name] = there3[kind][f.name] = f.data;
+    for (const f of all2.filter((x) => x.kind === kind)) {
+      if (LINKS[kind]?.(f.data, there3).length) continue;
+      good[kind][f.name] = there3[kind][f.name] = f.data;
+      prints.set(f.data, f.print);
+    }
   }
   return good;
 }
 var plugged = (st, kind) => st.plugins?.patterns?.[kind] ?? {};
 var released2 = (st, kind) => st.contract?.patterns?.[kind] ?? {};
 function pattern(st, kind, name) {
-  if (Object.hasOwn(plugged(st, kind), name)) return { is: plugged(st, kind)[name], from: "yours" };
+  if (Object.hasOwn(plugged(st, kind), name)) {
+    const is2 = plugged(st, kind)[name];
+    return { is: is2, from: "yours", print: prints.get(is2) };
+  }
   if (Object.hasOwn(released2(st, kind), name)) return { is: released2(st, kind)[name], from: "yours", version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: "core" } : null;
 }
@@ -13063,12 +13073,13 @@ var patterns_default = {
     start: {
       flags: ["--team"],
       usage: "[--team name]",
-      // Whose the team is and the version go with the name, so an old ledger reads the same after a file changes.
+      // Whose the team is goes with the name, with the version it is from, or for a plugin, which has none, the print of its file: so the
+      // line itself tells what was used after a file changes.
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === void 0) return {};
-        const { from, version } = pattern(st, "teams", team) ?? {};
-        return { team, from, contract: from === "core" ? st.contract?.version : version, ...from === "core" ? { ldgr: VERSION } : {} };
+        const { from, version, print: print2 } = pattern(st, "teams", team) ?? {};
+        return { team, from, print: print2, contract: from === "core" ? st.contract?.version : version, ...from === "core" ? { ldgr: VERSION } : {} };
       }
     },
     brief: { flags: ["--team"], line: ({ flag }) => ({ team: teamAsked(flag) }) }
@@ -13301,7 +13312,7 @@ var recheck_default = {
 };
 
 // modules/reports.mjs
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { isAbsolute as isAbsolute2, relative, resolve as resolve4, sep as sep3 } from "node:path";
 
 // adapters/claude-code.mjs
@@ -13408,7 +13419,7 @@ var namesOwner = (st, who) => ["owner", st.owner?.who].some((name) => name && sa
 var unsigned2 = (st, t, answer2) => answer2.signed ? "" : answerMark(st, t.blockType);
 var minutes = (from, to) => Math.floor((Date.parse(to) - Date.parse(from)) / 6e4);
 var since = (at, now2) => Math.max(0, minutes(at, now2));
-var print = (s) => createHash3("sha256").update(String(s)).digest("hex").slice(0, 16);
+var print = (s) => createHash4("sha256").update(String(s)).digest("hex").slice(0, 16);
 function typed2(command) {
   return String(command).split(/[;&|\n()]+/).flatMap((part2) => {
     const words4 = part2.trim().split(/\s+/).map((w) => w.replace(/["']/g, ""));
@@ -14674,13 +14685,13 @@ var sessions_default = {
 };
 
 // modules/sources.mjs
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 import { readFileSync as readFileSync4 } from "node:fs";
 var norm = (h) => String(h ?? "").trim().toLowerCase();
 var plain = (url) => `source ${url ?? ""}`.slice(0, LIMITS.text);
 function fileHash(path) {
   try {
-    return createHash4("sha256").update(readFileSync4(path)).digest("hex");
+    return createHash5("sha256").update(readFileSync4(path)).digest("hex");
   } catch (e) {
     throw new Violation("bad-source", `cannot read ${path}: ${e.code}`, "give a readable file, or --hash");
   }
@@ -15676,7 +15687,7 @@ function updateConfig(project, changes) {
   writeAtomic(project.config, doc.toString({ lineWidth: 0 }));
 }
 var RELEASE = "release.yaml";
-var fingerprint = (file) => createHash5("sha256").update(readFileSync5(file)).digest("hex");
+var fingerprint = (file) => createHash6("sha256").update(readFileSync5(file)).digest("hex");
 var isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || /(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith("capabilities/");
 var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/|patterns\/(.*\/)?)?[^/]*\.yaml$/.test(file);
 function filesOf2(dir) {
@@ -15939,7 +15950,7 @@ function blocker(p, path) {
   return null;
 }
 function releasedBytes(p, path, file, hash) {
-  const is2 = (data) => data !== null && createHash5("sha256").update(data).digest("hex") === hash;
+  const is2 = (data) => data !== null && createHash6("sha256").update(data).digest("hex") === hash;
   const shipped2 = TEMPLATE.read(`contract-v1.0/${file}`);
   if (is2(shipped2)) return { data: shipped2, from: "the shipped one" };
   const held = shown3(p.dir, path);
@@ -16726,7 +16737,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
 }
 
 // core/serve.mjs
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { createServer } from "node:http";
 import { existsSync as existsSync5, readdirSync as readdirSync6, statSync as statSync3 } from "node:fs";
 import { extname, join as join7 } from "node:path";
@@ -16751,7 +16762,7 @@ function signature(project) {
     }
   };
   [project.config, project.ledger, project.head, join7(project.dir, "contract"), ...kept2().map((n) => join7(project.dir, n))].forEach(add);
-  return createHash6("sha256").update(seen.join("\n")).digest("hex").slice(0, 16);
+  return createHash7("sha256").update(seen.join("\n")).digest("hex").slice(0, 16);
 }
 function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = CONSOLE, dev = null } = {}) {
   function send(req, res, code, body = "", headers = {}) {
@@ -16775,7 +16786,7 @@ function createLedgerServer(project, { heartbeatMs = 2e4, pollMs = 1e3, files = 
     } catch (e) {
       return send(req, res, 500, `${e.message}${e.fix ? ` (fix: ${e.fix})` : ""}`);
     }
-    const etag = `"${createHash6("sha256").update(JSON.stringify({ ...v, built: null, tool: VERSION })).digest("hex").slice(0, 24)}"`;
+    const etag = `"${createHash7("sha256").update(JSON.stringify({ ...v, built: null, tool: VERSION })).digest("hex").slice(0, 24)}"`;
     if (req.headers["if-none-match"] === etag) return send(req, res, 304, "", { etag });
     return send(req, res, 200, JSON.stringify({ ...v, tool: VERSION }), { "content-type": TYPES2[".json"], etag });
   }
@@ -16843,14 +16854,14 @@ architecture: ${at}#/dev` : ""}`);
 
 // core/agents.mjs
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { dirname as dirname6, join as join8 } from "node:path";
 var SKILL = ".claude/skills/ldgr/SKILL.md";
 var GUARD = ".claude/skills/ldgr/guard.mjs";
 var SETTINGS = ".claude/settings.json";
 var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
-var sha = (text2) => createHash7("sha256").update(text2).digest("hex");
+var sha = (text2) => createHash8("sha256").update(text2).digest("hex");
 var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be", "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad", "b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282"] };
 var readText = (file) => existsSync6(file) ? readFileSync6(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
