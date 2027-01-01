@@ -3,11 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FLOW, SHORT } from '../core/flow.mjs';
 import { STEPS } from '../console/pages/how.js';
-import { cpSync, readFileSync } from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
+import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MODULES, openProject } from '../core/store.mjs';
 import { view } from '../core/view.mjs';
-import { KIT, project, run, tmp } from './helpers.mjs';
+import { moved } from './clock.mjs';
+import { CLI, KIT, project, run, tmp } from './helpers.mjs';
 
 const verbs = (out) => [...out.matchAll(/^ {2}([a-z][a-z-]*)/gm)].map((m) => m[1]);
 const all = { runs: 'people,agents,jobs,paid-models', recheck: 'yes', research: 'yes', journey: 'yes' };
@@ -418,4 +420,186 @@ test("a team's brief signs the reader's name only on the line that is the reader
     p.ok('start', 'T1', '--who', own, '--team', team); p.ok('step', 'T1', '1', '--who', own); p.ok('done', 'T1', '--who', own, ...PROOF);
     for (const who of [own, `${role}-2`, ...others]) assert.doesNotMatch(rows(who), /ldgr (start|done) /, at(who));
   }
+});
+
+/** What the lead put first: each order by each setup. The program before this change says what a screen was. */
+const WAS = spawnSync('git', ['show', 'cf44d56:dist/ldgr.mjs'], { cwd: KIT, encoding: 'utf8', maxBuffer: 1e8 });
+
+/** A project with a wave W1 and the tasks of one setup, typed by these short words. Names are the ids the program gives. */
+function played(t, build) {
+  const p = project(t, { journey: 'yes' }), ev = ['--evidence', 'test:proof.txt'];
+  let filed = 0;
+  p.file('proof.txt', 'x');
+  p.ok('module', 'on', 'spend');
+  p.ok('goal', 'It works', '--measure', 'failed runs', '--target', '0 of 10');
+  p.ok('standards', '--start', 'base');
+  p.ok('wave', '--title', 'Two words', '--goal', 'it is done', '--who', 'lead');
+  const file = (...more) => p.ok('task', `Job ${++filed}`, '--accept', 'it works', '--step', 'one', ...more);
+  const bug = (id, severity, blast, ...more) => p.ok('task', id, 'A bug', '--accept', 'it works', '--step', 'one', '--severity', severity, '--blast', blast, '--evidence', 'test:proof.txt', ...more);
+  const take = (id, who = 'ana') => p.ok('start', id, '--who', who);
+  const hand = (id, who = 'ana') => { take(id, who); p.ok('done', id, '--who', who, ...ev); };
+  const fail = (id, who = 'ana') => { hand(id, who); p.ok('verdict', id, '--result', 'fail', '--who', 'gil', ...ev); };
+  const again = (id, cause = 'skill', who = 'ana') => { fail(id, who); p.ok('postmortem', id, '--cause', cause, '--resolution', 'retry', '--who', who, ...ev, 'it broke'); };
+  const ask = (id, who = 'cy') => { take(id, who); p.ok('block', id, 'which one?', '--who', who, '--type', 'decision'); };
+  const left = (id, who) => { take(id, who); p.ok('handoff', '--did', 'half', '--next', 'the rest', '--who', who); };
+  const drop = (...ids) => ids.forEach((id) => p.ok('drop', id, 'not wanted', '--who', 'lead', ...ev));
+  build({ p, ev, file, bug, take, hand, fail, again, ask, left, drop, four: () => [1, 2, 3, 4].forEach(() => file()) });
+  return p;
+}
+
+const typed = (cli, env, ...args) => new Promise((done) => execFile(process.execPath, [cli, ...args], { env: { ...process.env, LDGR_WHO: '', ...env } }, (error, stdout, stderr) => done({ code: error?.code ?? 0, out: `${stdout}${stderr}` })));
+const W = ['--wave', 'W1', '--capability', 'billing'];
+const ORDERS = ['', 'nowhere', 'T4', 'T4,T2', 'W1', 'W1,T1', 'T1,W1', 'billing', 'billing,T1', 'T1,billing'];
+const inW1 = (first, t1) => ({ W1: first, 'W1,T1': first, billing: first, 'billing,T1': first, 'T1,W1': t1, 'T1,billing': t1 });
+/** Each setup: who reads, what is built, and the task each order puts at the head of Next. An order not named here moves nothing. */
+const SETUPS = {
+  'T4 ready; others to grade, failed, blocked': { build: (x) => { x.four(); x.hand('T1'); x.fail('T2', 'bo'); x.ask('T3'); },
+    lead: { T4: 'take T4', 'T4,T2': 'take T4', 'W1,T1': 'grade T1', 'T1,W1': 'grade T1', 'billing,T1': 'grade T1', 'T1,billing': 'grade T1' } },
+  'T4 handed in by another; older work also to grade': { build: (x) => { x.four(); x.drop('T2', 'T3'); x.hand('T1'); x.hand('T4', 'bo'); },
+    lead: { T4: 'grade T4', 'T4,T2': 'grade T4', 'W1,T1': 'grade T1', 'T1,W1': 'grade T1', 'billing,T1': 'grade T1', 'T1,billing': 'grade T1' } },
+  'T4 handed in by this agent': { who: 'dee', build: (x) => { x.four(); x.drop('T3'); x.hand('T1'); x.hand('T4', 'dee'); },
+    lead: { 'T4,T2': 'take T2', 'W1,T1': 'grade T1', 'T1,W1': 'grade T1', 'billing,T1': 'grade T1', 'T1,billing': 'grade T1' } },
+  'T4 left by its holder; T2 left too': { build: (x) => { x.four(); x.drop('T1', 'T3'); x.left('T2', 'bo'); x.left('T4', 'cy'); },
+    lead: { T4: 'over T4', 'T4,T2': 'over T4' } },
+  'T4 ready; T3 left by its holder': { build: (x) => { x.four(); x.drop('T1', 'T2'); x.left('T3', 'bo'); },
+    lead: { T4: 'take T4', 'T4,T2': 'take T4' } },
+  'two ready in W1: B1 low, B2 P0': { build: (x) => { x.four(); x.drop('T2', 'T3', 'T4'); x.bug('B1', 'low', 'component', ...W); x.bug('B2', 'high', 'system', ...W); x.hand('T1'); },
+    lead: { ...inW1('take B2', 'grade T1') } },
+  'B1 P0 ready, B2 low to grade': { build: (x) => { x.four(); x.drop('T2', 'T3', 'T4'); x.bug('B1', 'high', 'system', ...W); x.bug('B2', 'low', 'component', ...W); x.hand('B2'); },
+    lead: { ...inW1('take B1', 'take T1'), 'T1,W1': 'take T1', 'T1,billing': 'take T1' } },
+  'W1: same urgency, one to grade, one ready; T1 ready; older work left': { build: (x) => { x.file(); x.file(...W); x.file(...W); x.file(); x.drop('T4'); x.file(); x.hand('T3'); x.left('T5', 'bo'); },
+    lead: { ...inW1('grade T3', 'take T1'), 'T4,T2': 'take T2' } },
+  'W1: ready, to be tried again, left by its holder': { build: (x) => { x.file(); x.file(...W); x.file(...W); x.file(...W); x.drop('T1'); x.again('T3'); x.left('T4', 'bo'); },
+    lead: { ...inW1('over T4', 'over T4'), T4: 'over T4', 'T4,T2': 'over T4' } },
+  'W1: ready, and a higher number to be tried again': { build: (x) => { x.file(); x.file(...W); x.file(...W); x.file(); x.drop('T4'); x.again('T3'); x.file(); x.hand('T5'); },
+    lead: { ...inW1('retry T3', 'take T1'), 'T4,T2': 'take T2' } },
+  'all of W1 passed, held, blocked, waiting, over budget or out of tries': { build: (x) => {
+    x.file(); x.file(...W); x.file(...W); x.file(...W); x.file(...W, '--needs', 'T3'); x.file(...W, '--budget', '1'); x.file(...W); x.file();
+    x.hand('T2'); x.p.ok('verdict', 'T2', '--result', 'pass', '--who', 'gil', ...x.ev); x.take('T3', 'bo'); x.ask('T4');
+    x.take('T6', 'eve'); x.p.ok('cost', '--usd', '5', '--task', 'T6', '--who', 'eve', 'calls'); x.p.ok('handoff', '--did', 'half', '--next', 'rest', '--who', 'eve');
+    for (const cause of ['skill', 'tool', 'other']) x.again('T7', cause, 'fay');
+    x.hand('T8', 'hal');
+  }, lead: { 'W1,T1': 'take T1', 'T1,W1': 'take T1', 'billing,T1': 'take T1', 'T1,billing': 'take T1' } },
+  'this agent holds work in hand': { held: true, build: (x) => { x.four(); x.hand('T1'); x.take('T2', 'zed'); }, lead: {} },
+};
+const SAYS = { take: (id) => `You take ${id}:`, retry: (id) => `You take ${id}:`, grade: (id) => `You are about to check ${id}:`, over: (id) => `You take ${id} over from ` };
+const nextRows = (out) => out.split('\nNext\n')[1]?.split('\n').filter((l) => l.startsWith('  ')).map((l) => l.trim()) ?? [];
+const handedOut = (out) => /^Hand out next\n {2}(\S+)/m.exec(out)?.[1];
+
+test('what the lead put first leads Next: each order by each setup, by name and with none', { skip: WAS.status !== 0 && 'this copy of the repo does not hold the old build' }, async (t) => {
+  const was = join(tmp(t), 'was.mjs'), wrong = [];
+  writeFileSync(was, WAS.stdout);
+  for (const [name, { who = 'zed', held, build, lead }] of Object.entries(SETUPS)) {
+    const built = played(t, build);
+    const plain = run(['go', '--who', who, '--project', built.dir], { cli: was }).out;
+    // The orders of one setup side by side: each on a copy of its own.
+    await Promise.all(ORDERS.map(async (order) => {
+      const dir = join(tmp(t), 'proj'), at = `${name} | ${order || 'no order'}`;
+      cpSync(built.dir, dir, { recursive: true });
+      const go = async (cli, ...args) => (await typed(cli, {}, 'go', ...args, '--project', dir)).out;
+      if (order) {
+        const set = await typed(CLI, {}, 'focus', 'first', ...order.split(',').flatMap((id) => ['--order', id]), '--evidence', 'test:proof.txt', '--project', dir);
+        assert.equal(set.code, 0, `${at}\n${set.out}`);
+      }
+      const [own, all, allWas] = await Promise.all([go(CLI, '--who', who), go(CLI), go(was)]);
+      const says = (why, is, should) => is === should || wrong.push(`${at} | ${why}: ${JSON.stringify(is)}, not ${JSON.stringify(should)}`);
+      says('the lead\'s go', all, allWas);
+      const head = lead[order];
+      if (held || !order || order === 'nowhere') says('as before', own, await go(was, '--who', who));
+      else if (!head) says('as with no order', own, plain);
+      else {
+        const [how, id] = head.split(' ');
+        says('leads Next', nextRows(own)[0]?.startsWith(SAYS[how](id)) ? head : nextRows(own)[0], head);
+        // For ready work the lead's own list names the same task; at a tie it does not put a new try first.
+        if (how === 'take') says('the lead hands out', handedOut(all), id);
+      }
+    }));
+  }
+  assert.deepEqual(wrong.sort(), []);
+});
+
+test('what the lead put first leaves the rest where it was: work left by its holder, and this agent\'s own failed work stays above', (t) => {
+  const left = played(t, SETUPS['T4 ready; T3 left by its holder'].build), rows = () => nextRows(left.ok('go', '--who', 'zed'));
+  const first = rows();
+  assert.match(first[0], /^You take T3 over from bo:/);
+  left.ok('focus', 'first', '--order', 'T4', '--evidence', 'test:proof.txt');
+  assert.deepEqual(rows().slice(1, first.length + 1), first.slice(0, rows().length - 1));
+  assert.match(rows()[0], /^You take T4:/);
+
+  const own = played(t, (x) => { x.four(); x.hand('T1'); x.fail('T2', 'zed'); });
+  own.ok('focus', 'first', '--order', 'T4', '--evidence', 'test:proof.txt');
+  const [why, retry, led] = nextRows(own.ok('go', '--who', 'zed'));
+  assert.match(why, /^To read why T2 failed:/);
+  assert.match(retry, /^T2 failed and you want a new try:/);
+  assert.match(led, /^You take T4:/);
+});
+
+test('a full screen keeps the lead\'s line and this agent\'s own failed work', (t) => {
+  const p = played(t, (x) => {
+    for (let i = 1; i <= 30; i++) x.p.ok('task', `Considerably elongated descriptive heading-${i}`, '--accept', 'it works', '--step', 'one');
+    x.fail('T2', 'worker-1');
+    x.hand('T3'); x.left('T4', 'bo');
+    for (let i = 7; i <= 18; i++) { x.take(`T${i}`, `asker-${i}`); x.p.ok('block', `T${i}`, `which of the many possible options do we take for job number ${i}`, '--who', `asker-${i}`, '--type', 'decision'); }
+    x.p.ok('handoff', '--did', 'a long account of what was done in this session, at some length', '--next', 'a long account of what comes next, also long', '--who', 'lead');
+  });
+  p.ok('focus', 'first', '--order', 'T6', '--evidence', 'test:proof.txt');
+  const out = p.ok('go', '--who', 'worker-1');
+  assert.deepEqual(nextRows(out).slice(0, 3).map((row) => /T\d+/.exec(row)?.[0]), ['T2', 'T2', 'T6'], out);
+  assert.ok(out.length <= 1000, `${out.length} characters`);
+});
+
+/** What Claude Code's hooks tell of the holder's program, which is this test's own process. */
+function told(p, event, id, who) {
+  const r = p.call(['report', 'claude-code'], { env: { CLAUDE_PID: String(process.pid) },
+    input: JSON.stringify({ hook_event_name: event, session_id: 's1', tool_name: 'Bash', tool_input: { command: `ldgr start ${id} --who ${who}` }, tool_response: { stdout: `${id} start recorded (L9)` } }) });
+  assert.equal(r.code, 0, r.out);
+}
+/** Each way bo can hold T3: what bo did, how many minutes on it is read, and whether the work is left behind. Nothing else is taken over. */
+const HELD = {
+  'running, and long silent': { after: (x) => told(x.p, 'PostToolUse', 'T3', 'bo'), at: 90 },
+  'quiet 21 min after a note': { after: (x) => x.p.ok('note', 'T3', 'half way', '--who', 'bo'), at: 21 },
+  'quiet 40 min': { at: 40 },
+  'its program ended': { after: (x) => { told(x.p, 'PostToolUse', 'T3', 'bo'); told(x.p, 'SessionEnd', 'T3', 'bo'); }, at: 1 },
+  'handed off': { after: (x) => x.p.ok('handoff', '--did', 'half', '--next', 'rest', '--who', 'bo'), left: true },
+  'a day old': { at: 1500, left: true },
+  'asked and answered, its asker running': { asked: true, after: (x) => told(x.p, 'PostToolUse', 'T3', 'bo'), at: 90 },
+  'asked and answered, its asker quiet': { asked: true, at: 40 },
+  'asked and answered, its asker gone a day': { asked: true, at: 1500, left: true },
+};
+
+test('work somebody holds leads only where it is left behind, and nothing shown before is lost to the order', { skip: WAS.status !== 0 && 'this copy of the repo does not hold the old build' }, async (t) => {
+  const was = join(tmp(t), 'was.mjs'), wrong = [], ids = (out) => [...new Set(nextRows(out).map((row) => /\bT\d+\b/.exec(row)?.[0]).filter(Boolean))];
+  writeFileSync(was, WAS.stdout);
+  for (const [way, { asked, after, at = 0, left }] of Object.entries(HELD)) {
+    for (const [free, cys] of [[true, false], [false, false], [true, true], [false, true]]) {
+      // T1 is what cy handed off, T2 is free work and T3 is what bo holds; T2 and T3 are of W1.
+      const built = played(t, (x) => {
+        x.file(); x.file(...W); x.file(...W);
+        if (cys) x.left('T1', 'cy'); else x.drop('T1');
+        if (!free) x.drop('T2');
+        x.take('T3', 'bo');
+        after?.(x);
+        if (asked) { x.p.ok('block', 'T3', 'which one?', '--who', 'bo', '--type', 'decision'); x.p.ok('answer', 'T3', 'the first', '--who', 'owner'); }
+      });
+      const state = { T1: 'in hand', T2: 'ready', T3: asked ? 'asked' : 'in hand' }, later = moved(at).env;
+      const t3 = left && 'over T3', t2 = free && 'take T2';
+      const lead = { '': null, T1: cys && 'over T1', T2: t2, T3: t3, 'T3,T2': t3 || t2, W1: t3 || t2, 'W1,T1': t3 || t2 || (cys && 'over T1'), 'T1,W1': cys ? 'over T1' : t3 || t2 };
+      await Promise.all(Object.entries(lead).map(async ([order, head]) => {
+        const dir = join(tmp(t), 'proj'), cell = `${way} | ${free ? 'T2 free' : 'no free work'}${cys ? ', T1 left' : ''} | ${order || 'no order'}`;
+        const go = async (cli, project) => (await typed(cli, later, 'go', '--who', 'zed', '--project', project)).out;
+        cpSync(built.dir, dir, { recursive: true });
+        if (order) {
+          const set = await typed(CLI, {}, 'focus', 'first', ...order.split(',').flatMap((id) => ['--order', id]), '--evidence', 'test:proof.txt', '--project', dir);
+          assert.equal(set.code, 0, `${cell}\n${set.out}`);
+        }
+        const [own, before, plain] = await Promise.all([go(CLI, dir), go(was, dir), go(was, built.dir)]);
+        const [how, id] = head ? head.split(' ') : [];
+        if (!head) { if (own !== plain) wrong.push(`${cell} | not as with no order: ${nextRows(own)[0]}`); }
+        else if (!nextRows(own)[0]?.startsWith(SAYS[how](id))) wrong.push(`${cell} | leads ${nextRows(own)[0]}, not ${head}`);
+        const lost = ids(before).filter((gone) => !ids(own).includes(gone) && !(head && state[gone] === state[id]));
+        if (lost.length) wrong.push(`${cell} | lost ${lost.join(', ')}`);
+      }));
+    }
+  }
+  assert.deepEqual(wrong.sort(), []);
 });

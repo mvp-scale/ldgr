@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, refusal, shown, spentOut, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
+import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, orderKey, refusal, shown, spentOut, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -138,6 +138,32 @@ export function otherMoves(st, who, plans, planner) {
   return filled([...(first ? close : []), ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans, planner), ...(first ? [] : close)], who);
 }
 
+/** Where work stands, among work alike in the engine's order, as this agent can act on it now: to grade, left by its holder, to be tried
+ *  again, ready. Undefined where there is nothing it can take, take over or grade. */
+function turnOf(st, t, who, now) {
+  const state = shown(st, t);
+  if (state === 'completed') return did(st, t, who) ? undefined : 0;
+  if (state === 'blocked' && !answered(st, t)) return undefined;
+  // Another's work is taken over here only once it is left behind: a holder that is only quiet has not left it, though its hold has ended.
+  if (holdOf(st, t, now) && !holds(t, who)) return leftBehind(st, t, now) ? 1 : undefined;
+  if (state === 'blocked') return noStart(st, t, who) ? undefined : 1;
+  if (state === 'in_progress' || t.unexplained || mustWait(st, t).length || stuck(st, t.id)) return undefined;
+  return state === 'retry' ? 2 : 3;
+}
+
+/** The tasks to offer, with what the lead put first at their head, so that a full screen does not cut it off: of the work the order covers,
+ *  the first in the engine's own order that this agent can act on. Only its own failed work stands above, and nothing else moves. */
+function ledFirst(st, open, mine, who) {
+  const now = new Date().toISOString(), turn = (t) => turnOf(st, t, who, now);
+  const key = (t) => [...orderKey(st, t).slice(0, 3), turn(t), t.seq], apart = (a, b) => a.map((x, i) => x - b[i]).find(Boolean) ?? 0;
+  const [led] = open.filter((t) => orderKey(st, t)[0] < st.focus.length && turn(t) !== undefined).sort((a, b) => apart(key(a), key(b)));
+  if (!led) return mine;
+  const own = mine.filter((t) => t !== led && t.status === 'failed' && holds(t, who));
+  // Of the state the lead's task is in, no other is offered in its place.
+  const stays = (t) => t !== led && !own.includes(t) && (shown(st, t) !== shown(st, led) || holds(t, who) || turn(t) === undefined);
+  return [...own, led, ...mine.filter(stays)];
+}
+
 /** What an agent with nothing in hand can type: the moves of one task for each state the work is in, then the ones that always fit. Nobody
  *  has to know a command by heart. With a name, work it may grade comes before its own that waits. */
 export function moves(st, first, who) {
@@ -153,7 +179,7 @@ export function moves(st, first, who) {
   // Work somebody else holds is offered only when nothing is free.
   // An answer to one's own question is work waiting too.
   const free = one.some((t) => ['ready', 'retry'].includes(shown(st, t)) || (who && holds(t, who) && answered(st, t))), mine = one.filter((t) => (passedOn ? !['ready', 'retry'].includes(shown(st, t)) : !(who && free && shown(st, t) === 'in_progress' && !holds(t, who))));
-  return [...filled(mine.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
+  return [...filled(ledFirst(st, open, mine, who).flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
 /** Minutes in their largest whole unit, so that old work reads as old. */
 export const lateBy = (minutes) => `late by ${span(minutes)}`;

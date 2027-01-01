@@ -724,4 +724,5 @@ test('a plugins folder that is a link leading nowhere is named by go, with its f
   assert.deepEqual(warnedBy(p), []);
   symlinkSync(join(p.dir, 'gone'), plugin(p));
   assert.deepEqual(warnedBy(p), [['.ldgr/plugins: a link that leads nowhere', 'put the folder back, or take the link out']]);
+  assert.match(p.ok('check'), /^warned: \.ldgr\/plugins: a link that leads nowhere\n {2}fix: put the folder back, or take the link out$/m);
 });

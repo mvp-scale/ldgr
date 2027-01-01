@@ -11249,6 +11249,24 @@ function otherMoves(st, who, plans, planner) {
   const close = closing(st), first2 = close.length && !onlyLooked(st, Object.keys(st.waves).find((w) => waveStatus(st, w) === "completed"));
   return filled([...first2 ? close : [], ...st.on.flatMap((m) => m.moves?.(st, who) ?? []), ...newWork(st, who, plans, planner), ...first2 ? [] : close], who);
 }
+function turnOf(st, t, who, now2) {
+  const state = shown(st, t);
+  if (state === "completed") return did(st, t, who) ? void 0 : 0;
+  if (state === "blocked" && !answered(st, t)) return void 0;
+  if (holdOf(st, t, now2) && !holds(t, who)) return leftBehind(st, t, now2) ? 1 : void 0;
+  if (state === "blocked") return noStart(st, t, who) ? void 0 : 1;
+  if (state === "in_progress" || t.unexplained || mustWait(st, t).length || stuck(st, t.id)) return void 0;
+  return state === "retry" ? 2 : 3;
+}
+function ledFirst(st, open2, mine2, who) {
+  const now2 = (/* @__PURE__ */ new Date()).toISOString(), turn = (t) => turnOf(st, t, who, now2);
+  const key = (t) => [...orderKey(st, t).slice(0, 3), turn(t), t.seq], apart = (a, b) => a.map((x, i) => x - b[i]).find(Boolean) ?? 0;
+  const [led] = open2.filter((t) => orderKey(st, t)[0] < st.focus.length && turn(t) !== void 0).sort((a, b) => apart(key(a), key(b)));
+  if (!led) return mine2;
+  const own2 = mine2.filter((t) => t !== led && t.status === "failed" && holds(t, who));
+  const stays = (t) => t !== led && !own2.includes(t) && (shown(st, t) !== shown(st, led) || holds(t, who) || turn(t) === void 0);
+  return [...own2, led, ...mine2.filter(stays)];
+}
 function moves(st, first2, who) {
   const taken2 = (t) => ["in_progress", "blocked"].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
   const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t) && !taken2(t));
@@ -11260,7 +11278,7 @@ function moves(st, first2, who) {
     return (who && best[s] && of.find(best[s])) ?? of.find((t) => t.id === first2) ?? of[0] ?? [];
   });
   const free = one2.some((t) => ["ready", "retry"].includes(shown(st, t)) || who && holds(t, who) && answered(st, t)), mine2 = one2.filter((t) => passedOn ? !["ready", "retry"].includes(shown(st, t)) : !(who && free && shown(st, t) === "in_progress" && !holds(t, who)));
-  return [...filled(mine2.flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
+  return [...filled(ledFirst(st, open2, mine2, who).flatMap((t) => movesFor(st, t, who)), who), ...otherMoves(st, who)];
 }
 var lateBy = (minutes3) => `late by ${span(minutes3)}`;
 function inTime({ step, steps, sure, spent: spent2, est, late: late2, tokens, changed: changed2 }) {
