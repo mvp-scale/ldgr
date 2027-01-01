@@ -116,11 +116,11 @@ export function nextId(prefix, ids) {
 }
 
 /** An empty ledger. `modules` are every module the kit holds (their lines stay readable when off); `enabled` the ids switched on. */
-export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null } = {}) {
+export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null, plugins = null } = {}) {
   const st = {
     n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
     postmortemIds: [], warnings: [], exceptions: [], failures: [], uses: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
-    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract,
+    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract, plugins,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null, approvals: [],
     // The last line each writer wrote: what says whether work it holds has been passed on, or left quiet.
@@ -1120,7 +1120,7 @@ export function brief(st, id, asked, who) {
   const where = [t.stage, t.domain, t.capability, t.goal].filter(Boolean).join(' › ');
   if (where) out.push(`space    ${where}`);
   if (wv) out.push(`goal     ${wv.goal}`);
-  if (skills.length) out.push(`skills   ${skills.join(', ')}`);
+  if (skills.length) out.push(`skills   ${skills.map((s) => s + st.on.map((m) => m.whose?.(st, s) ?? '').join('')).join(', ')}`);
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(...touchRows(t), ...cardRows(t));
   const told = answered(st, t);

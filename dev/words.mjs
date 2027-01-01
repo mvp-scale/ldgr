@@ -79,6 +79,7 @@ const hooks = [
   { hook: 'attention', in: 'core/engine.mjs', holds: 'm.attention?.(st', say: 'what needs someone' },
   { hook: 'failed', in: 'core/engine.mjs', holds: 'm.failed?.(st, t)', say: 'brief lines under a failed task' },
   { hook: 'brief', in: 'core/engine.mjs', holds: 'm.brief?.(st, t, asked, who)', say: 'lines in a task brief' },
+  { hook: 'whose', in: 'core/engine.mjs', holds: 'm.whose?.(st, s)', say: "whose a skill is, after its name in brief" },
   { hook: 'named', in: 'core/view.mjs', holds: 'm.named?.(st, id)', say: 'what brief says of one of its own entries, by id' },
   { hook: 'view', in: 'core/view.mjs', holds: 'm.view(st,', say: 'its part of the view' },
   { hook: 'task', in: 'core/view.mjs', holds: 'm[hook]?.(st, item)', say: 'fields added to each task in the view' },
@@ -95,6 +96,7 @@ const hooks = [
   { hook: 'core', in: 'core/store.mjs', holds: 'm.core && !c.modules.includes', say: 'on unless the project switched it off' },
   { hook: 'reads', in: 'core/store.mjs', holds: 'm.reads(dir)', say: 'what it reads from its folder of the released contract' },
   { hook: 'problems', in: 'core/store.mjs', holds: 'm.problems?.(dir)', say: 'every problem in its files of a contract version' },
+  { hook: 'plugins', in: 'core/store.mjs', holds: 'm.plugins(dir, terms)', say: "what it reads from the project's own plugins folder" },
   { hook: 'fill', in: 'core/store.mjs', holds: 'm.fill?.(st, line)', say: 'what a typed line takes from the contract' },
   { hook: 'listed', in: 'bin/ldgr.mjs', holds: 'm.listed?.(st, t.task)', say: 'what stands after a task in ready' },
   { hook: 'screen', in: 'modules/tryout.mjs', holds: 'm.screen?.(d.st, ctx)', say: 'a go screen as text' },
@@ -306,12 +308,12 @@ const files = {
     breaks: 'What `ldgr foundation` prints, the lead\'s line about it in `go`, and the Pitch, Domain and Journey pages.',
     tests: ['test/foundation.test.mjs'],
   }),
-  'modules/patterns.mjs': f('modules', 'Patterns: skills, teams, workers, tools and workflows, from files in the released contract.', {
+  'modules/patterns.mjs': f('modules', 'Patterns: skills, teams, workers, tools and workflows, from core, plugins or the contract.', {
     rules: [r('A bad file is passed over by every reader', 'good[f.kind][f.name] = f.data'), r('A card with no steps takes its skill\'s', 'l.steps = [...used[0].steps]'),
       r('A team or workflow that is not there is refused on new lines only', 'if (replay || l.imported) return;')],
     extend: 'A field is one entry in SHAPES. A link to another file goes in LINKS. A way to say a step of a team goes in CALLS.',
     breaks: 'What a card takes from its skills, what `--team` prints, and whether a release is taken.',
-    tests: ['test/patterns.test.mjs', 'test/skills.test.mjs', 'test/teams.test.mjs', 'test/extend.test.mjs'],
+    tests: ['test/patterns.test.mjs', 'test/plugins.test.mjs', 'test/skills.test.mjs', 'test/teams.test.mjs', 'test/extend.test.mjs'],
   }),
   'modules/tryout.mjs': f('modules', 'The dry run: a wave played with stand-in agents through the engine, in memory.', {
     rules: [r('Nothing is written and no card\'s command is run', 'apply(')],

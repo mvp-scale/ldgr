@@ -1,11 +1,12 @@
-// Patterns: how work is done here, in small files. LDGR carries a core set in template/patterns/; a project adds its own under patterns/ in
-// its contract, and its own wins by the same name. A skill says how one kind of task is done
-// well, a team who works on it, a worker which model is light or strong here, a tool one named check, and a workflow tasks in a fixed
-// order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words, never code. The one
-// command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Only a released version
-// is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and passed over by every reader.
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+// Patterns: how work is done here, in small files. LDGR carries a core set in template/patterns/; a project adds its own in .ldgr/plugins/,
+// in force on the next command, or released under patterns/ in its contract. Its own wins by the same name, a plugin first. A skill says
+// how one kind of task is done well, a team who works on it, a worker which model is light or strong here, a tool one named check, and a
+// workflow tasks in a fixed order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words,
+// never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Of the
+// contract only a released version is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and
+// passed over by every reader. LDGR writes nothing under plugins/.
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
 import { VERSION, carried, isLitter } from '../core/store.mjs';
@@ -15,6 +16,8 @@ import { added, many, together } from '../core/tokens.mjs';
 const KINDS = ['teams', 'skills', 'workers', 'tools', 'workflows'];
 const NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
 const MOST_LINES = 30;
+/** Asked before a file is opened: far above 30 honest lines, and small enough that no YAML of this size takes long to read. */
+const MOST_BYTES = 8192;
 const MODELS = ['light', 'standard', 'strong', 'top'];
 /** The team of a start that names none: the one pattern the code names. */
 const SOLO = 'solo';
@@ -108,18 +111,27 @@ function lineAt(doc, counter, at) {
 
 const fault = (file, line, why, fix) => ({ file, faults: [{ line, why, fix }] });
 
-/** One file, read and judged on its own. */
+/** One file, read and judged on its own: its size first, then its lines, and only then is it YAML. */
 function parsed(root, file) {
   const named = NAME.exec(file);
   if (!named) return fault(file, 1, 'not a pattern file', `name it ${KINDS.join('|')}/<name>.yaml, in small letters`);
-  const [, kind, name] = named, text = readFileSync(join(root, file), 'utf8'), counter = new YAML.LineCounter();
-  const doc = YAML.parseDocument(text, { lineCounter: counter });
-  if (doc.errors.length) return { ...fault(file, counter.linePos(doc.errors[0].pos[0]).line, 'not readable YAML', 'correct the YAML on that line, or the one before it'), kind, name };
-  if (text.trimEnd().split('\n').length > MOST_LINES) return { ...fault(file, MOST_LINES + 1, `over ${MOST_LINES} lines`, 'cut it: a pattern is read in ten seconds'), kind, name };
-  // A tool of a core name may say only what is the project's own, its command: the rest comes from the core's.
-  const said = doc.toJS(), data = kind === 'tools' && isMap(said) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said } : said;
-  const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-  return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+  const [, kind, name] = named, path = join(root, file);
+  const bad = (line, why, fix) => ({ ...fault(file, line, why, fix), kind, name });
+  const long = () => bad(MOST_LINES + 1, `over ${MOST_LINES} lines`, 'cut it: a pattern is read in ten seconds');
+  if (statSync(path).size > MOST_BYTES) return long();
+  const text = readFileSync(path, 'utf8');
+  if (text.trimEnd().split('\n').length > MOST_LINES) return long();
+  const unreadable = (line) => bad(line, 'not readable YAML', 'correct the YAML on that line, or the one before it');
+  // Thirty lines can still be built to blow up, as aliases of aliases do: that is a fault of the file like any other.
+  try {
+    // The library's own warnings, as for a key that is a list, would be printed at every command.
+    const counter = new YAML.LineCounter(), doc = YAML.parseDocument(text, { lineCounter: counter, prettyErrors: false, logLevel: 'error' });
+    if (doc.errors.length) return unreadable(counter.linePos(doc.errors[0].pos[0]).line);
+    // A tool of a core name may say only what is the project's own, its command: the rest comes from the core's.
+    const said = doc.toJS(), data = kind === 'tools' && isMap(said) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said } : said;
+    const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
+    return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+  } catch { return unreadable(1); }
 }
 
 /** The files under patterns/, by their names from there; litter is never among them. */
@@ -144,16 +156,48 @@ function core() {
   return shipped;
 }
 
+// ---------- a project's own plugins ----------
+
+/** The files of plugins/ that may be read: <kind>/<name>.yaml of the five kinds, each a plain file that no link leads out of the folder. */
+function pluggedFiles(dir) {
+  const inside = join(realpathSync(dirname(dir)), basename(dir)) + sep;
+  const here = (path) => realpathSync(path).startsWith(inside);
+  return KINDS.flatMap((kind) => {
+    let files;
+    try { files = here(join(dir, kind)) ? readdirSync(join(dir, kind)).sort().map((n) => `${kind}/${n}`) : []; } catch { return []; }
+    return files.filter((file) => {
+      try { return NAME.test(file) && statSync(join(dir, file)).isFile() && here(join(dir, file)); } catch { return false; }   // a link to nothing
+    });
+  });
+}
+
+/** The sound files of plugins/, by kind and name, as they are now. Any other is passed over: nothing is refused for it. */
+function plugins(dir, contract) {
+  const good = byKind(), there = byKind();
+  for (const kind of KINDS) Object.assign(there[kind], core()[kind], contract?.patterns?.[kind]);
+  const all = pluggedFiles(dir).flatMap((file) => {
+    try { const f = parsed(dir, file); return f.faults.length ? [] : [f]; } catch { return []; }   // gone, or not ours to read
+  });
+  // Only what is sound may be named, so each kind comes after the one it names.
+  for (const kind of ['tools', 'workers', 'teams', 'skills', 'workflows']) {
+    for (const f of all.filter((x) => x.kind === kind)) if (!LINKS[kind]?.(f.data, there).length) good[kind][f.name] = there[kind][f.name] = f.data;
+  }
+  return good;
+}
+
 // ---------- what is here ----------
 
+const plugged = (st, kind) => st.plugins?.patterns?.[kind] ?? {};
 const released = (st, kind) => st.contract?.patterns?.[kind] ?? {};
-/** The pattern of this name here, and whose it is: the project's released file, else the core one. Every reader asks this. */
+/** The pattern of this name here, and whose it is: the project's plugin, else its released file, else the core one. Every reader asks
+ *  this. */
 function pattern(st, kind, name) {
-  if (Object.hasOwn(released(st, kind), name)) return { is: released(st, kind)[name], from: 'yours' };
+  if (Object.hasOwn(plugged(st, kind), name)) return { is: plugged(st, kind)[name], from: 'yours' };
+  if (Object.hasOwn(released(st, kind), name)) return { is: released(st, kind)[name], from: 'yours', version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: 'core' } : null;
 }
 /** The names there are here, the project's own first. */
-const names = (st, kind) => [...new Set([...Object.keys(released(st, kind)), ...Object.keys(core()[kind])])];
+const names = (st, kind) => [...new Set([plugged(st, kind), released(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
 
 /** What a version's patterns hold: the good files by kind and name, and every problem with the rest. */
 function read(dir) {
@@ -238,7 +282,7 @@ function took(st, team, tasks) {
  *  where no team was ever named and the project has no pattern of its own. */
 function tookRow(st) {
   const passed = Object.values(st.tasks).filter((t) => t.status === 'passed'), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
-  if (!st.contract?.patterns && passed.every((t) => teamOf(t) === SOLO)) return [];
+  if (passed.every((t) => teamOf(t) === SOLO) && !st.contract?.patterns && !KINDS.some((k) => Object.keys(plugged(st, k)).length)) return [];
   const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join('; ')}`] : [];
@@ -295,7 +339,7 @@ function teamRows(st, t, name, reader) {
   if (!found) throw new Violation('unknown-team', ...nameless(st, 'team', name));
   const team = found.is, records = st.mod.patterns.teams, base = records[SOLO];
   const solo = name !== SOLO && records[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : '';
-  const whose = found.from === 'core' ? found.from : `${found.from}, ${st.contract.version}`;
+  const whose = [found.from, found.version].filter(Boolean).join(', ');
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
   const rows = [`team     ${name} (${whose})${after(records[name])}${solo}`,
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)];
@@ -337,6 +381,7 @@ export default {
   core: true,
   reads: (dir) => { const r = read(dir); return r.files ? r.good : null; },
   problems: (dir) => read(dir).problems,
+  plugins,
   dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill'],
   /** A start typed again says the same only with the same team, or with none. */
   sameStart: (st, l) => l.team === undefined || l.team === st.mod.patterns.team[l.task],
@@ -358,8 +403,8 @@ export default {
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === undefined) return {};
-        const from = pattern(st, 'teams', team)?.from;
-        return { team, from, contract: st.contract?.version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
+        const { from, version } = pattern(st, 'teams', team) ?? {};
+        return { team, from, contract: from === 'core' ? st.contract?.version : version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
       },
     },
     brief: { flags: ['--team'], line: ({ flag }) => ({ team: teamAsked(flag) }) },
@@ -371,6 +416,11 @@ export default {
     const empty = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, 'tools', tool)?.is.run);
     const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`));
     return [...proofs, ...fills, ...(team === undefined ? [] : teamRows(st, t, team, who))];
+  },
+  /** In a project with a plugins folder, brief says of each skill whose it is. */
+  whose(st, name) {
+    const found = st.plugins && pattern(st, 'skills', name);
+    return found ? ` (${found.from})` : '';
   },
   listed(st, id) {
     return skillsHere(st, skillsOf(st, st.tasks[id])).map(({ name }) => ` · ${name}${after(st.mod.patterns.skills[name])}`).join('');

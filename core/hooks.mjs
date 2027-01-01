@@ -20,6 +20,7 @@ export const HOOKS = [
   'core', // on in every project that has not switched it off itself
   'reads', // what it reads from its folder of the released contract, while it is on
   'problems', // every problem in its files of a contract version: a draft is told them, and a release is refused
+  'plugins', // what it reads from the project's own .ldgr/plugins/ folder, while it is on
   // The owner
   'needsOwner', // which lines only the owner may write
   'approvalForms', // the one form each of its approval fields takes
@@ -48,6 +49,7 @@ export const HOOKS = [
   'screen', // a go screen as text, for one who plays it and prints nothing
   'listed', // what stands after a task in ready
   'brief', // its lines in a task's brief
+  'whose', // what brief says after a skill's name: whose it is
   'named', // what brief says of one of its own entries, by id
   'failed', // brief lines under a failed task
   'toAnswer', // called by sessions: what stands beside a question that waits

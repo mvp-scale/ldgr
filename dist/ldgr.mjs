@@ -261,7 +261,7 @@ function nextId(prefix, ids) {
   }
   return `${prefix}${max + 1}`;
 }
-function empty({ modules = [], enabled = [], modes = {}, config = {}, contract: contract2 = null } = {}) {
+function empty({ modules = [], enabled = [], modes = {}, config = {}, contract: contract2 = null, plugins: plugins2 = null } = {}) {
   const st = {
     n: 0,
     last: null,
@@ -290,6 +290,7 @@ function empty({ modules = [], enabled = [], modes = {}, config = {}, contract: 
     mod: {},
     config,
     contract: contract2,
+    plugins: plugins2,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null,
     approvals: [],
@@ -1177,7 +1178,7 @@ function brief(st, id, asked, who) {
   const where = [t.stage, t.domain, t.capability, t.goal].filter(Boolean).join(" › ");
   if (where) out.push(`space    ${where}`);
   if (wv) out.push(`goal     ${wv.goal}`);
-  if (skills.length) out.push(`skills   ${skills.join(", ")}`);
+  if (skills.length) out.push(`skills   ${skills.map((s) => s + st.on.map((m) => m.whose?.(st, s) ?? "").join("")).join(", ")}`);
   if (t.validator) out.push(`validate ${t.validator}`);
   out.push(...touchRows(t), ...cardRows(t));
   const told2 = answered(st, t);
@@ -1203,10 +1204,10 @@ function brief(st, id, asked, who) {
 }
 
 // core/store.mjs
-import { accessSync, chmodSync, closeSync, constants, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync2, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync as existsSync4, fsyncSync, realpathSync as realpathSync3, linkSync, lstatSync, openSync, readFileSync as readFileSync5, readdirSync as readdirSync5, readlinkSync, renameSync, rmSync, statSync as statSync2, truncateSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
-import { basename as basename2, dirname as dirname4, isAbsolute as isAbsolute3, join as join6, relative as relative2, resolve as resolve5, sep as sep3 } from "node:path";
+import { basename as basename3, dirname as dirname5, isAbsolute as isAbsolute3, join as join6, relative as relative2, resolve as resolve5, sep as sep4 } from "node:path";
 
 // node_modules/yaml/browser/dist/index.js
 var dist_exports = {};
@@ -4676,10 +4677,10 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
   let offset = bm.offset;
   let commentEnd = null;
   for (const collItem of bm.items) {
-    const { start: start2, key, sep: sep7, value } = collItem;
+    const { start: start2, key, sep: sep8, value } = collItem;
     const keyProps = resolveProps(start2, {
       indicator: "explicit-key-ind",
-      next: key ?? sep7?.[0],
+      next: key ?? sep8?.[0],
       offset,
       onError,
       parentIndent: bm.indent,
@@ -4693,7 +4694,7 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
         else if ("indent" in key && key.indent !== bm.indent)
           onError(offset, "BAD_INDENT", startColMsg);
       }
-      if (!keyProps.anchor && !keyProps.tag && !sep7) {
+      if (!keyProps.anchor && !keyProps.tag && !sep8) {
         commentEnd = keyProps.end;
         if (keyProps.comment) {
           if (map2.comment)
@@ -4717,7 +4718,7 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
     ctx.atKey = false;
     if (mapIncludes(ctx, map2.items, keyNode))
       onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-    const valueProps = resolveProps(sep7 ?? [], {
+    const valueProps = resolveProps(sep8 ?? [], {
       indicator: "map-value-ind",
       next: value,
       offset: keyNode.range[2],
@@ -4733,7 +4734,7 @@ function resolveBlockMap({ composeNode: composeNode2, composeEmptyNode: composeE
         if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
           onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
       }
-      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : composeEmptyNode2(ctx, offset, sep7, null, valueProps, onError);
+      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : composeEmptyNode2(ctx, offset, sep8, null, valueProps, onError);
       if (ctx.schema.compat)
         flowIndentCheck(bm.indent, value, onError);
       offset = valueNode.range[2];
@@ -4809,7 +4810,7 @@ function resolveEnd(end, offset, reqSpace, onError) {
   let comment = "";
   if (end) {
     let hasSpace = false;
-    let sep7 = "";
+    let sep8 = "";
     for (const token of end) {
       const { source: source2, type } = token;
       switch (type) {
@@ -4823,13 +4824,13 @@ function resolveEnd(end, offset, reqSpace, onError) {
           if (!comment)
             comment = cb;
           else
-            comment += sep7 + cb;
-          sep7 = "";
+            comment += sep8 + cb;
+          sep8 = "";
           break;
         }
         case "newline":
           if (comment)
-            sep7 += source2;
+            sep8 += source2;
           hasSpace = true;
           break;
         default:
@@ -4858,18 +4859,18 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
   let offset = fc.offset + fc.start.source.length;
   for (let i = 0; i < fc.items.length; ++i) {
     const collItem = fc.items[i];
-    const { start: start2, key, sep: sep7, value } = collItem;
+    const { start: start2, key, sep: sep8, value } = collItem;
     const props = resolveProps(start2, {
       flow: fcName,
       indicator: "explicit-key-ind",
-      next: key ?? sep7?.[0],
+      next: key ?? sep8?.[0],
       offset,
       onError,
       parentIndent: fc.indent,
       startOnNewline: false
     });
     if (!props.found) {
-      if (!props.anchor && !props.tag && !sep7 && !value) {
+      if (!props.anchor && !props.tag && !sep8 && !value) {
         if (i === 0 && props.comma)
           onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
         else if (i < fc.items.length - 1)
@@ -4923,8 +4924,8 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
         }
       }
     }
-    if (!isMap3 && !sep7 && !props.found) {
-      const valueNode = value ? composeNode2(ctx, value, props, onError) : composeEmptyNode2(ctx, props.end, sep7, null, props, onError);
+    if (!isMap3 && !sep8 && !props.found) {
+      const valueNode = value ? composeNode2(ctx, value, props, onError) : composeEmptyNode2(ctx, props.end, sep8, null, props, onError);
       coll.items.push(valueNode);
       offset = valueNode.range[2];
       if (isBlock(value))
@@ -4936,7 +4937,7 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
       if (isBlock(key))
         onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
       ctx.atKey = false;
-      const valueProps = resolveProps(sep7 ?? [], {
+      const valueProps = resolveProps(sep8 ?? [], {
         flow: fcName,
         indicator: "map-value-ind",
         next: value,
@@ -4947,8 +4948,8 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
       });
       if (valueProps.found) {
         if (!isMap3 && !props.found && ctx.options.strict) {
-          if (sep7)
-            for (const st of sep7) {
+          if (sep8)
+            for (const st of sep8) {
               if (st === valueProps.found)
                 break;
               if (st.type === "newline") {
@@ -4965,7 +4966,7 @@ function resolveFlowCollection({ composeNode: composeNode2, composeEmptyNode: co
         else
           onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
       }
-      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode2(ctx, valueProps.end, sep7, null, valueProps, onError) : null;
+      const valueNode = value ? composeNode2(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode2(ctx, valueProps.end, sep8, null, valueProps, onError) : null;
       if (valueNode) {
         if (isBlock(value))
           onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -5125,7 +5126,7 @@ function resolveBlockScalar(ctx, scalar, onError) {
       chompStart = i + 1;
   }
   let value = "";
-  let sep7 = "";
+  let sep8 = "";
   let prevMoreIndented = false;
   for (let i = 0; i < contentStart; ++i)
     value += lines[i][0].slice(trimIndent) + "\n";
@@ -5142,24 +5143,24 @@ function resolveBlockScalar(ctx, scalar, onError) {
       indent = "";
     }
     if (type === Scalar.BLOCK_LITERAL) {
-      value += sep7 + indent.slice(trimIndent) + content;
-      sep7 = "\n";
+      value += sep8 + indent.slice(trimIndent) + content;
+      sep8 = "\n";
     } else if (indent.length > trimIndent || content[0] === "	") {
-      if (sep7 === " ")
-        sep7 = "\n";
-      else if (!prevMoreIndented && sep7 === "\n")
-        sep7 = "\n\n";
-      value += sep7 + indent.slice(trimIndent) + content;
-      sep7 = "\n";
+      if (sep8 === " ")
+        sep8 = "\n";
+      else if (!prevMoreIndented && sep8 === "\n")
+        sep8 = "\n\n";
+      value += sep8 + indent.slice(trimIndent) + content;
+      sep8 = "\n";
       prevMoreIndented = true;
     } else if (content === "") {
-      if (sep7 === "\n")
+      if (sep8 === "\n")
         value += "\n";
       else
-        sep7 = "\n";
+        sep8 = "\n";
     } else {
-      value += sep7 + content;
-      sep7 = " ";
+      value += sep8 + content;
+      sep8 = " ";
       prevMoreIndented = false;
     }
   }
@@ -5334,25 +5335,25 @@ function unfoldLines(source2) {
     trimBoth = /^[ \t]+|[ \t]+$/g;
   }
   let res = match[1].replace(trimEnd, "");
-  let sep7 = " ";
+  let sep8 = " ";
   let pos = line.lastIndex;
   while (match = line.exec(source2)) {
     const lm = match[1].replace(trimBoth, "");
     if (lm === "") {
-      if (sep7 === "\n")
-        res += sep7;
+      if (sep8 === "\n")
+        res += sep8;
       else
-        sep7 = "\n";
+        sep8 = "\n";
     } else {
-      res += sep7 + lm;
-      sep7 = " ";
+      res += sep8 + lm;
+      sep8 = " ";
     }
     pos = line.lastIndex;
   }
   const last = /[ \t]*(.*)/sy;
   last.lastIndex = pos;
   match = last.exec(source2);
-  return res + sep7 + (match?.[1] ?? "");
+  return res + sep8 + (match?.[1] ?? "");
 }
 function doubleQuotedValue(source2, onError) {
   let res = "";
@@ -6108,14 +6109,14 @@ function stringifyToken(token) {
     }
   }
 }
-function stringifyItem({ start: start2, key, sep: sep7, value }) {
+function stringifyItem({ start: start2, key, sep: sep8, value }) {
   let res = "";
   for (const st of start2)
     res += st.source;
   if (key)
     res += stringifyToken(key);
-  if (sep7)
-    for (const st of sep7)
+  if (sep8)
+    for (const st of sep8)
       res += st.source;
   if (value)
     res += stringifyToken(value);
@@ -7231,18 +7232,18 @@ var Parser = class {
     if (this.type === "map-value-ind") {
       const prev = getPrevProps(this.peek(2));
       const start2 = getFirstKeyStartProps(prev);
-      let sep7;
+      let sep8;
       if (scalar.end) {
-        sep7 = scalar.end;
-        sep7.push(this.sourceToken);
+        sep8 = scalar.end;
+        sep8.push(this.sourceToken);
         delete scalar.end;
       } else
-        sep7 = [this.sourceToken];
+        sep8 = [this.sourceToken];
       const map2 = {
         type: "block-map",
         offset: scalar.offset,
         indent: scalar.indent,
-        items: [{ start: start2, key: scalar, sep: sep7 }]
+        items: [{ start: start2, key: scalar, sep: sep8 }]
       };
       this.onKeyLine = true;
       this.stack[this.stack.length - 1] = map2;
@@ -7395,15 +7396,15 @@ var Parser = class {
             } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
               const start3 = getFirstKeyStartProps(it.start);
               const key = it.key;
-              const sep7 = it.sep;
-              sep7.push(this.sourceToken);
+              const sep8 = it.sep;
+              sep8.push(this.sourceToken);
               delete it.key;
               delete it.sep;
               this.stack.push({
                 type: "block-map",
                 offset: this.offset,
                 indent: this.indent,
-                items: [{ start: start3, key, sep: sep7 }]
+                items: [{ start: start3, key, sep: sep8 }]
               });
             } else if (start2.length > 0) {
               it.sep = it.sep.concat(start2, this.sourceToken);
@@ -7597,13 +7598,13 @@ var Parser = class {
         const prev = getPrevProps(parent);
         const start2 = getFirstKeyStartProps(prev);
         fixFlowSeqItems(fc);
-        const sep7 = fc.end.splice(1, fc.end.length);
-        sep7.push(this.sourceToken);
+        const sep8 = fc.end.splice(1, fc.end.length);
+        sep8.push(this.sourceToken);
         const map2 = {
           type: "block-map",
           offset: fc.offset,
           indent: fc.indent,
-          items: [{ start: start2, key: fc, sep: sep7 }]
+          items: [{ start: start2, key: fc, sep: sep8 }]
         };
         this.onKeyLine = true;
         this.stack[this.stack.length - 1] = map2;
@@ -12713,11 +12714,12 @@ var knowledge_default = {
 };
 
 // modules/patterns.mjs
-import { readFileSync as readFileSync2, readdirSync as readdirSync3, statSync } from "node:fs";
-import { join as join4 } from "node:path";
+import { readFileSync as readFileSync2, readdirSync as readdirSync3, realpathSync as realpathSync2, statSync } from "node:fs";
+import { basename as basename2, dirname as dirname3, join as join4, sep as sep2 } from "node:path";
 var KINDS2 = ["teams", "skills", "workers", "tools", "workflows"];
 var NAME = /^(teams|skills|workers|tools|workflows)\/([a-z0-9][a-z0-9-]*)\.yaml$/;
 var MOST_LINES = 30;
+var MOST_BYTES = 8192;
 var MODELS = ["light", "standard", "strong", "top"];
 var SOLO = "solo";
 var isMap2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -12805,13 +12807,22 @@ var fault = (file, line, why2, fix) => ({ file, faults: [{ line, why: why2, fix 
 function parsed(root, file) {
   const named3 = NAME.exec(file);
   if (!named3) return fault(file, 1, "not a pattern file", `name it ${KINDS2.join("|")}/<name>.yaml, in small letters`);
-  const [, kind, name] = named3, text2 = readFileSync2(join4(root, file), "utf8"), counter = new browser_default.LineCounter();
-  const doc = browser_default.parseDocument(text2, { lineCounter: counter });
-  if (doc.errors.length) return { ...fault(file, counter.linePos(doc.errors[0].pos[0]).line, "not readable YAML", "correct the YAML on that line, or the one before it"), kind, name };
-  if (text2.trimEnd().split("\n").length > MOST_LINES) return { ...fault(file, MOST_LINES + 1, `over ${MOST_LINES} lines`, "cut it: a pattern is read in ten seconds"), kind, name };
-  const said2 = doc.toJS(), data = kind === "tools" && isMap2(said2) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said2 } : said2;
-  const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-  return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+  const [, kind, name] = named3, path = join4(root, file);
+  const bad2 = (line, why2, fix) => ({ ...fault(file, line, why2, fix), kind, name });
+  const long = () => bad2(MOST_LINES + 1, `over ${MOST_LINES} lines`, "cut it: a pattern is read in ten seconds");
+  if (statSync(path).size > MOST_BYTES) return long();
+  const text2 = readFileSync2(path, "utf8");
+  if (text2.trimEnd().split("\n").length > MOST_LINES) return long();
+  const unreadable2 = (line) => bad2(line, "not readable YAML", "correct the YAML on that line, or the one before it");
+  try {
+    const counter = new browser_default.LineCounter(), doc = browser_default.parseDocument(text2, { lineCounter: counter, prettyErrors: false, logLevel: "error" });
+    if (doc.errors.length) return unreadable2(counter.linePos(doc.errors[0].pos[0]).line);
+    const said2 = doc.toJS(), data = kind === "tools" && isMap2(said2) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said2 } : said2;
+    const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
+    return { file, kind, name, data, at, faults: SHAPES[kind](data, []).map(at) };
+  } catch {
+    return unreadable2(1);
+  }
 }
 function found(root) {
   let names2;
@@ -12834,12 +12845,49 @@ function core() {
   }
   return shipped;
 }
+function pluggedFiles(dir) {
+  const inside2 = join4(realpathSync2(dirname3(dir)), basename2(dir)) + sep2;
+  const here = (path) => realpathSync2(path).startsWith(inside2);
+  return KINDS2.flatMap((kind) => {
+    let files;
+    try {
+      files = here(join4(dir, kind)) ? readdirSync3(join4(dir, kind)).sort().map((n) => `${kind}/${n}`) : [];
+    } catch {
+      return [];
+    }
+    return files.filter((file) => {
+      try {
+        return NAME.test(file) && statSync(join4(dir, file)).isFile() && here(join4(dir, file));
+      } catch {
+        return false;
+      }
+    });
+  });
+}
+function plugins(dir, contract2) {
+  const good = byKind2(), there3 = byKind2();
+  for (const kind of KINDS2) Object.assign(there3[kind], core()[kind], contract2?.patterns?.[kind]);
+  const all2 = pluggedFiles(dir).flatMap((file) => {
+    try {
+      const f = parsed(dir, file);
+      return f.faults.length ? [] : [f];
+    } catch {
+      return [];
+    }
+  });
+  for (const kind of ["tools", "workers", "teams", "skills", "workflows"]) {
+    for (const f of all2.filter((x) => x.kind === kind)) if (!LINKS[kind]?.(f.data, there3).length) good[kind][f.name] = there3[kind][f.name] = f.data;
+  }
+  return good;
+}
+var plugged = (st, kind) => st.plugins?.patterns?.[kind] ?? {};
 var released2 = (st, kind) => st.contract?.patterns?.[kind] ?? {};
 function pattern(st, kind, name) {
-  if (Object.hasOwn(released2(st, kind), name)) return { is: released2(st, kind)[name], from: "yours" };
+  if (Object.hasOwn(plugged(st, kind), name)) return { is: plugged(st, kind)[name], from: "yours" };
+  if (Object.hasOwn(released2(st, kind), name)) return { is: released2(st, kind)[name], from: "yours", version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: "core" } : null;
 }
-var names = (st, kind) => [.../* @__PURE__ */ new Set([...Object.keys(released2(st, kind)), ...Object.keys(core()[kind])])];
+var names = (st, kind) => [...new Set([plugged(st, kind), released2(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
 function read(dir) {
   const root = join4(dir, "patterns"), all2 = found(root).map((file) => parsed(root, file)), there3 = byKind2(), good = byKind2();
   for (const kind of KINDS2) Object.assign(there3[kind], core()[kind]);
@@ -12910,7 +12958,7 @@ function took(st, team, tasks) {
 }
 function tookRow(st) {
   const passed = Object.values(st.tasks).filter((t) => t.status === "passed"), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
-  if (!st.contract?.patterns && passed.every((t) => teamOf(t) === SOLO)) return [];
+  if (passed.every((t) => teamOf(t) === SOLO) && !st.contract?.patterns && !KINDS2.some((k) => Object.keys(plugged(st, k)).length)) return [];
   const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join("; ")}`] : [];
@@ -12957,7 +13005,7 @@ function teamRows(st, t, name, reader2) {
   if (!found2) throw new Violation("unknown-team", ...nameless(st, "team", name));
   const team = found2.is, records3 = st.mod.patterns.teams, base = records3[SOLO];
   const solo = name !== SOLO && records3[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
-  const whose = found2.from === "core" ? found2.from : `${found2.from}, ${st.contract.version}`;
+  const whose = [found2.from, found2.version].filter(Boolean).join(", ");
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
   const rows = [
     `team     ${name} (${whose})${after(records3[name])}${solo}`,
@@ -12994,6 +13042,7 @@ var patterns_default = {
     return r.files ? r.good : null;
   },
   problems: (dir) => read(dir).problems,
+  plugins,
   dayOne: ["already-started", "unknown-team", "unknown-workflow", "unknown-skill"],
   /** A start typed again says the same only with the same team, or with none. */
   sameStart: (st, l) => l.team === void 0 || l.team === st.mod.patterns.team[l.task],
@@ -13018,8 +13067,8 @@ var patterns_default = {
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === void 0) return {};
-        const from = pattern(st, "teams", team)?.from;
-        return { team, from, contract: st.contract?.version, ...from === "core" ? { ldgr: VERSION } : {} };
+        const { from, version } = pattern(st, "teams", team) ?? {};
+        return { team, from, contract: from === "core" ? st.contract?.version : version, ...from === "core" ? { ldgr: VERSION } : {} };
       }
     },
     brief: { flags: ["--team"], line: ({ flag }) => ({ team: teamAsked(flag) }) }
@@ -13030,6 +13079,11 @@ var patterns_default = {
     const empty2 = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, "tools", tool)?.is.run);
     const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`));
     return [...proofs, ...fills, ...team === void 0 ? [] : teamRows(st, t, team, who)];
+  },
+  /** In a project with a plugins folder, brief says of each skill whose it is. */
+  whose(st, name) {
+    const found2 = st.plugins && pattern(st, "skills", name);
+    return found2 ? ` (${found2.from})` : "";
   },
   listed(st, id) {
     return skillsHere(st, skillsOf(st, st.tasks[id])).map(({ name }) => ` · ${name}${after(st.mod.patterns.skills[name])}`).join("");
@@ -13248,11 +13302,11 @@ var recheck_default = {
 
 // modules/reports.mjs
 import { createHash as createHash3 } from "node:crypto";
-import { isAbsolute as isAbsolute2, relative, resolve as resolve4, sep as sep2 } from "node:path";
+import { isAbsolute as isAbsolute2, relative, resolve as resolve4, sep as sep3 } from "node:path";
 
 // adapters/claude-code.mjs
 import { existsSync as existsSync3, readFileSync as readFileSync3, readdirSync as readdirSync4 } from "node:fs";
-import { dirname as dirname3, isAbsolute, join as join5 } from "node:path";
+import { dirname as dirname4, isAbsolute, join as join5 } from "node:path";
 var KINDS3 = { PreToolUse: "before", PostToolUse: "after", PostToolUseFailure: "failed", SubagentStop: "helper-ended", Stop: "idle", SessionEnd: "ended" };
 var text = (x) => typeof x === "string" && x ? x : null;
 var CHANGES = /* @__PURE__ */ new Map([["Edit", "file_path"], ["Write", "file_path"], ["NotebookEdit", "notebook_path"]]);
@@ -13304,7 +13358,7 @@ var claude_code_default = {
    */
   usage(input, { helper = null, skip = [] } = {}) {
     try {
-      const helpers = join5(dirname3(input.transcript_path), input.session_id, "subagents"), of = (id) => join5(helpers, `agent-${id}.jsonl`);
+      const helpers = join5(dirname4(input.transcript_path), input.session_id, "subagents"), of = (id) => join5(helpers, `agent-${id}.jsonl`);
       const files = helper ? [of(helper)] : [input.transcript_path, ...existsSync3(helpers) ? readdirSync4(helpers).filter((f) => f.endsWith(".jsonl") && !skip.some((id) => f === `agent-${id}.jsonl`)).map((f) => join5(helpers, f)) : []];
       const messages = /* @__PURE__ */ new Map();
       for (const f of files) read2(f, messages);
@@ -13518,7 +13572,7 @@ function asFields(st, said2, flag) {
   const fields = { tokens: said2.tokens || void 0, counts: said2.tokens && !typed4 ? kindsOf(said2.counts, said2.tokens) : void 0, model: said2.model?.slice(0, LIMITS.model), price: prices(st.contract).includes(said2.price) ? said2.price : void 0 };
   return Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && flag.one(`--${k}`) === void 0));
 }
-var fromRoot = (root, path) => relative(root, resolve4(root, path)).split(sep2).join("/");
+var fromRoot = (root, path) => relative(root, resolve4(root, path)).split(sep3).join("/");
 var onCard = (root, card, file) => card.some((name) => {
   const named3 = fromRoot(root, name);
   return !named3 || covers(named3, file);
@@ -15417,7 +15471,7 @@ function parseYaml(file) {
   try {
     return browser_default.parse(readFileSync5(file, "utf8"));
   } catch (e) {
-    throw new Refused(`${basename2(file)} is not valid YAML: ${e.message.split("\n")[0]}`, `fix ${shellQuote(file)}`);
+    throw new Refused(`${basename3(file)} is not valid YAML: ${e.message.split("\n")[0]}`, `fix ${shellQuote(file)}`);
   }
 }
 var moduleById = (id) => modules_default.find((m) => m.id === id);
@@ -15432,7 +15486,7 @@ function linkTarget(file) {
       return p;
     }
     if (!s.isSymbolicLink()) return p;
-    p = resolve5(dirname4(p), readlinkSync(p));
+    p = resolve5(dirname5(p), readlinkSync(p));
   }
   throw new Refused(`${file} is a link that leads to itself`, "repair the link");
 }
@@ -15470,7 +15524,7 @@ function writeAtomic(file, data) {
   }
   let fd = null;
   try {
-    fd = openSync(dirname4(target), "r");
+    fd = openSync(dirname5(target), "r");
     fsyncSync(fd);
   } catch {
   } finally {
@@ -15512,20 +15566,20 @@ function whereWeAre() {
     throw new Refused("the folder you are in no longer exists; nothing was changed", "cd to your project's folder, or name it whole: --project /path/to/your/project");
   }
   const typed4 = process.env.PWD ?? "";
-  return isAbsolute3(typed4) && typed4.split(sep3).includes(NEW) && realOf(typed4) === realOf(now2) ? typed4 : now2;
+  return isAbsolute3(typed4) && typed4.split(sep4).includes(NEW) && realOf(typed4) === realOf(now2) ? typed4 : now2;
 }
 var whole = (path) => isAbsolute3(path) ? resolve5(path) : resolve5(whereWeAre(), path);
 function aboveLdgr(path) {
   for (const at of [whole(path), realOf(whole(path))]) {
-    const parts3 = at.split(sep3), n = parts3.indexOf(NEW);
-    if (n >= 0) return parts3.slice(0, n).join(sep3) || sep3;
+    const parts3 = at.split(sep4), n = parts3.indexOf(NEW);
+    if (n >= 0) return parts3.slice(0, n).join(sep4) || sep4;
   }
   return null;
 }
 var installs = () => [homeOf(), homeOf({})].map((at) => realOf(resolve5(at)));
 var isInstall = (dir) => installs().includes(realOf(dir));
 var ownsLdgr = (root) => there(join6(root, NEW)) && (holdsLedger(join6(root, NEW)) || has(join6(root, NEW), "config.yaml") || !isInstall(join6(root, NEW)));
-var noLedger = (dir) => new Refused(`${dir}${sep3} holds no ledger`, "name the folder that holds it, such as --project .ldgr/v0, or put it back from version control");
+var noLedger = (dir) => new Refused(`${dir}${sep4} holds no ledger`, "name the folder that holds it, such as --project .ldgr/v0, or put it back from version control");
 function projectOf(above, dir) {
   const others = [dir, ...realOf(dir) === realOf(join6(above, NEW)) ? [above] : []].filter((at) => holdsLedger(join6(at, ".ledger")));
   if (others.length) throw new Refused(`${others[0]} holds two ledgers, .ldgr/ and .ledger/`, "move the one you do not use out of the folder");
@@ -15540,7 +15594,7 @@ function refuseBeside(root) {
 function projectHere(path) {
   const root = whole(path), above = aboveLdgr(root), now2 = join6(root, NEW), old = projectAt(root);
   if (holdsLedger(root) && above) return projectOf(above, root);
-  if (isLedgerFolder(root) && basename2(root) !== basename2(old.dir)) throw new Refused(`${root} is a ledger's own folder`, "run it from the project this belongs to, or name that with --project <dir>");
+  if (isLedgerFolder(root) && basename3(root) !== basename3(old.dir)) throw new Refused(`${root} is a ledger's own folder`, "run it from the project this belongs to, or name that with --project <dir>");
   if (!ownsLdgr(root)) return there(old.dir) ? old : null;
   refuseBeside(root);
   if (!holdsLedger(now2) && !has(now2, "config.yaml")) throw noLedger(now2);
@@ -15550,7 +15604,7 @@ function openProject(root) {
   const p = projectHere(root);
   if (!p && aboveLdgr(root)) throw noLedger(whole(root));
   if (!p) throw new Refused(`no .ldgr/ in ${whole(root)}`, `ldgr init --project ${shellQuote(whole(root))}`);
-  if (basename2(p.dir) === OLD && !existsSync4(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
+  if (basename3(p.dir) === OLD && !existsSync4(p.config)) throw new Refused(`${p.dir} has no config.yaml, so it is not an ldgr ledger; nothing was touched`, "point --project at a folder set up with ldgr init");
   if (settingsDamage(p)) throw damaged(p, damage(p));
   const { copy } = programOf(p);
   runsBy(copy && `node ${shellQuote(copy)}`);
@@ -15560,7 +15614,7 @@ function nearestProject(from = whereWeAre()) {
   let d = resolve5(from);
   for (; ; ) {
     if (projectHere(d)) return openProject(d);
-    const up = dirname4(d);
+    const up = dirname5(d);
     if (up === d) return null;
     d = up;
   }
@@ -15609,7 +15663,7 @@ function readConfig(project) {
   c.modules.push(...unlisted);
   Object.defineProperty(c, "unlisted", { value: unlisted });
   if (c.budget != null && !isAmount(c.budget)) wrong(`budget must be a number of zero or more, not ${JSON.stringify(c.budget)}`);
-  c.name = String(c.name ?? basename2(project.root));
+  c.name = String(c.name ?? basename3(project.root));
   return c;
 }
 function updateConfig(project, changes) {
@@ -15630,19 +15684,19 @@ function filesOf2(dir) {
   const walk = (d) => {
     for (const n of readdirSync5(d).sort()) {
       const p = join6(d, n);
-      if (isLitter(relative2(dir, p).split(sep3).join("/"))) continue;
+      if (isLitter(relative2(dir, p).split(sep4).join("/"))) continue;
       let s;
       try {
         s = statSync2(p);
       } catch {
-        throw new Refused(`${relative2(dirname4(dir), p)} is a link to nothing`, "remove the link, or restore the file it names");
+        throw new Refused(`${relative2(dirname5(dir), p)} is a link to nothing`, "remove the link, or restore the file it names");
       }
       if (s.isDirectory()) walk(p);
       else out.push(p);
     }
   };
   walk(dir);
-  return out.map((p) => relative2(dir, p).split(sep3).join("/")).filter((p) => p !== RELEASE);
+  return out.map((p) => relative2(dir, p).split(sep4).join("/")).filter((p) => p !== RELEASE);
 }
 var versionNumbers = (v) => v.slice(1).split(".").map(Number);
 function versions(project) {
@@ -15800,6 +15854,16 @@ function contract(project, on = []) {
     rules: { ledger: isObject(rules) ? rules : null }
   }, on, v.dir);
 }
+function plugged2(project, on, terms) {
+  const dir = join6(project.dir, "plugins");
+  if (!existsSync4(dir)) return null;
+  const found2 = {};
+  for (const m of modules_default.filter((x) => x.plugins && on.includes(x.id))) {
+    let read5;
+    Object.defineProperty(found2, m.id, { get: () => read5 === void 0 ? read5 = m.plugins(dir, terms) : read5 });
+  }
+  return found2;
+}
 function settingsDamage(p) {
   const broken = (is2) => ({ said: [`${folderOf(p)}config.yaml ${is2}`], settings: true });
   let text2, read5;
@@ -15925,7 +15989,7 @@ var inGit = (dir) => {
   }
 };
 function damaged(p, all2) {
-  const folder2 = folderOf(p), at = dirname4(p.dir) === p.root ? p.root : p.dir;
+  const folder2 = folderOf(p), at = dirname5(p.dir) === p.root ? p.root : p.dir;
   const ways = all2.filter((d) => d.way).map((d) => ({ version: d.version, ...d.way() }));
   const lost = ways.filter((w) => w.lost.length).map((w) => `${folder2}contract/${w.version}/`);
   const settings = all2.find((d) => d.settings);
@@ -15965,7 +16029,7 @@ function damagedAt(root) {
     if (e instanceof Refused) return null;
     throw e;
   }
-  if (!p || !holdsLedger(p.dir) || basename2(p.dir) === OLD && !existsSync4(p.config)) return null;
+  if (!p || !holdsLedger(p.dir) || basename3(p.dir) === OLD && !existsSync4(p.config)) return null;
   const all2 = damage(p);
   if (!all2.length) return null;
   if (all2.some((d) => d.free) || !all2.some(mendable)) throw damaged(p, all2);
@@ -16005,7 +16069,7 @@ function split(buf) {
 }
 var restore = (folder2) => `restore ${folder2} from version control (a person runs that, in their own terminal)`;
 var wholePin = (project, fix) => fix?.replace(/ldgr pin-head( --adopt)?$/, (_, adopt = "") => {
-  const at = dirname4(project.dir) === project.root ? project.root : project.dir;
+  const at = dirname5(project.dir) === project.root ? project.root : project.dir;
   return `node ${shellQuote(TOOL)} pin-head${adopt} --project ${shellQuote(at)}`;
 });
 var wholeAdopt = (project, fix) => fix?.endsWith(" --adopt") ? wholePin(project, fix) : fix;
@@ -16063,6 +16127,7 @@ function load(project, { config = readConfig(project) } = {}) {
     failure = { error: e.message, fix: e.fix };
   }
   opts.contract = terms;
+  opts.plugins = plugged2(project, config.modules, terms);
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
   let st = null;
@@ -16170,7 +16235,7 @@ function take2(lock) {
   try {
     return tryLock(lock);
   } catch (e) {
-    if (e.code === "ENOENT" && !existsSync4(dirname4(lock))) throw folderGone();
+    if (e.code === "ENOENT" && !existsSync4(dirname5(lock))) throw folderGone();
     throw e;
   }
 }
@@ -16227,11 +16292,11 @@ function checkProof(project, l) {
 }
 function checkCard(root, l) {
   if (l.kind !== "task" || l.imported || l.card === void 0) return;
-  const outside2 = (rel) => rel === ".." || rel.startsWith(`..${sep3}`) || isAbsolute3(rel);
+  const outside2 = (rel) => rel === ".." || rel.startsWith(`..${sep4}`) || isAbsolute3(rel);
   const path = resolve5(root, l.card);
   if (outside2(relative2(root, path))) throw new Violation("card-outside", "the card is outside the project", "keep it in the project, so whoever is sent can read it");
   if (!existsSync4(path)) throw new Violation("card-missing", `the card ${l.card} is not there`, "write it first, or name it by its path from the project's folder");
-  if (outside2(relative2(realpathSync2(root), realpathSync2(path)))) throw new Violation("card-outside", "the card is outside the project", "keep it in the project, so whoever is sent can read it");
+  if (outside2(relative2(realpathSync3(root), realpathSync3(path)))) throw new Violation("card-outside", "the card is outside the project", "keep it in the project, so whoever is sent can read it");
   if (statSync2(path).isDirectory()) throw new Violation("card-folder", `the card ${l.card} is a folder`, "name the file");
 }
 function judged(project, st, raw, said2) {
@@ -16779,7 +16844,7 @@ architecture: ${at}#/dev` : ""}`);
 // core/agents.mjs
 import { accessSync as accessSync2, constants as constants2, existsSync as existsSync6, mkdirSync, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
 import { createHash as createHash7 } from "node:crypto";
-import { dirname as dirname5, join as join8 } from "node:path";
+import { dirname as dirname6, join as join8 } from "node:path";
 var SKILL = ".claude/skills/ldgr/SKILL.md";
 var GUARD = ".claude/skills/ldgr/guard.mjs";
 var SETTINGS = ".claude/settings.json";
@@ -16957,8 +17022,8 @@ function mustBeWritable(root, rel) {
   } catch (e) {
     if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse3(`cannot be reached (${e.code})`);
   }
-  let dir = dirname5(file);
-  while (!existsSync6(dir) && dir !== dirname5(dir)) dir = dirname5(dir);
+  let dir = dirname6(file);
+  while (!existsSync6(dir) && dir !== dirname6(dir)) dir = dirname6(dir);
   try {
     if (found2?.isDirectory() && rel !== ".ldgr") refuse3("is a folder, not a file");
     if (found2 && !found2.isDirectory()) accessSync2(file, constants2.R_OK | constants2.W_OK);
@@ -17013,13 +17078,13 @@ function writeClaude(root, plan) {
   const out = [];
   for (const f of plan.files) {
     if (f.write) {
-      mkdirSync(dirname5(linkTarget(join8(root, f.path))), { recursive: true });
+      mkdirSync(dirname6(linkTarget(join8(root, f.path))), { recursive: true });
       writeAtomic(join8(root, f.path), f.text);
       out.push(`${f.current === null ? "wrote" : "updated"} ${f.path}`);
     } else if (f.current !== f.text) out.push(`kept your ${f.path}: it differs from the kit's, so it was not overwritten`);
   }
   if (plan.merged) {
-    mkdirSync(dirname5(linkTarget(join8(root, SETTINGS))), { recursive: true });
+    mkdirSync(dirname6(linkTarget(join8(root, SETTINGS))), { recursive: true });
     writeAtomic(join8(root, SETTINGS), plan.merged);
     out.push(`${plan.existed ? `added ${plan.added} to` : "wrote"} ${SETTINGS}`);
   }
@@ -17038,18 +17103,18 @@ function claudeOn(project) {
 // core/setup.mjs
 import { chmodSync as chmodSync2, cpSync as cpSync2, existsSync as existsSync8, lstatSync as lstatSync4, mkdirSync as mkdirSync4, readdirSync as readdirSync9, renameSync as renameSync3, rmSync as rmSync4, statSync as statSync5, writeFileSync as writeFileSync4 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename5, dirname as dirname8, join as join11, relative as relative5, resolve as resolve8, sep as sep6 } from "node:path";
+import { basename as basename6, dirname as dirname9, join as join11, relative as relative5, resolve as resolve8, sep as sep7 } from "node:path";
 
 // core/move.mjs
-import { accessSync as accessSync3, closeSync as closeSync2, constants as constants3, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { accessSync as accessSync3, closeSync as closeSync2, constants as constants3, existsSync as existsSync7, fsyncSync as fsyncSync2, lstatSync as lstatSync3, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync5, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { spawnSync as spawnSync2 } from "node:child_process";
-import { basename as basename4, dirname as dirname7, isAbsolute as isAbsolute4, join as join10, relative as relative4, resolve as resolve7, sep as sep5 } from "node:path";
+import { basename as basename5, dirname as dirname8, isAbsolute as isAbsolute4, join as join10, relative as relative4, resolve as resolve7, sep as sep6 } from "node:path";
 
 // core/gitmove.mjs
-import { cpSync, lstatSync as lstatSync2, mkdirSync as mkdirSync2, mkdtempSync, readFileSync as readFileSync7, readdirSync as readdirSync7, realpathSync as realpathSync3, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, lstatSync as lstatSync2, mkdirSync as mkdirSync2, mkdtempSync, readFileSync as readFileSync7, readdirSync as readdirSync7, realpathSync as realpathSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir as homedir2, tmpdir } from "node:os";
-import { basename as basename3, dirname as dirname6, join as join9, posix, relative as relative3, resolve as resolve6, sep as sep4 } from "node:path";
+import { basename as basename4, dirname as dirname7, join as join9, posix, relative as relative3, resolve as resolve6, sep as sep5 } from "node:path";
 var OLD2 = ".ledger";
 var NEW2 = ".ldgr";
 var NAMES_OLD = /(^|[!/"])\.ledger(?![\w.-])/;
@@ -17071,9 +17136,9 @@ var textOf2 = (path) => {
 var linesOf = (text2) => text2.replace(/^\uFEFF/, "").split(/\r?\n/);
 var isRule = (line) => line.trim() !== "" && !line.trim().startsWith("#");
 var gitAbove = (dir) => {
-  for (let d = dir; ; d = dirname6(d)) {
+  for (let d = dir; ; d = dirname7(d)) {
     if (stat(join9(d, ".git"))) return true;
-    if (d === dirname6(d)) return false;
+    if (d === dirname7(d)) return false;
   }
 };
 var gitIn = (root, flags2 = []) => (args, input) => {
@@ -17093,7 +17158,7 @@ function inTemp(kind, run) {
     } catch {
     }
   }
-  const dir = realpathSync3(mkdtempSync(join9(tmpdir(), `ldgr-${kind}-${process.pid}-`)));
+  const dir = realpathSync4(mkdtempSync(join9(tmpdir(), `ldgr-${kind}-${process.pid}-`)));
   try {
     return run(dir);
   } finally {
@@ -17125,7 +17190,7 @@ function filesIn(dir, linked, under2 = "") {
 }
 var named2 = (folder2, rel) => rel ? `${folder2}/${rel}` : folder2;
 function scratch(rel) {
-  const name = basename3(rel);
+  const name = basename4(rel);
   return /^ledger\.jsonl\.(lock|next)|\.tmp-\d+/.test(name) || ignoredKept().some((n) => n.endsWith("*") ? name.startsWith(n.slice(0, -1)) : name === n);
 }
 function judged2(git, project, { linked, copyGoes }) {
@@ -17147,7 +17212,7 @@ function writeRules({ tree, rules, ownLine }, more) {
   rules.forEach((r, rank) => {
     const mark2 = (text2, i) => r.kind === "attributes" && isRule(text2) && !text2.startsWith("[attr]") ? `${text2} ldgr-at-${marked.push({ rank, source: r.file, line: i + 1, pattern: text2 }) - 1}` : text2;
     const lines = [...linesOf(r.text), ...more.get(r.file) ?? []].filter((line) => !(r.to === ".git/info/exclude" && line === ownLine));
-    mkdirSync2(dirname6(join9(tree, r.to)), { recursive: true });
+    mkdirSync2(dirname7(join9(tree, r.to)), { recursive: true });
     writeFileSync2(join9(tree, r.to), lines.map(mark2).join("\n"));
   });
   return marked;
@@ -17196,7 +17261,7 @@ function whichRule({ rel, names: names2 }, said2) {
 function judgeNames(box, { dir, linked }, files, again) {
   const paths = [OLD2, NEW2, ...files.flatMap((rel) => rel ? [named2(OLD2, rel), named2(NEW2, rel)] : [])];
   box.git(["init", "-q", "--template="]);
-  const rulesOnly = (from) => basename3(from) !== ".git" && (stat(from).isDirectory() || /^\.git(ignore|attributes)$/.test(basename3(from)));
+  const rulesOnly = (from) => basename4(from) !== ".git" && (stat(from).isDirectory() || /^\.git(ignore|attributes)$/.test(basename4(from)));
   if (!linked) for (const name of [OLD2, NEW2]) cpSync(dir, join9(box.tree, box.prefix, name), { recursive: true, filter: rulesOnly });
   const said2 = ask3(box, /* @__PURE__ */ new Map(), paths), now2 = compare2(said2, files);
   if (!now2.differ.length) return now2.whole;
@@ -17227,7 +17292,7 @@ function gitView(project, { linked, copyGoes, kit }) {
   judgeIdle(root, git);
   const rules = ruleFiles(root, git, { top, prefix });
   const again = `node ${shellQuote(join9(homeOf(), "ldgr.mjs"))} upgrade --project ${shellQuote(root)}`;
-  const inside2 = rules.find((r) => r.text && r.file.startsWith(`${join9(here, OLD2)}${sep4}`));
+  const inside2 = rules.find((r) => r.text && r.file.startsWith(`${join9(here, OLD2)}${sep5}`));
   if (inside2) throw new Refused(`git reads rules from ${inside2.file}, which would move with the folder; nothing was changed`, `${BY_HAND}
   then: ${again}`);
   const ownLine = `/${prefix}${NEW2}${linked ? "" : "/"}`, files = judged2(git, project, { linked, copyGoes });
@@ -17250,7 +17315,7 @@ function gitView(project, { linked, copyGoes, kit }) {
 function keepIgnored({ exclude, line, whole: whole2 }) {
   const now2 = line ? readText(exclude) ?? "" : "", lines = now2.split("\n");
   if (!line || lines.includes(line) === whole2) return [];
-  mkdirSync2(dirname6(exclude), { recursive: true });
+  mkdirSync2(dirname7(exclude), { recursive: true });
   writeAtomic(exclude, whole2 ? `${now2}${now2 && !now2.endsWith("\n") ? "\n" : ""}${line}
 ` : lines.filter((l) => l !== line).join("\n"));
   return [whole2 ? `git ignored ${OLD2}/, so ${NEW2}/ is ignored too: added ${line} to ${exclude}` : `took ${line} out of ${exclude}: it is the line upgrade adds, and git did not ignore ${OLD2}/ as a whole`];
@@ -17332,7 +17397,7 @@ var isLink2 = (path) => {
     return false;
   }
 };
-var inLedger = (path) => path.split(sep5).some((part2) => part2 === OLD3 || part2 === NEW3);
+var inLedger = (path) => path.split(sep6).some((part2) => part2 === OLD3 || part2 === NEW3);
 var no = (why2, fix) => {
   throw new Refused(why2, fix);
 };
@@ -17367,13 +17432,13 @@ function judgeInside(old, dir = old.dir) {
     const path = join10(dir, entry3.name);
     if (entry3.isDirectory()) judgeInside(old, path);
     if (!entry3.isSymbolicLink()) continue;
-    const text2 = readlinkSync2(path), leads = resolve7(dirname7(path), text2);
-    if (leads.startsWith(`${old.dir}${sep5}`) && (isAbsolute4(text2) || text2.split(sep5).includes(OLD3))) cannotMove(old, `${relative4(old.dir, path)} is a link that leads through ${OLD3}/`);
+    const text2 = readlinkSync2(path), leads = resolve7(dirname8(path), text2);
+    if (leads.startsWith(`${old.dir}${sep6}`) && (isAbsolute4(text2) || text2.split(sep6).includes(OLD3))) cannotMove(old, `${relative4(old.dir, path)} is a link that leads through ${OLD3}/`);
   }
 }
 function judgeMove(old) {
-  if (isLink2(old.dir) && inLedger(realpathSync4(old.dir))) {
-    no(`${old.dir} leads into another ledger folder, ${realpathSync4(old.dir)}; nothing was changed`, "it is read as it is through 3.x; leave it, or give this project a folder of its own");
+  if (isLink2(old.dir) && inLedger(realpathSync5(old.dir))) {
+    no(`${old.dir} leads into another ledger folder, ${realpathSync5(old.dir)}; nothing was changed`, "it is read as it is through 3.x; leave it, or give this project a folder of its own");
   }
   judgeInside(old);
 }
@@ -17407,7 +17472,7 @@ var keptNote = {
 function guards(file) {
   return inTemp("guard", (probe) => {
     const ledger = join10(probe, NEW3, "ledger.jsonl");
-    mkdirSync3(dirname7(ledger));
+    mkdirSync3(dirname8(ledger));
     writeFileSync3(ledger, "");
     const input = JSON.stringify({ tool_name: "Edit", tool_input: { file_path: ledger }, cwd: probe });
     return spawnSync2(process.execPath, [file], { cwd: probe, input, env: { ...process.env, CLAUDE_PROJECT_DIR: probe }, timeout: 1e4 }).status === 2;
@@ -17490,7 +17555,7 @@ var madeBy = (project) => ({
   ...Object.fromEntries(DOCS.map((path) => [path, (was) => newLines(was).text]))
 });
 function judge(project) {
-  const moving = basename4(project.dir) === OLD3;
+  const moving = basename5(project.dir) === OLD3;
   if (moving) judgePlace(project);
   const copy = judgeCopy(project);
   judgeProgram();
@@ -17499,7 +17564,7 @@ function judge(project) {
   mustWrite(project.dir);
   planKit(project);
   mustRead(project);
-  const link = isLink2(project.dir) ? realpathSync4(project.dir) : null;
+  const link = isLink2(project.dir) ? realpathSync5(project.dir) : null;
   return { project, moving, copy, link, view: gitView(project, { linked: Boolean(link), copyGoes: Boolean(copy?.ours && !link), kit: madeBy(project) }) };
 }
 function rename(old) {
@@ -17602,7 +17667,7 @@ var yesNo = (v) => {
   throw new Unanswered(`"${v}" is not yes or no`, "answer yes or no");
 };
 var QUESTIONS = [
-  { id: "name", ask: "What is this project called?", fallback: (ctx) => basename5(ctx.root), read: (v) => {
+  { id: "name", ask: "What is this project called?", fallback: (ctx) => basename6(ctx.root), read: (v) => {
     const s = String(v).trim();
     if (!s || s.length > 80) throw new Unanswered("a project name has 1 to 80 characters");
     return s;
@@ -17662,7 +17727,7 @@ function copyTemplate(from, to) {
   for (const name of TEMPLATE.names().filter((n) => n === from || n.startsWith(`${from}/`))) {
     const file = join11(to, name.slice(from.length));
     if (existsSync8(file)) continue;
-    mkdirSync4(dirname8(file), { recursive: true });
+    mkdirSync4(dirname9(file), { recursive: true });
     writeFileSync4(file, TEMPLATE.read(name));
   }
 }
@@ -17673,7 +17738,7 @@ function openDraft(project, releases) {
   const name = nextVersion(project);
   const base = all2.filter((v) => v.release).at(-1);
   const dir = join11(project.dir, "contract", name);
-  if (base) cpSync2(base.dir, dir, { recursive: true, filter: (src) => basename5(src) !== "release.yaml" });
+  if (base) cpSync2(base.dir, dir, { recursive: true, filter: (src) => basename6(src) !== "release.yaml" });
   else mkdirSync4(dir, { recursive: true });
   return name;
 }
@@ -17766,7 +17831,7 @@ var isFolder = (p) => {
   }
 };
 var holdsProject = (dir) => ["ledger.jsonl", "ledger.jsonl.head", "config.yaml"].some((f) => existsSync8(join11(dir, f)));
-var inLedgerFolder = (path) => resolve8(path).split(sep6).slice(0, -1).some((part2) => part2 === ".ldgr" || part2 === ".ledger");
+var inLedgerFolder = (path) => resolve8(path).split(sep7).slice(0, -1).some((part2) => part2 === ".ldgr" || part2 === ".ledger");
 function judgeHome(home) {
   const folder2 = exists(home) ? isFolder(home) : true;
   if (folder2 === null) throw new Refused(`${home} is a link that leads nowhere, so it cannot be the shared install; nothing was changed`, "remove the link, or name another place with LDGR_HOME");
@@ -17876,7 +17941,7 @@ function toMove2(root) {
 }
 function toBegin(root) {
   const old = projectAt(root), top = old.root, another = "make it in another folder: ldgr init --project <dir>";
-  if (aboveLdgr(top) || isLedgerFolder(top) || top.split(sep6).includes(".ledger")) throw new Refused(`${top} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
+  if (aboveLdgr(top) || isLedgerFolder(top) || top.split(sep7).includes(".ledger")) throw new Refused(`${top} is a ledger's folder, or in one, where no project is made`, `make it in the folder that holds .ldgr/, or in another: ldgr init --project <dir>`);
   const below = ledgerBelow(top);
   if (below) throw new Refused(`${join11(top, below)} holds a ledger, so no project is made beside it`, another);
   refuseBeside(top);
@@ -17985,7 +18050,7 @@ function settingsBack(project) {
   const switched = lines.some((l) => switchOf(l) !== void 0), way2 = modules_default.find((m) => m.id === goes());
   const assumed = !held && !switched && !lines.some((l) => way2.kinds?.includes(l.kind)) ? [way2.id] : [];
   const { modules, said: said2 } = shownBy(lines, Array.isArray(held?.modules) ? held.modules : assumed);
-  const config = { ...held, name: held?.name ?? basename5(project.root), modules, ...said2 };
+  const config = { ...held, name: held?.name ?? basename6(project.root), modules, ...said2 };
   for (const [k, v] of Object.entries(config)) if (v === null) delete config[k];
   const unknown = held || switched ? [] : modules_default.filter((m) => !m.core && !modules.includes(m.id)).map((m) => m.id);
   return { config, held, unknown, assumed };
@@ -18021,7 +18086,7 @@ function spare(project, path) {
 function putAside(project, path, to, dry) {
   const at = spare(project, to), link = isLink3(path);
   if (!dry) {
-    mkdirSync4(dirname8(at), { recursive: true });
+    mkdirSync4(dirname9(at), { recursive: true });
     renameSync3(path, at);
   }
   return `  moved aside and kept${link ? ", the link itself and nothing it leads to" : ""}: ${relative5(project.root, path)} -> ${relative5(project.root, at)}`;
@@ -18038,7 +18103,7 @@ function restoreVersion(project, { version, way: way2 }, dry) {
   const moved2 = aside.map((f) => putAside(project, join11(project.dir, f), f.replace(/^contract\//, "aside/"), dry));
   return [...moved2, ...write3.map(({ file, data, from }) => {
     if (!dry) {
-      mkdirSync4(dirname8(join11(dir, file)), { recursive: true });
+      mkdirSync4(dirname9(join11(dir, file)), { recursive: true });
       writeFileSync4(join11(dir, file), data, { flag: "wx" });
     }
     return `  ${folderOf(project)}contract/${version}/${file}, ${from}`;

@@ -456,6 +456,19 @@ export function contract(project, on = []) {
   }, on, v.dir);
 }
 
+/** What the modules that are on read from the project's own plugins/ folder, as it is now and only when asked for; null with no such
+ *  folder. It stands beside the contract, not in it, and nothing here writes there. */
+function plugged(project, on, terms) {
+  const dir = join(project.dir, 'plugins');
+  if (!existsSync(dir)) return null;
+  const found = {};
+  for (const m of MODULES.filter((x) => x.plugins && on.includes(x.id))) {
+    let read;
+    Object.defineProperty(found, m.id, { get: () => (read === undefined ? (read = m.plugins(dir, terms)) : read) });
+  }
+  return found;
+}
+
 // ---------- a damaged project: what is wrong, all of it at once, and the way back ----------
 
 /** The settings file, when it is not there or holds no settings: `ldgr init` writes it again. Null when it reads. */
@@ -705,6 +718,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   let failure = null;
   try { terms = contract(project, config.modules); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
   opts.contract = terms;
+  opts.plugins = plugged(project, config.modules, terms);
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
   let st = null;
