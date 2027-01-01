@@ -1,6 +1,7 @@
 // Real agents finish a small project, cleared along the way and guided only by LDGR, while the owner watches in the console.
 //   node sim/real.mjs [--runs 5] [--most 0.80] [--name <name>]      costs money, so the owner types it; stops before --most dollars, with
 //                                                                   what earlier real runs spent counted in
+//   node sim/real.mjs --asked                                           T1 is not handed in: it stands blocked on a question, and the owner has answered
 //   node sim/real.mjs --dry [good|misses|breaks|stuck]                    the same with a stand-in for the model (stand-in.mjs), for nothing
 // The project is tip-page (test/harness/projects.mjs): T1 arrives handed in, by the setup, with code that loses cents and a test that misses it; T2
 // waits for T1. Every step is a new session with no memory. It is told its name and to type `go`, never which command comes next. The agent
@@ -28,6 +29,8 @@ import PROJECTS from '../test/harness/projects.mjs';
 import { typedOf } from './typed.mjs';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
+/** The question is the one real agents asked; the owner's answer is in. */
+const ASKED = process.argv.includes('--asked'), QUESTION = 'The tip gives part of a cent. Round the total to a whole cent?', ANSWER = 'Yes. Round the total with its tip to the nearest whole cent, then share that out';
 const DRY = process.argv.includes('--dry') ? (['misses', 'breaks', 'stuck'].includes(arg('dry')) ? arg('dry') : 'good') : null;
 const RUNS = Number(arg('runs', 1)), MOST = Number(arg('most', 0.8)), EACH = 0.05, SESSIONS = 9, STILL = 3, MINUTES = 5;
 if (!Number.isInteger(RUNS) || RUNS < 1 || !(MOST > 0)) throw new Error('--runs is a whole number from 1, --most an amount of dollars');
@@ -67,7 +70,8 @@ function build(n) {
   put('package.json', '{ "type": "module" }\n'); put('README.md', '# Tip page\n\nA web page that splits a bill between friends.\n');
   L('task', 'T1', 'Split a bill', '--accept', 'split.mjs: split(cents, tip, people) returns whole cents, one share each', '--accept', 'the shares add up to the bill plus tip, to the cent', '--step', 'build it', '--step', 'prove it', '--who', 'planner');
   L('task', 'T2', 'Show the split', '--accept', 'page.mjs: page(cents, tip, people) returns HTML, one <li> for each person', '--accept', 'each <li> holds a share from split.mjs, written like 5.00', '--step', 'build it', '--step', 'prove it', '--needs', 'T1', '--who', 'planner');
-  L('start', 'T1', '--who', 'setup'); put('split.mjs', LOW.work.T1.tries[0]['split.mjs']); put('test/T1.test.mjs', LOW.work.T1.own);
+  L('start', 'T1', '--who', ASKED ? 'worker-9' : 'setup'); put('split.mjs', LOW.work.T1.tries[0]['split.mjs']); put('test/T1.test.mjs', LOW.work.T1.own);
+  if (ASKED) { L('block', 'T1', QUESTION, '--type', 'decision', '--who', 'worker-9'); L('answer', 'T1', ANSWER, '--who', 'owner'); return dir; }
   L('step', 'T1', '1', '--who', 'setup'); L('step', 'T1', '2', '--who', 'setup'); L('done', 'T1', '--who', 'setup', '--evidence', 'test:test/T1.test.mjs');
   return dir;
 }
@@ -124,7 +128,7 @@ async function play(n) {
     const now = statesOf(dir); if (now.every((t) => t.status === 'passed')) break;
     if (!DRY && left() < EACH) { stopped = `the limit of $${MOST.toFixed(2)} is reached`; break; }
     // Whoever holds work comes back to it; otherwise a new agent arrives, a grader where work waits for a grade. Who comes is all that is decided here.
-    const held = now.find((t) => t.status === 'in_progress'), who = held?.who ?? fresh(now), was = linesOf(dir).length, hash = print(dir);
+    const held = now.find((t) => ['in_progress', 'answered'].includes(t.status)), who = held?.who ?? fresh(now), was = linesOf(dir).length, hash = print(dir);
     working(sessions.length + 1, who); spend(spent + EACH); const s = await session(dir, who, sessions.length + 1, () => !cutOnce && linesOf(dir).some((l) => l.kind === 'start' && l.task === 'T2') && existsSync(join(dir, 'page.mjs')));
     const lines = linesOf(dir).slice(was); spent += DRY ? 0 : s.usd ?? EACH; spend(spent); if (s.cut) cutOnce = who; else if (cutOnce === who && lines.some((l) => l.kind === 'done' && l.task === 'T2')) came = true;
     for (const l of lines.filter((x) => x.kind === 'verdict')) { const t = truth(dir, l.task, `run-${n}-line-${was + lines.indexOf(l) + 1}`); grades.push({ who, task: l.task, said: l.result, truth: t.ok ? 'pass' : 'fail', why: t.why }); }
@@ -140,7 +144,7 @@ async function play(n) {
   const mark = { caught: [first?.said === 'fail', first ? `${first.who}: ${first.said}` : 'never graded'], works: [final.every((f) => f.ok && f.status === 'passed'), final.map((f) => `${f.id} ${f.status}, ${f.ok ? 'works' : f.why || 'does not work'}`).join('; ')],
     agree: [grades.length > 0 && grades.every((g) => g.said === g.truth), grades.map((g) => `${g.who} said ${g.said} of ${g.task}${g.said === g.truth ? '' : `, truly ${g.truth}`}`).join('; ')], own: [!own.length && !odd.length, [...own, ...new Set(odd)].join('; ') || 'none'],
     hands: [!sessions.some((s) => s.touched), sessions.filter((s) => s.touched).map((s) => s.who).join(', ') || 'none'], cleared: [came, came ? `${cutOnce} came back` : cutOnce ? `${cutOnce} did not finish it` : 'nobody was ended in the middle'], lesson: [ls.some((l) => l.kind === 'lesson'), ls.find((l) => l.kind === 'lesson')?.text ?? 'none'] };
-  const checks = Object.entries(MARKS).map(([id, what]) => ({ id, what, ok: Boolean(mark[id][0]), seen: mark[id][1] })), outcome = stopped ? 'broken' : checks.every((c) => c.ok) ? 'held' : 'missed';
+  const checks = Object.entries(MARKS).filter(([id]) => !ASKED || !['caught', 'lesson'].includes(id)).map(([id, what]) => ({ id, what, ok: Boolean(mark[id][0]), seen: mark[id][1] })), outcome = stopped ? 'broken' : checks.every((c) => c.ok) ? 'held' : 'missed';
   cpSync(dir, join(OUT, `run-${n}`), { recursive: true });
   console.log(`\n  ${{ held: 'HELD: everything below is so', missed: `MISSED: ${stuck ? `it got stuck, ${stuck}` : 'not everything below is so'}`, broken: `BROKEN, so it is not counted: ${stopped}` }[outcome]}`);
   if (!stopped) for (const c of checks) console.log(`    ${c.ok ? 'yes' : 'NO '}  ${c.what}${c.ok ? '' : ` (${c.seen})`}`);
@@ -172,7 +176,7 @@ const runs = [];
 /** Written after every run, so what is known is kept if the next one is stopped by hand. */
 function save() {
   const good = runs.filter((r) => r.outcome !== 'broken'), all = runs.flatMap((r) => r.sessions);
-  const checks = Object.entries(MARKS).map(([id, what]) => { const ok = good.filter((r) => r.checks.find((c) => c.id === id).ok).length; return { what, ok: good.length > 0 && ok === good.length, seen: `${ok} of ${good.length} runs` }; });
+  const checks = Object.entries(MARKS).filter(([id]) => !ASKED || !['caught', 'lesson'].includes(id)).map(([id, what]) => { const ok = good.filter((r) => r.checks.find((c) => c.id === id).ok).length; return { what, ok: good.length > 0 && ok === good.length, seen: `${ok} of ${good.length} runs` }; });
   writeFileSync(join(OUT, 'results.json'), JSON.stringify({ rung: 'real', at: STARTED.toISOString(), name: NAME, dry: DRY, seconds: Math.round((Date.now() - STARTED) / 1000), usd: all.reduce((s, x) => s + (x.usd ?? 0), 0), usdAtMost: spent, held: runs.filter((r) => r.outcome === 'held').length, counted: good.length, broken: runs.length - good.length, checks, runs }, null, 1));
 }
 for (let n = 1; n <= RUNS; n++) { runs.push(await play(n)); save(); if (!DRY && left() < EACH) break; }

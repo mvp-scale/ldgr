@@ -147,9 +147,25 @@ function touched(st, l) {
 }
 
 /** The pages somebody wrote here before the ledger, notes first, while nothing is filed yet: a project that is joined, not begun. */
-function pages(st) {
-  if (!st.root || Object.keys(st.tasks).length) return [];
+const pages = (st) => (Object.keys(st.tasks).length ? [] : written(st));
+function written(st) {
+  if (!st.root) return [];
   try { return readdirSync(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3); } catch { return []; }
+}
+/** Which of them lists work: notes, a plan, a list of things to do. A README alone does not. */
+const listsWork = (st) => written(st).find((f) => /note|todo|plan|roadmap|backlog/i.test(f));
+/** What `go` tells the first agent to join. "Read what is here" was read and nothing more: of 30 real agents none filed a line. So it is told what to type. */
+function joined(st) {
+  const here = pages(st), list = here.length && listsWork(st), file = 'ldgr task "title, 2-5 words" --accept "what must be true, max 12 words"';
+  if (!list) return here.length ? [[`Read what is here already, ${here.join(', ')}`, 'ldgr foundation']] : [];
+  return [[`Your work now: put everything ${list} names in the ledger, one task each, all of it before you stop. What is wanted`, file],
+    ['What is half done', `${file} --why "where it stands"`],
+    ['What works already: file it, then type both of these for it, and another agent grades it', 'ldgr start <its id> --who <you>, then ldgr done <its id> --who <you> --evidence test:<its test>']];
+}
+/** After a piece is filed: the rest of the list first, until something has been graded and the work is under way. */
+function restOfList(st, line) {
+  const list = line.kind === 'task' && !Object.values(st.tasks).some((t) => ['passed', 'failed'].includes(t.status)) && listsWork(st);
+  return list ? `Learn. Is everything ${list} names filed, also what works already? If not, file the next piece. If so: ${goOf(st)}` : null;
 }
 const JOINING = ['', 'What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.', 'What is half done: file it as a task, with --why "where it stands".'];
 
@@ -259,6 +275,8 @@ export default {
   },
   /** A wave has closed: what the owner signed is looked at again. */
   next(st, line) {
+    const rest = restOfList(st, line);
+    if (rest) return rest;
     const signed = OWN.filter((id) => rowsOf(st, id).some((r) => r.signed && !r.replaced)).map(titled);
     return line.kind === 'ceremony' && signed.length ? `Repeat. Ask the owner: ${listed(signed)}, still true? Yes: ldgr foundation still. Changed: ldgr foundation <name> "..." --why "..."` : null;
   },
@@ -280,7 +298,7 @@ export default {
     },
   },
   /** An agent that joins is sent to what is here before it files anything. */
-  moves(st) { const here = pages(st); return here.length ? [[`Read what is here already, ${here.join(', ')}`, 'ldgr foundation']] : []; },
+  moves: joined,
   /** A planner reads the words themselves. Said to whoever leads when something is missing, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
     if (level === 'planner') {

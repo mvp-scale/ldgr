@@ -11354,13 +11354,28 @@ function touched(st, l) {
   if (l.part === "journey") return open2.filter((t) => at[t.id] && !placeOf(l.phases.map(phase), at[t.id])).map((t) => `${t.id} (in ${at[t.id]}, which is gone)`);
   return [...goalsHeld(st).map((g) => g.id), ...open2.map((t) => t.id)];
 }
-function pages(st) {
-  if (!st.root || Object.keys(st.tasks).length) return [];
+var pages = (st) => Object.keys(st.tasks).length ? [] : written(st);
+function written(st) {
+  if (!st.root) return [];
   try {
     return readdirSync2(st.root).filter((f) => /\.md$/i.test(f) && !/^(AGENTS|CLAUDE)\.md$/i.test(f)).sort((a, b) => /note/i.test(b) - /note/i.test(a) || (a < b ? -1 : 1)).slice(0, 3);
   } catch {
     return [];
   }
+}
+var listsWork = (st) => written(st).find((f) => /note|todo|plan|roadmap|backlog/i.test(f));
+function joined(st) {
+  const here = pages(st), list3 = here.length && listsWork(st), file = 'ldgr task "title, 2-5 words" --accept "what must be true, max 12 words"';
+  if (!list3) return here.length ? [[`Read what is here already, ${here.join(", ")}`, "ldgr foundation"]] : [];
+  return [
+    [`Your work now: put everything ${list3} names in the ledger, one task each, all of it before you stop. What is wanted`, file],
+    ["What is half done", `${file} --why "where it stands"`],
+    ["What works already: file it, then type both of these for it, and another agent grades it", "ldgr start <its id> --who <you>, then ldgr done <its id> --who <you> --evidence test:<its test>"]
+  ];
+}
+function restOfList(st, line) {
+  const list3 = line.kind === "task" && !Object.values(st.tasks).some((t) => ["passed", "failed"].includes(t.status)) && listsWork(st);
+  return list3 ? `Learn. Is everything ${list3} names filed, also what works already? If not, file the next piece. If so: ${goOf(st)}` : null;
 }
 var JOINING = ["", "What works already: file it as a task, start it, then hand it in with its test. Another agent grades it.", 'What is half done: file it as a task, with --why "where it stands".'];
 function screen(st) {
@@ -11477,6 +11492,8 @@ var foundation_default = {
   },
   /** A wave has closed: what the owner signed is looked at again. */
   next(st, line) {
+    const rest = restOfList(st, line);
+    if (rest) return rest;
     const signed = OWN.filter((id) => rowsOf(st, id).some((r) => r.signed && !r.replaced)).map(titled);
     return line.kind === "ceremony" && signed.length ? `Repeat. Ask the owner: ${listed2(signed)}, still true? Yes: ldgr foundation still. Changed: ldgr foundation <name> "..." --why "..."` : null;
   },
@@ -11506,10 +11523,7 @@ next: ldgr foundation`);
     }
   },
   /** An agent that joins is sent to what is here before it files anything. */
-  moves(st) {
-    const here = pages(st);
-    return here.length ? [[`Read what is here already, ${here.join(", ")}`, "ldgr foundation"]] : [];
-  },
+  moves: joined,
   /** A planner reads the words themselves. Said to whoever leads when something is missing, and only while no work is open: with work to hand out, that comes first. */
   go(st, { level }) {
     if (level === "planner") {
@@ -16480,9 +16494,9 @@ var WORKING = `- A choice that touches a goal, the stack or another package's fi
 var AGENTS = "AGENTS.md";
 var DOCS = [AGENTS, "CLAUDE.md"];
 var INSTALL = "git clone https://github.com/mvp-scale/ldgr && node ldgr/dist/ldgr.mjs install";
-var written = ({ copy, folder: folder2 } = { copy: null, folder: ".ldgr/" }) => ({ folder: folder2, ...copy ? { run: `\`node ${copy}\``, missing: "" } : { run: '`node ~/.ldgr/ldgr.mjs` (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`)', missing: ` Not installed? A person runs, in a terminal: \`${INSTALL}\`` } });
+var written2 = ({ copy, folder: folder2 } = { copy: null, folder: ".ldgr/" }) => ({ folder: folder2, ...copy ? { run: `\`node ${copy}\``, missing: "" } : { run: '`node ~/.ldgr/ldgr.mjs` (with `LDGR_HOME` set: `node "$LDGR_HOME/ldgr.mjs"`)', missing: ` Not installed? A person runs, in a terminal: \`${INSTALL}\`` } });
 var pointer = (program) => {
-  const { run, missing: missing3 } = written(program);
+  const { run, missing: missing3 } = written2(program);
   return `This project keeps its work in a ledger. Where you read \`ldgr\`, run ${run} from the project folder. Always start with \`ldgr go --who <your name>\` (or \`ldgr ready\`, if that is not there).${missing3}`;
 };
 var POINTER = pointer();
@@ -16523,7 +16537,7 @@ function newLines(text2) {
   return { text: lines.join("\n"), n };
 }
 function skillText(ids, program) {
-  const { run, folder: folder2, missing: missing3 } = written(program);
+  const { run, folder: folder2, missing: missing3 } = written2(program);
   const on = modules_default.filter((m) => ids.includes(m.id));
   const added2 = on.flatMap((m) => Object.entries(m.verbs ?? {}).filter(([, v]) => !v.unsaid).map(([name]) => name));
   const flow = few((v) => added2.includes(v) || !modules_default.some((m) => m.verbs && Object.hasOwn(m.verbs, v))).filter((f) => f.id !== "Setup");
@@ -16978,11 +16992,11 @@ function commitLines(root, git, theirs2) {
     ...left2.length ? [`left out of that line, as git did not hold them: ${left2.join(", ")}`] : []
   ];
 }
-function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written2) {
-  const way = written2.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
+function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written3) {
+  const way = written3.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
   if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way };
   const commit3 = commitLines(root, git, theirs2);
-  const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written2.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
+  const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written3.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
   const own2 = theirs2.filter(meant);
   return { commit: [...commit3, ...own2.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own2.join(", ")}`] : []], back: way };
 }

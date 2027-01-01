@@ -93,15 +93,17 @@ test('rung 2: brief takes the id of anything on record, and says when it was rep
 });
 
 test('rung 3: joining a folder with notes, an agent is sent to them, and told how to record what works already', (t) => {
-  const p = project(t), sent = /Read what is here already, notes\.md, README\.md: ldgr foundation/;
+  const p = project(t), sent = /Your work now: put everything notes\.md names in the ledger, one task each, all of it before you stop\. What is wanted: ldgr task /;
   assert.doesNotMatch(p.ok('go', '--who', 'ana'), /ldgr foundation/, 'an empty project has nothing to read');
-  writeFileSync(join(p.dir, 'README.md'), 'Riding\n'); writeFileSync(join(p.dir, 'notes.md'), 'Done: list\n');
+  writeFileSync(join(p.dir, 'README.md'), 'Riding\n');
+  assert.match(p.ok('go', '--who', 'ana'), /Read what is here already, README\.md: ldgr foundation/, 'a README lists no work'); assert.doesNotMatch(p.ok('foundation'), /notes\.md names/);
+  writeFileSync(join(p.dir, 'notes.md'), 'Done: list\n');
   assert.match(p.ok('go', '--who', 'ana'), sent);
   const five = p.ok('foundation');
   assert.match(five, /--evidence file:notes\.md/);
   assert.match(five, /What works already: file it as a task, start it, then hand it in with its test\. Another agent grades it\./);
   assert.match(five, /What is half done: file it as a task, with --why "where it stands"\./);
-  p.task();
+  assert.match(p.ok('task', 'First', '--accept', 'it works'), /next: Learn\. Is everything notes\.md names filed, also what works already\? If not, file the next piece\. If so: ldgr go/);
   assert.doesNotMatch(p.ok('go', '--who', 'ana'), sent); assert.doesNotMatch(p.ok('foundation'), /works already/);
 });
 
