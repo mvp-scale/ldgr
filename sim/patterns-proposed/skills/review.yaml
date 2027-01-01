@@ -1,0 +1,7 @@
+use_when: finished work is looked at for faults
+not_when: one pass rule settles it; that is the grade
+steps:
+  - own cases are tried, not the author's
+  - each fault is seen twice, with the way to show it
+  - what was not looked at is said
+proof: the list of faults, each with the way to see it

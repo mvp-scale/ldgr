@@ -1,0 +1,12 @@
+use_when: something new that people will use
+not_when: it is one small change; file one task with the skill build
+tasks:
+  - title: Look first
+    accept: what to change, and why, is written down
+    skill: research
+  - title: Build it
+    accept: it works, and a check shows it
+    skill: build
+  - title: Try it
+    accept: used as a person would use it, with no fault
+    skill: review

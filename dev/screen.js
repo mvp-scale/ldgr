@@ -4,7 +4,7 @@
 import { E, badge } from '../console/lib.js';
 import { STOPS, callMap } from '../console/callmap.js';
 import { loop } from '../console/pages/how.js';
-import { clampAt, verbOf, went } from './replay.js';
+import { barOf, clampAt, planned, toBreak, verbOf, went } from './replay.js';
 
 const LETTERS = ['Learn', 'Do', 'Grade', 'Repeat'], ORDER = [['Goal', 34], ['Learn', 42], ['Do', 22], ['Grade', 44], ['Repeat', 52], ['Next', 34]];
 const btn = (act, label, words, cls = 'hbtn', off = false) => `<button type="button" class="${cls}" data-replay="${act}" aria-label="${words}"${off ? ' disabled' : ''}>${label}</button>`;
@@ -23,16 +23,21 @@ function line(s, fresh, turning) {
   return `<svg class="rsline" viewBox="0 0 930 58" role="img" aria-label="${E(`The loop, now at ${s.phase}${s.turn === 'fail' ? ', going back after a fail' : s.turn === 'cut' ? ', going back after its memory was lost' : ''}`)}">${ORDER.slice(1).map((_, i) => part(i, i < at ? `c-loop${fresh && i === at - 1 ? ' new' : ''}` : '')).join('')}${turn}${stops}</svg>`;
 }
 
+/** A run ends at its last command: a last step may hold several. */
+export const ended = (r, at, n) => at === r.scenes.length - 1 && n >= lastOf(r, at);
+
 function player(r, at, n, { playing, speed }, tab) {
-  const end = at === r.scenes.length - 1, bars = r.scenes.map((x, i) => `<button type="button" class="${i === at ? 'on' : i < at ? 'past' : ''}" data-replay="at" data-n="${i}" title="${E(x.title)}" aria-label="${i + 1}: ${E(x.title)}"${i === at ? ' aria-current="step"' : ''}></button>`).join('');
-  return `<div class="rsbar">${btn('back', '←', 'Step back', 'hbtn', at === 0 && n === 0)}${btn('play', playing ? 'Pause' : end ? 'Again' : 'Play', playing ? 'Pause' : 'Play', 'hbtn main')}${btn('next', '→', 'Step on', 'hbtn', end)}${btn('speed', `${speed}×`, `Speed, now ${speed} times`)}<div class="rprog">${bars}</div><span class="small num">${at + 1} of ${r.scenes.length}</span>${tabs(tab)}</div>`;
+  const end = ended(r, at, n), bars = r.scenes.map((x, i) => `<button type="button" class="${barOf(r, i, at)}" data-replay="at" data-n="${i}" title="${E(x.title)}" aria-label="${i + 1}: ${E(x.title)}"${i === at ? ' aria-current="step"' : ''}></button>`).join('');
+  return `<div class="rsbar">${btn('back', '←', 'Step back', 'hbtn', at === 0 && n === 0)}${btn('play', playing ? 'Pause' : end ? 'Again' : 'Play', playing ? 'Pause' : 'Play', 'hbtn main')}${btn('next', '→', 'Step on', 'hbtn', end)}${btn('speed', `${speed}×`, `Speed, now ${speed} times`)}<div class="rprog"${r.scenes.length > 90 ? ' style="gap:0"' : ''}>${bars}</div><span class="small num">${at + 1} of ${r.scenes.length}</span>${tabs(tab)}</div>`;
 }
 
+/** A word as long as it likes is cut where its room ends: the page never scrolls sideways. */
+const CLIP = 'min-width:0;overflow:hidden;text-overflow:ellipsis';
 /** One line of the prompt: `ldgr <call>` stands out, its task is plain, the rest is quiet, and what came of it stands at the end. Pointing at it
  *  shows it whole. The name is left out of the command, since the prompt has it. */
 function command({ command: c, refused, wrong, said, line: id }, who, cls) {
   const [, call, task = '', rest = ''] = /^(ldgr \S+)(?: ([A-Z]+\d+)\b)?\s*([^]*)$/.exec(c) ?? [null, c], came = refused ? `Refused: ${said || 'it says how to put it right'}` : wrong ? 'Let through, with a warning' : id ? `Saved as ${id}` : cls.includes('why') ? '' : 'Only read';
-  return `<div class="rscmd ${cls}${refused || wrong ? ' no' : ''}" title="${E(c)}"><span class="rswhom">${E(who)} ❯</span><span class="rstext"><b>${E(call)}</b>${task ? ` <i>${E(task)}</i>` : ''} ${E(rest.replace(/\s*--who \S+/, '').trim())}</span><span class="rscame">${E(came)}</span></div>`;
+  return `<div class="rscmd ${cls}${refused || wrong ? ' no' : ''}" title="${E(c)}"><span class="rswhom">${E(who)} ❯</span><span class="rstext"><b>${E(call)}</b>${task ? ` <i>${E(task)}</i>` : ''} ${E(rest.replace(/\s*--who \S+/, '').trim())}</span><span class="rscame" style="${CLIP};flex:0 1 auto;max-width:70%">${E(came)}</span></div>`;
 }
 /** The prompt, as a terminal shows it: the command being typed at the foot, and the one before it above. */
 function prompt(r, at, n) {
@@ -45,7 +50,7 @@ function prompt(r, at, n) {
  *  command added stands out. Then how each element of the foundation stands. */
 function memory(s, n) {
   const k = s.typed[n]?.knows, was = n > 0 ? s.typed[n - 1].knows?.load : null, chip = (cls, words) => `<span class="${cls}">${words}</span>`;
-  if (!k?.load) return `<div class="rsknows"><b>Memory</b><span>${s.who === 'setup' || s.model === 'script' && !s.typed.length ? 'nothing to load: a script' : s.phase === 'Next' ? '—' : 'not kept for this one'}</span></div>`;
+  if (!k?.load) return `<div class="rsknows"><b>Memory</b><span>${s.who === 'script' || s.model === 'script' && !s.typed.length ? 'nothing to load: a script' : s.phase === 'Next' ? '—' : 'not kept for this one'}</span></div>`;
   const levels = Object.entries(k.load).map(([layer, level]) => chip(level === 'none' ? 'off' : level === (was?.[layer] ?? 'none') ? 'had' : 'new', `${E(layer)} <b>${E(level)}</b>`)).join('');
   // The elements that are the owner's are the most: they are counted when all are, and named only where one stands apart.
   const all = Object.entries(s.foundation ?? {}), named = (state) => all.filter(([, x]) => x === state).map(([name]) => name), states = [...new Set(all.map(([, state]) => state))];
@@ -64,15 +69,29 @@ function told(s, picked) {
   return { head: `${s.task ? `${E(s.task)} · try ${s.pass} · ` : ''}${E(s.phase)}${s.who ? ` · <b>${E(s.who)}</b> ${E(s.model)}` : ''}`, title: s.title, say: s.say, state: badge(...s.state) };
 }
 
-/** The runs that can be played, to choose from. */
-const chooser = (runs, on) => (runs.length < 2 ? '' : `<span class="rspick" role="group" aria-label="Which run plays">${runs.map(({ id, say }) => `<button type="button" data-replay="run" data-n="${E(id)}" aria-pressed="${id === on}">${E(say)}</button>`).join('')}</span>`);
+/** The runs that can be played, to choose from. Random plan is always there: dim, with how to make one, while none is kept. */
+function chooser(runs, on) {
+  const one = ({ id, say }) => `<button type="button" data-replay="run" data-n="${E(id)}" aria-pressed="${id === on}">${E(say)}</button>`;
+  const none = runs.some((r) => r.id === 'random') ? '' : '<button type="button" disabled title="No random plan is kept yet. Make one: node sim/random.mjs">Random plan</button>';
+  return `<span class="rspick" role="group" aria-label="Which run plays">${runs.map(one).join('')}${none}</span>`;
+}
+/** What the random plan playing is, and from one kept plan to the next, round and round. */
+function stepper(runs, on, folder, r) {
+  const kept = runs.find((x) => x.id === on)?.kept ?? []; if (!kept.length) return '';
+  const i = Math.max(0, kept.indexOf(folder)), to = (by, label, words) => (kept.length < 2 ? '' : `<button type="button" data-replay="kept" data-n="${E(kept[(i + by + kept.length) % kept.length])}" aria-label="${words}">${label}</button>`);
+  return `<span class="rspick" role="group" aria-label="Which kept plan plays">${to(-1, '‹', 'The plan before')}<span style="padding:2px 6px;font-size:12px;white-space:nowrap">${E(r.name.replace(/^Random /, ''))} · ${r.broke ? 'broke' : 'held'}</span>${to(1, '›', 'The next plan')}</span>`;
+}
+/** Above the count of calls: the choice of run and, beside it, the way through the kept plans. */
+export const which = (r, runs, run, kept) => `<span class="rswhich" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${chooser(runs, run)}${stepper(runs, run, kept, r)}</span>`;
 
-export default function screen(r, { tab = 'replay', at: asked = 0, n: nth = 0, playing = false, speed = 1, picked = null, run = '' } = {}, runs = []) {
+export default function screen(r, { tab = 'replay', at: asked = 0, n: nth = 0, playing = false, speed = 1, picked = null, run = '', kept = '' } = {}, runs = []) {
   if (tab === 'results') return `<div class="rsbar"><span class="rsgrow"></span>${tabs(tab)}</div>`;
-  const at = clampAt(r, asked), n = Math.min(nth, lastOf(r, at)), whole = r.scenes[at], before = r.scenes[at - 1], settled = !before || n >= settledAt(whole), s = settled ? whole : { ...whole, turn: null, passed: before.passed, state: ['live', 'Under way'] };
+  // A broken rule is told once the command that broke it is typed.
+  const at = clampAt(r, asked), n = Math.min(nth, lastOf(r, at)), whole = r.scenes[at], before = r.scenes[at - 1], settled = whole.broke === undefined ? !before || n >= settledAt(whole) : n >= whole.broke;
+  const s = settled ? whole : { ...whole, ...whole.calm, turn: null, passed: (before ?? whole).passed, state: ['live', 'Under way'] };
   const on = went(r, at, n), unused = picked && on.stops[picked] === 'no' ? picked : null, x = told(s, unused), used = Object.values(on.stops).filter((v) => v !== 'no').length;
-  return `<div class="rs"><section class="rsband" aria-label="The Stack, the Loop, the Player and the Step">${stack(s)}<div class="rsmain">${line(s, n === 0, n === settledAt(whole))}${player(r, at, n, { playing, speed }, tab)}
-<div class="rsstep"><div class="small rswho"><span>${x.head}</span>${x.state}<span class="rsgrow"></span><span>${s.passed} of ${s.total} tasks proven</span></div><h2 class="hsay">${E(x.title)}</h2><p title="${E(x.say)}">${E(x.say)}</p></div></div></section>
-<section class="rsrecord" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n) + memory(whole, n)}</section>
-<section class="rsmap" aria-label="The Map">${callMap({}, { call: unused ?? Object.keys(on.stops).find((id) => on.stops[id] === 'now') ?? 'go', went: on, bare: true })}<span class="small rsused">${chooser(runs, run) || `${E(r.name)}<br>`}${used} of ${Object.keys(on.stops).length} calls used</span></section></div>`;
+  return `<div class="rs" style="grid-template-columns:minmax(0,1fr)"><section class="rsband" aria-label="The Stack, the Loop, the Player and the Step">${stack(s)}<div class="rsmain">${line(s, n === 0, n === (whole.broke ?? settledAt(whole)))}${player(r, at, n, { playing, speed }, tab)}
+<div class="rsstep${whole.title === r.plan?.title ? ' plan' : ''}${settled && whole.broke !== undefined ? ' broke' : ''}"><div class="small rswho"><span style="${CLIP};white-space:nowrap;flex-shrink:99">${x.head}</span>${x.state}<span class="rsgrow"></span>${toBreak(r, at, n)}<span>${s.passed} of ${s.total} tasks proven</span></div><h2 class="hsay">${E(x.title)}</h2><p title="${E(x.say)}">${x.say === r.plan?.drawn ? planned(r.plan, kept) : E(x.say)}</p></div></div></section>
+<section class="rsrecord" style="overflow:hidden" aria-label="The Record: each command as it is typed, and what came of it">${unused ? `<div class="rscmd past"></div>${command({ command: STOPS[unused].type }, 'for example', 'now why')}` : prompt(r, at, n) + memory(whole, n)}</section>
+<section class="rsmap" aria-label="The Map">${callMap({}, { call: unused ?? Object.keys(on.stops).find((id) => on.stops[id] === 'now') ?? 'go', went: on, bare: true })}<span class="small rsused">${which(r, runs, run, kept)}${used} of ${Object.keys(on.stops).length} calls used</span></section></div>`;
 }

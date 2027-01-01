@@ -50,6 +50,18 @@ async function caughtCutAndKept(t) {
   assert.ok(route.scenes.every((s) => s.who && s.title && s.typed.length));
   assert.ok(route.scenes.at(-1).typed.some((c) => c.line), 'the lines each command wrote are in the kept ledger');
   assert.equal(record.checks.find((c) => c.id === 'I3').ok, false);
+  keptWhole(record);
+}
+
+/** What Results shows is in the record: every call's answer whole, up to 2,000 characters, the rule's expected and seen, the command that
+ *  broke it, and a first title with no start's name in it. */
+function keptWhole(record) {
+  const calls = record.runs[0].sessions.flatMap((s) => s.typed);
+  assert.deepEqual(calls.filter((c) => typeof c.answer !== 'string' || !c.answer.trim() || c.answer.length > 2000).map((c) => c.command), [], 'every call keeps its answer');
+  assert.ok(calls.some((c) => !c.refused && c.answer.includes('\n')), 'a taken call keeps more than its first line');
+  const bad = record.checks.find((c) => c.id === 'I3'); assert.ok(bad.expected && bad.seen);
+  assert.equal(calls.filter((c) => c.broke?.includes('I3')).length, 1, 'the command that broke it is marked');
+  assert.equal(record.runs[0].sessions[0].title, 'The project as the walk finds it.');
 }
 
 // The two are one test so that they run side by side: each spends most of its time waiting for the program.

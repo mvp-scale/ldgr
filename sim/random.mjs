@@ -456,13 +456,13 @@ async function makeProject(root, t, under = '') {
   w.note = (list) => { for (const v of list) {
     const k = known(v);
     if (k) w.known[k.id] = (w.known[k.id] ?? 0) + 1;
-    else if (!w.found.has(v.key)) { w.found.set(v.key, { step: w.typed, upTo: w.log.length, ...v }); if (w.at) w.at.broke = CHECKS[v.check]; }
+    else if (!w.found.has(v.key)) { w.found.set(v.key, { step: w.typed, upTo: w.log.length, ...v }); if (w.at) w.at.broke = CHECKS[v.check]; const c = w.at?.typed.at(-1); if (c) c.broke = [...(c.broke ?? []), v.check]; }
   } };
   w.begin = (who, title, say) => { w.at = { who, model: who === 'owner' ? 'person' : 'script', title, say, typed: [], cut: false }; w.sessions.push(w.at); };
   w.type = (move) => typeOne(w, t, { at: w.time(), ...move });
   return w;
 }
-const toldOf = (a, r, lines, wrongTurn) => ({ verb: a[0], task: taskIn(a), command: `ldgr ${quote(a)}`, refused: r.code !== 0, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: Math.ceil(r.out.length / 4), told: toldBy(r.out), load: loadOf(r.out), lines, ...(wrongTurn ? { wrong: true } : {}) });
+const toldOf = (a, r, lines, wrongTurn) => ({ verb: a[0], task: taskIn(a), command: `ldgr ${quote(a)}`, refused: r.code !== 0, said: /^(?:refused|usage): (.*)$/m.exec(r.out)?.[1] ?? '', tokens: Math.ceil(r.out.length / 4), told: toldBy(r.out), load: loadOf(r.out), lines, answer: r.out.slice(0, 2000), ...(wrongTurn ? { wrong: true } : {}) });
 /** One command by somebody: typed, logged, and the ledger looked at before and after. */
 async function typeOne(w, t, move) {
   const { a, at, owner = false } = move; w.clock += TICK;
@@ -607,7 +607,7 @@ async function finish(w, t, d, server) {
 /** A project made by its start, in its own home; `zero` keeps it as it was, for cutting down. */
 export async function begin({ root, tool, start = 'mid' }) {
   const t = typist(root, tool), w = await makeProject(root, t);
-  w.begin('setup', `The project as the walk finds it (start ${start}).`, 'Typed by the script, the same every time.');
+  w.begin('setup', 'The project as the walk finds it.', 'Typed by the script, the same every time.');
   await (await startNamed(start))({ dir: w.dir, file: (name, text) => writeFileSync(join(w.dir, name), text),
     async type(a, { owner = false } = {}) {
       const r = await w.type({ a, owner, who: owner ? 'owner' : 'lead', why: 'setup' });
@@ -741,7 +741,7 @@ export function keep(out, name, { dir, sessions, found = [], seed, steps, start,
   let at = join(out, `random-${day}-${name}`), n = 1;
   while (existsSync(at)) at = join(out, `random-${day}-${name}-${n += 1}`);
   mkdirSync(at, { recursive: true }); cpSync(dir, join(at, 'run-1'), { recursive: true });
-  const checks = Object.entries(CHECKS).map(([id, what]) => { const bad = found.filter((v) => v.check === id); return { id, what, ok: !bad.length, seen: bad.map((v) => v.said).join(' | ') }; });
+  const checks = Object.entries(CHECKS).map(([id, what]) => { const bad = found.filter((v) => v.check === id); return { id, what, ok: !bad.length, seen: bad.map((v) => v.said).join(' | '), ...(bad.length ? { expected: bad[0].expected } : {}) }; });
   const record = { rung: 'random', at: new Date().toISOString(), name, seed, steps, start, seconds, usd: 0, checks, runs: [{ n: 1, grades: [], sessions: sessions.filter((s) => s.typed.length) }] };
   writeFileSync(join(at, 'results.json'), JSON.stringify(record, null, 1));
   const route = routeOf(at, record);

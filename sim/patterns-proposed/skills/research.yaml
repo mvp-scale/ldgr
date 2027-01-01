@@ -1,0 +1,7 @@
+use_when: something must be known before anyone builds
+not_when: a test can answer it; write the test
+steps:
+  - the question is written, and what an answer would change
+  - each finding names where it was seen
+  - what is not known is said
+proof: the page of findings, each with its source

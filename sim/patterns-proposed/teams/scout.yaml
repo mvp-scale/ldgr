@@ -1,0 +1,10 @@
+use_when: much must be read before a little is written
+not_when: the reading is small, or needs judgement
+roles:
+  worker: {model: strong, effort: medium}
+  scout: {model: light, effort: low, count: 1-3}
+flow:
+  - scout: read task
+  - scout: tell task
+  - worker: read task
+  - worker: do task

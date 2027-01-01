@@ -1,0 +1,2 @@
+use_when: pages or documents link to each other
+run: node link-check.mjs

@@ -53,6 +53,12 @@ function travelled(r, at, here) {
 }
 
 export const verbOf = (c) => c.call;
+/** A plan's line, with each count that stands for calls a link to just those in the run's own page. */
+export const planned = (plan, folder) => (folder ? (plan.links ?? []).reduce((t, [words, key]) => t.replace(E(words), `<a href="#/sims/${encodeURIComponent(folder)}/${key}">${E(words)}</a>`), E(plan.drawn)) : E(plan.drawn));
+/** A step's mark on the bar: where the run is, where it has been, and where a rule broke. */
+export const barOf = (r, i, at) => [i === at ? 'on' : i < at ? 'past' : '', r.broke?.at === i ? 'broke' : ''].filter(Boolean).join(' ');
+/** The one control to the break, while the player is not there. */
+export const toBreak = (r, at, n = null) => (!r.broke || (at === r.broke.at && (n === null || n >= r.broke.n)) ? '' : '<button type="button" class="rsgo" data-replay="broke">Go to the break</button>');
 /** With `n`, only as far as that command of the scene. Each call: 'now', 'ok' once the run has typed it, 'later' where it still will, 'no' where it never does; and the tracks and letters passed. */
 export function went(r, at, n = null) {
   const s = r.scenes[at], here = n === null ? s.calls : s.typed.slice(0, n + 1).filter((c) => !c.wrong).map(verbOf), now = n === null ? here : s.typed[n] ? [verbOf(s.typed[n])] : [];
@@ -61,16 +67,16 @@ export function went(r, at, n = null) {
   return { stops, paths, letters: [['Learn', has('go')], ['Do', has('start')], ['Grade', has('verdict')], ['Repeat', round || has('lesson')]].filter(([, on]) => on).map(([n]) => n) };
 }
 
-export default function replay(r, { at: asked = 0, playing = false, speed = 1, picked = null } = {}, ui = {}) {
+export default function replay(r, { at: asked = 0, n: nth = 0, mark = false, playing = false, speed = 1, picked = null, kept = '' } = {}, ui = {}) {
   const at = clampAt(r, asked), s = r.scenes[at], last = at === r.scenes.length - 1, on = went(r, at), used = Object.values(on.stops).filter((x) => x !== 'no').length;
   const btn = (act, label, words, cls = 'hbtn', off = false) => `<button type="button" class="${cls}" data-replay="${act}" aria-label="${words}"${off ? ' disabled' : ''}>${label}</button>`;
-  const bars = r.scenes.map((x, i) => `<button type="button" class="${i === at ? 'on' : i < at ? 'past' : ''}" data-replay="at" data-n="${i}" title="${E(x.title)}" aria-label="${i + 1}: ${E(x.title)}"${i === at ? ' aria-current="step"' : ''}></button>`).join('');
-  const typed = s.typed.length ? s.typed.map((c) => `<div class="hcmd${c.refused ? ' no' : ''}">${E(c.command.length > 170 ? `${c.command.slice(0, 169)}…` : c.command)}${c.refused ? '<div class="small">Refused, with the way to put it right</div>' : ''}</div>`).join('') : `<div class="small">${s.phase === 'Next' ? 'Nothing: the run ends here.' : 'Typed by a script, before any agent came.'}</div>`;
+  const bars = r.scenes.map((x, i) => `<button type="button" class="${barOf(r, i, at)}" data-replay="at" data-n="${i}" title="${E(x.title)}" aria-label="${i + 1}: ${E(x.title)}"${i === at ? ' aria-current="step"' : ''}></button>`).join('');
+  const typed = s.typed.length ? s.typed.map((c, i) => `<div class="hcmd${c.refused ? ' no' : ''}${mark && i === nth ? ' on' : ''}">${E(c.command.length > 170 ? `${c.command.slice(0, 169)}…` : c.command)}${c.refused ? '<div class="small">Refused, with the way to put it right</div>' : ''}</div>`).join('') : `<div class="small">${s.phase === 'Next' ? 'Nothing: the run ends here.' : 'Typed by a script, before any agent came.'}</div>`;
   const part = (name, body) => `<div class="hpart"><h4>${name}</h4>${body}</div>`;
   const head = `${s.task ? `${E(s.task)} · try ${s.pass} · ` : ''}${E(s.phase)}${s.who ? ` · <b>${E(s.who)}</b> ${E(s.model)}` : ''}`;
-  return card(`${E(r.name)}: what happened, step by step`, `<div class="hbody"><div><div class="small">${head}</div><h2 class="hsay">${E(s.title)}</h2><p class="hwhy">${E(s.say)}</p><div>${badge(...s.state)}</div></div>
+  return card(`${E(r.name)}: what happened, step by step`, `<div class="hbody"><div><div class="small">${head}</div><h2 class="hsay">${E(s.title)}</h2><p class="hwhy">${s.say === r.plan?.drawn ? planned(r.plan, kept) : E(s.say)}</p><div class="badges">${badge(...s.state)}${toBreak(r, at)}</div></div>
 ${ui.narrow ? '' : loop({ counts: { passed: s.passed, total: s.total } }, LETTERS.indexOf(s.phase))}</div>
-<div class="rbar"><span class="small num">${at + 1} of ${r.scenes.length}</span>${btn('back', '←', 'Step back', 'hbtn', at === 0)}${btn('play', playing ? 'Pause' : last ? 'Play again' : 'Play', playing ? 'Pause' : 'Play', 'hbtn main')}${btn('next', '→', 'Step on', 'hbtn', last)}${btn('speed', `${speed}×`, `Speed, now ${speed} times`)}</div><div class="rprog">${bars}</div>
+<div class="rbar"><span class="small num">${at + 1} of ${r.scenes.length}</span>${btn('back', '←', 'Step back', 'hbtn', at === 0)}${btn('play', playing ? 'Pause' : last ? 'Play again' : 'Play', playing ? 'Pause' : 'Play', 'hbtn main')}${btn('next', '→', 'Step on', 'hbtn', last)}${btn('speed', `${speed}×`, `Speed, now ${speed} times`)}</div><div class="rprog"${r.scenes.length > 40 ? ' style="gap:0"' : ''}>${bars}</div>
 ${track(s, ui.narrow)}<div class="hflow">${part('What was typed', typed)}${part('What LDGR holds to', `<p class="rsay">${E(s.rule)}</p>`)}${part('Written in the ledger', `<p class="rsay">${s.lines.length ? E(s.lines.join(', ')) : 'Nothing: it only read.'}</p>`)}</div>`)
   + card(`The whole system: this run used ${used} of ${plural(Object.keys(on.stops).length, 'call')}`, `${callMap({}, { call: picked ?? s.calls.at(-1) ?? 'go', narrow: ui.narrow, went: on })}
 <p class="small">Lit: where the run has been so far. The rest is dimmed, and lights up if the run gets there. H1 is Haiku at low effort: the model’s first letter, then the effort from 1, low, to 5, max.${r.renamed ? ' This run’s agents had first names; they are shown here by what they did.' : ''}</p>`);

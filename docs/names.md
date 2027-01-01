@@ -1,115 +1,147 @@
-# Names: who is who inside a wave
+# Names: patterns, roles, and who is who
 
-A proposal (T59). The owner decides; nothing here is built yet. Counts are from a search of this repo on 31 Dec and are close, not exact.
+A proposal (T59, second version). The owner decides; nothing here is built unless a line says "built". The first version said four roles and "pod and captain are only for one task": both were wrong, and are corrected here.
 
-**In one line.** A name is a role and a number, `worker-7`. Four roles. Numbers run on through the project and are never used twice. The wave is the team. The model stands beside the name as a code, `worker-7 H1`. LDGR offers the next free name, and never refuses a name.
+**In one line.** The pattern a wave, a task or a decision uses is its team. The pattern gives the roles. An agent is its role and a number, with the model beside it: `crew-3 O4`.
 
-## What is there today
+## 1. The patterns
 
-- **This project's own ledger** (897 lines): captain-1, 28 workers up to worker-31, 35 graders, planner-1 to 3, advisor-2, owner. The names served: 43 did one task, 25 more than one, and "who did T12" always had one answer. One captain led six waves, three of them open at once.
-- **The planners and the advisor typed exactly what a worker types** (`start`, `step`, `done`). The role word told the ledger nothing the task's title did not.
-- **135 lines are signed "agent"**, the name LDGR fills in when none is given. `docs/intake.md` (P2) already plans to ask instead.
-- **"team" is already a word:** `ldgr start T7 --team pod` picks how one task is worked. The pattern files hold three: `solo`, `captain` (one long read, shared with a crew), `pod` (a hard choice, several opinions). So "pod" and "captain team" are taken, and both are about a task, not a wave.
-- **The model** is kept apart from the name already (`--model` on `done`, `verdict`, `cost`); the Replay draws it beside the name.
-- **Where names show:** `go` ("Running", "Agents W6: 2 working (worker-30 T58, ...)"), `go --who`, `brief`, the Board, Activity, the Overview's "Running now", the Replay.
+Agreed on 29 December (`sim/PATTERNS.md`): solo, captain, pod, scout, ladder, relay. Five are teams. **Ladder is not a team:** it has one role and no steps of its own. It is the rule for handing out work, and stays as that (below the tables).
 
-## 1. The roles
+| Pattern | What it is | For | Use when | Not when | Saves |
+|---|---|---|---|---|---|
+| **solo** | one agent does one task | a task | one agent can do it alone; the default | never wrong, only slower | extra agents |
+| **captain** | one reads what all need, and shares it with a crew | a wave | 2 or more tasks of a wave need the same long read | the tasks change the same files | everyone reading the same thing |
+| **pod** | several opinions, one holder decides | a decision | a hard choice one opinion should not settle | a test can settle it | building on a wrong choice |
+| **scout** | light agents read and hand back a short finding | a task | much must be read before a little is written | the reading is small, or needs judgement | a strong model reading a lot |
+| **relay** | one agent after another on the same task | a long task | the task outlasts one agent's memory, or a try has failed | it fits one agent | one agent dragging a large context |
 
-| Role | It may | Its name |
-|---|---|---|
-| **owner** | sign, decide, approve money, a push or a release | `owner`, no number |
-| **captain** | open a wave, file tasks, send agents, join, close the wave; builds nothing | `captain-1` |
-| **worker** | take a task, do it, hand it in. Research and planning are work too | `worker-7` |
-| **grader** | say pass or fail on work it had no hand in | `grader-3` |
-
-- **Planner and advisor go.** They are workers on a task that researches. Old lines keep their names.
-- **"Lead" becomes "captain"** wherever it is used as a name (`--who lead`, 17 files). As a plain word in help ("`ldgr go` to lead") it can stay until that text is next touched.
-- **A name is given once and never changes.** It says what the agent was sent to do. If worker-7 later grades T9, it is still worker-7: the ledger's `verdict` line says what it did, and LDGR already refuses a verdict on one's own work whatever the name is. The captain should send a fresh grader all the same.
-- **Numbers run on through the whole project and are never used twice:** worker-31, then worker-32, in whatever wave. They do not start again in each wave, because then two agents named worker-1 would be alive at once in two waves, and LDGR, which tells agents apart by name, would take them for one. Starting again would need the wave inside every name (`W6-worker-1`): longer, and a new rule. The wave is already shown beside the task.
-- **A cleared agent keeps its name.** The name is the seat; the ledger is the memory. It types `ldgr go --who worker-7` and carries on. A new agent sent for new work takes the next number.
-- **Two agents under one name at once** cannot be told apart, so it must not happen: the captain gives each agent its name when sending it, and LDGR offers the next free one (section 4).
-
-## 2. The team inside a wave
-
-**No new word. The wave is the team:** one captain, and the workers and graders it sent. `go` already prints it that way, one line a wave.
-
-Weighed:
-
-| Word | Verdict |
-|---|---|
-| nothing new | **Recommended.** Six waves, one captain, 60 agents: never once was a second group needed |
-| pod | No. Already a team pattern for one task |
-| a team name from the pattern files | No. Those say how one task is worked, and a wave may use all three |
-| squad | Held back as the one word, if the day comes. Not built now |
-
-**A squad, should it ever be needed,** is one captain and the agents that captain sent, inside a wave that has two or more captains at the same time. It is called by its captain ("captain-2's squad"), so it needs no name of its own. It is not a team (that is a pattern for one task), not a wave (it has no goal or budget of its own), and never part of an agent's name.
-
-**The test:** does this wave have two captains at once, sharing one goal and one budget? If no, there is no squad and the word is never shown. If the two groups have goals of their own, they are two waves: open the second wave.
-
-## 3. How a name is written and shown
-
-Everywhere the same: **`role-number`, small letters, then a space and the model's code.** In the ledger the name is `who` and the model its own field, as now. There is no short form (`w7`): one way to write a name.
-
-The code is one letter and one digit: H Haiku, S Sonnet, O Opus, F Fable; 1 to 5 is low to max effort. A model with no code is shown by its own name; a model not known is left out. The longest likely name, `worker-131 H1`, is 13 letters: about a quarter of a 390-pixel screen.
-
-```
-One agent alone      worker-1 S2            (its grader, when it comes: grader-1 H1)
-
-One wave             W6 The sim, whole · captain-1 O4
-                       worker-32 H1  T60 · step 2 of 4
-                       worker-33 H1  T61 · step 1 of 3
-                       worker-34 S2  T62 · step 3 of 3
-                       grader-36 H1  T58 · grading
-                       grader-37 S3  T57 · grading
-
-Two squads           W7 · captain-2 O4: worker-35 H1 T63, worker-36 H1 T64, grader-38 H1
-(only if ever        W7 · captain-3 O4: worker-37 S2 T65, worker-38 S2 T66, grader-39 S3
-built)
-
-Six waves at once    Agents W4: captain-1 · 0 working
-                     Agents W5: captain-1 · 1 working (worker-31 T53)
-                     Agents W6: captain-1 · 2 working (worker-32 T60, worker-33 T61)
-                     Agents W7: captain-2 · 3 working (worker-34 T62, ...)
-                     ... one line a wave, as `go` prints today, with the captain added
-```
-
-The Board, Activity, "Running now" and the Replay show the same `worker-32 H1`, never a longer or shorter form.
-
-## 4. What LDGR does itself
-
-- **A call that takes or signs work with no name is asked, once,** as `docs/intake.md` plans, and the answer holds a name ready to type:
-  - the task is already somebody's: `T58 is worker-30's. If that is you: ldgr step T58 2 --who worker-30`
-  - `start`, with nobody on the task: the next free worker, `ldgr start T60 --who worker-32`
-  - `verdict`: the next free grader; `wave`, `task`: the captain there is, or `captain-1`
-- **"Next free"** is one more than the highest number of that role anywhere in the ledger.
-- **LDGR never refuses a name, and does not warn about its shape.** An old project's names keep working, and a person's own project may name its agents as it likes. LDGR's own examples, help and suggestions use role and number: that is the whole push.
-- **One new warning is worth weighing, not more:** a name that has a task in hand and starts a second one within minutes may be two agents under one name ("worker-32 is on T60. A second agent? Take worker-33"). Not checked: whether a rule today already covers this.
-- A name is compared as now: capitals and spaces do not count (`Worker-7` is `worker-7`); `worker7` is another name.
-
-## 5. What changes where
-
-First names found: about 1,990 mentions in 109 files, not counting recorded runs. ("tim" was not found; the ones in use are ana, ben, cy, dee and eight rarer ones.)
-
-| When | Where | About | How |
+| Pattern | Roles: strength, how many | Steps, each a ledger call | Built? |
 |---|---|---|---|
-| **Now** | `sim/random.mjs` (the list of four agents, and `lead`), `sim/starts.mjs`, `sim/RANDOM.md` | 19 lines | Seen in the Replay. Their two tests (`random`, `starts`) change in the same patch: only the name, no assertion loosened |
-| **Now** | `README.md`, `docs/commands.md`, `docs/how-ldgr-works.md`, `docs/extend.md`, `docs/reference.md`, `docs/index.html` | 32 lines | Text only |
-| **Now** | `console/pages/how.js`, `console/callmap.js`, `console/pages/spend.js`, `core/agents.mjs`, `dev/` (3 files) | about 20 lines | What visitors and agents read. Run every test that draws a page, and look in a browser |
-| **Now, as its own task** | `examples/fixit/make-ledger.mjs` | 35 lines, 6 tests | Worth it: fixit is the project every visitor and screenshot sees. Change the script and let it make the ledger again; never edit the ledger |
-| **When touched** | `test/` | 1,300 mentions, 65 of 80 files | No sweep. Rename a file's names only when that file is opened for another reason |
-| **When touched** | `sim/run.mjs` (125), `sim/MAP.md` (35), the rest of `sim/` | about 290 | Older rungs, not shown to the owner |
-| **Never** | `test/fixtures/old/` (218), `.ldgr/old/`, `sim/runs/` (294 files), any `ledger.jsonl`, `template/contract-v1.0/`, `dist/` by hand | | Records and a released contract. The old fixture is the proof that old names still work |
-| nothing to do | `sim/planted/` | 0 | |
+| **solo** | worker: standard, 1 (the file says "agent") | `brief T1` · `start T1` … `done T1` | Yes: `template/contract-v1.0/patterns/teams/solo.yaml:1` |
+| **captain** | captain: strong, 1 · crew: same model as the captain, 2 to 5 | captain `go W1` · captain shares (a fork; no call) · each crew `brief`, `start --team captain` … `done` | Yes: `…/teams/captain.yaml:1`, but only task by task |
+| **pod** | holder: strong, 1 · member: standard, 2 to 3 | each member `brief`, `note T1 "what you found"` · holder `brief`, `start` … `decision` … `done` | Yes: `…/teams/pod.yaml:1` |
+| **scout** | worker: strong, 1 · scout: light, 1 to 3 | each scout `brief`, `note T1 "what you found"` · worker `brief`, `start` … `done` | No file. Its steps are the pod's four, so it needs no code |
+| **relay** | worker: standard, one at a time | worker `start` … `step` · `note T1 "what is done, what is next"` · the next worker `go`, `brief`, `start` … `done` | Yes, but as the loop itself, not a file: `core/flow.mjs:44` and `:52` |
 
-**To do it safely**
+Grading and the lesson are in no pattern: they follow every task (`verdict`, `lesson`). The code that turns a team file into calls is `modules/patterns.mjs:236` (the step words) and `:249` (the rows `brief --team` prints); `start --team` is at `:299`, and the count of first-time passes beside solo at `:182`.
 
-1. One map, written down first, by what each name first did: who works becomes `worker-n`, who only grades becomes `grader-n`, `lead` becomes `captain-1`.
-2. No search-and-replace across the repo. The new names are longer and sort differently (`grader-1` now comes before `worker-1`), so padded columns, wrapped lines and sorted lists move. File by file, the file's own test before and after, read from its `N pass, 0 fail` line.
-3. First, a test that fails when a first name is given to an agent in `sim/`, `examples/`, `docs/`, `README.md`, `console/`, `core/` or `dev/`, with the files not yet renamed listed in it by name. The list only gets shorter, and a new first name is caught by itself.
-4. One full run at the join, then `npm run bundle`.
+**Ladder, the hand-out rule:** give a task to the lightest model that the record shows has passed that kind of work, and go one strength up after a fail. It applies inside every pattern. On 31 December it was followed by hand: a Haiku grader where a rig counts the result, Sonnet where a wrong pass could lose work.
 
-## For the owner to decide
+### Where the pages and the code disagree
 
-1. **Four roles, with planner and advisor gone,** or keep `planner` because it tells you at a glance that an agent builds nothing.
-2. **Numbers that run on (worker-32), as recommended,** or numbers that start again in each wave with the wave in the name (`W6-worker-1`).
-3. **No team word now, "squad" held back,** or build squads now.
+| # | Disagreement | Should win | Why |
+|---|---|---|---|
+| 1 | Captain is for a **wave** (`PATTERNS.md`, and the file's own words), but `--team` exists only on `brief T1` and `start T1`: a wave cannot name its team, and a captain who holds no task leaves no line | The wave names it | It is the agreed meaning. `start --team` stays, for one task that differs |
+| 2 | "**Captain**" in `go.md` leads a wave, sends fresh agents and reads no source ("keep the captain small"). In `captain.yaml` the captain does the long read and forks a crew | **The owner's to settle.** Proposed: the captain always leads the wave; in a captain wave it also does that one read, and is cleared when the wave closes | One word, one seat. Else the pattern's reader needs a second word |
+| 3 | "**Worker**" in the pattern files is the program (`workers/claude-code.yaml`); for the owner and `go.md` a worker is an agent | The owner's meaning | It is in every name. The folder keeps its name until the contract is next drafted; in text say "the program" |
+| 4 | Solo's role is "**agent**", which is also the name LDGR fills in when none is given (135 lines here) | `worker` | `agent-1` would look like a missing name |
+| 5 | **Ladder** is a pattern in `PATTERNS.md` and `go.md`, a hand-out rule in `PATTERN-PLAN.md` | The rule | One role, no steps |
+| 6 | **Kinds of file:** five in `PATTERNS.md`, three in `PATTERN-PLAN.md`, five in the code and `docs/extend.md` | The code | It is released. The plan was not followed here; only the page is out of date |
+| 7 | The folder: `agents/` in `PATTERNS.md`, `teams/` in the plan and the code | `teams/` | "Agents" already means `AGENTS.md` and every `--who`. So: a pattern of this kind is a team |
+| 8 | If the program cannot share: `PATTERNS.md` and the plan fall back to solo (`needs`, `otherwise`); the built file has neither, and the code says "tell crew what you read" (`modules/patterns.mjs:232`) | The code | Simpler, and still a captain wave |
+| 9 | `docs/extend.md:62` shows a first name | Role and number | The owner's rule |
+
+## 2. Is the list complete? What was really done on 31 December
+
+In this project's ledger no `start` of 91 carries `--team`: the patterns module is not on here, so every pattern below was done by hand and is counted nowhere.
+
+| What was done | Which pattern | Note |
+|---|---|---|
+| The captain sends fresh workers, each with a card | **solo**, several times, under a captain | Not the captain pattern: nothing was read once and shared |
+| Three agents on three tasks that share no files | **solo** ×3, side by side | "Side by side" is a hand-out rule (`go.md`, "Send"), like ladder |
+| A grader on every task (47 of 60 graded so far) | none: the Grade step | Outside every pattern |
+| The same grader looks again at its own findings (18 tasks) | none: a rule of grading | A cleared agent keeps its name, so it is the same grader |
+| A fresh worker takes over after a fail (7 tasks had two or more) | **relay** | Hence "or a try has failed" in relay's use-when. Unsure: it could also be called only the loop's Repeat |
+| Small Haiku readers side by side (T52: three of them, one strong agent writes) | **scout** | The one real use of a pattern with no file |
+| A planner designs before a build (T48, T51, T59) | **solo**, on a task that researches | The skill is "design", and the order is the wave's. A skill, not a team |
+| A choice between options (11 decisions) | none used; **pod** was free to use | Each was settled by one agent and the owner |
+
+**So:** nothing to add. Nothing to merge: scout and pod share their four steps but differ in who is strong and what comes out (a finding, a decision). One to move: ladder, to the hand-out rules. **Five teams, two hand-out rules (ladder, side by side).**
+
+## 3. The roles, the whole list
+
+| Role | In | What it does |
+|---|---|---|
+| **owner** | outside | signs, decides, approves money, a push, a release. No number |
+| **captain** | every wave | opens the wave, files tasks, sends agents, joins, closes it. In a captain wave it also reads once and shares |
+| **grader** | outside | says pass or fail on work it had no hand in. Nobody grades their own work: the engine refuses it |
+| **worker** | solo, relay, scout | takes a task, does it, hands it in |
+| **crew** | captain | a worker that starts from the captain's read: same model, started within minutes |
+| **holder** | pod | reads the members' notes, decides, writes the `decision` |
+| **member** | pod | gives one opinion as a note; builds nothing |
+| **scout** | scout | reads, hands back a short finding as a note; builds nothing |
+
+Planner and advisor are not roles of any pattern: each was a worker (or a scout's worker) on a task that researches. Old lines keep their names. Unsure: the owner may want `planner` kept, as the worker of a design task.
+
+**What still holds from the first version**
+- A name is the role word and a number. Numbers run on through the project for each role and are never used twice (`worker-31`, then `worker-32`, in any wave), because LDGR tells agents apart by name.
+- A cleared agent keeps its name: the name is the seat, the ledger is the memory. A new agent takes the next number. A name never changes, whatever the agent later does.
+- LDGR offers the next free name when one is missing (or the holder's, if the task is somebody's), and never refuses or warns about a name's shape: old projects and a person's own names keep working.
+
+## 4. How a wave names its pattern, and how agents are shown
+
+`ldgr wave W7 --title "…" --goal "…" --team captain` (to build). With none said, the wave is solo. One task may differ: `ldgr start T65 --team pod`. Shown everywhere the same, in `go`, the Board, "Running now" and the Replay: **the wave's line says `team <name>` and its captain; each agent is `role-number`, a space, the model's code** (H Haiku, S Sonnet, O Opus, F Fable; 1 to 5, low to max). The longest likely name, `worker-131 H1`, is 13 letters.
+
+```
+solo      W6 The sim, whole · team solo · captain-1 O4
+            worker-32 S2  T60 · step 2 of 4          grader-36 H1  T58 · grading
+
+captain   W7 One read, four pages · team captain · captain-2 O4
+            crew-1 O4  T63      crew-2 O4  T64      crew-3 O4  T65      grader-37 S2
+
+pod       W8 Pick the store · team pod · captain-1 O4
+            holder-1 O4  T66 · deciding      member-1 S2  member-2 S2  member-3 S2 · noted
+
+scout     W9 Map the old code · team scout · captain-1 O4
+            worker-33 O3  T67 · step 1 of 3      scout-1 H1  scout-2 H1  scout-3 H1 · noted
+
+relay     W10 The long move · team relay · captain-1 O4
+            worker-35 S2  T68 · step 4 of 9, after worker-34 (steps 1 to 3)
+
+two       W11 Rebuild search · team captain · captain-3 O4
+patterns    crew-4 O4  T70      crew-5 O4  T71
+            T72 · team pod:  holder-2 O4 · member-4 S2  member-5 S2
+```
+
+A wave with two captains at once was never needed; if it is, open a second wave. No "squad", no team names beyond the pattern's.
+
+## 5. What to build, smallest first
+
+| # | What | Estimate |
+|---|---|---|
+| 1 | **Scout as a file,** and solo's role renamed `worker`, in a draft of the next contract; the owner releases it. No code: scout's steps are words the module already knows | 5 turns |
+| 2 | **A wave names its pattern:** `wave --team`, kept on the wave's line, taken by its tasks unless `start --team` says otherwise, printed by `go` and `brief` | 20 turns, and a grade |
+| 3 | **The "use when" lines when a wave is opened** (`docs/intake-chain.md:44`): one line for each released team, with its command, and nothing when none is released | 12 turns |
+| 4 | **The next free name,** offered by the intake when `--who` is missing | with the intake, 8 turns more |
+| 5 | **Team and model shown** on the Board, "Running now" and the Replay | 15 turns; every test that draws a page |
+| 6 | **Relay as a file:** adds only its use-when line and its own count; the loop already does the rest | 5 turns, when a lesson asks |
+
+**Renaming the old first names** (about 1,990 mentions in 109 files): now, the files an owner or a visitor sees (`sim/random.mjs`, `sim/starts.mjs`, `sim/RANDOM.md`, `README.md`, `docs/`, `console/`, `core/agents.mjs`, `dev/`: about 70 lines), and `examples/fixit/make-ledger.mjs` as a task of its own (35 lines, 6 tests; the ledger is made again by the script). Only when touched: `test/` (1,300 mentions in 65 files) and the older `sim/` files. Never: `test/fixtures/old/`, `sim/runs/`, any ledger, the released contract, `dist/` by hand. No sweep, since the new names are longer and sort differently: file by file, behind a new test that fails on any first name.
+
+## 6. Core patterns, and a project's own
+
+Settled by the owner: the patterns are core plugins, and a project's own plugins add to them or override them. Not built: today a project gets copies in a draft (`ldgr module on patterns`) and nothing works until the owner releases it.
+
+| Layer | Where | Ready when | Owner's key |
+|---|---|---|---|
+| **Core** | inside the program, as files (`template/…/patterns/`, built into `ldgr.mjs`) | always, with nothing copied or drafted | No. Installing the program was the yes |
+| **Local** | `<project>/.ldgr/plugins/teams/<name>.yaml` | after the owner's release | Yes, for a new one and for an override alike |
+
+- **Local wins over core by the same name.** `go` and `brief` say which is in force: `team captain (local, v1.2)` or `team captain (core 3.0.1)`.
+- **No third layer.** `~/.ldgr/plugins/` is not needed between the two as a place LDGR reads: a ledger must replay the same on every machine, and another machine does not have that folder. If it exists at all, it is a shelf a person copies from into a project.
+- **What is recorded when a pattern is used:** on the `start` (or the wave's) line its name, where it came from (core or local), its version and a fingerprint of the file. The first time a fingerprint is seen in a project, the file's own words are written into the ledger too, once (a file is at most 30 lines). So an old ledger reads the same after core changes, and "what did captain mean then" has an answer. Today `start --team` records the name and the contract's version only (`modules/patterns.mjs:301`).
+- **What an override must keep:** the shape every pattern file passes (the same fields, 30 lines, the five step words, steps that can be followed), and words only, never code. It may change the roles, how many, how strong, the steps and the use-when line.
+- **What no file can change,** core or local, because it is LDGR's and not a pattern's: nobody grades their own work; `done` needs proof; money, a release and a signature need the owner; every line names who wrote it. Grading and the lesson are written in no pattern file, so there is nothing there to override.
+- **The code knows how to read a pattern, never which ones exist.** Checked: of the pattern names only `solo` is in the code (`modules/patterns.mjs:182`, `186`, `192`, `204`, `205`, `252`), as the word for "no team was said" and as what every other team is counted beside. Proposed: keep that one word, in one place, as the name of the default team, which core always ships; a project may override what solo says, never remove it.
+- **Of today's `draft` and `release`:** both stay, unchanged, for local files: any agent may write a draft, `ldgr draft` lists every mistake with its line and fix, and only the owner's `release` puts it in force and fingerprints it. What goes is the copying of examples into a draft before anything works (`core/setup.mjs:111`), and with it the need to switch the module on to get solo, captain and pod.
+- **Estimate:** core read with nothing copied, local over core, and the record at use: 25 turns and a grade, with a test that a ledger written before a core change reads the same after it. It comes before item 2 of section 5.
+
+## For the owner
+
+1. **Who is the captain** (disagreement 2): always the wave's lead, who in a captain wave also does the one long read; or two words.
+2. **Crew, holder, member and scout as names** (`crew-3`), as here; or every doing agent is `worker-n` and the wave's line alone says the team.
+3. **Ladder as a rule,** not a sixth team. If it stays a pattern, it ships as a sixth core file.
+4. **Section 6:** the owner's key for every local pattern and override, as proposed; or an agent's own draft may be tried before the owner's yes (`sim/PATTERNS.md` proposed that).
+
+Not checked: no test was run; the counts are from a word search; whether a pod member can still grade the task it advised on (`PATTERN-PLAN.md` found that it could).

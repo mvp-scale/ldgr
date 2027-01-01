@@ -1,0 +1,12 @@
+use_when: finished work goes out to people
+not_when: nobody outside will use it
+tasks:
+  - title: Check everything
+    accept: every check passes, on a clean copy
+    steps: [join the work, run every check, write what was not checked]
+  - title: Owner tries it
+    accept: the owner has it running, and has said yes
+    steps: [the owner installs it, ask for the yes]
+  - title: Send it out
+    accept: a new person can install it from the public place
+    steps: [publish it, install it fresh as a stranger would]

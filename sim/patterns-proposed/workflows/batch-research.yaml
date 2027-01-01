@@ -1,0 +1,15 @@
+use_when: many like questions, much reading, and the answers can wait
+not_when: under 20 questions, or the next step needs them now; use scouts
+tasks:
+  - title: Write the questions
+    accept: every question has the same form, and says what an answer holds
+    skill: research
+  - title: Ask a few first
+    accept: 5 answers are read, and the questions mended
+    steps: [send 5, read all 5 against the source, mend the form]
+  - title: Ask them all in bulk
+    accept: every question has an answer or a named failure
+    steps: [send the batch, "record its cost, price batch", list what failed]
+  - title: Check and gather
+    accept: a sample checked against the source, and one page of findings
+    skill: review

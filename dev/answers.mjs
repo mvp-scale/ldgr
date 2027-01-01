@@ -12,6 +12,11 @@ const KIT = resolve(import.meta.dirname, '..');
 const OWN = folder(import.meta.dirname);
 const BROWSER = ['register.js', 'page.js', 'sims.js', 'replay.js', 'screen.js', 'dev.css'];
 
+/** The list is read every few seconds, so it goes without what LDGR answered to each call; one run is read with it. */
+export const listBody = (rows) => JSON.stringify(rows, (key, value) => (key === 'answer' && typeof value === 'string' ? undefined : value));
+export function runBody(rows, folder) { const row = rows.find((r) => r.folder === folder && r.route); return row ? JSON.stringify(row) : null; }
+const kept = () => latest(resolve(KIT, 'sim/runs'));
+
 /** The answer to one address, or null to leave it to the server. `console` is the server's own file list. */
 export default function answers(path, consoleFiles) {
   if (path === '/') {
@@ -21,7 +26,9 @@ export default function answers(path, consoleFiles) {
       .replace('<script type="module" src="/console/app.js">', '<script type="module" src="/dev/register.js"></script>\n<script type="module" src="/console/app.js">') };
   }
   if (path === '/dev/map.json') return { ext: '.json', body: JSON.stringify(buildMap(KIT, words, modules)) };
-  if (path === '/dev/sims.json') return { ext: '.json', body: JSON.stringify(latest(resolve(KIT, 'sim/runs'))) };
+  if (path === '/dev/sims.json') return { ext: '.json', body: listBody(kept()) };
+  const run = /^\/dev\/run\/(.+)\.json$/.exec(path)?.[1];
+  if (run) { const body = runBody(kept(), run); return body === null ? null : { ext: '.json', body }; }
   const name = path.startsWith('/dev/') ? path.slice('/dev/'.length) : '';
   return BROWSER.includes(name) ? { ext: name.slice(name.lastIndexOf('.')), body: OWN.read(name) } : null;
 }
