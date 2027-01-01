@@ -29,7 +29,7 @@ function everything(S) {
   return out;
 }
 
-const TAGS = new Set('a b br button circle code div g h1 h2 h3 h4 h5 i li line ol option p path polyline pre rect section select span svg table tbody td text th thead title tr ul'.split(' '));
+const TAGS = new Set('a b br button circle code div g h1 h2 h3 h4 h5 i li line ol option p path polyline pre rect section select span svg table tbody td text tspan th thead title tr ul'.split(' '));
 function checkMarkup(html, where) {
   assert.doesNotMatch(html, /\bundefined\b|\bNaN\b|\bnull\b|\[object |Invalid Date|Infinity/, where);
   assert.doesNotMatch(html, /<zz/, `${where}: unescaped input`);

@@ -13,7 +13,9 @@ let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polli
 const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+/** The room a drawing has inside a card, in pixels: a chart is drawn that wide and never stretched, so its text is the size of all other text. */
+const room = () => { const v = $('#view'); if (!v?.clientWidth) return 0; const s = getComputedStyle(v); return Math.floor(v.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 30); };
+const ui = () => ({ now: Date.now(), narrow: phone(), room: room(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
 const actOpen = new Set(), views = {};
 /** The way a page was last seen is how it is seen next time. */
 const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
@@ -206,7 +208,9 @@ function start() {
     if (act && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACTS[act.dataset.act]?.(act); }
   });
   window.addEventListener('hashchange', route);
-  matchMedia('(max-width:820px)').addEventListener('change', () => render());   // the charts are drawn for the width
+  matchMedia('(max-width:820px)').addEventListener('change', () => render());
+  let drawn = room();      // the charts are drawn for the width
+  if (window.ResizeObserver) new ResizeObserver(() => { if (room() !== drawn && S && !broken(S)) { drawn = room(); view(); } }).observe($('#view'));
   setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
   setInterval(() => { if (mode === 'Live') load(); }, 60000);
   setInterval(tick, 1000);   // seconds pass in the pill

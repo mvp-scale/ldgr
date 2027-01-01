@@ -10,17 +10,17 @@ export function latestSpend(S, ui) {
   return str(last.date).slice(0, 10) === day(new Date(ui.now).toISOString()) ? `${money(last.usd)} today` : `${money(last.usd)} on ${str(last.date).slice(0, 10)}`;
 }
 
-function chart(series, guard, narrow) {
+function chart(series, guard, { narrow, room }) {
   const pts = series.map((r) => ({ t: ms(r.date), date: str(r.date).slice(0, 10), usd: num(r.usd), cum: num(r.cum) })).filter((r) => r.t !== null).sort((a, b) => a.t - b.t);
   if (!pts.length) return empty('No spend recorded yet. Record a cost with', HINT.cost);
-  const W = narrow ? 380 : 1000, H = narrow ? 210 : 240, L = 58, R = 20, T = 16, B = 30;
+  const W = Math.max(300, room || (narrow ? 380 : 1000)), H = narrow ? 210 : 240, L = 58, R = 20, T = 16, B = 30;
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, max = Math.max(guard ?? 0, ...pts.map((r) => r.cum), 0.01) * 1.08;
   const X = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((W - L - R) * (t - t0)) / (t1 - t0)), Y = (v) => H - B - ((H - T - B) * v) / max;
   const line = pts.map((r) => `${X(r.t).toFixed(1)},${Y(r.cum).toFixed(1)}`).join(' ');
   const grid = [0, 0.5, 1].map((f) => { const v = (max / 1.08) * f; return `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L - 8}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${E(money(v))}</text>`; }).join('');
   const guardLine = guard === null ? '' : `<line x1="${L}" x2="${W - R}" y1="${Y(guard).toFixed(1)}" y2="${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W - R}" y="${(Y(guard) - 6).toFixed(1)}" text-anchor="end">limit ${E(money(guard))}</text>`;
   const dots = pts.map((r) => `<g class="pt"><circle class="hit" cx="${X(r.t).toFixed(1)}" cy="${Y(r.cum).toFixed(1)}" r="12"/><circle cx="${X(r.t).toFixed(1)}" cy="${Y(r.cum).toFixed(1)}" r="4" fill="var(--accent)"/><title>${E(r.date)} · ${E(money(r.usd))} that day · ${E(money(r.cum))} in total</title></g>`).join('');
-  return `<div class="xscroll"><svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative spend by day">${grid}${guardLine}<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}<text x="${L}" y="${H - 8}">${E(pts[0].date)}</text>${t1 !== t0 ? `<text x="${W - R}" y="${H - 8}" text-anchor="end">${E(pts[pts.length - 1].date)}</text>` : ''}</svg></div>`;
+  return `<div class="xscroll"><svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Cumulative spend by day">${grid}${guardLine}<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>${dots}<text x="${L}" y="${H - 8}">${E(pts[0].date)}</text>${t1 !== t0 ? `<text x="${W - R}" y="${H - 8}" text-anchor="end">${E(pts[pts.length - 1].date)}</text>` : ''}</svg></div>`;
 }
 
 /** How many tasks with no cost are named before the rest are counted. */
@@ -62,5 +62,5 @@ ${tile(left < 0 ? 'Over limit' : 'Left', left === null ? '—' : money(Math.abs(
   const note = uncosted ? `<div class="small foot-note">${E(uncosted)}${named ? `: ${named}${none.length > NAMED ? ` and ${none.length - NAMED} more` : ''}` : ''}. Unknown, not $0.</div>` : '';
   const sub = spent === 'unknown' ? `spent unknown${guard === null ? '' : `, limit ${money(guard)}`}` : guard === null ? `${spent} spent` : `${spent} of ${money(guard)} limit`;
   const shown = ui.view === 'vendor' ? byVendor : ui.view === 'model' ? `<div class="grid halves">${byModel}${byPrice}</div>` : byWave;
-  return controls(sub, '', switcher('spend', ui)) + `<div class="stack">${tiles}${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}${shown}${byTask}${note}</div>`;
+  return controls(sub, '', switcher('spend', ui)) + `<div class="stack">${tiles}${card('Cumulative spend', chart(arr(s.series), guard, ui))}${shown}${byTask}${note}</div>`;
 }

@@ -196,9 +196,9 @@ button.arow{cursor:pointer}button.arow:hover{background:var(--panel2)}button.aro
 /* charts */
 .xscroll{overflow-x:auto}
 .chart,.gantt{display:block}
-.chart text,.gantt text{fill:var(--ink2);font-size:11px}.chart .grid,.gantt .grid{stroke:var(--line)}
+.chart text,.gantt text{fill:var(--ink2);font-size:12px}.chart .grid,.gantt .grid{stroke:var(--line)}
 .chart .hit{fill:transparent}.chart .pt:hover circle:not(.hit){r:6}
-.gantt .lab{fill:var(--ink);font-size:12px;font-weight:600}.gantt .lab.thin{font-weight:400}
+.gantt .lab{fill:var(--ink);font-size:13px}.gantt .lab .id{font-weight:700}
 .gantt .today{stroke:var(--ink2);stroke-width:2}.gantt .gap{fill:var(--panel2)}.gantt .now{fill:var(--panel);font-weight:600}
 .gantt .tw-chev{fill:none;stroke:var(--ink3);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gantt .hot:focus-visible{outline:none}.gantt .hot:focus-visible .lab{fill:var(--accent);text-decoration:underline}
 .gantt .hot{cursor:pointer}.gantt a:hover .lab{fill:var(--accent)}

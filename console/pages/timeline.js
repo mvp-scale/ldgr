@@ -5,6 +5,11 @@ import waves, { waveOptions, shows } from './waves.js';
 const SWATCH = { passed: 'var(--good)', in_progress: 'var(--wip)', awaiting: 'var(--q3)', needs: 'var(--amber)' };
 const key = (colour, name) => `<span><i style="background:${colour}"></i>${E(name)}</span>`;
 
+/** How wide the drawing is, in pixels: the room there is, or a usual width where none was measured. */
+const across = ({ narrow, room }) => Math.max(narrow ? 300 : 640, room || (narrow ? 440 : 1000));
+/** A row's name as the list writes it: the id bold, the rest plain, cut to fit before the bars. */
+const named = ({ label, thin }, narrow) => E(short(label, narrow ? (thin ? 16 : 19) : 42)).replace(/^[A-Z]\d+/, '<tspan class="id">$&</tspan>');
+
 /** Waves, their tasks and the runs on one time axis. Idle gaps longer than two hours are compressed. */
 function gantt(S, ui, filter) {
   const open = new Set(arr(ui.tlOpen)), built = ms(S.built) ?? ui.now, rows = [];
@@ -55,13 +60,13 @@ function gantt(S, ui, filter) {
   const merged = [];
   for (const [s, e] of iv) { const l = merged[merged.length - 1]; if (l && s <= l[1] + 2 * 3600e3) l[1] = Math.max(l[1], e); else merged.push([s, e]); }
   if (merged.length > 9) { while (merged.length > 9) { let k = 1; for (let i = 2; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] < merged[k][0] - merged[k - 1][1]) k = i; merged.splice(k - 1, 2, [merged[k - 1][0], merged[k][1]]); } }
-  // a phone gets a narrower drawing with shorter names, so the text stays readable without scrolling sideways
-  const W = ui.narrow ? 440 : 1000, labelW = ui.narrow ? 170 : 330, gapW = ui.narrow ? 14 : 26, padR = ui.narrow ? 74 : 110, active = Math.max(1, merged.reduce((a, [s, e]) => a + (e - s), 0));
+  // Drawn at the width there is, one unit to a pixel, so its text is the size of the page's. A phone gets shorter names.
+  const W = across(ui), labelW = ui.narrow ? 160 : 330, gapW = ui.narrow ? 14 : 26, padR = ui.narrow ? 74 : 110, active = Math.max(1, merged.reduce((a, [s, e]) => a + (e - s), 0));
   const avail = W - labelW - padR - gapW * (merged.length - 1), minW = Math.min(90, avail / merged.length);
   const segW = merged.map(([s, e]) => minW + ((avail - minW * merged.length) * (e - s)) / active);
   const X = (t) => { let x = labelW; for (let i = 0; i < merged.length; i++) { const [s, e] = merged[i]; if (t <= e) return x + (segW[i] * Math.max(0, t - s)) / Math.max(1, e - s); x += segW[i] + gapW; } return W - padR; };
-  const rowH = 30, top = 40, H = top + rows.length * rowH + 30;
-  let svg = `<svg class="gantt" viewBox="0 0 ${W} ${H}" width="100%" role="group" aria-label="Project timeline">`;
+  const rowH = 26, top = 36, H = top + rows.length * rowH + 30;
+  let svg = `<svg class="gantt" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Project timeline">`;
   let x = labelW;
   merged.forEach(([s], i) => {
     const w = segW[i];
@@ -72,7 +77,7 @@ function gantt(S, ui, filter) {
   });
   rows.forEach((row, i) => {
     const y = top + i * rowH, x1 = X(row.start), x2 = Math.max(x1 + 6, X(row.end)), h = row.thin ? 8 : 12;
-    const label = `<text class="lab${row.thin ? ' thin' : ''}" x="${row.thin ? 34 : row.within ? 32 : 20}" y="${y + rowH / 2 + 4}">${E(short(row.label, ui.narrow ? 19 : 42))}</text>${row.thin ? '' : `<path class="tw-chev" transform="translate(${row.within ? 12 : 0} 0)" d="${row.exp ? `M4 ${y + 13}l4 4 4-4` : `M6 ${y + 11}l4 4-4 4`}"/>`}`;
+    const label = `<text class="lab${row.thin ? ' thin' : ''}" x="${row.thin ? 34 : row.within ? 32 : 20}" y="${y + rowH / 2 + 4}">${named(row, ui.narrow)}</text>${row.thin ? '' : `<path class="tw-chev" transform="translate(${row.within ? 12 : 0} 0)" d="${row.exp ? `M4 ${y + 11}l4 4 4-4` : `M6 ${y + 9}l4 4-4 4`}"/>`}`;
     const shape = `<rect class="bar" x="${x1.toFixed(1)}" y="${y + (rowH - h) / 2}" width="${(x2 - x1).toFixed(1)}" height="${h}" rx="4" fill="${row.color}"><title>${E(row.tip)}\n${E(stamp(new Date(row.start).toISOString()))}</title></rect>`;
     if (row.wave !== undefined) svg += `<g class="hot" tabindex="0" role="button" aria-expanded="${row.exp}" data-act="timeline" data-id="${E(row.wave)}" data-open="${row.exp}">${label}${shape}</g>`;
     else svg += row.href ? `<a href="${E(row.href)}">${label}${shape}</a>` : label + shape;

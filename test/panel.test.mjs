@@ -43,6 +43,14 @@ test('every page with views shows one switch, marks the one in view, and starts 
   }
 });
 
+test('a chart is drawn at the width there is and never stretched, so its text stays the size of the page', () => {
+  for (const id of ['timeline', 'spend']) for (const room of [330, 900, 2200]) {
+    const [, w, h, width, height] = /viewBox="0 0 (\d+) (\d+)" width="([^"]+)" height="([^"]+)"/.exec(page(all(), id, { room, narrow: room < 800 })) ?? [];
+    assert.deepEqual([width, height], [w, h], `${id} at ${room}: one unit to a pixel`);
+    assert.equal(Number(w), room, `${id} fills the room`);
+  }
+});
+
 test('each view holds what its page held before', () => {
   const S = all(), of = (id, view) => page(S, id, { view });
   assert.ok(of('timeline', 'chart').includes('class="gantt"') && !of('timeline', 'chart').includes('class="wv click"'));

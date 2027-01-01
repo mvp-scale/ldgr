@@ -8041,9 +8041,9 @@ button.arow{cursor:pointer}button.arow:hover{background:var(--panel2)}button.aro
 /* charts */
 .xscroll{overflow-x:auto}
 .chart,.gantt{display:block}
-.chart text,.gantt text{fill:var(--ink2);font-size:11px}.chart .grid,.gantt .grid{stroke:var(--line)}
+.chart text,.gantt text{fill:var(--ink2);font-size:12px}.chart .grid,.gantt .grid{stroke:var(--line)}
 .chart .hit{fill:transparent}.chart .pt:hover circle:not(.hit){r:6}
-.gantt .lab{fill:var(--ink);font-size:12px;font-weight:600}.gantt .lab.thin{font-weight:400}
+.gantt .lab{fill:var(--ink);font-size:13px}.gantt .lab .id{font-weight:700}
 .gantt .today{stroke:var(--ink2);stroke-width:2}.gantt .gap{fill:var(--panel2)}.gantt .now{fill:var(--panel);font-weight:600}
 .gantt .tw-chev{fill:none;stroke:var(--ink3);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gantt .hot:focus-visible{outline:none}.gantt .hot:focus-visible .lab{fill:var(--accent);text-decoration:underline}
 .gantt .hot{cursor:pointer}.gantt a:hover .lab{fill:var(--accent)}
@@ -8185,7 +8185,9 @@ let page = 'overview', open = '', drawer = null, opener = null, depth = 0, polli
 const nav = { open: { pipeline: true }, ...obj(store.get('nav', {})) };
 let rail = !!nav.rail || location.search.includes('rail');
 const phone = () => matchMedia('(max-width:820px)').matches;
-const ui = () => ({ now: Date.now(), narrow: phone(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
+/** The room a drawing has inside a card, in pixels: a chart is drawn that wide and never stretched, so its text is the size of all other text. */
+const room = () => { const v = $('#view'); if (!v?.clientWidth) return 0; const s = getComputedStyle(v); return Math.floor(v.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - 30); };
+const ui = () => ({ now: Date.now(), narrow: phone(), room: room(), waveOpen: store.get('waves.open', []), filters: obj(store.get('filters', {})), tlOpen: store.get('tl.open', []), actOpen: [...actOpen], seen: seenAtEntry, how, call, open, view: obj(store.get('views', {}))[page] ?? views[page], folds: obj(store.get('folds', {})) });
 const actOpen = new Set(), views = {};
 /** The way a page was last seen is how it is seen next time. */
 const look = (id, view) => { if (view) { views[id] = view; store.set('views', { ...obj(store.get('views', {})), [id]: view }); } };
@@ -8378,7 +8380,9 @@ function start() {
     if (act && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACTS[act.dataset.act]?.(act); }
   });
   window.addEventListener('hashchange', route);
-  matchMedia('(max-width:820px)').addEventListener('change', () => render());   // the charts are drawn for the width
+  matchMedia('(max-width:820px)').addEventListener('change', () => render());
+  let drawn = room();      // the charts are drawn for the width
+  if (window.ResizeObserver) new ResizeObserver(() => { if (room() !== drawn && S && !broken(S)) { drawn = room(); view(); } }).observe($('#view'));
   setInterval(() => { if (S && !broken(S)) { view(); panel(); } tick(); }, 30000);   // relative times move on
   setInterval(() => { if (mode === 'Live') load(); }, 60000);
   setInterval(tick, 1000);   // seconds pass in the pill
@@ -9557,17 +9561,17 @@ export function latestSpend(S, ui) {
   return str(last.date).slice(0, 10) === day(new Date(ui.now).toISOString()) ? \`\${money(last.usd)} today\` : \`\${money(last.usd)} on \${str(last.date).slice(0, 10)}\`;
 }
 
-function chart(series, guard, narrow) {
+function chart(series, guard, { narrow, room }) {
   const pts = series.map((r) => ({ t: ms(r.date), date: str(r.date).slice(0, 10), usd: num(r.usd), cum: num(r.cum) })).filter((r) => r.t !== null).sort((a, b) => a.t - b.t);
   if (!pts.length) return empty('No spend recorded yet. Record a cost with', HINT.cost);
-  const W = narrow ? 380 : 1000, H = narrow ? 210 : 240, L = 58, R = 20, T = 16, B = 30;
+  const W = Math.max(300, room || (narrow ? 380 : 1000)), H = narrow ? 210 : 240, L = 58, R = 20, T = 16, B = 30;
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t, max = Math.max(guard ?? 0, ...pts.map((r) => r.cum), 0.01) * 1.08;
   const X = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((W - L - R) * (t - t0)) / (t1 - t0)), Y = (v) => H - B - ((H - T - B) * v) / max;
   const line = pts.map((r) => \`\${X(r.t).toFixed(1)},\${Y(r.cum).toFixed(1)}\`).join(' ');
   const grid = [0, 0.5, 1].map((f) => { const v = (max / 1.08) * f; return \`<line class="grid" x1="\${L}" x2="\${W - R}" y1="\${Y(v).toFixed(1)}" y2="\${Y(v).toFixed(1)}"/><text x="\${L - 8}" y="\${(Y(v) + 4).toFixed(1)}" text-anchor="end">\${E(money(v))}</text>\`; }).join('');
   const guardLine = guard === null ? '' : \`<line x1="\${L}" x2="\${W - R}" y1="\${Y(guard).toFixed(1)}" y2="\${Y(guard).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="\${W - R}" y="\${(Y(guard) - 6).toFixed(1)}" text-anchor="end">limit \${E(money(guard))}</text>\`;
   const dots = pts.map((r) => \`<g class="pt"><circle class="hit" cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="12"/><circle cx="\${X(r.t).toFixed(1)}" cy="\${Y(r.cum).toFixed(1)}" r="4" fill="var(--accent)"/><title>\${E(r.date)} · \${E(money(r.usd))} that day · \${E(money(r.cum))} in total</title></g>\`).join('');
-  return \`<div class="xscroll"><svg class="chart" viewBox="0 0 \${W} \${H}" width="100%" role="img" aria-label="Cumulative spend by day">\${grid}\${guardLine}<polyline points="\${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>\${dots}<text x="\${L}" y="\${H - 8}">\${E(pts[0].date)}</text>\${t1 !== t0 ? \`<text x="\${W - R}" y="\${H - 8}" text-anchor="end">\${E(pts[pts.length - 1].date)}</text>\` : ''}</svg></div>\`;
+  return \`<div class="xscroll"><svg class="chart" viewBox="0 0 \${W} \${H}" width="\${W}" height="\${H}" role="img" aria-label="Cumulative spend by day">\${grid}\${guardLine}<polyline points="\${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>\${dots}<text x="\${L}" y="\${H - 8}">\${E(pts[0].date)}</text>\${t1 !== t0 ? \`<text x="\${W - R}" y="\${H - 8}" text-anchor="end">\${E(pts[pts.length - 1].date)}</text>\` : ''}</svg></div>\`;
 }
 
 /** How many tasks with no cost are named before the rest are counted. */
@@ -9609,7 +9613,7 @@ export default function spend(S, ui) {
   const note = uncosted ? \`<div class="small foot-note">\${E(uncosted)}\${named ? \`: \${named}\${none.length > NAMED ? \` and \${none.length - NAMED} more\` : ''}\` : ''}. Unknown, not $0.</div>\` : '';
   const sub = spent === 'unknown' ? \`spent unknown\${guard === null ? '' : \`, limit \${money(guard)}\`}\` : guard === null ? \`\${spent} spent\` : \`\${spent} of \${money(guard)} limit\`;
   const shown = ui.view === 'vendor' ? byVendor : ui.view === 'model' ? \`<div class="grid halves">\${byModel}\${byPrice}</div>\` : byWave;
-  return controls(sub, '', switcher('spend', ui)) + \`<div class="stack">\${tiles}\${card('Cumulative spend', chart(arr(s.series), guard, ui.narrow))}\${shown}\${byTask}\${note}</div>\`;
+  return controls(sub, '', switcher('spend', ui)) + \`<div class="stack">\${tiles}\${card('Cumulative spend', chart(arr(s.series), guard, ui))}\${shown}\${byTask}\${note}</div>\`;
 }
 `,
   "pages/standards.js": `// The two pages of the standards module. Goals: what must be true, how it is counted and what moves it. Stack: one
@@ -9761,6 +9765,11 @@ import waves, { waveOptions, shows } from './waves.js';
 const SWATCH = { passed: 'var(--good)', in_progress: 'var(--wip)', awaiting: 'var(--q3)', needs: 'var(--amber)' };
 const key = (colour, name) => \`<span><i style="background:\${colour}"></i>\${E(name)}</span>\`;
 
+/** How wide the drawing is, in pixels: the room there is, or a usual width where none was measured. */
+const across = ({ narrow, room }) => Math.max(narrow ? 300 : 640, room || (narrow ? 440 : 1000));
+/** A row's name as the list writes it: the id bold, the rest plain, cut to fit before the bars. */
+const named = ({ label, thin }, narrow) => E(short(label, narrow ? (thin ? 16 : 19) : 42)).replace(/^[A-Z]\\d+/, '<tspan class="id">$&</tspan>');
+
 /** Waves, their tasks and the runs on one time axis. Idle gaps longer than two hours are compressed. */
 function gantt(S, ui, filter) {
   const open = new Set(arr(ui.tlOpen)), built = ms(S.built) ?? ui.now, rows = [];
@@ -9811,13 +9820,13 @@ function gantt(S, ui, filter) {
   const merged = [];
   for (const [s, e] of iv) { const l = merged[merged.length - 1]; if (l && s <= l[1] + 2 * 3600e3) l[1] = Math.max(l[1], e); else merged.push([s, e]); }
   if (merged.length > 9) { while (merged.length > 9) { let k = 1; for (let i = 2; i < merged.length; i++) if (merged[i][0] - merged[i - 1][1] < merged[k][0] - merged[k - 1][1]) k = i; merged.splice(k - 1, 2, [merged[k - 1][0], merged[k][1]]); } }
-  // a phone gets a narrower drawing with shorter names, so the text stays readable without scrolling sideways
-  const W = ui.narrow ? 440 : 1000, labelW = ui.narrow ? 170 : 330, gapW = ui.narrow ? 14 : 26, padR = ui.narrow ? 74 : 110, active = Math.max(1, merged.reduce((a, [s, e]) => a + (e - s), 0));
+  // Drawn at the width there is, one unit to a pixel, so its text is the size of the page's. A phone gets shorter names.
+  const W = across(ui), labelW = ui.narrow ? 160 : 330, gapW = ui.narrow ? 14 : 26, padR = ui.narrow ? 74 : 110, active = Math.max(1, merged.reduce((a, [s, e]) => a + (e - s), 0));
   const avail = W - labelW - padR - gapW * (merged.length - 1), minW = Math.min(90, avail / merged.length);
   const segW = merged.map(([s, e]) => minW + ((avail - minW * merged.length) * (e - s)) / active);
   const X = (t) => { let x = labelW; for (let i = 0; i < merged.length; i++) { const [s, e] = merged[i]; if (t <= e) return x + (segW[i] * Math.max(0, t - s)) / Math.max(1, e - s); x += segW[i] + gapW; } return W - padR; };
-  const rowH = 30, top = 40, H = top + rows.length * rowH + 30;
-  let svg = \`<svg class="gantt" viewBox="0 0 \${W} \${H}" width="100%" role="group" aria-label="Project timeline">\`;
+  const rowH = 26, top = 36, H = top + rows.length * rowH + 30;
+  let svg = \`<svg class="gantt" viewBox="0 0 \${W} \${H}" width="\${W}" height="\${H}" role="group" aria-label="Project timeline">\`;
   let x = labelW;
   merged.forEach(([s], i) => {
     const w = segW[i];
@@ -9828,7 +9837,7 @@ function gantt(S, ui, filter) {
   });
   rows.forEach((row, i) => {
     const y = top + i * rowH, x1 = X(row.start), x2 = Math.max(x1 + 6, X(row.end)), h = row.thin ? 8 : 12;
-    const label = \`<text class="lab\${row.thin ? ' thin' : ''}" x="\${row.thin ? 34 : row.within ? 32 : 20}" y="\${y + rowH / 2 + 4}">\${E(short(row.label, ui.narrow ? 19 : 42))}</text>\${row.thin ? '' : \`<path class="tw-chev" transform="translate(\${row.within ? 12 : 0} 0)" d="\${row.exp ? \`M4 \${y + 13}l4 4 4-4\` : \`M6 \${y + 11}l4 4-4 4\`}"/>\`}\`;
+    const label = \`<text class="lab\${row.thin ? ' thin' : ''}" x="\${row.thin ? 34 : row.within ? 32 : 20}" y="\${y + rowH / 2 + 4}">\${named(row, ui.narrow)}</text>\${row.thin ? '' : \`<path class="tw-chev" transform="translate(\${row.within ? 12 : 0} 0)" d="\${row.exp ? \`M4 \${y + 11}l4 4 4-4\` : \`M6 \${y + 9}l4 4-4 4\`}"/>\`}\`;
     const shape = \`<rect class="bar" x="\${x1.toFixed(1)}" y="\${y + (rowH - h) / 2}" width="\${(x2 - x1).toFixed(1)}" height="\${h}" rx="4" fill="\${row.color}"><title>\${E(row.tip)}\\n\${E(stamp(new Date(row.start).toISOString()))}</title></rect>\`;
     if (row.wave !== undefined) svg += \`<g class="hot" tabindex="0" role="button" aria-expanded="\${row.exp}" data-act="timeline" data-id="\${E(row.wave)}" data-open="\${row.exp}">\${label}\${shape}</g>\`;
     else svg += row.href ? \`<a href="\${E(row.href)}">\${label}\${shape}</a>\` : label + shape;
