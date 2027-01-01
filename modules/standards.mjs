@@ -103,7 +103,9 @@ export const changesRules = (l, st) => ['approach', 'exception', 'release'].incl
 /** An area as one plain word, whatever was typed: letters and figures of any language, joined by hyphens, so it is safe in a command. */
 const area = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 const areas = (list) => [...new Set(list.map(area))].filter(Boolean);
-const same = (a, b) => a.toLowerCase().replace(/\W+/g, '') === b.toLowerCase().replace(/\W+/g, '');
+/** Letters, marks and digits of any alphabet, as typed in any case: what is left of two sentences that say the same. */
+const bare = (x) => x.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+const same = (a, b) => bare(a) === bare(b);
 /** What a task draws from: what it names itself, or else what its wave names. */
 const drawn = (st, id, field) => { const own = S(st).tasks[id]?.[field] ?? []; return own.length ? own : S(st).waves[st.tasks[id]?.wave]?.[field] ?? []; };
 export const areasOf = (st, id) => drawn(st, id, 'areas');

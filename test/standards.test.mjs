@@ -100,3 +100,9 @@ test('an approach says how it is tested and how sure anyone is; the newest one s
   p.ok('module', 'on', 'standards');
   assert.equal(see(p).approach.text, 'Better idea', 'nothing is lost while the module is off');
 });
+
+test('two rules in letters that are not Latin are two rules, and the same one typed again is held', (t) => {
+  const p = project(t), rule = (text) => ['practice', text, '--check', 'look at it', '--area', 'money', '--who', 'worker-1'];
+  p.ok(...rule('金額は整数で数える')); p.ok(...rule('税は最後に丸める')); p.ok(...rule('Округлять один раз'));
+  assert.match(p.no(...rule('税は 最後に丸める。')), /S2 already says this/);
+});

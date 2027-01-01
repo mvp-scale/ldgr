@@ -11246,8 +11246,8 @@ var picksHeld = (st) => st.decisionLog.filter((d) => d.pick && !d.superseded && 
 function stack(st) {
   const picks = picksHeld(st), waits2 = picks.filter((d) => d.pick !== "none" && !d.approved);
   const said2 = (list3) => listed2(list3.map((d) => d.pick === "none" ? `no tool for ${d.areas[0]}` : `${d.pick} for ${d.areas[0]}`));
-  const bare2 = unchosen(st);
-  if (bare2.length) return { state: "open", text: `${listed2(bare2)}${picks.length ? `; ${said2(picks)}` : ""}` };
+  const bare3 = unchosen(st);
+  if (bare3.length) return { state: "open", text: `${listed2(bare3)}${picks.length ? `; ${said2(picks)}` : ""}` };
   return !picks.length ? { state: "later" } : waits2.length ? { state: "proposed", text: said2(waits2) } : { state: "yours", text: said2(picks) };
 }
 function released(st, id) {
@@ -11741,8 +11741,8 @@ function stage(st) {
   if (short) return { name: "proving", why: `${short.id} is ${short.now}, target ${short.target}${met(short.now, short.target) === null ? ' (say "or more" or "or fewer")' : ""}` };
   const left2 = open(st)[0], old = due(st)[0];
   if (left2 || old) return { name: "proving", why: left2 ? `${left2.id} is not finished` : `${old.id} was measured before the last work passed` };
-  const [bare2] = unanswered(st);
-  if (bare2) return { name: "proving", why: `nothing is chosen for ${bare2}` };
+  const [bare3] = unanswered(st);
+  if (bare3) return { name: "proving", why: `nothing is chosen for ${bare3}` };
   const tool = unapproved(st)[0];
   if (tool) return { name: "proving", why: `${tool.pick} for ${tool.areas[0]} waits for the owner's yes` };
   const waits2 = [...new Set(unsigned(st).map((x) => x.title))];
@@ -11752,7 +11752,8 @@ function stage(st) {
 var changesRules = (l, st) => ["approach", "exception", "release"].includes(l.kind) || l.kind === "aim" && !l.from && (l.measure !== void 0 || l.target !== void 0 || l.now === void 0) || l.kind === "practice" && !/^[TB]\d+$/.test(l.from ?? "") || l.kind === "decision" && (l.pick !== void 0 || l.approves !== void 0) || l.kind === "decision" && st?.decisionLog.some((d) => (d.rule || d.pick || d.approves.length) && !d.superseded && (d.id === l.decision || (l.supersedes ?? []).includes(d.id))) || l.kind === "decision" && !l.lock && (l.rule !== void 0 || l.guard !== void 0 || (l.evidence ?? []).some((e) => e?.type === "config"));
 var area = (x) => String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
 var areas = (list3) => [...new Set(list3.map(area))].filter(Boolean);
-var same = (a, b) => a.toLowerCase().replace(/\W+/g, "") === b.toLowerCase().replace(/\W+/g, "");
+var bare2 = (x) => x.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+var same = (a, b) => bare2(a) === bare2(b);
 var drawn = (st, id, field) => {
   const own2 = S(st).tasks[id]?.[field] ?? [];
   return own2.length ? own2 : S(st).waves[st.tasks[id]?.wave]?.[field] ?? [];
@@ -12431,8 +12432,8 @@ var standards_default = {
       ]] : []
     ];
     const passed = Object.values(st.tasks).some((t) => t.status === "passed"), idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
-    const [bare2] = passed && idle && !S(st).locked ? unanswered(st) : [];
-    if (bare2) stack2.push([`The owner says what ${bare2} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare2} --evidence file:<notes> --who <you>`]);
+    const [bare3] = passed && idle && !S(st).locked ? unanswered(st) : [];
+    if (bare3) stack2.push([`The owner says what ${bare3} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare3} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === "ready to lock") return [...stack2, ["The owner says to lock it", BY_OWNER]];
     if (idle && aimless(st)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
     return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
