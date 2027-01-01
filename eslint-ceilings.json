@@ -42,7 +42,6 @@
   "modules/standards.mjs max-statements Method 'check'": 67,
   "modules/standards.mjs max-statements Method 'commit'": 36,
   "console/app.js complexity Function 'panel'": 18,
-  "console/pages/board.js complexity Function 'taskCard'": 20,
   "console/pages/decisions.js complexity Arrow function": 16,
   "console/pages/drawer.js complexity Function 'taskDrawer'": 49,
   "console/pages/spend.js complexity Function 'spend'": 17,

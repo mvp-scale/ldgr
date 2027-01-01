@@ -1,11 +1,13 @@
-// Patterns: the files in a contract's patterns/ folder. Optional: off, or with no files, nothing is read or said. A bad file is told at
-// `draft` with its file, its line and its fix, and is refused at `release`.
+// Patterns: core's, and a project's own in .ldgr/plugins/. Optional: off, nothing is read or said. `check` names a bad file with its line
+// and its fix, and nothing is refused for it.
 import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { KIT, atTerminal, project, run, tmp } from './helpers.mjs';
+import { append, openProject } from '../core/store.mjs';
 
 const CORE = ['skills/build.yaml', 'skills/fix.yaml', 'skills/research.yaml', 'skills/review.yaml',
   'teams/captain.yaml', 'teams/pod.yaml', 'teams/scout.yaml', 'teams/solo.yaml',
@@ -14,7 +16,6 @@ const CORE = ['skills/build.yaml', 'skills/fix.yaml', 'skills/research.yaml', 's
 const SHIPPED = join(KIT, 'template', 'patterns');
 const at = (p, version, file = '') => join(ledgerIn(p.dir), 'contract', version, 'patterns', file);
 const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
-const released = (p, version) => existsSync(join(ledgerIn(p.dir), 'contract', version, 'release.yaml'));
 /** The owner releases at their own terminal. */
 const release = (p, version) => { p.key(); return p.call(['release', version, '--by', 'owner'], { env: atTerminal() }); };
 const filesUnder = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath ?? e.path, e.name).slice(dir.length)).sort();
@@ -25,11 +26,9 @@ function drafted(t) {
   p.ok('draft');
   return p;
 }
-/** A released version holding these files of the project's own. */
-function own(p, files, version = 'v1.1') {
-  p.ok('draft');
-  for (const [name, text] of Object.entries(files)) write(at(p, version, name), text);
-  assert.equal(release(p, version).code, 0);
+/** A project with these files of its own. */
+function own(p, files) {
+  for (const [name, text] of Object.entries(files)) write(join(ledgerIn(p.dir), 'plugins', name), text);
 }
 
 test('switched off, nothing is read: a release is not looked at', (t) => {
@@ -84,9 +83,8 @@ test('core 14: an unknown skill, workflow or tool is refused with the names ther
     assert.match(said, /^ +build: something new is wanted$/m);
   }
   assert.match(p.no('task', 'x', '--workflow', 'nosuch'), /^ +release: finished work goes out to people$/m);
-  p.ok('draft');
-  write(at(p, 'v1.1', 'skills/x.yaml'), `${SKILL}tool: nosuch\n`);
-  assert.match(p.ok('draft'), /^ +link-check: pages or documents link to each other$/m);
+  own(p, { 'skills/x.yaml': `${SKILL}tool: nosuch\n` });
+  assert.match(p.ok('check'), /^ +link-check: pages or documents link to each other$/m);
 });
 
 test('core 14: a ledger that already holds an unknown skill replays as before', (t) => {
@@ -110,23 +108,23 @@ test('core 1: a new project has every core pattern at once, nothing drafted and 
 
 test('core 2: the core set is in template/patterns, named as docs/patterns.md names them, and passes its own check', (t) => {
   assert.deepEqual(filesUnder(SHIPPED).map((f) => f.replace(/^\//, '')), CORE);
-  const p = drafted(t);
+  const p = project(t);
   for (const file of CORE) {
     const text = readFileSync(join(SHIPPED, file), 'utf8');
     assert.ok(text.trimEnd().split('\n').length <= 20, `${file} is read in ten seconds`);
     assert.doesNotMatch(text, /\b(crew|agent):/, file);
     if (file.startsWith('tools/')) assert.doesNotMatch(text, /^run:/m, `${file}: the command is the project's`);
-    write(at(p, 'v1.1', file), text);
+    own(p, { [file]: text });
   }
-  assert.doesNotMatch(p.ok('draft'), /line \d|fix:/);
+  assert.doesNotMatch(p.ok('check'), /line \d|fix:/);
 });
 
 test('core 3 and 4: a project\'s own file wins by name, and one of another name is added', (t) => {
   const p = project(t);
   own(p, { 'teams/captain.yaml': TEAM, 'teams/twins.yaml': TEAM });
   p.task();
-  assert.match(p.ok('brief', 'T1', '--team', 'captain'), /^team {5}captain \(yours, v1\.1\)\n +agent /m);
-  assert.match(p.ok('brief', 'T1', '--team', 'twins'), /^team {5}twins \(yours, v1\.1\)$/m);
+  assert.match(p.ok('brief', 'T1', '--team', 'captain'), /^team {5}captain \(yours\)\n +agent /m);
+  assert.match(p.ok('brief', 'T1', '--team', 'twins'), /^team {5}twins \(yours\)$/m);
   assert.match(p.ok('brief', 'T1', '--team', 'pod'), /^team {5}pod \(core\)$/m);
 });
 
@@ -145,7 +143,7 @@ test('core 5: a released contract that holds the old example files reads as befo
   p.ok('check');
 });
 
-test('core 6: a start records the name, whose it is, and the version', (t) => {
+test('core 6: a start records the name, whose it is, and the version or the print; an old line with a contract version still reads', (t) => {
   const p = project(t);
   own(p, { 'teams/twins.yaml': TEAM });
   p.task('One');
@@ -154,7 +152,15 @@ test('core 6: a start records the name, whose it is, and the version', (t) => {
   p.ok('start', 'T2', '--who', 'worker-2', '--team', 'twins');
   const [core, yours] = p.lines().filter((l) => l.kind === 'start');
   assert.deepEqual([core.team, core.from, core.ldgr], ['captain', 'core', JSON.parse(readFileSync(join(KIT, 'package.json'), 'utf8')).version]);
-  assert.deepEqual([yours.team, yours.from, yours.contract, yours.ldgr], ['twins', 'yours', 'v1.1', undefined]);
+  const print = createHash('sha256').update(TEAM).digest('hex').slice(0, 12);
+  assert.deepEqual([yours.team, yours.from, yours.print, yours.contract, yours.ldgr], ['twins', 'yours', print, undefined, undefined]);
+  // As written when a team came from a released contract; the file has since gone.
+  p.task('Three');
+  assert.equal(append(openProject(p.dir), { kind: 'start', task: 'T3', who: 'worker-3', team: 'twins', from: 'yours', contract: 'v1.1', text: 'T3 started' }).ok, true);
+  rmSync(join(ledgerIn(p.dir), 'plugins', 'teams', 'twins.yaml'));
+  p.ok('check');
+  p.ok('brief', 'T3');
+  assert.equal(p.lines().findLast((l) => l.kind === 'start').contract, 'v1.1');
 });
 
 test('core 7: who uses no pattern is told nothing of them', (t) => {
@@ -182,7 +188,7 @@ test('core 9: a tool with no command of the project\'s says what to fill in, who
     p.task('Do it', '--skill', 'tested');
     assert.equal(p.lines().find((l) => l.kind === 'task').rerun, undefined);
     const said = p.ok('brief', 'T1').replace(/\n {9}/g, ' ');
-    assert.match(said, new RegExp(`^check +${tool} has no command\\. ldgr draft; in patterns/tools/${tool}\\.yaml write run: .*one line of JSON.*owner releases${recheck === 'no' ? '; ldgr module on recheck' : ''}; new tasks run it$`, 'm'));
+    assert.match(said, new RegExp(`^check +${tool} has no command\\. write run: in \\.ldgr/plugins/tools/${tool}\\.yaml.*one line of JSON.*${recheck === 'no' ? '; ldgr module on recheck' : ''}; new tasks run it$`, 'm'));
   }
 });
 
@@ -232,8 +238,8 @@ const BAD = [
   ['YAML that cannot be read', 'tools/x.yaml', 'use_when: a test\nrun: "node\n', 'line 3: not readable YAML', 'correct the YAML on that line'],
   ['not a map', 'tools/x.yaml', '- one\n', 'line 1: not a tool', 'a tool has: use_when, run'],
   ['more than 30 lines', 'skills/x.yaml', `${SKILL}${'# more\n'.repeat(27)}`, 'line 31: over 30 lines', 'cut it: a pattern is read in ten seconds'],
-  ['a folder that is no kind', 'teem/x.yaml', TEAM, 'line 1: not a pattern file', 'name it teams|skills|workers|tools|workflows/<name>.yaml, in small letters'],
-  ['a name that is no name', 'teams/My Team.yaml', TEAM, 'line 1: not a pattern file', 'name it teams|skills|workers|tools|workflows/<name>.yaml, in small letters'],
+  ['a folder that is no kind', 'teem/x.yaml', TEAM, ': not read here', 'move it into one of teams, skills, workers, tools, workflows in .ldgr/plugins/'],
+  ['a name that is no name', 'teams/My Team.yaml', TEAM, ': not a plugin file', 'name it teams/<name>.yaml, in small letters'],
   ['a role nobody has', 'teams/x.yaml', TEAM.replace('- agent: do', '- agnet: do'), 'line 6: no role "agnet"', 'roles here: agent'],
   ['a word that is no step', 'teams/x.yaml', TEAM.replace('read task', 'reed task'), 'line 5: "reed task" is not a step', 'a step is: read wave, read task, share <role>, tell task, do task'],
   ['a role that does before it reads', 'teams/x.yaml', TEAM.replace('  - agent: read task\n', ''), 'line 5: agent is to do before reading, or being shared with', 'put - agent: read task first'],
@@ -244,26 +250,21 @@ const BAD = [
 ];
 
 for (const [name, file, text, why, fix] of BAD) {
-  test(`a bad file is told at draft and refused at release: ${name}`, (t) => {
-    const p = drafted(t);
-    write(at(p, 'v1.1', file), text);
-    const told = `patterns/${file} ${why}\n  fix: ${fix}`;
-    assert.ok(p.ok('draft').includes(told), p.ok('draft'));
-    const r = release(p, 'v1.1');
-    assert.equal(r.code, 1, r.out);
-    assert.ok(r.out.includes(told.replaceAll('\n', '\n  ')), r.out);
-    assert.match(r.out, /^refused: not releasing v1\.1: 1 problem in its files/);
-    assert.equal(released(p, 'v1.1'), false);
+  test(`a bad file is named by check, and nothing is refused: ${name}`, (t) => {
+    const p = project(t);
+    own(p, { [file]: text });
+    const said = p.ok('check');
+    assert.ok(said.includes(`plugins/${file}${why.startsWith(':') ? '' : ' '}${why}`), said);
+    assert.ok(said.includes(`\n  fix: ${fix}`), said);
+    assert.equal(said.match(/^warned:/gm).length, 1, said);
+    p.task();
   });
 }
 
 test('a version released while the module was off may hold a bad file: once on, that file is passed over', (t) => {
   const p = project(t);
   p.ok('module', 'off', 'patterns');
-  p.ok('draft');
-  write(at(p, 'v1.1', 'skills/fix.yaml'), SKILL);
-  write(at(p, 'v1.1', 'skills/broken.yaml'), 'rolez: 1\n');
-  assert.equal(release(p, 'v1.1').code, 0);
+  own(p, { 'skills/fix.yaml': SKILL, 'skills/broken.yaml': 'rolez: 1\n' });
   p.ok('module', 'on', 'patterns');
   p.task('Do it', '--skill', 'fix');
   assert.match(p.ok('brief', 'T1'), /proof +a test/);

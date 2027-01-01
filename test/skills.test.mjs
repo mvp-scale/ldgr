@@ -4,7 +4,7 @@
 import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { project } from './helpers.mjs';
 
@@ -22,7 +22,7 @@ function ready(t, options) {
   write(file('tools/check.yaml'), `use_when: a test\nrun: ${RUN_CHECK}\n`);
   write(file('skills/fix.yaml'), 'use_when: broken\nsteps:\n  - a failing check\n  - the fault repaired\nproof: the check, kept as a test\ntool: check\n');
   p.file_ = file;
-  p.release = () => p.owner('release', 'v1.1', '--by', 'owner');
+  p.release = () => cpSync(file(''), join(ledgerIn(p.dir), 'plugins'), { recursive: true });   // in force once in plugins/
   return p;
 }
 const add = (p, title, ...rest) => p.ok('task', title, '--accept', 'it works', ...rest);

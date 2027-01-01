@@ -20,11 +20,6 @@
       "count": 1
     }
   },
-  "console/pages/board.js": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "console/pages/decisions.js": {
     "complexity": {
       "count": 1

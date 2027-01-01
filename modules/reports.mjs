@@ -431,6 +431,9 @@ function running(st, { now }) {
     step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note, ...seenBy(m) }));
 }
 
+/** Work in hand that nobody is heard on, and for how many minutes: silent past the project's time, or its program ended, as `go` counts it. */
+const quietNow = (st, now) => running(st, { now }).filter((a) => ['silent', 'ended', 'left'].includes(a.state)).map((a) => ({ task: a.task, minutes: a.quiet }));
+
 /** What a line was, in a word or two, to say what has happened since anything was last written down. */
 const wasLine = (l) => (l?.kind === 'step' ? `step ${l.step}` : l?.kind === 'block' ? 'question' : l?.kind ?? 'start');
 
@@ -657,7 +660,7 @@ export default {
     return [...waiting, ...agents.flatMap((a) => (a.state === 'silent' ? [{ type: 'Late', tone: 'warn', why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ', in a command' : ''}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }]
       : a.state === 'ended' ? [{ type: 'Fix', tone: 'warn', why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: 'quiet' }] : []))];
   },
-  view: (st, { now }) => ({ agents: agentsNow(st, now) }),
+  view: (st, { now }) => ({ agents: agentsNow(st, now), quiet: quietNow(st, now) }),
   alive: holderRuns,
   running,
   loose,

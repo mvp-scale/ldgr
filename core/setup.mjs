@@ -9,7 +9,7 @@ import { TEMPLATE, TOOL, VERSION, toolText } from './assets.mjs';
 import { isAmount, toNumber } from './engine.mjs';
 import { homeOf, homeToWrite, realOf } from './home.mjs';
 import { move, older, renameLines, versionIn } from './move.mjs';
-import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, damagedAt, draftProblems, folderOf, heldSettings, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, ledgerLines, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, refuseDamaged, release,
+import { MODULES, Refused, aboveLdgr, append, createEmptyLedger, damagedAt, folderOf, heldSettings, ignoreKept, ignoredKept, isInstall, isLedgerFolder, isObject, isWholeLedgerFolder, ledgerLines, load, moduleById, nextVersion, nearestProject, openProject, ownsLdgr, parseYaml, programOf, projectAt, projectIn, readConfig, reconfigure, refuseBeside, refuseDamaged, release,
   shellQuote, versions, whereWeAre, wholePin, withLock, writeAtomic } from './store.mjs';
 
 const RUNS = ['people', 'agents', 'jobs', 'paid-models'];
@@ -124,7 +124,7 @@ export function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, ...draftProblems(config.modules, join(project.dir, 'contract', name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
+    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
 

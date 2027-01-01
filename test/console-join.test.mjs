@@ -13,6 +13,7 @@ import { money, needing, needs } from '../console/lib.js';
 import { openProject } from '../core/store.mjs';
 import { parseRoute, renderDrawer, renderPage } from '../console/render.js';
 import { KIT, fillDraft, project } from './helpers.mjs';
+import { moved } from './clock.mjs';
 
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 
@@ -337,4 +338,29 @@ test('the Board says each wave on its label: the totals once, in the leftmost la
   assert.match(css, /\.wname,\.wsum\{[^}]*white-space:nowrap[^}]*text-overflow:ellipsis/, 'neither line wraps');
   assert.match(css, /@container[^{]*\{\.wsum \.wide\{display:none\}/, 'a narrow lane says the count and the money the short way');
   assert.match(css, /\.col\{position:relative;/, 'what is read out stays inside its lane, and widens no page');
+});
+
+test('the In progress lane shows who is working now: a silent agent\'s card says how long and stands last, and the count names both', (t) => {
+  const p = project(t);
+  for (const [i, who] of ['ana', 'ben', 'cy', 'dee', 'eve'].entries()) { p.task(`Job ${i + 1}`); p.ok('start', `T${i + 1}`, '--who', who); }
+  p.ok('block', 'T5', 'which colour', '--who', 'eve');
+  const board = (minutes) => renderPage(view(openProject(p.dir), { now: new Date(Date.now() + minutes * 60000).toISOString() }), 'board', still());
+  const lane = (html, title) => html.split('<section class="col"').find((c) => c.includes(`aria-label="${title}"`));
+  const count = (html, title) => text(/<h4[^>]*>(.*?)<\/h4>/.exec(lane(html, title))[1]).replace(title, '').trim();
+  const cards = (html, title) => lane(html, title).split('<a class="tcard"').slice(1).map((c) => [/#\/task\/(T\d+)/.exec(c)[1], /<span>(quiet [^<]*)<\/span>/.exec(c)?.[1] ?? '']);
+
+  // Within the silent time nothing is said, and the count is the number alone.
+  const early = board(10);
+  assert.deepEqual(cards(early, 'In progress'), [['T1', ''], ['T2', ''], ['T3', ''], ['T4', '']]);
+  assert.equal(count(early, 'In progress'), '4');
+
+  // Thirteen hours on, only dee has written: the three others stand after, each saying for how long.
+  p.call(['note', 'T4', 'still on it', '--who', 'dee'], moved(780));
+  const later = board(781);
+  assert.deepEqual(cards(later, 'In progress'), [['T4', ''], ['T1', 'quiet 13h'], ['T2', 'quiet 13h'], ['T3', 'quiet 13h']]);
+  assert.match(lane(later, 'In progress'), /<div class="small ctop">(?:(?!<\/div>).)*<span>quiet 13h<\/span>/, 'in the small grey style, with no colour');
+  assert.equal(count(later, 'In progress'), '1 · 3 quiet');
+  // A question handed to the owner is under Stuck, as it was.
+  assert.deepEqual(cards(later, 'Stuck'), [['T5', '']]);
+  assert.equal(count(later, 'Stuck'), '1');
 });

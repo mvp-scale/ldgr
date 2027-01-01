@@ -132,6 +132,8 @@ export function foldedRow(faults) {
   const own = faults.find((f) => f.theirs);
   return `warned: ${faults.length} plugin fault${faults.length === 1 ? '' : 's'}, ${own ? `one in ${own.of}` : 'passed over'}: ldgr check`;
 }
+/** A fault as `check` says it: as `go` does, and under it the names its fix lists, each with when to use it. */
+export const checkRows = (fault) => [...warnedRows([fault]), ...(fault.more ?? []).map((line) => `     ${line}`)];
 /** What `go` says of the project's own plugins and rules file: what is wrong with them, `theirs` first, and what is in force from the
  *  rules, named as the project's. With `yours`, the names in force, and no fault, it is all one line. */
 export function ownRows({ own }, theirs = [], yours = []) {

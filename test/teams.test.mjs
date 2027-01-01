@@ -9,11 +9,9 @@ import { project } from './helpers.mjs';
 
 /** A new project: the core patterns are there from the start. */
 const ready = (t) => project(t);
-/** The next version, changed and released. */
-function next(p, version, change) {
-  p.ok('draft');
-  change((name, text) => { const path = join(ledgerIn(p.dir), 'contract', version, 'patterns', name); mkdirSync(dirname(path), { recursive: true }); if (text === null) rmSync(path); else writeFileSync(path, text); });
-  p.owner('release', version, '--by', 'owner');
+/** The project's own files, changed. */
+function next(p, change) {
+  change((name, text) => { const path = join(ledgerIn(p.dir), 'plugins', name); mkdirSync(dirname(path), { recursive: true }); if (text === null) rmSync(path); else writeFileSync(path, text); });
 }
 const tasks = (p) => p.lines().filter((l) => l.kind === 'task');
 const starts = (p) => p.lines().filter((l) => l.kind === 'start');
@@ -80,12 +78,12 @@ test('a start typed again with another team is not on record already: the name i
 
 test('a team that is not there is refused, naming the teams here; a retired one of the project\'s the same way', (t) => {
   const p = ready(t);
-  next(p, 'v1.1', (put) => put('teams/twins.yaml', 'use_when: two\nroles:\n  worker: {model: standard}\nflow:\n  - worker: read task\n  - worker: do task\n'));
+  next(p, (put) => put('teams/twins.yaml', 'use_when: two\nroles:\n  worker: {model: standard}\nflow:\n  - worker: read task\n  - worker: do task\n'));
   p.task();
   assert.match(p.no('start', 'T1', '--who', 'ana', '--team', 'skippers'), /unknown-team: no team "skippers"; teams here: captain, pod, scout, solo, twins/);
   assert.match(p.no('brief', 'T1', '--team', 'skippers'), /no team "skippers"/);
   p.ok('start', 'T1', '--who', 'ana', '--team', 'twins');
-  next(p, 'v1.2', (put) => put('teams/twins.yaml', null));
+  next(p, (put) => put('teams/twins.yaml', null));
   p.task('Another');
   assert.match(p.no('start', 'T2', '--who', 'ana', '--team', 'twins'), /no team "twins"; teams here: captain, pod, scout, solo/);
   // The line written before still reads, and its work goes on.

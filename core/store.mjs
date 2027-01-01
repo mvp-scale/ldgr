@@ -263,7 +263,7 @@ const fingerprint = (file) => createHash('sha256').update(readFileSync(file)).di
 /** What editors and file managers leave about, and any hidden file but among the capabilities, where every name is read. */
 export const isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || (/(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith('capabilities/'));
 /** Whether the contract reads a file of this name: a .yaml where it looks. */
-export const isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/|patterns\/(.*\/)?)?[^/]*\.yaml$/.test(file);
+export const isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 
 export function filesOf(dir) {
   const out = [];
@@ -272,7 +272,10 @@ export function filesOf(dir) {
       const p = join(d, n);
       if (isLitter(relative(dir, p).split(sep).join('/'))) continue;
       let s;
-      try { s = statSync(p); } catch { throw new Refused(`${relative(dirname(dir), p)} is a link to nothing`, 'remove the link, or restore the file it names'); }
+      try { s = statSync(p); } catch {
+        if (`${relative(dir, p)}${sep}`.startsWith(`patterns${sep}`)) continue;   // nothing there is looked at
+        throw new Refused(`${relative(dirname(dir), p)} is a link to nothing`, 'remove the link, or restore the file it names');
+      }
       if (s.isDirectory()) walk(p);
       else out.push(p);
     }
@@ -304,7 +307,7 @@ export function nextVersion(project) {
 function inside(dir, want, at = '') {
   return readdirSync(join(dir, at)).flatMap((n) => {
     const name = `${at}${n}`, path = join(dir, name);
-    const into = isDir(path) && (!isLink(path) || /^(rules$|capabilities$|patterns(\/|$))/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
+    const into = isDir(path) && (!isLink(path) || /^(rules|capabilities)$/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
     return into ? inside(dir, want, `${name}/`) : [name];
   });
 }
@@ -343,18 +346,10 @@ export function verify(project, releases = null) {
   return problems;
 }
 
-/** Every problem the modules that are on find in their own files of one contract version. */
-export const draftProblems = (on, dir) => MODULES.filter((m) => on.includes(m.id)).flatMap((m) => m.problems?.(dir) ?? []);
-
-const counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? 's' : ''} in its files\n  ${wrong.join('\n').replaceAll('\n', '\n  ')}`;
-
 /** Refuses to lock a version that cannot be read back, is the wrong shape, or still holds the template's placeholders. */
-function checkDraft(v, files, on, folder) {
+function checkDraft(v, files, folder) {
   const refuse = (why, fix = `fix ${folder}contract/${v.name}/ and release again`) => { throw new Refused(`not releasing ${v.name}: ${why}`, fix); };
-  // A module's own files come first: it says which line of one is wrong, and how to put it right.
-  const wrong = draftProblems(on, v.dir);
-  if (wrong.length) refuse(counted(wrong));
-  const read = new Map(files.filter((f) => f.endsWith('.yaml')).map((f) => [f, parseYaml(join(v.dir, f))]));
+  const read = new Map(files.filter((f) => f.endsWith('.yaml') && !f.startsWith('patterns/')).map((f) => [f, parseYaml(join(v.dir, f))]));
   const journey = read.get('journey.yaml');
   if (read.has('journey.yaml')) {
     if (!isObject(journey)) refuse('journey.yaml holds no journey');
@@ -376,7 +371,7 @@ const recordText = (name, { on, by, open, files }) => `# Contract ${name} releas
 
 /** Releases a version and records it in the ledger. The caller holds the ledger lock. */
 function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().toISOString()).slice(0, 10) }) {
-  const { st, chain, config } = load(project);
+  const { st, chain } = load(project);
   if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
   const all = versions(project);
   const drafts = all.filter((v) => !v.release && !st.releases[v.name]);
@@ -396,7 +391,7 @@ function releaseHeld(project, name, { by, open = [], ts, on = (ts ?? new Date().
     files = v.release.files ?? {};
   } else {
     const names = filesOf(v.dir);
-    checkDraft(v, names, config.modules, folderOf(project));
+    checkDraft(v, names, folderOf(project));
     files = Object.fromEntries(names.map((f) => [f, fingerprint(join(v.dir, f))]));
     writeFileSync(join(v.dir, RELEASE), recordText(v.name, { on, by, open, files }), { flag: 'wx' });
   }
@@ -418,19 +413,8 @@ export { VERSION };
 /** The files LDGR carries under one folder of its templates, each with its name from there. */
 export const carried = (dir) => TEMPLATE.names().filter((n) => n.startsWith(`${dir}/`)).map((n) => [n.slice(dir.length + 1), TEMPLATE.read(n)]);
 
-/** Puts on the contract what each module that is on reads from its folder of the version, under the module's name. A folder is read when
- *  it is first asked for, once: most commands never ask, and so take no longer for it. */
-function readByModules(terms, on, dir) {
-  for (const m of MODULES.filter((x) => x.reads && on.includes(x.id))) {
-    let read;
-    Object.defineProperty(terms, m.id, { get: () => (read === undefined ? (read = m.reads(dir)) : read) });
-  }
-  return terms;
-}
-
-/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. `on` names the modules
- *  whose own files are wanted: a module that is off has nothing read. */
-export function contract(project, on = []) {
+/** The newest released contract, read whole; null when nothing is released. Every file but the rules is optional. */
+export function contract(project) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
   const rd = (rel) => (isRead(rel) && existsSync(join(v.dir, rel)) ? parseYaml(join(v.dir, rel)) : null);
@@ -450,21 +434,21 @@ export function contract(project, on = []) {
   const experience = object(rd('experience.yaml'));
   const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
   const rules = rd('rules/ledger.yaml');
-  return readByModules({
+  return {
     version: v.name, journey, order, capabilities, experience: { ...experience, stories }, northStar: object(rd('north-star.yaml')),
     rules: { ledger: isObject(rules) ? rules : null },
-  }, on, v.dir);
+  };
 }
 
 /** What the modules that are on read from the project's own plugins/ folder, as it is now and only when asked for; null with no such
  *  folder. It stands beside the contract, not in it, and nothing here writes there. */
-function plugged(project, on, terms) {
+function plugged(project, on) {
   const dir = join(project.dir, 'plugins');
   if (!existsSync(dir)) return null;
   const found = {};
   for (const m of MODULES.filter((x) => x.plugins && on.includes(x.id))) {
     let read;
-    Object.defineProperty(found, m.id, { get: () => (read === undefined ? (read = m.plugins(dir, terms)) : read) });
+    Object.defineProperty(found, m.id, { get: () => (read === undefined ? (read = m.plugins(dir)) : read) });
   }
   return found;
 }
@@ -738,9 +722,9 @@ export function load(project, { config = readConfig(project) } = {}) {
   const opts = { modules: MODULES, enabled: config.modules, config };
   let terms = null;
   let failure = null;
-  try { terms = contract(project, config.modules); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
+  try { terms = contract(project); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
   opts.contract = terms;
-  opts.plugins = plugged(project, config.modules, terms);
+  opts.plugins = plugged(project, config.modules);
   opts.own = ownRules(project);
   const snap = snapshot(project);
   const { lines } = split(snap.buf);

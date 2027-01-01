@@ -1,6 +1,6 @@
 # The core patterns
 
-A pattern is a small file, 30 lines at most, that says how a kind of work is done. Core patterns come with LDGR; a project adds its own, and its own wins by the same name ([how to add yours](extend.md)). The code knows how to read a pattern, never which ones exist.
+A pattern is a small file, 30 lines at most, that says how a kind of work is done. Core patterns come with LDGR; a project adds its own in `.ldgr/plugins/`, and its own wins by the same name ([how to add yours](extend.md)). The code knows how to read a pattern, never which ones exist.
 
 | Kind | Answers | Core set |
 |---|---|---|

@@ -1,17 +1,16 @@
 // Patterns: how work is done here, in small files. LDGR carries a core set in template/patterns/; a project adds its own in .ldgr/plugins/,
-// in force on the next command, or released under patterns/ in its contract. Its own wins by the same name, a plugin first. A skill says
+// in force on the next command. Its own wins by the same name. A skill says
 // how one kind of task is done well, a team who works on it, a worker which model is light or strong here, a tool one named check, and a
 // workflow tasks in a fixed order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words,
-// never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. Of the
-// contract only a released version is read, so a draft is never run. A bad file is told to whoever wrote it, refused at release, and
-// passed over by every reader; one of a plugin's, or one put where nothing reads it, `go` and `check` name. LDGR writes nothing under
-// plugins/.
+// never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. A bad
+// file is passed over by every reader; it, and one put where nothing reads it (the contract among those places), `go` and `check` name.
+// LDGR writes nothing under plugins/.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
-import { VERSION, carried, isLitter } from '../core/store.mjs';
+import { VERSION, carried, isLitter, versions } from '../core/store.mjs';
 import { homeOf, realOf } from '../core/home.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
@@ -99,7 +98,7 @@ const LINKS = {
   workflows: (flow, all) => flow.tasks.flatMap((t, i) => missing(all.skills, t.skill, 'skill', ['tasks', i, 'skill'])),
 };
 
-// ---------- reading a version's files ----------
+// ---------- reading one file ----------
 
 /** The line a value of a file is on: its key's, or its own place in a list. */
 function lineAt(doc, counter, at) {
@@ -112,14 +111,10 @@ function lineAt(doc, counter, at) {
   return counter.linePos(start).line;
 }
 
-const fault = (file, line, why, fix) => ({ file, faults: [{ line, why, fix }] });
-
 /** One file, read and judged on its own: its size first, then its lines, and only then is it YAML. */
 function parsed(root, file) {
-  const named = NAME.exec(file);
-  if (!named) return fault(file, 1, 'not a pattern file', `name it ${KINDS.join('|')}/<name>.yaml, in small letters`);
-  const [, kind, name] = named, path = join(root, file);
-  const bad = (line, why, fix) => ({ ...fault(file, line, why, fix), kind, name });
+  const [, kind, name] = NAME.exec(file), path = join(root, file);
+  const bad = (line, why, fix) => ({ file, kind, name, faults: [{ line, why, fix }] });
   const cutIt = 'cut it: a pattern is read in ten seconds', long = () => bad(MOST_LINES + 1, `over ${MOST_LINES} lines`, cutIt);
   if (statSync(path).size > MOST_BYTES) return bad(1, `over ${MOST_BYTES} bytes`, cutIt);
   const bytes = readFileSync(path), text = bytes.toString('utf8');
@@ -138,17 +133,10 @@ function parsed(root, file) {
   } catch { return unreadable(1); }
 }
 
-/** The files under patterns/, by their names from there; litter is never among them. */
-function found(root) {
-  let names;
-  try { names = readdirSync(root, { recursive: true }); } catch { return []; }
-  return names.map((n) => String(n).replaceAll('\\', '/')).filter((n) => !isLitter(`patterns/${n}`) && statSync(join(root, n), { throwIfNoEntry: false })?.isFile()).sort();
-}
-
 const byKind = () => Object.fromEntries(KINDS.map((k) => [k, bare()]));
 
 let shipped;
-/** The core set, read once from the files LDGR carries. A test holds them to the same checks as a project's. */
+/** The core set, read once from the files LDGR carries. */
 function core() {
   if (!shipped) {
     shipped = byKind();
@@ -195,18 +183,15 @@ const oneLine = (words, most) => words.replace(/\s+/g, ' ').slice(0, most);
 const meant = (rel) => rel.replace(/\.ya?ml\b.*$/i, '').toLowerCase();
 
 /** What is used of a kind and name when the project's own file is not taken. */
-function instead(contract, kind, name) {
-  const has = (all) => Object.hasOwn(all ?? {}, name);
-  const whose = (has(contract?.patterns?.[kind]) && 'released') || (has(core()[kind]) && 'core');
-  return whose ? `${whose} ${name} is used` : 'it is not used';
-}
+const instead = (kind, name) => (Object.hasOwn(core()[kind], name) ? `core ${name} is used` : 'it is not used');
 
 /** The faults of one file, one to each of its lines that has any. */
-function unsound(dir, contract, { file, kind, name }, faults) {
+function unsound(dir, { file, kind, name }, faults) {
   return [...new Set(faults.map((x) => x.line))].map((line) => {
-    const on = faults.filter((x) => x.line === line);
-    return { of: `${kind}/${name}`, file: `${placeOf(dir)}/${file} line ${line}`, why: `${oneLine(on.map((x) => x.why).join(', '), 100)}; ${instead(contract, kind, name)}`,
-      fix: oneLine([...new Set(on.map((x) => x.fix.split('\n')[0]))].join(', '), 160) };
+    const on = faults.filter((x) => x.line === line), fixes = [...new Set(on.map((x) => x.fix))];
+    // A fix may list the names there are, each with when to use it: `go` says its first line, `check` the rest too.
+    return { more: fixes.flatMap((f) => f.split('\n').slice(1)), of: `${kind}/${name}`, file: `${placeOf(dir)}/${file} line ${line}`, why: `${oneLine(on.map((x) => x.why).join(', '), 100)}; ${instead(kind, name)}`,
+      fix: oneLine([...new Set(fixes.map((f) => f.split('\n')[0]))].join(', '), 160) };
   });
 }
 
@@ -220,9 +205,9 @@ function folderFor(rel) {
 }
 
 /** Where to move a file that is not read; where nothing says which kind it is, the kinds to choose from. */
-function moveTo(place, rel) {
+function moveTo(place, rel, how = 'move') {
   const to = folderFor(rel);
-  return to === null ? `move it into one of ${KINDS.join(', ')} in ${place}/` : `move it to ${place}/${to}`;
+  return to === null ? `${how} it into one of ${KINDS.join(', ')} in ${place}/` : `${how} it to ${place}/${to}`;
 }
 
 const isYaml = (rel) => /\.ya?ml\b/i.test(rel.split('/').at(-1));
@@ -242,8 +227,12 @@ function misplaced(place, rel) {
 
 /** Everything under plugins/ that is not read, and why. A link is followed only while it stays in the folder. rules.yaml is the core's
  *  to judge. */
-function strays(dir, contract) {
-  if (!existsSync(dir)) return [];
+function strays(dir) {
+  if (!existsSync(dir)) {
+    // A link whose target is gone is not nothing: every plugin is off, so it is named with its fix.
+    const link = lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink();
+    return link ? [{ of: '', file: placeOf(dir), why: 'a link that leads nowhere', fix: 'put the folder back, or take the link out' }] : [];
+  }
   const place = placeOf(dir), out = [], here = inFolder(dir);
   // What is read under one name is not spoken of under another, and a folder a kind's link leads to is looked at as that kind.
   const read = new Set(pluggedFiles(dir).map((file) => realpathSync(join(dir, file))));
@@ -253,7 +242,7 @@ function strays(dir, contract) {
   }));
   const say = (rel, why, fix) => {
     const named = NAME.exec(rel);
-    out.push({ of: meant(rel), file: oneLine(rel ? `${place}/${rel}` : place, 100), why: named ? `${why}; ${instead(contract, named[1], named[2])}` : why, fix });
+    out.push({ of: meant(rel), file: oneLine(rel ? `${place}/${rel}` : place, 100), why: named ? `${why}; ${instead(named[1], named[2])}` : why, fix });
   };
   const inside = (path, rel) => {
     if (NAME.test(rel)) return say(rel, 'a folder, not a file', 'put the file itself there');
@@ -285,17 +274,35 @@ function filesAt(path, names = []) {
   } catch { return []; }   // not there, which is the usual case, or not ours to list
 }
 
-/** Where a plugin is put by mistake and would never be missed: beside plugins/, and in the home, which is core's. Each is one question to
- *  the disk where there is nothing. */
+/** A linked folder a release holds: what to copy from it, until the project has that folder of its own. Null for anything else. */
+function linkedFolder(folder, rel, from) {
+  if (!statSync(join(folder, rel), { throwIfNoEntry: false })?.isDirectory()) return null;
+  const place = placeOf(folder), to = KINDS.includes(from) ? `plugins/${from}` : 'plugins';
+  return existsSync(join(folder, to)) ? [] : [{ file: oneLine(`${place}/${rel}`, 100), why: 'not read here', fix: `copy what is in it to ${place}/${to}/` }];
+}
+
+/** Nothing more to say of a file a contract holds: it was said, or the project has its own. In a released version nothing is to be taken
+ *  out, so what is no .yaml there is passed over in silence. */
+const settled = (folder, rel, how, of, seen) => (how === 'copy' && !isYaml(rel)) || seen.has(of) || existsSync(join(folder, 'plugins', `${of}.yaml`));
+
+/** Where a plugin is put by mistake and would never be missed: beside plugins/, in the contract, which held them once, and in the home,
+ *  which is core's. Each is one question to the disk where there is nothing. In the contract the newest released version is looked at, and
+ *  any draft after it: a released file is copied, as taking it out would damage the release, and once the project has its own of that name
+ *  no more is said. */
 function elsewhere(folder) {
-  const place = placeOf(folder), out = [];
-  for (const wrong of ['patterns', 'plugin', ...KINDS]) {
+  const place = placeOf(folder), out = [], seen = new Set(), all = versions({ dir: folder });
+  const contract = all.slice(Math.max(all.findLastIndex((v) => v.release), 0)).map((v) => [`contract/${v.name}/patterns`, v.release ? 'copy' : 'move']);
+  for (const [wrong, how] of [...contract, ...['patterns', 'plugin', ...KINDS].map((dir) => [dir, 'move'])]) {
     for (const file of filesAt(join(folder, wrong))) {
       // A link into plugins/ leads to what is read there.
       if (!file && realOf(join(folder, wrong)).startsWith(`${realOf(join(folder, 'plugins'))}${sep}`)) continue;
-      const rel = file ? `${wrong}/${file}` : wrong;
-      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, rel)] : [CODE, 'take it out; a plugin is a .yaml file'];
-      out.push({ of: meant(rel.replace(/^(patterns|plugin)\//, '')), file: oneLine(`${place}/${rel}`, 100), why, fix });
+      const rel = file ? `${wrong}/${file}` : wrong, from = rel.replace(/^(contract\/[^/]+\/patterns|patterns|plugin)\//, ''), of = meant(from);
+      const linked = how === 'copy' && linkedFolder(folder, rel, from);
+      if (linked) { out.push(...linked.map((f) => ({ of, ...f }))); continue; }
+      if (wrong.startsWith('contract/') && settled(folder, rel, how, of, seen)) continue;
+      seen.add(of);
+      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, 'take it out; a plugin is a .yaml file'];
+      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why, fix });
     }
   }
   let home;
@@ -309,10 +316,10 @@ const prints = new WeakMap();
 
 /** The sound files of plugins/, by kind and name, as they are now, and the faults of the others. Any other is passed over: nothing is
  *  refused for it. */
-function plugins(dir, contract) {
+function plugins(dir) {
   const good = byKind(), there = byKind(), faults = [];
-  const passOver = (f, why) => faults.push(...unsound(dir, contract, f, why));
-  for (const kind of KINDS) Object.assign(there[kind], core()[kind], contract?.patterns?.[kind]);
+  const passOver = (f, why) => faults.push(...unsound(dir, f, why));
+  for (const kind of KINDS) Object.assign(there[kind], core()[kind]);
   const all = pluggedFiles(dir).flatMap((file) => {
     const [, kind, name] = NAME.exec(file);
     try {
@@ -337,27 +344,13 @@ function plugins(dir, contract) {
 // ---------- what is here ----------
 
 const plugged = (st, kind) => st.plugins?.patterns?.[kind] ?? {};
-const released = (st, kind) => st.contract?.patterns?.[kind] ?? {};
-/** The pattern of this name here, and whose it is: the project's plugin, else its released file, else the core one. Every reader asks
- *  this. */
+/** The pattern of this name here, and whose it is: the project's plugin, else the core one. Every reader asks this. */
 function pattern(st, kind, name) {
   if (Object.hasOwn(plugged(st, kind), name)) { const is = plugged(st, kind)[name]; return { is, from: 'yours', print: prints.get(is) }; }
-  if (Object.hasOwn(released(st, kind), name)) return { is: released(st, kind)[name], from: 'yours', version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: 'core' } : null;
 }
 /** The names there are here, the project's own first. */
-const names = (st, kind) => [...new Set([plugged(st, kind), released(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
-
-/** What a version's patterns hold: the good files by kind and name, and every problem with the rest. */
-function read(dir) {
-  const root = join(dir, 'patterns'), all = found(root).map((file) => parsed(root, file)), there = byKind(), good = byKind();
-  // A project's file may name a core one.
-  for (const kind of KINDS) Object.assign(there[kind], core()[kind]);
-  for (const f of all) if (f.kind) there[f.kind][f.name] = f.data;
-  for (const f of all) if (!f.faults.length) f.faults = (LINKS[f.kind]?.(f.data, there) ?? []).map(f.at);
-  for (const f of all) if (!f.faults.length) good[f.kind][f.name] = f.data;
-  return { files: all.length, good, problems: all.flatMap((f) => f.faults.map((x) => `patterns/${f.file} line ${x.line}: ${x.why}\n  fix: ${x.fix}`)) };
-}
+const names = (st, kind) => [...new Set([plugged(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
 
 // ---------- what a task's card takes from its skills ----------
 
@@ -400,7 +393,7 @@ function workflowTasks(st, line) {
 function ofPlugins(st, tasks = []) {
   const used = new Set(tasks.flatMap((t) => [...skillsOf(st, t).flatMap((s) => [`skills/${s}`, `tools/${pattern(st, 'skills', s)?.is.tool}`]), `teams/${st.mod.patterns.team[t.id] ?? SOLO}`]));
   const theirs = (f) => used.has(f.of) || (tasks.length > 0 && f.of.startsWith('workers/'));
-  const found = st.folder ? [...strays(join(st.folder, 'plugins'), st.contract), ...elsewhere(st.folder)] : [];
+  const found = st.folder ? [...strays(join(st.folder, 'plugins')), ...elsewhere(st.folder)] : [];
   const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...f, theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
   return { faults, yours: KINDS.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
@@ -442,7 +435,7 @@ function took(st, team, tasks) {
  *  where no team was ever named and the project has no pattern of its own. */
 function tookRow(st) {
   const passed = Object.values(st.tasks).filter((t) => t.status === 'passed'), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
-  if (passed.every((t) => teamOf(t) === SOLO) && !st.contract?.patterns && !KINDS.some((k) => Object.keys(plugged(st, k)).length)) return [];
+  if (passed.every((t) => teamOf(t) === SOLO) && !KINDS.some((k) => Object.keys(plugged(st, k)).length)) return [];
   const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join('; ')}`] : [];
@@ -500,9 +493,8 @@ function teamRows(st, t, name, reader) {
   if (!found) throw new Violation('unknown-team', ...nameless(st, 'team', name));
   const team = found.is, records = st.mod.patterns.teams, base = records[SOLO];
   const solo = name !== SOLO && records[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : '';
-  const whose = [found.from, found.version].filter(Boolean).join(', ');
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
-  const rows = [`team     ${name} (${whose})${after(records[name])}${solo}`,
+  const rows = [`team     ${name} (${found.from})${after(records[name])}${solo}`,
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)];
   team.flow.forEach((s, i) => {
     const [[role, what]] = Object.entries(s);
@@ -540,8 +532,6 @@ const teamAsked = (flag) => flag.one('--team');
 export default {
   id: 'patterns',
   core: true,
-  reads: (dir) => { const r = read(dir); return r.files ? r.good : null; },
-  problems: (dir) => read(dir).problems,
   plugins,
   plugged: ofPlugins,
   dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill'],
@@ -561,13 +551,13 @@ export default {
     start: {
       flags: ['--team'],
       usage: '[--team name]',
-      // Whose the team is goes with the name, with the version it is from, or for a plugin, which has none, the print of its file: so the
-      // line itself tells what was used after a file changes.
+      // Whose the team is goes with the name, with LDGR's version for a core one, or for a plugin, which has none, the print of its file:
+      // so the line itself tells what was used after a file changes.
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === undefined) return {};
-        const { from, version, print } = pattern(st, 'teams', team) ?? {};
-        return { team, from, print, contract: from === 'core' ? st.contract?.version : version, ...(from === 'core' ? { ldgr: VERSION } : {}) };
+        const { from, print } = pattern(st, 'teams', team) ?? {};
+        return { team, from, print, ...(from === 'core' ? { contract: st.contract?.version, ldgr: VERSION } : {}) };
       },
     },
     brief: { flags: ['--team'], line: ({ flag }) => ({ team: teamAsked(flag) }) },
@@ -577,7 +567,7 @@ export default {
     const proofs = skills.flatMap((s) => wrapped('proof', s.proof));
     // A tool with no command here checks nothing by itself: what to fill in is said.
     const empty = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, 'tools', tool)?.is.run);
-    const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`));
+    const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. write run: in ${placeOf(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`));
     return [...proofs, ...fills, ...(team === undefined ? [] : teamRows(st, t, team, who))];
   },
   /** In a project with a plugins folder, brief says of each skill whose it is. */

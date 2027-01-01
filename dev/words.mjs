@@ -94,9 +94,7 @@ const hooks = [
   { hook: 'on', in: 'core/setup.mjs', holds: 'calls = (m) => m.on', say: 'the setup answers that switch it on' },
   { hook: 'offer', in: 'core/setup.mjs', holds: 'm.on ?? m.offer', say: 'the answers under which an older project is told of it' },
   { hook: 'core', in: 'core/store.mjs', holds: 'm.core && !c.modules.includes', say: 'on unless the project switched it off' },
-  { hook: 'reads', in: 'core/store.mjs', holds: 'm.reads(dir)', say: 'what it reads from its folder of the released contract' },
-  { hook: 'problems', in: 'core/store.mjs', holds: 'm.problems?.(dir)', say: 'every problem in its files of a contract version' },
-  { hook: 'plugins', in: 'core/store.mjs', holds: 'm.plugins(dir, terms)', say: "what it reads from the project's own plugins folder" },
+  { hook: 'plugins', in: 'core/store.mjs', holds: 'm.plugins(dir)', say: "what it reads from the project's own plugins folder" },
   { hook: 'plugged', in: 'modules/sessions.mjs', holds: 'm.plugged?.(st, mine)', say: "which of the project's plugins are not taken, and which are in force" },
   { hook: 'fill', in: 'core/store.mjs', holds: 'm.fill?.(st, line)', say: 'what a typed line takes from the contract' },
   { hook: 'listed', in: 'bin/ldgr.mjs', holds: 'm.listed?.(st, t.task)', say: 'what stands after a task in ready' },
@@ -309,11 +307,11 @@ const files = {
     breaks: 'What `ldgr foundation` prints, the lead\'s line about it in `go`, and the Pitch, Domain and Journey pages.',
     tests: ['test/foundation.test.mjs'],
   }),
-  'modules/patterns.mjs': f('modules', 'Patterns: skills, teams, workers, tools and workflows, from core, plugins or the contract.', {
-    rules: [r('A bad file is passed over by every reader', 'good[f.kind][f.name] = f.data'), r('A card with no steps takes its skill\'s', 'l.steps = [...used[0].steps]'),
+  'modules/patterns.mjs': f('modules', 'Patterns: skills, teams, workers, tools and workflows, from core or the project\'s plugins.', {
+    rules: [r('A bad file is passed over by every reader', 'passOver(f, f.faults);'), r('A card with no steps takes its skill\'s', 'l.steps = [...used[0].steps]'),
       r('A team or workflow that is not there is refused on new lines only', 'if (replay || l.imported) return;')],
     extend: 'A field is one entry in SHAPES. A link to another file goes in LINKS. A way to say a step of a team goes in CALLS.',
-    breaks: 'What a card takes from its skills, what `--team` prints, and whether a release is taken.',
+    breaks: 'What a card takes from its skills, what `--team` prints, and what `go` says of a file.',
     tests: ['test/patterns.test.mjs', 'test/plugins.test.mjs', 'test/skills.test.mjs', 'test/teams.test.mjs', 'test/extend.test.mjs'],
   }),
   'modules/tryout.mjs': f('modules', 'The dry run: a wave played with stand-in agents through the engine, in memory.', {

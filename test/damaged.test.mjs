@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fillDraft, project } from './helpers.mjs';
-import { contract, draftProblems, openProject } from '../core/store.mjs';
+import { contract, openProject } from '../core/store.mjs';
 
 const at = (p, ...f) => join(ledgerIn(p.dir), ...f);
 const conf = (p) => at(p, 'config.yaml');
@@ -255,7 +255,7 @@ test('after the grade, F4: litter that was there at a release may change, and an
 });
 
 test('after the grade, F4: a .yaml added where the contract reads is still a fault, and changed or missing files stop work', (t) => {
-  for (const f of ['more.yaml', 'rules/extra.yaml', 'capabilities/new.yaml', 'patterns/tools/mine.yaml']) {
+  for (const f of ['more.yaml', 'rules/extra.yaml', 'capabilities/new.yaml']) {
     const p = busy(t);
     put(at(p, 'contract', 'v1.0', f), 'a: 1\n');
     put(at(p, 'contract', 'v1.0', '.DS_Store'));
@@ -355,7 +355,7 @@ const FORMS = [
   ['an editor\'s lock', '.#x.yaml', 'file'], ['a swap file', '.x.yaml.swp', 'file'], ['a backup', 'x.yaml~', 'file'], ['an autosave', '#x.yaml#', 'file'], ['a folder note', '.DS_Store', 'file'],
   ['a dangling lock', '.#x.yaml', 'nothing'], ['a link to a yaml under a lock\'s name', '.#x.yaml', 'link'], ['a link to a yaml', 'x.yaml', 'link'], ['a real yaml', 'x.yaml', 'file'], ['a yaml link to nothing', 'x.yaml', 'nothing'],
 ];
-const FOLDERS = ['', 'rules', 'capabilities', 'patterns/tools'];
+const FOLDERS = ['', 'rules', 'capabilities'];
 
 test('read or litter, never both: every contract folder by every form', (t) => {
   const p = busy(t), version = at(p, 'contract', 'v1.0'), outside = join(p.dir, 'own.yaml');
@@ -367,13 +367,13 @@ test('read or litter, never both: every contract folder by every form', (t) => {
       mkdirSync(dirname(path), { recursive: true });
       if (kind === 'file') writeFileSync(path, text);
       else symlinkSync(kind === 'link' ? outside : 'ana@host.123', path);
-      const terms = contract(openProject(p.dir), ['patterns']);
-      const opened = Object.keys(terms.capabilities).length > 0 || draftProblems(['patterns'], version).length > 0;
+      const terms = contract(openProject(p.dir));
+      const opened = Object.keys(terms.capabilities).length > 0;
       const out = p.call(['check']);
       assert.equal(out.code, litter ? 0 : 1, `${row}: ${out.out}`);
       // What is a fault in a folder that is read through by name is opened too; litter is opened nowhere.
       if (litter) assert.equal(opened, false, `${row} was opened`);
-      else if (kind !== 'nothing' && ['capabilities', 'patterns/tools'].includes(folder)) assert.equal(opened, true, `${row} was not opened`);
+      else if (kind !== 'nothing' && folder === 'capabilities') assert.equal(opened, true, `${row} was not opened`);
       rmSync(path);
     }
   }

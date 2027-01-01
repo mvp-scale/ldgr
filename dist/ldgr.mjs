@@ -144,14 +144,14 @@ var SETTINGS = {
 var BLOCK_TYPES = SETTINGS.block_types.core;
 var PRICES = SETTINGS.prices.core;
 function setting(from, key) {
-  const { core: core2 } = SETTINGS[key], released4 = key.split(".").reduce((at, part2) => at?.[part2], from.contract?.rules?.ledger), mine2 = from.own?.set[key];
+  const { core: core2 } = SETTINGS[key], released3 = key.split(".").reduce((at, part2) => at?.[part2], from.contract?.rules?.ledger), mine2 = from.own?.set[key];
   if (Array.isArray(core2)) {
-    const before = Array.isArray(released4) && released4.length ? released4.map(String) : core2;
+    const before = Array.isArray(released3) && released3.length ? released3.map(String) : core2;
     return mine2 ? [.../* @__PURE__ */ new Set([...core2, ...before, ...mine2])] : before;
   }
   if (mine2 !== void 0) return mine2;
-  if (key === "stale.window_hours") return released4 ?? core2;
-  return Number(released4) > 0 ? Number(released4) : core2;
+  if (key === "stale.window_hours") return released3 ?? core2;
+  return Number(released3) > 0 ? Number(released3) : core2;
 }
 var blockTypes = (from) => setting(from, "block_types");
 var prices = (from) => setting(from, "prices");
@@ -186,8 +186,8 @@ function misplaced(written3, key, value) {
   return [`${written3} goes under ${group}:`, `under ${group}: write ${name}: ${wrong ? `${floor} to ${ceiling}` : value}`];
 }
 function ownSettings(said2) {
-  const set2 = {}, found2 = [];
-  const pass = ([why2, fix], at = Infinity) => found2.push({ at, fault: { file: OWN_FILE, why: why2, fix } });
+  const set2 = {}, found = [];
+  const pass = ([why2, fix], at = Infinity) => found.push({ at, fault: { file: OWN_FILE, why: why2, fix } });
   const judge2 = (parent, name, value) => {
     const key = parent ? `${parent}.${name}` : name;
     if (Object.hasOwn(SETTINGS, key) && (parent || !name.includes("."))) {
@@ -204,7 +204,7 @@ function ownSettings(said2) {
     else if (isGroup(value)) for (const [key, x] of Object.entries(value)) judge2(name, key, x);
     else pass([`${name} holds no settings`, `under ${name}: write ${namesIn(name)}`], placeOf(name));
   }
-  return { set: set2, faults: found2.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map((x) => x.fault) };
+  return { set: set2, faults: found.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map((x) => x.fault) };
 }
 function warnedRows(faults) {
   const most = faults.slice(0, 3), more = faults.length - most.length, files = [...new Set(most.map((f) => f.file))];
@@ -217,6 +217,7 @@ function foldedRow(faults) {
   const own2 = faults.find((f) => f.theirs);
   return `warned: ${faults.length} plugin fault${faults.length === 1 ? "" : "s"}, ${own2 ? `one in ${own2.of}` : "passed over"}: ldgr check`;
 }
+var checkRows = (fault) => [...warnedRows([fault]), ...(fault.more ?? []).map((line) => `     ${line}`)];
 function ownRows({ own: own2 }, theirs2 = [], yours = []) {
   const set2 = Object.entries(SETTINGS).filter(([key]) => Object.hasOwn(own2?.set ?? {}, key)).flatMap(([key, { core: core2 }]) => {
     if (!Array.isArray(core2)) return [`${key} ${own2.set[key]}`];
@@ -1884,19 +1885,19 @@ var Alias = class extends NodeBase {
       if (ctx)
         ctx.aliasResolveCache = nodes;
     }
-    let found2 = void 0;
+    let found = void 0;
     for (const node of nodes) {
       if (node === this)
         break;
       if (node.anchor === this.source)
-        found2 = node;
+        found = node;
     }
-    if (found2 && ctx) {
+    if (found && ctx) {
       const { anchors, doc: doc2, maxAliasCount } = ctx;
-      let data = anchors.get(found2);
+      let data = anchors.get(found);
       if (!data) {
-        toJS(found2, null, ctx);
-        data = anchors.get(found2);
+        toJS(found, null, ctx);
+        data = anchors.get(found);
       }
       if (data?.res === void 0) {
         const msg = "This should not happen: Alias anchor was not resolved?";
@@ -1905,14 +1906,14 @@ var Alias = class extends NodeBase {
       if (maxAliasCount >= 0) {
         data.count += 1;
         if (data.aliasCount === 0)
-          data.aliasCount = getAliasCount(doc2, found2, anchors);
+          data.aliasCount = getAliasCount(doc2, found, anchors);
         if (data.count * data.aliasCount > maxAliasCount) {
           const msg = "Excessive alias count indicates a resource exhaustion attack";
           throw new ReferenceError(msg);
         }
       }
     }
-    return found2;
+    return found;
   }
   toJSON(_arg, ctx) {
     if (!ctx)
@@ -4599,7 +4600,7 @@ function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIn
   let tag = null;
   let newlineAfterProp = null;
   let comma = null;
-  let found2 = null;
+  let found = null;
   let start2 = null;
   for (const token of tokens) {
     if (reqSpace) {
@@ -4636,7 +4637,7 @@ function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIn
         if (atNewline) {
           if (comment)
             comment += token.source;
-          else if (!found2 || indicator !== "seq-item-ind")
+          else if (!found || indicator !== "seq-item-ind")
             spaceBefore = true;
         } else
           commentSep += token.source;
@@ -4670,9 +4671,9 @@ function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIn
       case indicator:
         if (anchor || tag)
           onError(token, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token.source} indicator`);
-        if (found2)
+        if (found)
           onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.source} in ${flow ?? "collection"}`);
-        found2 = token;
+        found = token;
         atNewline = indicator === "seq-item-ind" || indicator === "explicit-key-ind";
         hasSpace = false;
         break;
@@ -4701,7 +4702,7 @@ function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIn
     onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
   return {
     comma,
-    found: found2,
+    found,
     spaceBefore,
     comment,
     hasNewline,
@@ -9055,7 +9056,7 @@ export default function activity(S, ui) {
   return controls(counted, picker('activity', ui, 'Show entries of', options)) + card('', out || empty('Nothing recorded yet. The first entry comes from', HINT.task), ' data-feed="1"').replace('class="card"', 'class="card feed"');
 }
 `,
-  "pages/board.js": `import { tally, E, arr, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
+  "pages/board.js": `import { tally, E, arr, mod, num, str, short, plural, money, isNum, on, tasksOf, taskHref, tone, runsOn, capName, empty, HINT, tells, aside, stateWords, answerWith, controls, picker, chosen, crewOf } from '../lib.js';
 
 export function pips(steps) {
   const s = arr(steps);
@@ -9076,16 +9077,27 @@ function footOf(S, t) {
   return badge || steps || usd ? \`<span class="cend num">\${badge}\${steps}\${usd ? \`<span>\${E(usd)}</span>\` : ''}</span>\` : '';
 }
 
-/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the label it stands under, and a tool all of the wave is
- *  built on is said on the wave's label. */
-function taskCard(S, t, { shared = '', banded = true } = {}) {
-  const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
+/** The work the view says nobody is heard on: each task and how long, as a card says it. */
+const quietOf = (S) => new Map(on(S, 'reports') ? arr(mod(S, 'reports').quiet).map((q) => [str(q?.task), num(q?.minutes)]) : []);
+const howLong = (min) => (min < 60 ? \`\${min}m\` : min < 2880 ? \`\${Math.floor(min / 60)}h\` : \`\${Math.floor(min / 1440)}d\`);
+
+/** What a card says of how its task stands, and whether it is short enough to stand beside the id. */
+function stateOf(t, quiet) {
+  // How long it has been quiet says more than that it has had no update, and takes no colour.
+  if (quiet !== undefined) return { brief: true, state: \`<span>quiet \${howLong(quiet)}</span>\` };
   // Under Open a task that waits needs no more than what it waits for: the word is the colour's to say.
   const loud = (t.lane === 'needs' || t.lane === 'open' || t.label === 'No update') && t.label && t.label !== 'Ready';
   const says = !loud ? '' : t.label === 'Waiting' && t.detail ? str(t.detail).replace(/^on /, 'waits for ') : [stateWords(t), t.detail].filter(Boolean).join(' · ');
-  const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
   // A few words stand beside the id; a sentence, such as why it failed, takes a line of its own.
-  const brief = says.length <= 24, state = says ? \`<span class="t-\${tone(t.label === 'Waiting' ? 'warn' : t.tone)} txt">\${E(short(says, 90))}</span>\` : '';
+  return { brief: says.length <= 24, state: says ? \`<span class="t-\${tone(t.label === 'Waiting' ? 'warn' : t.tone)} txt">\${E(short(says, 90))}</span>\` : '' };
+}
+
+/** One task in two lines: which it is with how it stands and what it cost, then its title. Its wave is the label it stands under, and a tool all of the wave is
+ *  built on is said on the wave's label. */
+function taskCard(S, t, { shared = '', banded = true, quiet } = {}) {
+  const tools = toolsOf(t), meta = [t.id, banded ? '' : t.wave, capName(S, t.capability) || (on(S, 'journey') ? t.domain : ''), tools === shared ? '' : tools].filter(Boolean).map(str);
+  const runs = runsOn(S, t.id).map((r) => \`<div class="small cline txt t-\${r.late ? 'stop' : 'live'}">\${r.late ? '✕ late' : '●'} \${E(short([r.id, r.where].filter(Boolean).join(' · '), 36))}</div>\`).join('');
+  const { brief, state } = stateOf(t, quiet);
   const card = \`<a class="tcard" href="\${E(taskHref(t.id))}"><div class="small ctop"><span>\${E(meta.join(' · '))}</span>\${brief ? state : ''}\${footOf(S, t)}</div><b>\${E(t.title)}</b>\${brief ? '' : \`<div class="small cline">\${state}</div>\`}\${runs}</a>\`;
   // Outside the link, so that selecting the command does not open the task.
   const answer = answerWith(S, t);
@@ -9123,19 +9135,22 @@ export default function board(S, ui) {
   const bands = [...known, null].map((w) => ({ wave: w, tasks: of(w ? w.id : null) })).filter((b) => b.tasks.length)
     .map((b) => ({ ...b, shared: sharedBy(b.tasks), first: lanes.find((l) => b.tasks.some((t) => t.lane === l.id))?.id }));
   const banded = bands.some((b) => b.wave);
+  const quiet = quietOf(S);
   const order = arr(S.next), next = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
   const group = (lane, band) => {
     let ts = band.tasks.filter((t) => t.lane === lane.id), hidden = 0;
     if (lane.id === 'passed') { const most = bands.length > 1 ? 3 : 5; ts = [...ts].sort((a, b) => str(b.last).localeCompare(str(a.last))); hidden = Math.max(0, ts.length - most); ts = ts.slice(0, most); }
     if (lane.id === 'open') ts = [...ts].sort((a, b) => next(a) - next(b));
+    if (lane.id === 'in_progress') ts = [...ts].sort((a, b) => quiet.has(a.id) - quiet.has(b.id));
     if (!ts.length) return '';
     const label = !banded ? '' : band.wave ? \`<h5 class="wlabel">\${waveLabel(S, band, lane.id === band.first)}</h5>\` : '<h5 class="wlabel loose"><span class="wname">Not in a wave</span></h5>';
-    return \`<div class="wgroup">\${label}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
+    return \`<div class="wgroup">\${label}\${ts.map((t) => taskCard(S, t, { shared: band.shared, banded, quiet: lane.id === 'in_progress' ? quiet.get(t.id) : undefined })).join('')}\${hidden ? \`<a class="small" href="#/timeline/list">\${hidden} older passed →</a>\` : ''}</div>\`;
   };
   return head + first + \`<div class="kan" style="--lanes:\${lanes.length || 1}">\${lanes.map((lane) => {
-    const n = live.filter((t) => t.lane === lane.id).length;
+    const held = live.filter((t) => t.lane === lane.id), n = held.length;
+    const still = lane.id === 'in_progress' ? held.filter((t) => quiet.has(t.id)).length : 0;
     const says = [lane.says, filter !== 'all' ? 'Only what the filter shows.' : closed.size ? 'Closed waves are left out.' : ''].filter(Boolean).join(' ');
-    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${n}</span></h4>\${aside(says)}\${n ? bands.map((b) => group(lane, b)).join('') : '<div class="empty">—</div>'}</section>\`;
+    return \`<section class="col" aria-label="\${E(lane.title)}"><h4\${tells(says)}>\${E(lane.title)}<span>\${still ? \`\${n - still} · \${still} quiet\` : n}</span></h4>\${aside(says)}\${n ? bands.map((b) => group(lane, b)).join('') : '<div class="empty">—</div>'}</section>\`;
   }).join('')}</div>\`;
 }
 `,
@@ -10993,15 +11008,15 @@ flow:
   - worker: read task
   - worker: do task
 `,
-  "patterns/tools/link-check.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/link-check.yaml.
+  "patterns/tools/link-check.yaml": `# The command is yours: put run: <command> in a file of this name, .ldgr/plugins/tools/link-check.yaml.
 # It prints one line of JSON, and ends with 0 only when the work is right.
 use_when: pages or documents link to each other
 `,
-  "patterns/tools/page-render.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/page-render.yaml.
+  "patterns/tools/page-render.yaml": `# The command is yours: put run: <command> in a file of this name, .ldgr/plugins/tools/page-render.yaml.
 # It prints one line of JSON, and ends with 0 only when the work is right.
 use_when: a page or screen is changed
 `,
-  "patterns/tools/unit-tests.yaml": `# The command is yours: put run: <command> in a file of this name, patterns/tools/unit-tests.yaml.
+  "patterns/tools/unit-tests.yaml": `# The command is yours: put run: <command> in a file of this name, .ldgr/plugins/tools/unit-tests.yaml.
 # It prints one line of JSON, and ends with 0 only when the work is right.
 use_when: the work is code with tests
 `,
@@ -12869,14 +12884,14 @@ var STEP_WORDS = ["read wave", "read task", "tell task", "do task"];
 var choices = (kind, all2) => [`${kind}s here: ${Object.keys(all2).sort().join(", ")}`, Object.keys(all2).sort().map((n) => `  ${n}: ${all2[n]?.use_when ?? ""}`).join("\n")];
 var missing2 = (all2, name, kind, at) => name === void 0 || Object.hasOwn(all2, name) ? [] : [{ at, why: `no ${kind} "${name}"`, fix: choices(kind, all2).join("\n") }];
 function followable({ roles: here, flow }) {
-  const steps = flow.map((s) => Object.entries(s)[0]), read5 = /* @__PURE__ */ new Set();
+  const steps = flow.map((s) => Object.entries(s)[0]), read4 = /* @__PURE__ */ new Set();
   for (const [i, [who, what]] of steps.entries()) {
     if (what.startsWith("read ")) {
-      read5.add(who);
+      read4.add(who);
       continue;
     }
-    if (!read5.has(who)) return [{ at: ["flow", i], why: `${who} is to ${what.split(" ")[0]} before reading, or being shared with`, fix: `put - ${who}: read task first` }];
-    if (what.startsWith("share ")) read5.add(what.slice("share ".length));
+    if (!read4.has(who)) return [{ at: ["flow", i], why: `${who} is to ${what.split(" ")[0]} before reading, or being shared with`, fix: `put - ${who}: read task first` }];
+    if (what.startsWith("share ")) read4.add(what.slice("share ".length));
   }
   const idle = Object.keys(here).find((name) => !steps.some(([who]) => who === name));
   if (idle) return [{ at: ["roles", idle], why: `role "${idle}" has no step`, fix: `give ${idle} a step, or take the role out` }];
@@ -12906,12 +12921,9 @@ function lineAt(doc, counter, at) {
   }
   return counter.linePos(start2).line;
 }
-var fault = (file, line, why2, fix) => ({ file, faults: [{ line, why: why2, fix }] });
 function parsed(root, file) {
-  const named3 = NAME.exec(file);
-  if (!named3) return fault(file, 1, "not a pattern file", `name it ${KINDS2.join("|")}/<name>.yaml, in small letters`);
-  const [, kind, name] = named3, path = join4(root, file);
-  const bad2 = (line, why2, fix) => ({ ...fault(file, line, why2, fix), kind, name });
+  const [, kind, name] = NAME.exec(file), path = join4(root, file);
+  const bad2 = (line, why2, fix) => ({ file, kind, name, faults: [{ line, why: why2, fix }] });
   const cutIt = "cut it: a pattern is read in ten seconds", long = () => bad2(MOST_LINES + 1, `over ${MOST_LINES} lines`, cutIt);
   if (statSync(path).size > MOST_BYTES) return bad2(1, `over ${MOST_BYTES} bytes`, cutIt);
   const bytes = readFileSync2(path), text2 = bytes.toString("utf8");
@@ -12927,15 +12939,6 @@ function parsed(root, file) {
   } catch {
     return unreadable2(1);
   }
-}
-function found(root) {
-  let names2;
-  try {
-    names2 = readdirSync3(root, { recursive: true });
-  } catch {
-    return [];
-  }
-  return names2.map((n) => String(n).replaceAll("\\", "/")).filter((n) => !isLitter(`patterns/${n}`) && statSync(join4(root, n), { throwIfNoEntry: false })?.isFile()).sort();
 }
 var byKind2 = () => Object.fromEntries(KINDS2.map((k) => [k, bare()]));
 var shipped;
@@ -12978,19 +12981,16 @@ var placeOf3 = (dir) => {
 var leftBehind2 = (name) => isLitter(`patterns/${name}`) || name.endsWith(".lock");
 var oneLine = (words4, most) => words4.replace(/\s+/g, " ").slice(0, most);
 var meant2 = (rel) => rel.replace(/\.ya?ml\b.*$/i, "").toLowerCase();
-function instead(contract2, kind, name) {
-  const has2 = (all2) => Object.hasOwn(all2 ?? {}, name);
-  const whose = has2(contract2?.patterns?.[kind]) && "released" || has2(core()[kind]) && "core";
-  return whose ? `${whose} ${name} is used` : "it is not used";
-}
-function unsound(dir, contract2, { file, kind, name }, faults) {
+var instead = (kind, name) => Object.hasOwn(core()[kind], name) ? `core ${name} is used` : "it is not used";
+function unsound(dir, { file, kind, name }, faults) {
   return [...new Set(faults.map((x) => x.line))].map((line) => {
-    const on = faults.filter((x) => x.line === line);
+    const on = faults.filter((x) => x.line === line), fixes = [...new Set(on.map((x) => x.fix))];
     return {
+      more: fixes.flatMap((f) => f.split("\n").slice(1)),
       of: `${kind}/${name}`,
       file: `${placeOf3(dir)}/${file} line ${line}`,
-      why: `${oneLine(on.map((x) => x.why).join(", "), 100)}; ${instead(contract2, kind, name)}`,
-      fix: oneLine([...new Set(on.map((x) => x.fix.split("\n")[0]))].join(", "), 160)
+      why: `${oneLine(on.map((x) => x.why).join(", "), 100)}; ${instead(kind, name)}`,
+      fix: oneLine([...new Set(fixes.map((f) => f.split("\n")[0]))].join(", "), 160)
     };
   });
 }
@@ -13001,9 +13001,9 @@ function folderFor(rel) {
   const kind = parts3.find((part2) => KINDS2.includes(part2)) ?? (holds2.length === 1 ? holds2[0] : null);
   return kind && `${kind}/`;
 }
-function moveTo(place, rel) {
+function moveTo(place, rel, how = "move") {
   const to = folderFor(rel);
-  return to === null ? `move it into one of ${KINDS2.join(", ")} in ${place}/` : `move it to ${place}/${to}`;
+  return to === null ? `${how} it into one of ${KINDS2.join(", ")} in ${place}/` : `${how} it to ${place}/${to}`;
 }
 var isYaml = (rel) => /\.ya?ml\b/i.test(rel.split("/").at(-1));
 var CODE = "a plugin is words: code is not read";
@@ -13016,10 +13016,13 @@ function misplaced2(place, rel) {
   if (meant2(rel) === "rules") return ["not a plugin file", "name it rules.yaml, in small letters"];
   return ["not read here", moveTo(place, rel)];
 }
-function strays(dir, contract2) {
-  if (!existsSync3(dir)) return [];
+function strays(dir) {
+  if (!existsSync3(dir)) {
+    const link = lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink();
+    return link ? [{ of: "", file: placeOf3(dir), why: "a link that leads nowhere", fix: "put the folder back, or take the link out" }] : [];
+  }
   const place = placeOf3(dir), out = [], here = inFolder(dir);
-  const read5 = new Set(pluggedFiles(dir).map((file) => realpathSync2(join4(dir, file))));
+  const read4 = new Set(pluggedFiles(dir).map((file) => realpathSync2(join4(dir, file))));
   const linked = new Set(KINDS2.flatMap((kind) => {
     const path = join4(dir, kind);
     try {
@@ -13030,7 +13033,7 @@ function strays(dir, contract2) {
   }));
   const say2 = (rel, why2, fix) => {
     const named3 = NAME.exec(rel);
-    out.push({ of: meant2(rel), file: oneLine(rel ? `${place}/${rel}` : place, 100), why: named3 ? `${why2}; ${instead(contract2, named3[1], named3[2])}` : why2, fix });
+    out.push({ of: meant2(rel), file: oneLine(rel ? `${place}/${rel}` : place, 100), why: named3 ? `${why2}; ${instead(named3[1], named3[2])}` : why2, fix });
   };
   const inside2 = (path, rel) => {
     if (NAME.test(rel)) return say2(rel, "a folder, not a file", "put the file itself there");
@@ -13044,7 +13047,7 @@ function strays(dir, contract2) {
       const is2 = statSync(path);
       if (is2.isDirectory()) return inside2(path, rel);
       if (!rel) return say2(rel, "a file where a folder belongs", `make ${place}/ a folder`);
-      if (is2.isFile() && read5.has(realpathSync2(path))) return;
+      if (is2.isFile() && read4.has(realpathSync2(path))) return;
       const wrong = is2.isFile() ? misplaced2(place, rel) : ["not a plain file", "put the file itself there"];
       if (wrong) say2(rel, ...wrong);
     } catch (e) {
@@ -13062,14 +13065,28 @@ function filesAt(path, names2 = []) {
     return [];
   }
 }
+function linkedFolder(folder2, rel, from) {
+  if (!statSync(join4(folder2, rel), { throwIfNoEntry: false })?.isDirectory()) return null;
+  const place = placeOf3(folder2), to = KINDS2.includes(from) ? `plugins/${from}` : "plugins";
+  return existsSync3(join4(folder2, to)) ? [] : [{ file: oneLine(`${place}/${rel}`, 100), why: "not read here", fix: `copy what is in it to ${place}/${to}/` }];
+}
+var settled4 = (folder2, rel, how, of, seen) => how === "copy" && !isYaml(rel) || seen.has(of) || existsSync3(join4(folder2, "plugins", `${of}.yaml`));
 function elsewhere2(folder2) {
-  const place = placeOf3(folder2), out = [];
-  for (const wrong of ["patterns", "plugin", ...KINDS2]) {
+  const place = placeOf3(folder2), out = [], seen = /* @__PURE__ */ new Set(), all2 = versions({ dir: folder2 });
+  const contract2 = all2.slice(Math.max(all2.findLastIndex((v) => v.release), 0)).map((v) => [`contract/${v.name}/patterns`, v.release ? "copy" : "move"]);
+  for (const [wrong, how] of [...contract2, ...["patterns", "plugin", ...KINDS2].map((dir) => [dir, "move"])]) {
     for (const file of filesAt(join4(folder2, wrong))) {
       if (!file && realOf(join4(folder2, wrong)).startsWith(`${realOf(join4(folder2, "plugins"))}${sep2}`)) continue;
-      const rel = file ? `${wrong}/${file}` : wrong;
-      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, rel)] : [CODE, "take it out; a plugin is a .yaml file"];
-      out.push({ of: meant2(rel.replace(/^(patterns|plugin)\//, "")), file: oneLine(`${place}/${rel}`, 100), why: why2, fix });
+      const rel = file ? `${wrong}/${file}` : wrong, from = rel.replace(/^(contract\/[^/]+\/patterns|patterns|plugin)\//, ""), of = meant2(from);
+      const linked = how === "copy" && linkedFolder(folder2, rel, from);
+      if (linked) {
+        out.push(...linked.map((f) => ({ of, ...f })));
+        continue;
+      }
+      if (wrong.startsWith("contract/") && settled4(folder2, rel, how, of, seen)) continue;
+      seen.add(of);
+      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, "take it out; a plugin is a .yaml file"];
+      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why: why2, fix });
     }
   }
   let home;
@@ -13082,10 +13099,10 @@ function elsewhere2(folder2) {
   return [...out, ...filesAt(home).map((file) => ({ of: meant2(file), file: oneLine(file ? `${home}/${file}` : home, 200), why: "the home is core and holds no plugins", fix: `put it in this project's ${place}/plugins/` }))];
 }
 var prints = /* @__PURE__ */ new WeakMap();
-function plugins(dir, contract2) {
+function plugins(dir) {
   const good = byKind2(), there3 = byKind2(), faults = [];
-  const passOver = (f, why2) => faults.push(...unsound(dir, contract2, f, why2));
-  for (const kind of KINDS2) Object.assign(there3[kind], core()[kind], contract2?.patterns?.[kind]);
+  const passOver = (f, why2) => faults.push(...unsound(dir, f, why2));
+  for (const kind of KINDS2) Object.assign(there3[kind], core()[kind]);
   const all2 = pluggedFiles(dir).flatMap((file) => {
     const [, kind, name] = NAME.exec(file);
     try {
@@ -13111,25 +13128,14 @@ function plugins(dir, contract2) {
   return { ...good, faults };
 }
 var plugged = (st, kind) => st.plugins?.patterns?.[kind] ?? {};
-var released2 = (st, kind) => st.contract?.patterns?.[kind] ?? {};
 function pattern(st, kind, name) {
   if (Object.hasOwn(plugged(st, kind), name)) {
     const is2 = plugged(st, kind)[name];
     return { is: is2, from: "yours", print: prints.get(is2) };
   }
-  if (Object.hasOwn(released2(st, kind), name)) return { is: released2(st, kind)[name], from: "yours", version: st.contract.version };
   return Object.hasOwn(core()[kind], name) ? { is: core()[kind][name], from: "core" } : null;
 }
-var names = (st, kind) => [...new Set([plugged(st, kind), released2(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
-function read(dir) {
-  const root = join4(dir, "patterns"), all2 = found(root).map((file) => parsed(root, file)), there3 = byKind2(), good = byKind2();
-  for (const kind of KINDS2) Object.assign(there3[kind], core()[kind]);
-  for (const f of all2) if (f.kind) there3[f.kind][f.name] = f.data;
-  for (const f of all2) if (!f.faults.length) f.faults = (LINKS[f.kind]?.(f.data, there3) ?? []).map(f.at);
-  for (const f of all2) if (!f.faults.length) good[f.kind][f.name] = f.data;
-  return { files: all2.length, good, problems: all2.flatMap((f) => f.faults.map((x) => `patterns/${f.file} line ${x.line}: ${x.why}
-  fix: ${x.fix}`)) };
-}
+var names = (st, kind) => [...new Set([plugged(st, kind), core()[kind]].flatMap((x) => Object.keys(x)))];
 var skillsOf = (st, t) => [...new Set([st.waves[t.wave]?.skills, t.skills].flatMap((x) => Array.isArray(x) ? x : []))];
 var skillsHere = (st, list3) => list3.map((name) => ({ name, is: pattern(st, "skills", name)?.is })).filter((s) => s.is);
 function fill(st, l) {
@@ -13164,8 +13170,8 @@ function workflowTasks(st, line) {
 function ofPlugins(st, tasks = []) {
   const used = new Set(tasks.flatMap((t) => [...skillsOf(st, t).flatMap((s) => [`skills/${s}`, `tools/${pattern(st, "skills", s)?.is.tool}`]), `teams/${st.mod.patterns.team[t.id] ?? SOLO}`]));
   const theirs2 = (f) => used.has(f.of) || tasks.length > 0 && f.of.startsWith("workers/");
-  const found2 = st.folder ? [...strays(join4(st.folder, "plugins"), st.contract), ...elsewhere2(st.folder)] : [];
-  const faults = [...st.plugins?.patterns?.faults ?? [], ...found2].map((f) => ({ ...f, theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
+  const found = st.folder ? [...strays(join4(st.folder, "plugins")), ...elsewhere2(st.folder)] : [];
+  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...f, theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
   return { faults, yours: KINDS2.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
 function count(records3, name, result) {
@@ -13185,20 +13191,20 @@ function commit2(st, l) {
 }
 function took(st, team, tasks) {
   const uses = (t) => added(st.uses.filter((u) => u.task === t.id), "work"), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
-  const counted3 = tasks.filter((t) => {
+  const counted2 = tasks.filter((t) => {
     const { used, unknown } = uses(t);
     return used && !unknown.length;
   });
-  if (!counted3.length) return null;
-  const waves = [...new Set(counted3.map((t) => t.wave).filter(Boolean))];
-  const read5 = new Map(waves.map((w) => [w, Object.values(st.tasks).every((t) => t.wave !== w || t.status === "dropped" || teamOf(t) === team && counted3.includes(t)) ? added(st.uses.filter((u) => u.wave === w), "shared").used : null]));
-  const all2 = together([...counted3.map((t) => uses(t).used), ...[...read5.values()].filter(Boolean)]), out = waves.filter((w) => !read5.get(w));
+  if (!counted2.length) return null;
+  const waves = [...new Set(counted2.map((t) => t.wave).filter(Boolean))];
+  const read4 = new Map(waves.map((w) => [w, Object.values(st.tasks).every((t) => t.wave !== w || t.status === "dropped" || teamOf(t) === team && counted2.includes(t)) ? added(st.uses.filter((u) => u.wave === w), "shared").used : null]));
+  const all2 = together([...counted2.map((t) => uses(t).used), ...[...read4.values()].filter(Boolean)]), out = waves.filter((w) => !read4.get(w));
   const cached = all2.counts && all2.tokens ? `, ${Math.round(100 * all2.counts.cached / all2.tokens)}% cached` : "";
-  return `${team} ${many(Math.round(all2.tokens / counted3.length))}${cached} (${counted3.length} of ${tasks.length} counted${out.length ? `, lead's read of ${out.length > 3 ? `${out.length} waves` : out.join(", ")} left out` : ""})`;
+  return `${team} ${many(Math.round(all2.tokens / counted2.length))}${cached} (${counted2.length} of ${tasks.length} counted${out.length ? `, lead's read of ${out.length > 3 ? `${out.length} waves` : out.join(", ")} left out` : ""})`;
 }
 function tookRow(st) {
   const passed = Object.values(st.tasks).filter((t) => t.status === "passed"), teamOf = (t) => st.mod.patterns.team[t.id] ?? SOLO;
-  if (passed.every((t) => teamOf(t) === SOLO) && !st.contract?.patterns && !KINDS2.some((k) => Object.keys(plugged(st, k)).length)) return [];
+  if (passed.every((t) => teamOf(t) === SOLO) && !KINDS2.some((k) => Object.keys(plugged(st, k)).length)) return [];
   const teams = [...new Set(passed.map(teamOf))].sort((a, b) => (a === SOLO) - (b === SOLO) || a.localeCompare(b));
   const rows = teams.map((team) => took(st, team, passed.filter((t) => teamOf(t) === team))).filter(Boolean);
   return rows.length ? [`Tokens for a passed task: ${rows.join("; ")}`] : [];
@@ -13243,14 +13249,13 @@ function theirs(t, role2, what, reader2) {
   return what === "do task" && ["in_progress", "blocked"].includes(t.status) && name === normWho(t.who);
 }
 function teamRows(st, t, name, reader2) {
-  const found2 = pattern(st, "teams", name);
-  if (!found2) throw new Violation("unknown-team", ...nameless(st, "team", name));
-  const team = found2.is, records3 = st.mod.patterns.teams, base = records3[SOLO];
+  const found = pattern(st, "teams", name);
+  if (!found) throw new Violation("unknown-team", ...nameless(st, "team", name));
+  const team = found.is, records3 = st.mod.patterns.teams, base = records3[SOLO];
   const solo = name !== SOLO && records3[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
-  const whose = [found2.from, found2.version].filter(Boolean).join(", ");
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
   const rows = [
-    `team     ${name} (${whose})${after(records3[name])}${solo}`,
+    `team     ${name} (${found.from})${after(records3[name])}${solo}`,
     ...Object.entries(team.roles).map(([who, r]) => `         ${who.padEnd(wide)}  ${staffed(st, r)}`)
   ];
   team.flow.forEach((s, i) => {
@@ -13279,11 +13284,6 @@ var teamAsked = (flag) => flag.one("--team");
 var patterns_default = {
   id: "patterns",
   core: true,
-  reads: (dir) => {
-    const r = read(dir);
-    return r.files ? r.good : null;
-  },
-  problems: (dir) => read(dir).problems,
   plugins,
   plugged: ofPlugins,
   dayOne: ["already-started", "unknown-team", "unknown-workflow", "unknown-skill"],
@@ -13306,13 +13306,13 @@ var patterns_default = {
     start: {
       flags: ["--team"],
       usage: "[--team name]",
-      // Whose the team is goes with the name, with the version it is from, or for a plugin, which has none, the print of its file: so the
-      // line itself tells what was used after a file changes.
+      // Whose the team is goes with the name, with LDGR's version for a core one, or for a plugin, which has none, the print of its file:
+      // so the line itself tells what was used after a file changes.
       line: ({ flag, st }) => {
         const team = teamAsked(flag);
         if (team === void 0) return {};
-        const { from, version, print: print2 } = pattern(st, "teams", team) ?? {};
-        return { team, from, print: print2, contract: from === "core" ? st.contract?.version : version, ...from === "core" ? { ldgr: VERSION } : {} };
+        const { from, print: print2 } = pattern(st, "teams", team) ?? {};
+        return { team, from, print: print2, ...from === "core" ? { contract: st.contract?.version, ldgr: VERSION } : {} };
       }
     },
     brief: { flags: ["--team"], line: ({ flag }) => ({ team: teamAsked(flag) }) }
@@ -13321,13 +13321,13 @@ var patterns_default = {
     const skills = skillsHere(st, skillsOf(st, t)).map((s) => s.is);
     const proofs = skills.flatMap((s) => wrapped("proof", s.proof));
     const empty2 = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, "tools", tool)?.is.run);
-    const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. ldgr draft; in patterns/tools/${tool}.yaml write run: <command that prints one line of JSON, 0 when right>; the owner releases${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`));
+    const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. write run: in ${placeOf3(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`));
     return [...proofs, ...fills, ...team === void 0 ? [] : teamRows(st, t, team, who)];
   },
   /** In a project with a plugins folder, brief says of each skill whose it is. */
   whose(st, name) {
-    const found2 = st.plugins && pattern(st, "skills", name);
-    return found2 ? ` (${found2.from})` : "";
+    const found = st.plugins && pattern(st, "skills", name);
+    return found ? ` (${found.from})` : "";
   },
   listed(st, id) {
     return skillsHere(st, skillsOf(st, st.tasks[id])).map(({ name }) => ` · ${name}${after(st.mod.patterns.skills[name])}`).join("");
@@ -13394,7 +13394,7 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
       fail(new Violation("rerun", `'${command}' could not run: ${e.message}`, fix));
       return;
     }
-    let out = "", err = "", size3 = 0, over = false, settled5 = false;
+    let out = "", err = "", size3 = 0, over = false, settled6 = false;
     const kill = () => {
       if (!child.pid) return;
       try {
@@ -13410,8 +13410,8 @@ function runRerun(command, { cwd, timeoutMs = 3e5 }) {
     for (const name of Object.keys(SIGNALS)) process.on(name, signalled);
     process.on("exit", kill);
     const finish2 = (error, value) => {
-      if (settled5) return;
-      settled5 = true;
+      if (settled6) return;
+      settled6 = true;
       clearTimeout(timer);
       kill();
       for (const name of Object.keys(SIGNALS)) process.removeListener(name, signalled);
@@ -13559,7 +13559,7 @@ function changedFile(kind, input) {
   const path = field ? text(input.tool_input?.[field]) : null;
   return path && isAbsolute(path) ? path : null;
 }
-function read2(file, into) {
+function read(file, into) {
   for (const line of readFileSync3(file, "utf8").split("\n")) {
     if (!line.includes('"usage"')) continue;
     try {
@@ -13605,7 +13605,7 @@ var claude_code_default = {
       const helpers = join5(dirname4(input.transcript_path), input.session_id, "subagents"), of = (id) => join5(helpers, `agent-${id}.jsonl`);
       const files = helper ? [of(helper)] : [input.transcript_path, ...existsSync4(helpers) ? readdirSync4(helpers).filter((f) => f.endsWith(".jsonl") && !skip.some((id) => f === `agent-${id}.jsonl`)).map((f) => join5(helpers, f)) : []];
       const messages = /* @__PURE__ */ new Map();
-      for (const f of files) read2(f, messages);
+      for (const f of files) read(f, messages);
       const all2 = [...messages.values()];
       const tokens = all2.reduce((n, { usage: u }) => n + (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), 0);
       const prices2 = new Set(all2.map(({ usage: u }) => u.service_tier === "batch" ? "batch" : ["standard", "priority"].includes(u.service_tier) ? "realtime" : null));
@@ -13841,14 +13841,14 @@ function started(commands3, output) {
 }
 var due2 = (ev, m) => ["idle", "ended", "helper-ended"].includes(ev.kind) || ["after", "failed"].includes(ev.kind) && ((m.toolCalls ?? 0) + 1) % (m.every ?? SETTINGS["reports.every_calls"].core) === 0;
 function countNow(adapter, input, { helpers, now: now2, whole: whole2 }) {
-  const counted3 = /* @__PURE__ */ new Map();
+  const counted2 = /* @__PURE__ */ new Map();
   const usage2 = (of) => {
     const k = of ?? "";
-    if (!counted3.has(k)) counted3.set(k, adapter.usage(input, { helper: of, skip: helpers }));
-    return counted3.get(k);
+    if (!counted2.has(k)) counted2.set(k, adapter.usage(input, { helper: of, skip: helpers }));
+    return counted2.get(k);
   };
   for (const of of now2) usage2(of);
-  return { counted: counted3, usage: usage2, all: whole2 ? adapter.usage(input, { helper: null, skip: [] }) : null };
+  return { counted: counted2, usage: usage2, all: whole2 ? adapter.usage(input, { helper: null, skip: [] }) : null };
 }
 function hear(tools2, adapter, input, env) {
   const ev = adapter.read(input, env);
@@ -13863,7 +13863,7 @@ function hear(tools2, adapter, input, env) {
   if (!counting && !Object.values(seen).some(bound)) return adapter.reply(ev.event, { timeoutMs: wait, input });
   const finishing = ev.kind === "before" ? commands3.filter(([verb]) => verb === "done").map(([, task]) => task) : [];
   const now2 = Object.values(seen).filter(bound).map(facts).filter((m) => starts.length || due2(ev, m) || finishing.includes(m.task)).map((m) => m.helper ?? null);
-  const { counted: counted3, usage: usage2, all: all2 } = countNow(adapter, input, { helpers, now: counting ? [helper, ...now2] : now2, whole: wants.cost });
+  const { counted: counted2, usage: usage2, all: all2 } = countNow(adapter, input, { helpers, now: counting ? [helper, ...now2] : now2, whole: wants.cost });
   let say2 = null;
   tools2.keep(FILE, (text2) => {
     const agents = parse2(text2), sessions = sessionsIn(text2);
@@ -13891,7 +13891,7 @@ function hear(tools2, adapter, input, env) {
       }
       if (ev.kind === "ended" || ev.kind === "helper-ended") m.ended = at;
       if ((ev.kind === "after" || ev.kind === "failed") && !starts.includes(m.task)) m.toolCalls = (m.toolCalls ?? 0) + 1;
-      const used = counted3.get(m.helper ?? "");
+      const used = counted2.get(m.helper ?? "");
       if (used && m.base) {
         Object.assign(m, { turns: Math.max(0, used.turns - m.base.turns), ...less(used, m.base), model: used.model ?? m.model, price: used.price ?? void 0 });
       }
@@ -14021,6 +14021,7 @@ function running(st, { now: now2 }) {
     ...seenBy(m)
   }));
 }
+var quietNow = (st, now2) => running(st, { now: now2 }).filter((a) => ["silent", "ended", "left"].includes(a.state)).map((a) => ({ task: a.task, minutes: a.quiet }));
 var wasLine = (l) => l?.kind === "step" ? `step ${l.step}` : l?.kind === "block" ? "question" : l?.kind ?? "start";
 function unsaidOf({ t, m, last, unsaid }, limit) {
   if (LEAVING.includes(last?.kind)) return [];
@@ -14264,7 +14265,7 @@ var reports_default = {
     const waiting2 = Object.values(st.tasks).filter((t) => t.status === "blocked" && st.mod.reports.asked[t.id]?.answer && !agents.some((a) => a.task === t.id)).map((t) => ({ type: "Note", tone: "info", why: `${t.id} is ${ANSWERED}: ${st.mod.reports.asked[t.id].who} goes on with it (answered by ${st.mod.reports.asked[t.id].answer.who}${unsigned2(st, t, st.mod.reports.asked[t.id].answer)})`, href: `#/task/${t.id}`, id: t.id }));
     return [...waiting2, ...agents.flatMap((a) => a.state === "silent" ? [{ type: "Late", tone: "warn", why: `${a.task} is silent: no word from ${a.who} for ${a.silent} minutes${a.busy ? ", in a command" : ""}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : a.state === "ended" ? [{ type: "Fix", tone: "warn", why: `${a.task} ended without a report from ${a.who}`, href: `#/task/${a.task}`, id: a.task, stands: "quiet" }] : [])];
   },
-  view: (st, { now: now2 }) => ({ agents: agentsNow(st, now2) }),
+  view: (st, { now: now2 }) => ({ agents: agentsNow(st, now2), quiet: quietNow(st, now2) }),
   alive: holderRuns,
   running,
   loose
@@ -14715,7 +14716,7 @@ function handParts(st, ctx, f, held, asked) {
   const h = st.mod.sessions.handoff;
   const { work, asking, stopping } = handMoves(st, t, ctx.who, reports.length > 0);
   const others = [...filled(asked.flatMap((x) => movesFor(st, x, ctx.who)), ctx.who), ...otherMoves(st, ctx.who)];
-  const [read5, ...rest] = work;
+  const [read4, ...rest] = work;
   return [
     ...part(1, taskLine(t, standards[0]), [inHandRow(t, f.running.find((a) => a.task === t.id)), ...also], t.id),
     ...sections(2, checkIn2),
@@ -14724,7 +14725,7 @@ function handParts(st, ctx, f, held, asked) {
     ...sections(5, runs),
     ...under(6, "Where we stopped", fresh(st, h) ? handoffRows(st, 60) : []),
     // Each on its own, so that a full screen cuts a long list of what the work lacks and never the way to ask or to stop.
-    ...commands(1.5, [read5]),
+    ...commands(1.5, [read4]),
     ...part(3.2, null, commandRows(rest), "Next"),
     ...part(3, null, commandRows(asking), "Next"),
     ...part(1.6, null, commandRows(stopping), "Next"),
@@ -14839,9 +14840,9 @@ var overfull = (parts3, limit) => wholeOf(parts3.filter((p) => !p.spare)).length
 function screen2(st, ctx) {
   const { now: now2, who, level, wave, config } = ctx;
   const loose2 = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now: now2 }) ?? []) : null;
-  const read5 = { loose: loose2, running: runningOf(st, now2) };
+  const read4 = { loose: loose2, running: runningOf(st, now2) };
   const said2 = pluginParts(st, ctx), limit = ctx.limit ?? LIMITS2[level];
-  const build = (sends, plugins3) => [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...plugins3, ...PARTS[level](st, { ...ctx, sends }, read5)];
+  const build = (sends, plugins3) => [...firstLine(level === "worker" ? who : config.name, wave ? `${level} ${wave}` : level, loose2, who), ...level === "worker" ? [] : unprotected(st), ...plugins3, ...PARTS[level](st, { ...ctx, sends }, read4)];
   const plugins2 = size2(wholeOf(build(true, said2.whole))) <= limit * 4 ? said2.whole : said2.tight;
   const withSends = build(true, plugins2);
   const parts3 = level === "planner" && overfull(withSends, limit) ? build(false, plugins2) : withSends;
@@ -15074,7 +15075,7 @@ var FIGURES = [
   { id: "uncosted", says: "Finished tasks with no recorded cost.", of: (st) => uncosted(st) }
 ];
 var SHARE = { id: "used", says: "What a wave has spent, as a share of its budget." };
-var settled4 = (st, l) => {
+var settled5 = (st, l) => {
   if (l.kind === "cost" && l.usd === void 0) return [];
   const open2 = () => Object.values(S2(st).plans).filter((p) => p.open);
   if (l.kind === "cost") return open2().filter((p) => p.id === l.plan || !l.plan && l.run && p.run === l.run && (!l.task || p.task === l.task));
@@ -15122,7 +15123,7 @@ function checkPlan(st, l, bad2) {
 }
 function warnCost(st, l, soft) {
   const o = origin(st, l);
-  const gone2 = new Set(settled4(st, l).map((p) => p.id));
+  const gone2 = new Set(settled5(st, l).map((p) => p.id));
   const after2 = (keep2) => round(spent(st, keep2) + reserved(st, (p) => !gone2.has(p.id) && keep2(p)) + l.usd);
   const over = (rule, what, keep2, limit, fix) => {
     if (limit != null && after2(keep2) > limit + EPS) soft(rule, `${what}: ${usd(after2(keep2))} spent and reserved is over ${usd(limit)}`, fix);
@@ -15139,10 +15140,10 @@ function waveSaid(st, w) {
   const rows = S2(st).rows.filter((r) => r.wave === w.id), paid = rows.filter((r) => r.usd !== null), tokens = sumOrNull(rows, "tokens");
   const none = unpaidTasks(st, (t) => t.wave === w.id).length, short = (key) => none > 0 || rows.some((r) => r[key] === null);
   if (!rows.length && !none) return `nothing spent yet · ${usd(w.budget)} left of ${usd(w.budget)}`;
-  const counted3 = tokens === null ? "tokens unknown" : `${short("tokens") ? "at least " : ""}${many(tokens)} tokens`;
-  if (!paid.length) return `${counted3} · cost unknown`;
+  const counted2 = tokens === null ? "tokens unknown" : `${short("tokens") ? "at least " : ""}${many(tokens)} tokens`;
+  if (!paid.length) return `${counted2} · cost unknown`;
   const x = total(paid), room = round(w.budget - x), by = paid.every((r) => r.vendor === "subscription") ? ", subscription" : "", [least, most] = short("usd") ? ["at least ", "at most "] : ["", ""];
-  return `${counted3} · ${least}${usd(x)} spent of ${usd(w.budget)} (calculated${by}) · ${room < -EPS ? `${least}${usd(-room)} over` : `${most}${usd(Math.max(room, 0))} left`}`;
+  return `${counted2} · ${least}${usd(x)} spent of ${usd(w.budget)} (calculated${by}) · ${room < -EPS ? `${least}${usd(-room)} over` : `${most}${usd(Math.max(room, 0))} left`}`;
 }
 function budgetRows(st, level, wave) {
   const all2 = (wave ? [st.waves[wave]] : Object.values(st.waves).filter((w) => !w.closed)).filter((w) => w?.budget != null);
@@ -15237,7 +15238,7 @@ var spend_default = {
     }
     const paid = l.usd ?? l.cost;
     const o = origin(st, l);
-    const releases = settled4(st, l);
+    const releases = settled5(st, l);
     const tokens = ["cost", "done", "verdict"].includes(l.kind) && Number.isInteger(l.tokens) && l.tokens >= 0 ? l.tokens : null;
     if (isAmount(paid) || tokens !== null) {
       m.rows.push({ usd: isAmount(paid) ? paid : null, tokens, date: day(l.ts), wave: o.wave, vendor: l.vendor ?? null, task: o.task, model: l.model ?? null, price: l.price ?? null });
@@ -15400,7 +15401,7 @@ function look(d, who, level, command, wave) {
   const screen3 = d.st.on.map((m) => m.screen?.(d.st, ctx)).find(Boolean);
   if (screen3) call(d, who, command, screen3);
 }
-function read3(d, who, id) {
+function read2(d, who, id) {
   const next = nextFor(d.st, id, who);
   call(d, who, `brief ${id} --who ${who}`, `${brief(d.st, id)}${next ? `
 
@@ -15409,7 +15410,7 @@ next: ${next}` : ""}`);
 function arrive(d, id) {
   const who = `a${++d.agents}`;
   look(d, who, "worker", `go --who ${who}`);
-  read3(d, who, id);
+  read2(d, who, id);
   return who;
 }
 var start = (d, who, id) => write2(d, who, `start ${id} --who ${who}`, { kind: "start", task: id, text: `${id} started` });
@@ -15420,7 +15421,7 @@ function finish(d, who, id) {
   return write2(d, who, `done ${id} --who ${who} ${AS_PROOF}`, { kind: "done", task: id, text: `${id} completed`, evidence: evidence2, claim: '{"dry_run":true}' });
 }
 function grade(d, id, result) {
-  read3(d, GRADER, id);
+  read2(d, GRADER, id);
   const t = d.st.tasks[id];
   const criteria = (t.acceptance.length ? t.acceptance : [t.title]).map((criterion) => ({ criterion, result }));
   return write2(d, GRADER, `verdict ${id} --result ${result} --who ${GRADER} ${AS_PROOF}`, { kind: "verdict", task: id, result, text: `${id} ${result}`, evidence: PROOF, criteria });
@@ -15472,9 +15473,9 @@ function why(st, t) {
 }
 function ending(d, wave) {
   const all2 = tasksOf2(d.st, wave), left2 = all2.filter((t) => t.status !== "passed");
-  const read5 = [...d.read].map(([who, tokens]) => `${who} ${tokens}`).join(", ");
+  const read4 = [...d.read].map(([who, tokens]) => `${who} ${tokens}`).join(", ");
   const end = left2.length ? `${all2.length - left2.length} of ${all2.length} tasks of ${wave} passed.` : `All ${all2.length} tasks of ${wave} passed under the rules.`;
-  return ["", ...left2.map((t) => `Not passed: ${t.id} ${why(d.st, t)}`), `Read in all: ${read5 || "nobody"} tokens (4 characters each)`, end];
+  return ["", ...left2.map((t) => `Not passed: ${t.id} ${why(d.st, t)}`), `Read in all: ${read4 || "nobody"} tokens (4 characters each)`, end];
 }
 function playWave(st, config, wave) {
   const d = { st, config, at: Date.now(), agents: 0, read: /* @__PURE__ */ new Map(), out: [
@@ -15519,7 +15520,7 @@ var numbers = (st) => Object.fromEntries(Object.keys(NAMES).map((k) => [k, setti
 var minutes2 = (from, to) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 6e4));
 var cut2 = (s, most = 20) => String(s).length > most ? `${String(s).slice(0, most - 1)}…` : String(s);
 var sign3 = (name, id, fact, more = {}) => ({ sign: name, id, fact, type: "Late", verb: "Read", command: `ldgr brief ${id}`, href: `#/task/${id}`, ...more });
-function read4(f, l) {
+function read3(f, l) {
   if (l.kind === "warning") {
     f.disordered ||= l.rule === "step-order";
     return;
@@ -15537,7 +15538,7 @@ function sinceStarts(st) {
   const by = /* @__PURE__ */ new Map(), live = new Set(Object.values(st.tasks).filter(underWay2).map((t) => t.id));
   for (const l of st.lines.values()) {
     if (l.kind === "start" && live.has(l.task)) by.set(l.task, { who: normWho(l.who), at: l.ts, stepAt: l.ts, wrote: false, looked: /* @__PURE__ */ new Map() });
-    else if (by.has(l.task)) read4(by.get(l.task), l);
+    else if (by.has(l.task)) read3(by.get(l.task), l);
     else if (onItsOwn(l)) {
       for (const f of by.values()) if (f.who === normWho(l.who)) f.decided = l.decision;
     }
@@ -15913,7 +15914,7 @@ function updateConfig(project, changes) {
 var RELEASE = "release.yaml";
 var fingerprint = (file) => createHash6("sha256").update(readFileSync5(file)).digest("hex");
 var isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || /(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith("capabilities/");
-var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/|patterns\/(.*\/)?)?[^/]*\.yaml$/.test(file);
+var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 function filesOf2(dir) {
   const out = [];
   const walk = (d) => {
@@ -15924,6 +15925,7 @@ function filesOf2(dir) {
       try {
         s = statSync2(p);
       } catch {
+        if (`${relative2(dir, p)}${sep4}`.startsWith(`patterns${sep4}`)) continue;
         throw new Refused(`${relative2(dirname5(dir), p)} is a link to nothing`, "remove the link, or restore the file it names");
       }
       if (s.isDirectory()) walk(p);
@@ -15951,7 +15953,7 @@ function nextVersion(project) {
 function inside(dir, want, at = "") {
   return readdirSync5(join6(dir, at)).flatMap((n) => {
     const name = `${at}${n}`, path = join6(dir, name);
-    const into = isDir(path) && (!isLink(path) || /^(rules$|capabilities$|patterns(\/|$))/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
+    const into = isDir(path) && (!isLink(path) || /^(rules|capabilities)$/.test(name) || Object.keys(want).some((f) => f.startsWith(`${name}/`)));
     return into ? inside(dir, want, `${name}/`) : [name];
   });
 }
@@ -15986,27 +15988,22 @@ function verify2(project, releases = null) {
   for (const name of Object.keys(releases ?? {})) if (!all2.some((v) => v.name === name)) problems.push(`${name} was released and its folder is gone`);
   return problems;
 }
-var draftProblems = (on, dir) => modules_default.filter((m) => on.includes(m.id)).flatMap((m) => m.problems?.(dir) ?? []);
-var counted = (wrong) => `${wrong.length} problem${wrong.length > 1 ? "s" : ""} in its files
-  ${wrong.join("\n").replaceAll("\n", "\n  ")}`;
-function checkDraft(v, files, on, folder2) {
+function checkDraft(v, files, folder2) {
   const refuse3 = (why2, fix = `fix ${folder2}contract/${v.name}/ and release again`) => {
     throw new Refused(`not releasing ${v.name}: ${why2}`, fix);
   };
-  const wrong = draftProblems(on, v.dir);
-  if (wrong.length) refuse3(counted(wrong));
-  const read5 = new Map(files.filter((f) => f.endsWith(".yaml")).map((f) => [f, parseYaml(join6(v.dir, f))]));
-  const journey = read5.get("journey.yaml");
-  if (read5.has("journey.yaml")) {
+  const read4 = new Map(files.filter((f) => f.endsWith(".yaml") && !f.startsWith("patterns/")).map((f) => [f, parseYaml(join6(v.dir, f))]));
+  const journey = read4.get("journey.yaml");
+  if (read4.has("journey.yaml")) {
     if (!isObject(journey)) refuse3("journey.yaml holds no journey");
     for (const list3 of ["stages", "domains"]) {
       if (!Array.isArray(journey[list3]) || journey[list3].some((x) => !isObject(x) || !x.id)) refuse3(`journey.yaml: ${list3} is a list, each entry with an id`);
     }
     if (journey.domains.some((d) => d.capabilities !== void 0 && (!Array.isArray(d.capabilities) || d.capabilities.some((c) => typeof c !== "string")))) refuse3("journey.yaml: a domain lists capability ids");
   }
-  for (const [file, data] of read5) if (file.startsWith("capabilities/") && !isObject(data)) refuse3(`${file} holds no capability`);
+  for (const [file, data] of read4) if (file.startsWith("capabilities/") && !isObject(data)) refuse3(`${file} holds no capability`);
   const same4 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  for (const [file, data] of read5) {
+  for (const [file, data] of read4) {
     const template = file.startsWith("capabilities/") ? "capabilities/first-capability.yaml" : file;
     if (!["journey.yaml", "north-star.yaml", "experience.yaml", "capabilities/first-capability.yaml"].includes(template)) continue;
     if (same4(data, browser_default.parse(TEMPLATE.read(`contract-v1.0/${template}`)))) refuse3(`${file} is still the untouched placeholder`, "fill it in with your own words, or delete it if the project has none");
@@ -16015,7 +16012,7 @@ function checkDraft(v, files, on, folder2) {
 var recordText = (name, { on, by, open: open2, files }) => `# Contract ${name} release record (written by ldgr; never edited).
 ${browser_default.stringify({ version: name.slice(1), released_on: on, released_by: by, open: open2, files }, { lineWidth: 0 })}`;
 function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* @__PURE__ */ new Date()).toISOString()).slice(0, 10) }) {
-  const { st, chain, config } = load(project);
+  const { st, chain } = load(project);
   if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
   const all2 = versions(project);
   const drafts = all2.filter((v2) => !v2.release && !st.releases[v2.name]);
@@ -16033,7 +16030,7 @@ function releaseHeld(project, name, { by, open: open2 = [], ts, on = (ts ?? (/* 
     files = v.release.files ?? {};
   } else {
     const names2 = filesOf2(v.dir);
-    checkDraft(v, names2, config.modules, folderOf(project));
+    checkDraft(v, names2, folderOf(project));
     files = Object.fromEntries(names2.map((f) => [f, fingerprint(join6(v.dir, f))]));
     writeFileSync(join6(v.dir, RELEASE), recordText(v.name, { on, by, open: open2, files }), { flag: "wx" });
   }
@@ -16050,22 +16047,15 @@ var release = (project, name, options) => withLock(project.lock, () => releaseHe
 var objects = (x) => Array.isArray(x) ? x.filter(isObject) : [];
 var object = (x) => isObject(x) ? x : {};
 var carried = (dir) => TEMPLATE.names().filter((n) => n.startsWith(`${dir}/`)).map((n) => [n.slice(dir.length + 1), TEMPLATE.read(n)]);
-function readByModules(terms, on, dir) {
-  for (const m of modules_default.filter((x) => x.reads && on.includes(x.id))) {
-    let read5;
-    Object.defineProperty(terms, m.id, { get: () => read5 === void 0 ? read5 = m.reads(dir) : read5 });
-  }
-  return terms;
-}
-function contract(project, on = []) {
+function contract(project) {
   const v = versions(project).filter((x) => x.release).at(-1);
   if (!v) return null;
   const rd = (rel) => isRead(rel) && existsSync5(join6(v.dir, rel)) ? parseYaml(join6(v.dir, rel)) : null;
-  const read5 = object(rd("journey.yaml"));
+  const read4 = object(rd("journey.yaml"));
   const journey = {
-    ...read5,
-    stages: objects(read5.stages),
-    domains: objects(read5.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === "string") : [] }))
+    ...read4,
+    stages: objects(read4.stages),
+    domains: objects(read4.domains).map((d) => ({ ...d, capabilities: Array.isArray(d.capabilities) ? d.capabilities.filter((c) => typeof c === "string") : [] }))
   };
   const capDir = join6(v.dir, "capabilities");
   const files = existsSync5(capDir) ? readdirSync5(capDir).filter((f) => isRead(`capabilities/${f}`)).map((f) => f.slice(0, -5)).sort() : [];
@@ -16079,7 +16069,7 @@ function contract(project, on = []) {
   const experience = object(rd("experience.yaml"));
   const stories = Object.fromEntries(Object.entries(object(experience.stories)).filter(([, s]) => isObject(s)));
   const rules = rd("rules/ledger.yaml");
-  return readByModules({
+  return {
     version: v.name,
     journey,
     order,
@@ -16087,17 +16077,17 @@ function contract(project, on = []) {
     experience: { ...experience, stories },
     northStar: object(rd("north-star.yaml")),
     rules: { ledger: isObject(rules) ? rules : null }
-  }, on, v.dir);
+  };
 }
-function plugged2(project, on, terms) {
+function plugged2(project, on) {
   const dir = join6(project.dir, "plugins");
   if (!existsSync5(dir)) return null;
-  const found2 = {};
+  const found = {};
   for (const m of modules_default.filter((x) => x.plugins && on.includes(x.id))) {
-    let read5;
-    Object.defineProperty(found2, m.id, { get: () => read5 === void 0 ? read5 = m.plugins(dir, terms) : read5 });
+    let read4;
+    Object.defineProperty(found, m.id, { get: () => read4 === void 0 ? read4 = m.plugins(dir) : read4 });
   }
-  return found2;
+  return found;
 }
 var RULES_BYTES = 8192;
 function ownRules(project) {
@@ -16121,7 +16111,7 @@ function ownRules(project) {
 }
 function settingsDamage(p) {
   const broken = (is2) => ({ said: [`${folderOf(p)}config.yaml ${is2}`], settings: true });
-  let text2, read5;
+  let text2, read4;
   try {
     text2 = readFileSync5(p.config, "utf8");
   } catch (e) {
@@ -16130,11 +16120,11 @@ function settingsDamage(p) {
   }
   if (!text2.trim()) return broken("is empty");
   try {
-    read5 = browser_default.parse(text2);
+    read4 = browser_default.parse(text2);
   } catch (e) {
     return broken(`is not valid YAML: ${e.message.split("\n")[0].replace(/:$/, "")}`);
   }
-  return isObject(read5) ? null : broken("holds no settings");
+  return isObject(read4) ? null : broken("holds no settings");
 }
 function locked(path, said2, so) {
   try {
@@ -16376,13 +16366,13 @@ function load(project, { config = readConfig(project) } = {}) {
   let terms = null;
   let failure = null;
   try {
-    terms = contract(project, config.modules);
+    terms = contract(project);
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
     failure = { error: e.message, fix: e.fix };
   }
   opts.contract = terms;
-  opts.plugins = plugged2(project, config.modules, terms);
+  opts.plugins = plugged2(project, config.modules);
   opts.own = ownRules(project);
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
@@ -16773,9 +16763,9 @@ var DAY2 = 864e5;
 var textOf = (l) => `${l.pick ? `${l.areas?.[0]}: ${l.pick === "none" ? "no tool needed" : l.pick}. ` : l.approves?.length ? `yes to ${l.approves.join(", ")}. ` : ""}${l.text ?? l.title ?? ""}`;
 function lookup(st, id) {
   const said2 = st.decisionLog.filter((x) => x.id === id), d = said2.at(-1), w = Object.hasOwn(st.waves, id ?? "") ? st.waves[id] : null;
-  const found2 = d ? { ...d, text: textOf(d), rows: [`${String(d.ts).slice(0, 10)} by ${d.who}${d.areas.length ? ` · area ${d.areas.join(", ")}` : ""}`, `proof ${d.evidence.map((e) => `${e.type}:${e.ref}`).join(", ")}`, ...said2.slice(-2, -1).map((x) => `before: ${textOf(x)}`)] } : w ? { text: w.title, rows: [w.goal, `ldgr go ${id} shows its work`] } : st.on.map((m) => m.named?.(st, id)).find(Boolean);
-  if (!found2) return null;
-  return [...wrapped(id, found2.text), ...found2.rows.filter(Boolean).flatMap((r) => wrapped("", r)), ...found2.replaced_by ? wrapped("", `replaced by ${found2.replaced_by}`) : []].join("\n");
+  const found = d ? { ...d, text: textOf(d), rows: [`${String(d.ts).slice(0, 10)} by ${d.who}${d.areas.length ? ` · area ${d.areas.join(", ")}` : ""}`, `proof ${d.evidence.map((e) => `${e.type}:${e.ref}`).join(", ")}`, ...said2.slice(-2, -1).map((x) => `before: ${textOf(x)}`)] } : w ? { text: w.title, rows: [w.goal, `ldgr go ${id} shows its work`] } : st.on.map((m) => m.named?.(st, id)).find(Boolean);
+  if (!found) return null;
+  return [...wrapped(id, found.text), ...found.rows.filter(Boolean).flatMap((r) => wrapped("", r)), ...found.replaced_by ? wrapped("", `replaced by ${found.replaced_by}`) : []].join("\n");
 }
 var merged = (st, hook, base, item2) => st.on.reduce((out, m) => Object.assign(out, m[hook]?.(st, item2) ?? {}), base);
 function reader(st) {
@@ -16786,13 +16776,13 @@ function reader(st) {
   }
   return (l) => `${textOf(l)}${marks.get(l.id) ?? ""}`;
 }
-function taskViews(st, now2, read5) {
+function taskViews(st, now2, read4) {
   const late2 = stale(st, now2, staleHours(st));
   const histories = /* @__PURE__ */ new Map();
   for (const l of st.lines.values()) {
     if (!l.task) continue;
     if (!histories.has(l.task)) histories.set(l.task, []);
-    histories.get(l.task).push({ ts: l.ts, kind: l.kind, who: l.who, text: read5(l), evidence: l.evidence ?? [] });
+    histories.get(l.task).push({ ts: l.ts, kind: l.kind, who: l.who, text: read4(l), evidence: l.evidence ?? [] });
   }
   return Object.values(st.tasks).map((t) => {
     const told3 = answered(st, t), status = told3 ? "answered" : stateNow(st, t);
@@ -16847,7 +16837,7 @@ var COUNTS = [
   { id: "stuck", says: lane("needs"), of: (t) => t.lane === "needs" },
   { id: "ready", says: "Tasks that can be started now.", of: (t, next) => next.includes(t.id) }
 ];
-var counted2 = (tasks, next) => Object.fromEntries(COUNTS.map((c) => [c.id, tasks.filter((t) => c.of(t, next)).length]));
+var counted = (tasks, next) => Object.fromEntries(COUNTS.map((c) => [c.id, tasks.filter((t) => c.of(t, next)).length]));
 var workOf = (tasks) => {
   const live = tasks.filter((t) => TALLY.total(t)), open2 = live.filter((t) => !TALLY.passed(t));
   const steps = (list3, done) => list3.reduce((n, t) => n + t.steps.filter((s) => s.done === done).length, 0);
@@ -16911,7 +16901,7 @@ function warningViews(st) {
 }
 function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() } = {}) {
   const { st, chain, config, contract: contract2 } = load(project);
-  const read5 = reader(st), tasks = taskViews(st, now2, read5);
+  const read4 = reader(st), tasks = taskViews(st, now2, read4);
   const next = [...Object.values(st.tasks).filter((t2) => answered(st, t2)).map((t2) => t2.id), ...ready(st).map((t2) => t2.task)], waves = byWave(st, tasks);
   const lines = [...st.lines.values()].map((l, i) => ({ l, i, at: Date.parse(l.ts) }));
   const newest = lines.sort((a, b) => b.at - a.at || b.i - a.i);
@@ -16941,7 +16931,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     chain: { ok, lines: count2, head, error },
     north_star: { name: String(star.name ?? config.name), statement: String(star.statement ?? ""), positioning: String(star.positioning ?? "") },
     modules_on: listed4.map((m) => m.id),
-    counts: { ...counted2(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
+    counts: { ...counted(tasks, next), waves, goals: byGoal(tasks), needs_you: wants.filter((a) => NEEDS_YOU.of(a)).length, says: Object.fromEntries([...COUNTS, NEEDS_YOU].map((c) => [c.id, c.says])) },
     velocity: { last7: passedIn(t - 7 * DAY2, t), prev7: passedIn(t - 14 * DAY2, t - 7 * DAY2), says: "Tasks a different agent passed in the last seven days." },
     // Marked: `you` needs the owner, and is what `needs_you` counts; `note` needs nobody. The rest is for the agents.
     attention: wants.map((a) => ({ type: a.type, tone: a.tone, why: a.why, href: a.href, id: a.id ?? "", ...NEEDS_YOU.of(a) ? { you: true } : needsSomeone(a) ? {} : { note: true } })),
@@ -16971,7 +16961,7 @@ function view(project, { now: now2 = (/* @__PURE__ */ new Date()).toISOString() 
     decisions: marked([...st.decisionLog].reverse()),
     exceptions: marked([...st.exceptions].reverse()),
     failures: [...st.failures].reverse(),
-    feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: read5(l), task: l.task ?? null })),
+    feed: newest.slice(0, FEED_MAX).map(({ l }) => ({ id: l.id, ts: l.ts, kind: l.kind, who: l.who, text: read4(l), task: l.task ?? null })),
     rules: {
       five: contract2?.rules.ledger?.five_rules ?? [],
       day_one: [...st.dayOne].filter((r) => !ruleIsOff(st, r) && !unshown.has(r)),
@@ -17275,17 +17265,17 @@ function mustBeWritable(root, rel) {
     throw new Refused(`${rel} ${why2}; nothing was written`, `make ${shellQuote(join8(root, rel))} writable, then run the command again`);
   };
   const file = linkTarget(join8(root, rel));
-  let found2 = null;
+  let found = null;
   try {
-    found2 = statSync4(file);
+    found = statSync4(file);
   } catch (e) {
     if (!["ENOENT", "ENOTDIR"].includes(e.code)) refuse3(`cannot be reached (${e.code})`);
   }
   let dir = dirname6(file);
   while (!existsSync7(dir) && dir !== dirname6(dir)) dir = dirname6(dir);
   try {
-    if (found2?.isDirectory() && rel !== ".ldgr") refuse3("is a folder, not a file");
-    if (found2 && !found2.isDirectory()) accessSync2(file, constants2.R_OK | constants2.W_OK);
+    if (found?.isDirectory() && rel !== ".ldgr") refuse3("is a folder, not a file");
+    if (found && !found.isDirectory()) accessSync2(file, constants2.R_OK | constants2.W_OK);
     if (!statSync4(dir).isDirectory()) refuse3("cannot be made: a file is in the way of its folder");
     accessSync2(dir, constants2.W_OK | constants2.X_OK);
   } catch (e) {
@@ -17778,11 +17768,11 @@ function writeKit(project, { hooks, files, record: record5 }) {
 function stillNaming(root, { hooks, files }) {
   const said2 = hooks.left.map((c) => JSON.stringify(c));
   const planned = { [SETTINGS2]: hooks.text, ...Object.fromEntries(files.map((f) => [f.path, f.note ? "" : f.text])) };
-  const found2 = [...DOCS, SETTINGS2, ".claude/settings.local.json", SKILL].flatMap((path) => {
+  const found = [...DOCS, SETTINGS2, ".claude/settings.local.json", SKILL].flatMap((path) => {
     const lines = String(planned[path] ?? readText(join10(root, path)) ?? "").split("\n").flatMap((line, i) => line.includes(`${OLD3}/`) && !said2.some((c) => line.includes(c)) ? [i + 1] : []);
     return lines.length ? [`${path} ${lines.length > 1 ? "lines" : "line"} ${lines.join(", ")}`] : [];
   });
-  return found2.length ? [`still naming ${OLD3}/: ${found2.join("; ")}`] : [];
+  return found.length ? [`still naming ${OLD3}/: ${found.join("; ")}`] : [];
 }
 function renameLines(root) {
   return DOCS.flatMap((name) => {
@@ -18015,7 +18005,7 @@ function draft(project) {
     if (!chain.ok) throw new Refused(`the ledger does not replay: ${chain.error}`, chain.fix);
     for (const id of config.modules) draftFor(project, moduleById(id).seeds, st.releases);
     const name = openDraft(project, st.releases);
-    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, ...draftProblems(config.modules, join11(project.dir, "contract", name)), `then the owner, in their own terminal: ${RUN} release --by <who>`];
+    return [`${name} is open: change the files in ${folderOf(project)}contract/${name}/`, `then the owner, in their own terminal: ${RUN} release --by <who>`];
   });
 }
 var ATTRIBUTES = "* -text\n";
@@ -18288,7 +18278,7 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   return { answers: answers2, modules: ids, written: true };
 }
 var switchOf = (l) => l.kind === "decision" && l.evidence?.[0]?.type === "config" && /^module \S+ o(n|ff)\b/.test(l.text ?? "") ? /^modules=(.*)$/.exec(l.evidence[0].ref)?.[1] : void 0;
-var released3 = (l, seeds) => l.kind === "release" && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
+var released2 = (l, seeds) => l.kind === "release" && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
 function shownBy(lines, start2) {
   let on = new Set(start2);
   const said2 = {};
@@ -18298,7 +18288,7 @@ function shownBy(lines, start2) {
     for (const m of modules_default) {
       const set2 = m.recorded?.(l);
       if (set2) Object.assign(said2, set2);
-      if (set2 || m.kinds?.includes(l.kind) || released3(l, m.seeds)) on.add(m.id);
+      if (set2 || m.kinds?.includes(l.kind) || released2(l, m.seeds)) on.add(m.id);
     }
   }
   return { modules: modules_default.map((m) => m.id).filter((id) => on.has(id)), said: said2 };
@@ -18316,11 +18306,11 @@ function settingsBack(project) {
 }
 function toldOf(project, { config, unknown, assumed }) {
   const file = `${folderOf(project)}config.yaml`, core2 = modules_default.filter((m) => m.core).map((m) => m.id);
-  const read5 = config.modules.filter((id) => !assumed.includes(id));
+  const read4 = config.modules.filter((id) => !assumed.includes(id));
   return [
     `  ${file}, from the ledger`,
     "    read from the ledger:",
-    `      modules on: ${read5.join(", ") || "none filed a line"} (${core2.join(", ")}: on unless switched off)`,
+    `      modules on: ${read4.join(", ") || "none filed a line"} (${core2.join(", ")}: on unless switched off)`,
     `      spending guard: ${config.budget ?? "none on record"}`,
     "    assumed:",
     `      name: ${config.name}, the folder's name; yours goes in ${file} as name: <yours>`,
@@ -18369,9 +18359,9 @@ function restoreVersion(project, { version, way: way2 }, dry) {
   })];
 }
 function putBack(dir, dry) {
-  const found2 = damagedAt(dir ?? whereWeAre());
-  if (!found2) return false;
-  const { project, all: all2 } = found2;
+  const found = damagedAt(dir ?? whereWeAre());
+  if (!found) return false;
+  const { project, all: all2 } = found;
   const done = withLock(project.lock, () => all2.flatMap((d) => [...d.settings ? restoreSettings(project, dry) : [], ...d.way ? restoreVersion(project, d, dry) : []]));
   console.log([`${dry ? "Would put" : "Put"} back in ${project.root}; no line of the ledger was touched:`, ...done].join("\n"));
   if (!dry) {
@@ -18893,11 +18883,11 @@ function runInstall(flag, words4) {
   return 0;
 }
 async function main(argv2) {
-  const { flag, words: all2, cut: found2 } = parse3(argv2);
+  const { flag, words: all2, cut: found } = parse3(argv2);
   const typed4 = all2.length;
   if (all2[0] === "ldgr") all2.shift();
   const [first2, ...words4] = all2;
-  const cut3 = found2 && { ...found2, at: found2.at - (typed4 - words4.length) };
+  const cut3 = found && { ...found, at: found.at - (typed4 - words4.length) };
   const cmd = own(ALIASES, first2) ?? first2;
   const at = flag.one("--project");
   if (!cmd || cmd === "help" || flag.one("--help")) {
@@ -18977,7 +18967,7 @@ async function main(argv2) {
         const unsigned3 = st.approvals.filter((a) => a.row?.signed === false).length;
         console.log(`owner key ${fingerprintOf(st.owner.key)}, set ${String(st.owner.since).slice(0, 10)} by ${st.owner.who}${unsigned3 ? `; ${unsigned3} approval${unsigned3 === 1 ? " from before it is" : "s from before it are"} not signed` : ""}`);
       }
-      for (const fault2 of [...st.on.flatMap((m) => m.plugged?.(st).faults ?? []), ...st.own?.faults ?? []]) for (const row of warnedRows([fault2])) console.log(row);
+      for (const fault of [...st.on.flatMap((m) => m.plugged?.(st).faults ?? []), ...st.own?.faults ?? []]) for (const row of checkRows(fault)) console.log(row);
       return 0;
     }
     case "key":

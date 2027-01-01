@@ -4,35 +4,23 @@ Learn, Do, Grade, Repeat stays as it is. What you add here is optional: until yo
 
 A **pattern** is a small file that says how a kind of work is done. There are five kinds, and LDGR brings a core set of each: [the list, with when to use each](patterns.md).
 
-Use one by its name: `--team scout` on `brief` or `start`, `--skill fix` or `--workflow release` on `task`. Nothing is drafted or switched on for these. A name that is not there is refused, with each one there is and when to use it. Every project has them; `ldgr module off patterns` switches them off.
+Use one by its name: `--team scout` on `brief` or `start`, `--skill fix` or `--workflow release` on `task`. Nothing is switched on for these. A name that is not there is refused, with each one there is and when to use it. Every project has them; `ldgr module off patterns` switches them off.
 
 ## Your own
 
-A file of yours with the same name as a core one takes its place: `brief` says `captain (yours, v1.2)` instead of `captain (core)`. A file with another name is added beside them. Put it under `patterns/` in a draft of the contract:
-
-```sh
-ldgr draft
-```
-
-`draft` names the folder, such as `.ldgr/contract/v1.1/`. Write the file under its `patterns/`, then `ldgr draft` again lists every mistake with its file, its line and its fix. When it lists none, the owner releases it, in their own terminal. Before the first release they set their key there, once: `ldgr key`.
-
-```sh
-ldgr release --by owner
-```
-
-Only released files are used. A file holds at most 30 lines. To change one later: `ldgr draft`, change it, release again. No file changes LDGR's own rules: nobody grades their own work, and `done` needs proof.
+Put a file in `.ldgr/plugins/<kind>/<name>.yaml` and it works at once. A file with a core name takes its place in this project only; another name is added beside them. `go` says when a file is wrong, and `ldgr check` lists every fault. No file changes LDGR's own rules: nobody grades their own work, and `done` needs proof.
 
 ## I want to…
 
 ### give agents our way to do a kind of task: a skill
 
 ```yaml
-# patterns/skills/write.yaml
+# .ldgr/plugins/skills/write.yaml
 use_when: words that people will read are wanted
 not_when: the words are code
 steps:
   - who reads it, and what they must do, is written
-  - a first version, read aloud once
+  - a first try, read aloud once
 proof: the page, and what a new reader did after reading it
 ```
 
@@ -47,7 +35,7 @@ The task takes the skill's steps, the brief shows its proof, and `ready` shows h
 ### run a wave as a captain with workers: a team
 
 ```yaml
-# patterns/teams/captain.yaml
+# .ldgr/plugins/teams/captain.yaml
 use_when: 2 or more tasks of a wave need the same long read
 not_when: the tasks change the same files
 roles:
@@ -67,12 +55,12 @@ ldgr brief T1 --team captain
 ldgr start T1 --who worker-1 --team captain
 ```
 
-The brief prints the team as commands. `start` records the team, whose it is and the version, so its first-time passes are counted beside working solo.
+The brief prints the team as commands. `start` records the team and whose it is, so its first-time passes are counted beside working solo.
 
 ### say which model is light or strong here: a worker
 
 ```yaml
-# patterns/workers/claude-code.yaml
+# .ldgr/plugins/workers/claude-code.yaml
 share: fork
 share_minutes: 5
 models: {light: haiku, standard: sonnet, strong: opus, top: fable}
@@ -83,13 +71,13 @@ The file is named for the agent program. `share` is how one agent passes what it
 ### name a check such tasks must pass: a tool
 
 ```yaml
-# patterns/tools/links.yaml
+# .ldgr/plugins/tools/links.yaml
 use_when: pages link to each other
 run: node links.mjs
 ```
 
 ```yaml
-# patterns/skills/page.yaml
+# .ldgr/plugins/skills/page.yaml
 use_when: a page is added or moved
 steps:
   - the page is in place
@@ -111,12 +99,12 @@ ldgr step T2 1 --who ben
 ldgr done T2 --who ben --evidence test:links.mjs
 ```
 
-It runs at `done` and `verify-all`, and nowhere else. It needs the `recheck` module (`ldgr module on recheck`).
+`links.mjs` is the project's own script: it stands in the project's folder, and `done` runs it there. It runs at `done` and `verify-all`, and nowhere else. It needs the `recheck` module (`ldgr module on recheck`).
 
 ### keep look before build before try: a workflow
 
 ```yaml
-# patterns/workflows/small-change.yaml
+# .ldgr/plugins/workflows/small-change.yaml
 use_when: a change to one screen
 tasks:
   - title: Look
@@ -150,19 +138,12 @@ It plays the wave through the real rules in memory with stand-in agents, and wri
 
 ### change a number, such as how long a silent agent keeps its task
 
-The numbers are in the contract's rules file. Open a new version, change the line that is there, and release it:
-
-```sh
-ldgr draft
-```
+Put the number in `.ldgr/plugins/rules.yaml`, under its group, and it works at once:
 
 ```yaml
-# rules/ledger.yaml
-free_minutes: 45
-```
-
-```sh
-ldgr release --by owner
+# .ldgr/plugins/rules.yaml
+hold:
+  free_minutes: 45
 ```
 
 ### add a command, a rule or a line in the brief: a module

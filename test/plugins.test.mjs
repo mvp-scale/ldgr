@@ -152,26 +152,24 @@ for (const [what, text] of Object.entries(HUGE)) {
   });
 }
 
-/** Writes this into the next version's patterns and says what the draft check says of it. */
-function drafted(p, file, text) {
-  p.ok('draft');
-  write(join(ledgerIn(p.dir), 'contract', 'v1.1', 'patterns', file), text);
-  const r = p.call(['draft'], { timeout: 20000 });
+/** Writes this plugin and gives back what check says of it: nothing is refused. */
+function checked(p, file, text) {
+  put(p, file, text);
+  const r = p.call(['check'], { timeout: 20000 });
   assert.equal(r.code, 0, r.out.slice(0, 300));
   return r.out;
 }
 
-test('the draft check and the release give a file that is too big the fault of one that is too long', (t) => {
+test('check gives a file that is too big the fault of one that is too long, and nothing is refused', (t) => {
   const p = project(t);
-  assert.match(drafted(p, 'skills/fix.yaml', LONG_LINE), /patterns\/skills\/fix\.yaml line 1: over 8192 bytes/);
-  p.key();
-  assert.match(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).out, /line 1: over 8192 bytes/);
+  assert.match(checked(p, 'skills/fix.yaml', LONG_LINE), /plugins\/skills\/fix\.yaml line 1: over 8192 bytes/);
+  task(p, '--skill', 'fix');
 });
 
-test('a released file that is too big is passed over too', (t) => {
+test('a file that is too big, written while the module was off, is passed over once on', (t) => {
   const p = project(t);
   p.ok('module', 'off', 'patterns');
-  release(p, { 'skills/fix.yaml': LONG_LINE });
+  put(p, 'skills/fix.yaml', LONG_LINE);
   p.ok('module', 'on', 'patterns');
   task(p, '--skill', 'fix');
   assert.equal(card(p, 'T1').steps[0], 'a check that fails because of the fault');
@@ -184,10 +182,9 @@ const BOMBS = {
   'brackets thousands deep': ['skills/fix.yaml', '['.repeat(8000)],
 };
 for (const [what, [file, text]] of Object.entries(BOMBS)) {
-  test(`a file with ${what} is a fault to the draft check, and passed over as a plugin`, (t) => {
+  test(`a file with ${what} is a fault to check, and passed over`, (t) => {
     const p = project(t);
-    assert.match(drafted(p, file, text), new RegExp(`patterns/${file.replace('.', '\\.')} line \\d+: `));
-    put(p, file, text);
+    assert.match(checked(p, file, text), new RegExp(`plugins/${file.replace('.', '\\.')} line \\d+: `));
     task(p, '--skill', 'fix');
     p.ok('brief', 'T1', '--team', 'captain');
   });
@@ -208,12 +205,15 @@ test('a workflow that names a skill whose own file is not sound is passed over w
   assert.notEqual(card(p, 'T1').title, 'One');
 });
 
-test('a plugin comes before a released pattern, and a released one before core', (t) => {
+test('a released pattern no longer beats core: go names it, core is used, and a plugin comes before core', (t) => {
   const p = project(t);
   release(p, { 'skills/fix.yaml': FIX.replaceAll('our own', 'released'), 'tools/check.yaml': 'use_when: a test\n' });
   task(p, '--skill', 'fix');
-  assert.match(p.ok('brief', 'T1'), /^proof {4}released proof$/m);
-  put(p, 'skills/fix.yaml', `${FIX}tool: check\n`);   // it may name what the project released
+  assert.equal(card(p, 'T1').steps[0], 'a check that fails because of the fault');
+  assert.doesNotMatch(p.ok('brief', 'T1'), /released proof/);
+  assert.deepEqual(warnedBy(p).map(([why]) => why), ['skills/fix', 'tools/check'].map((name) => `.ldgr/contract/v1.1/patterns/${name}.yaml: not read here`));
+  put(p, 'tools/check.yaml', 'use_when: a test\n');
+  put(p, 'skills/fix.yaml', `${FIX}tool: check\n`);
   assert.match(p.ok('brief', 'T1').replace(/\n {9}/g, ' '), /^proof {4}our own proof$[^]*check has no command/m);
   put(p, 'teams/captain.yaml', CAPTAIN);
   assert.match(p.ok('brief', 'T1', '--team', 'captain'), /^team {5}captain \(yours\)$/m);
@@ -318,7 +318,7 @@ test('a start with a core team records what it did: its version, and no print', 
   assert.deepEqual(fields(lastStart(p)), [...PLAIN, 'contract', 'from', 'ldgr'].sort(), 'what it recorded before: nothing new');
 });
 
-test('no other line gains a field, and a released team records its version, not a print', (t) => {
+test('no other line gains a field, and a team of yours records its print, not a version', (t) => {
   const written = (p) => {
     task(p, '--skill', 'fix');
     p.ok('task', '--workflow', 'two-pages', '--accept', 'it works');
@@ -337,11 +337,8 @@ test('no other line gains a field, and a released team records its version, not 
   const other = (rows) => rows.filter((r) => !r.startsWith('start:'));
   // A skill with other steps fills the same field with other words.
   assert.deepEqual(other(now), other(was));
-  const released = project(t);
-  release(released, { 'teams/captain.yaml': CAPTAIN });
-  task(released);
-  released.ok('start', 'T1', '--who', 'worker-1', '--team', 'captain');
-  assert.deepEqual([lastStart(released).from, lastStart(released).contract, lastStart(released).print], ['yours', 'v1.1', undefined]);
+  const print = createHash('sha256').update(CAPTAIN).digest('hex').slice(0, 12);
+  assert.deepEqual([lastStart(ours).from, lastStart(ours).contract, lastStart(ours).print], ['yours', undefined, print]);
 });
 
 test('a task filed with your skill reads the same once the file is removed, and brief shows the steps from the line', (t) => {
@@ -641,4 +638,90 @@ test('a file that is not yaml is told no folder to move to, and a name of no kin
     assert.deepEqual(warnedBy(p), [[`.ldgr/${file}: not read here`, `move it into one of teams, skills, workers, tools, workflows in ${to}`]]);
     rmSync(join(ledgerIn(p.dir), file));
   }
+});
+
+// ---------- the contract holds no patterns ----------
+
+const held = (p, version, file) => join(ledgerIn(p.dir), 'contract', version, 'patterns', file);
+const OWNED = 'copy it to .ldgr/plugins/';
+
+test('a released contract\'s pattern is not read: go names its folder and where to copy it, until the project has its own', (t) => {
+  const p = project(t);
+  release(p, { 'skills/fix.yaml': FIX });
+  task(p, '--skill', 'fix');
+  assert.equal(card(p, 'T1').steps[0], 'a check that fails because of the fault');
+  assert.doesNotMatch(p.ok('brief', 'T1'), /our own proof/);
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/fix.yaml: not read here', `${OWNED}skills/`]]);
+  // A draft made from the release holds the same file: it is said once. Nothing released is touched by doing as told.
+  p.ok('draft');
+  assert.equal(warnedBy(p).length, 1);
+  put(p, 'skills/fix.yaml', readFileSync(held(p, 'v1.1', 'skills/fix.yaml'), 'utf8'));
+  assert.deepEqual(warnedBy(p), []);
+  p.ok('check');
+  task(p, '--skill', 'fix', '--step', 'again');
+});
+
+test('a pattern written into a draft is named with where to move it, and draft and release say nothing of it', (t) => {
+  const p = project(t);
+  p.ok('draft');
+  write(held(p, 'v1.1', 'skills/mine.yaml'), 'rolez: 1\n');
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', 'move it to .ldgr/plugins/skills/']]);
+  assert.doesNotMatch(p.ok('draft'), /patterns|fix:/);
+  p.key();
+  assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', `${OWNED}skills/`]]);
+});
+
+test('the brief of a tool with no command names the file to write in plugins, and no draft', (t) => {
+  const p = project(t, { recheck: 'yes' });
+  put(p, 'skills/tested.yaml', `${FIX}tool: unit-tests\n`);
+  task(p, '--skill', 'tested');
+  const said = p.ok('brief', 'T1').replace(/\n {9}/g, ' ');
+  assert.match(said, /^check +unit-tests has no command\. write run: in \.ldgr\/plugins\/tools\/unit-tests\.yaml, a command that prints one line of JSON, 0 when right; new tasks run it$/m);
+  assert.doesNotMatch(said, /ldgr draft|releases/);
+});
+
+test('release looks at nothing under patterns/: a broken file, and a link to nothing, stop no release', (t) => {
+  const p = project(t);
+  p.ok('draft');
+  write(held(p, 'v1.1', 'skills/oops.yaml'), 'use_when: a test\nrun: "node\n');
+  symlinkSync('nowhere', held(p, 'v1.1', 'skills/gone.yaml'));
+  p.key();
+  const r = p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() });
+  assert.equal(r.code, 0, r.out);
+});
+
+test('nothing in a released version is told to be taken out or moved: what is no .yaml there is passed over in silence', (t) => {
+  const p = project(t);
+  release(p, { 'README.md': 'notes\n', 'skills/notes.txt': 'notes\n' });
+  assert.deepEqual(warnedBy(p), []);
+  assert.deepEqual(faultsOf(p.ok('check')), []);
+  // A draft's may be: nothing released is lost by doing it.
+  p.ok('draft');
+  assert.ok(warnedBy(p).length);
+  assert.ok(warnedBy(p).every(([why]) => why.startsWith('.ldgr/contract/v1.2/')), p.ok('go'));
+});
+
+test('a linked folder in a released contract is named, with where to copy what is in it, until the project has its own', (t) => {
+  for (const [link, to] of [['patterns/skills', 'skills/'], ['patterns', '']]) {
+    const p = project(t), kept = join(p.dir, 'kept'), under = link === 'patterns' ? 'skills/fix.yaml' : 'fix.yaml';
+    write(join(kept, under), FIX);
+    p.ok('draft');
+    const at = join(ledgerIn(p.dir), 'contract/v1.1', link);
+    mkdirSync(dirname(at), { recursive: true });
+    symlinkSync(kept, at);
+    p.key();
+    assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
+    assert.deepEqual(warnedBy(p), [[`.ldgr/contract/v1.1/${link}: not read here`, `copy what is in it to .ldgr/plugins/${to}`]]);
+    put(p, 'skills/fix.yaml', FIX);
+    assert.deepEqual(warnedBy(p), []);
+    p.ok('check');
+  }
+});
+
+test('a plugins folder that is a link leading nowhere is named by go, with its fix; no plugins folder says nothing', (t) => {
+  const p = project(t);
+  assert.deepEqual(warnedBy(p), []);
+  symlinkSync(join(p.dir, 'gone'), plugin(p));
+  assert.deepEqual(warnedBy(p), [['.ldgr/plugins: a link that leads nowhere', 'put the folder back, or take the link out']]);
 });

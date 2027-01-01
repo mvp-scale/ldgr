@@ -12,6 +12,8 @@ const guide = readFileSync(join(KIT, 'docs', 'extend.md'), 'utf8');
 /** The guide's blocks, in order: the language of each, the file its first line names, and its text. */
 const blocks = [...guide.matchAll(/^```(\w+)\n([\s\S]*?)^```$/gm)].map(([, lang, body]) => ({ lang, body, file: /^(?:#|\/\/) (\S+\.\w+)\n/.exec(body)?.[1] }));
 const of = (lang, start) => blocks.filter((b) => b.lang === lang && b.file?.startsWith(start));
+/** Every pattern file and rules file the guide writes, into the project's own .ldgr/plugins. */
+const plugins = blocks.filter((b) => b.lang === 'yaml' && b.file?.startsWith('.ldgr/plugins/'));
 const commands = blocks.filter((b) => b.lang === 'sh').flatMap((b) => b.body.split('\n').filter((l) => l.startsWith('ldgr ')));
 /** The words of one typed line, quotes taken off. */
 const words = (line) => line.slice('ldgr '.length).match(/(?:[^\s"]|"[^"]*")+/g).map((w) => w.replaceAll('"', ''));
@@ -31,38 +33,31 @@ function underWay(t) {
   return p;
 }
 
-test('the guide says what a newcomer cannot guess: how to type ldgr, the key before the first release, and a goal for the wave', () => {
+test('the guide says what a newcomer cannot guess: a plugin works at once, the numbers live in rules.yaml, and a goal comes before the wave', () => {
   assert.match(guide, /node ~\/\.ldgr\/ldgr\.mjs/);
-  assert.ok(guide.indexOf('`ldgr key`') > 0 && guide.indexOf('`ldgr key`') < guide.indexOf('ldgr release --by'), 'the key comes before the release');
+  assert.match(guide, /`\.ldgr\/plugins\/<kind>\/<name>\.yaml` and it works at once/);
+  assert.match(guide, /`\.ldgr\/plugins\/rules\.yaml`/);
+  assert.doesNotMatch(guide, /\b(draft|contract|version)\b/);
   assert.match(guide.slice(guide.indexOf('the dry run')), /ldgr goal [\s\S]*ldgr wave W1 [\s\S]*ldgr try W1/);
+});
+
+test('the guide says where all faults are listed: ldgr check lists every fault', () => {
+  assert.match(guide, /`ldgr check` lists every fault/);
 });
 
 test('every command and pattern file in the guide, in the order it gives them', (t) => {
   const p = underWay(t), out = new Map();
-  const contract = () => join(ledgerIn(p.dir), 'contract');
-  let draft = null;
+  // Every plugin the guide writes is in place before the first command, as a project's own files are.
+  for (const b of plugins) write(join(p.dir, b.file), b.body);
   const type = (line) => {
-    if (line.startsWith('ldgr release')) return p.owner(...words(line));
     const said = p.ok(...words(line));
-    draft = /^(v\d+\.\d+) is open/m.exec(said)?.[1] ?? draft;
     out.set(line, said);
     return said;
   };
-  // A file of the contract goes into the open draft; any other is the project's own. All the patterns are written before the first release.
-  const patterns = of('yaml', 'patterns/');
   for (const b of blocks) {
     if (b.lang === 'js' && b.file === 'links.mjs') p.file(b.file, b.body);
-    if (b.file === 'rules/ledger.yaml') {
-      const rules = join(contract(), draft, b.file), [was, now] = [/free_minutes: \d+/, /free_minutes: \d+/.exec(b.body)[0]];
-      writeFileSync(rules, readFileSync(rules, 'utf8').replace(was, now));
-    }
     if (b.lang !== 'sh') continue;
-    for (const line of b.body.split('\n').filter((l) => l.startsWith('ldgr '))) {
-      type(line);
-      if (line !== 'ldgr draft' || patterns.every((x) => x.written)) continue;
-      for (const x of patterns) { write(join(contract(), draft, x.file), x.body); x.written = true; }
-      assert.doesNotMatch(type('ldgr draft'), /fix:/, 'the guide\'s files have no mistakes');
-    }
+    for (const line of b.body.split('\n').filter((l) => l.startsWith('ldgr '))) type(line);
   }
 
   assert.match(out.get('ldgr brief T1'), /^proof +the page, and what a new reader did/m);
@@ -72,7 +67,7 @@ test('every command and pattern file in the guide, in the order it gives them', 
   assert.equal(p.lines().find((l) => l.kind === 'done' && l.task === 'T2').claim, '{"broken":0}');
   assert.match(out.get('ldgr task "Share by link" --workflow small-change'), /^T3, T4 task recorded/m);
   assert.match(out.get('ldgr try W1'), /All \d+ tasks of W1 passed under the rules/);
-  // The number the owner released is the one now said.
+  // The number in the plugin file is the one now said.
   p.task('Wait for it');
   const id = p.lines().findLast((l) => l.kind === 'task').task;
   p.ok('start', id, '--who', 'ana');

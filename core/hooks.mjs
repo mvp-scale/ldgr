@@ -18,8 +18,6 @@ export const HOOKS = [
   'fill', // what a typed line takes from the released contract before it is judged; never on a line read back
   // Files of its own in the contract
   'core', // on in every project that has not switched it off itself
-  'reads', // what it reads from its folder of the released contract, while it is on
-  'problems', // every problem in its files of a contract version: a draft is told them, and a release is refused
   'plugins', // what it reads from the project's own .ldgr/plugins/ folder, while it is on
   'plugged', // called by sessions and check: which of the project's plugins are not taken as written, and which are in force
   // The owner
