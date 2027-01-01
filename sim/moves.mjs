@@ -25,7 +25,7 @@ const grade = (result) => ['verdict', 'T1', '--result', result, ...(result === '
 const reason = ['postmortem', 'T1', 'a slip', '--cause', 'skill', '--resolution', 'retry', '--who', 'cy', ...PROOF];
 
 /** How each state is reached from a clean project. */
-const STATES = {
+export const STATES = {
   ready: [task('T1')],
   waiting: [task('T1'), task('T2', '--needs', 'T1')],
   'in hand': [task('T1'), start],
@@ -37,7 +37,7 @@ const STATES = {
   passed: [task('T1'), start, done, grade('pass')],
   dropped: [task('T1'), start, ['drop', 'T1', 'not wanted', '--who', 'ana']],
 };
-const subject = (state) => (state === 'waiting' ? 'T2' : 'T1');
+export const subject = (state) => (state === 'waiting' ? 'T2' : 'T1');
 
 const MOVES = {
   start: (id) => ['start', id],
@@ -162,14 +162,18 @@ function verdictOn({ says, got }) {
   return !rule || got.rules.includes(rule) ? 'same' : 'OTHER RULE';
 }
 
-const results = await tryAll(cells());
-const all = process.argv.includes('--all');
-const count = { same: 0, DIFFERS: 0, 'OTHER RULE': 0, 'NOT JUDGED': 0 };
-for (const r of results) {
-  const verdict = verdictOn(r);
-  count[verdict] += 1;
-  if (all || verdict !== 'same') console.log(`${verdict.padEnd(10)}  ${r.name}: table ${r.says}, got ${said(r.got)}`);
-  if (verdict === 'NOT JUDGED') console.log(r.got.out);
+async function typeTheTable() {
+  const results = await tryAll(cells());
+  const all = process.argv.includes('--all');
+  const count = { same: 0, DIFFERS: 0, 'OTHER RULE': 0, 'NOT JUDGED': 0 };
+  for (const r of results) {
+    const verdict = verdictOn(r);
+    count[verdict] += 1;
+    if (all || verdict !== 'same') console.log(`${verdict.padEnd(10)}  ${r.name}: table ${r.says}, got ${said(r.got)}`);
+    if (verdict === 'NOT JUDGED') console.log(r.got.out);
+  }
+  console.log(`${results.length} cells: ${count.same} as the table says, ${count.DIFFERS} differ, ${count['OTHER RULE']} under another rule name, ${count['NOT JUDGED']} not judged. LDGR: ${tool}`);
+  process.exitCode = count.DIFFERS || count['NOT JUDGED'] ? 1 : 0;
 }
-console.log(`${results.length} cells: ${count.same} as the table says, ${count.DIFFERS} differ, ${count['OTHER RULE']} under another rule name, ${count['NOT JUDGED']} not judged. LDGR: ${tool}`);
-process.exitCode = count.DIFFERS || count['NOT JUDGED'] ? 1 : 0;
+// sim/sweep.mjs takes the states from here, so the table is typed only when this file is what runs.
+if (import.meta.filename === process.argv[1]) await typeTheTable();

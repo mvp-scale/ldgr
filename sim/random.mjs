@@ -44,13 +44,14 @@ export const KNOWN = [];
 
 const HERE = import.meta.dirname, KIT = join(HERE, '..');
 const CLOCK = pathToFileURL(join(HERE, 'clock.mjs')).href, TTY = pathToFileURL(join(KIT, 'test/tty.mjs')).href;
-const PASS = 'four plain words on a shelf', TICK = 17000, MOST = 30000;
+export const PASS = 'four plain words on a shelf';
+const TICK = 17000, MOST = 30000;
 /** Everybody is named by what they do and a number; the owner is `owner`. The lead of a wave is its captain. */
 const LEAD = 'captain-1', AGENTS = ['worker-1', 'worker-2', 'worker-3', 'grader-1'];
 /** Verbs the walk never types: they set up a machine, wait, serve, or run what is recorded. */
 const NEVER = new Set(['serve', 'install', 'init', 'upgrade', 'key', 'module', 'draft', 'release', 'claude', 'report', 'verify', 'verify-all', 'versions', 'runs', 'run', 'rerun']);
 const READS = new Set(['go', 'brief', 'ready', 'lessons', 'rules', 'view', 'check', 'help']);
-const isRead = (a) => READS.has(a[0]) || (['standards', 'foundation'].includes(a[0]) && a.length === 1);
+export const isRead = (a) => READS.has(a[0]) || (['standards', 'foundation'].includes(a[0]) && a.length === 1);
 /** Who may still come: a worker cleared for good never does. */
 const agentsOf = (w) => [...w.workers, 'grader-1'].filter((n) => !w.gone.has(n));
 const norm = (w) => String(w ?? '').trim().toLowerCase();
@@ -79,13 +80,15 @@ export function typist(root, tool) {
   // Put there once: tries side by side share the home. A program built to one file is copied; the source is started where it is.
   const source = basename(dirname(resolve(tool))) === 'bin';
   if (!existsSync(prog)) source ? writeFileSync(prog, `import ${JSON.stringify(pathToFileURL(resolve(tool)).href)};\n`) : cpSync(tool, prog);
-  const envOf = (at, owner) => ({ PATH: process.env.PATH, HOME: home, LDGR_HOME: own, LDGR_WHO: '', NO_COLOR: '1', SIM_CLOCK_MS: String(at - Date.now()),
-    NODE_OPTIONS: [`--import=${CLOCK}`, ...(owner ? [`--import=${TTY}`] : [])].join(' '), ...(owner ? { LDGR_TYPE: JSON.stringify([PASS, PASS]) } : {}) });
-  const start = (argv, dir, at, owner) => spawn(process.execPath, [prog, ...argv], { cwd: dir, env: envOf(at, owner), timeout: MOST, killSignal: 'SIGKILL' });
-  const run = (argv, { dir, at, owner = false }) => new Promise((done) => {
-    const c = start(argv, dir, at, owner); let out = '';
-    c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
-    c.on('close', (code) => done({ code, out }));
+  const envOf = (at, owner, typed = [PASS, PASS]) => ({ PATH: process.env.PATH, HOME: home, LDGR_HOME: own, LDGR_WHO: '', NO_COLOR: '1', SIM_CLOCK_MS: String(at - Date.now()),
+    NODE_OPTIONS: [`--import=${CLOCK}`, ...(owner ? [`--import=${TTY}`] : [])].join(' '), ...(owner ? { LDGR_TYPE: JSON.stringify(typed) } : {}) });
+  const start = (argv, dir, at, owner, typed) => spawn(process.execPath, [prog, ...argv], { cwd: dir, env: envOf(at, owner, typed), timeout: MOST, killSignal: 'SIGKILL' });
+  // Nothing is typed into a command's input, so it is closed. One that stays up (`serve`) is stopped once `until` shows, as taken.
+  const run = (argv, { dir, at, owner = false, until = null, typed }) => new Promise((done) => {
+    const c = start(argv, dir, at, owner, typed); let out = '', up = false;
+    const hear = (d) => { out += d; if (until?.test(out)) { up = true; c.kill('SIGKILL'); } };
+    c.stdin.end(); c.stdout.on('data', hear); c.stderr.on('data', hear);
+    c.on('close', (code) => done({ code: up ? 0 : code, out }));
   });
   /** One kept console server for the project: its /api/state, and how to stop it. */
   const serve = (dir) => new Promise((ok, no) => {
@@ -561,7 +564,7 @@ export function reading(text) {
 // ---------------------------------------------------------------- the checks. Each gives a list of what broke
 
 const broke = (check, key, expected, said, task = null) => ({ check, key: `${check} ${key}`, expected, said, task });
-const CRASH = /\n\s+at .+:\d+:\d+|\b(?:TypeError|ReferenceError|SyntaxError|RangeError)\b|Cannot read prop|\[object |\bNaN\b|\bundefined\b/;
+export const CRASH = /\n\s+at .+:\d+:\d+|\b(?:TypeError|ReferenceError|SyntaxError|RangeError)\b|Cannot read prop|\[object |\bNaN\b|\bundefined\b/;
 export function i0NoCrash({ a, code, out }) {
   if (code === null) return [broke('I0', `hang ${a[0]}`, `an answer within ${MOST / 1000} s`, `none to: ldgr ${quote(a)}`)];
   const bad = CRASH.exec(out);
@@ -662,7 +665,7 @@ const known = (v) => KNOWN.find((k) => k.check === v.check && k.words.test(`${v.
 // ---------------------------------------------------------------- one project being walked
 
 /** A made project and everything typed into it: every command is logged, told as a session and checked. */
-async function makeProject(root, t, under = '') {
+export async function makeProject(root, t, under = '') {
   const dir = join(root, under, 'tip-page'); mkdirSync(dir, { recursive: true });
   const w = { root, dir, clock: 0, began: Date.now(), log: [], sessions: [], found: new Map(), known: {}, at: null, dirty: false, typed: 0, last: null, relay: null, money: '', lead: '',
     patterns: { teams: [], workflows: [], skills: [] }, uses: [], manner: {}, broken: new Set(), breaks: 0, workers: AGENTS.filter((n) => n.startsWith('worker')), gone: new Set() };
@@ -817,7 +820,7 @@ function noEnd(w, walked, before) {
     `no end: ${filed.length} tasks filed while finishing, ${recons === filed.length ? 'every one a recon' : `${recons} of them recon`}; ${why}`),
     loop: typed.slice(filing.at(-2), filing.at(-1) + 1).filter((c) => c.wrote) };
 }
-async function finish(w, t, d, server) {
+export async function finish(w, t, d, server) {
   const c = { w, d, stops: {}, tried: new Set() }, walked = w.log.length, before = Object.keys(reading(ledgerOf(w.dir)).tasks).length;
   for (let round = 0, quiet = 0; round < MOST_ROUNDS && openTasks(w.dir).length && quiet < 4; round++) {
     const was = reading(ledgerOf(w.dir)).n;
