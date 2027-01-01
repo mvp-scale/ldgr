@@ -64,6 +64,7 @@ const hooks = [
   { hook: 'kinds', in: 'core/engine.mjs', holds: '(m.kinds ?? []).includes(kind)', say: 'the line kinds it owns' },
   { hook: 'check', in: 'core/engine.mjs', holds: 'm.check?.(st, l, ctx)', say: 'refuses or warns about a line' },
   { hook: 'sameStart', in: 'core/engine.mjs', holds: 'm.sameStart?.(st, l)', say: 'whether a start typed again says the same' },
+  { hook: 'asks', in: 'core/engine.mjs', holds: 'm.asks?.(st, t, l)', say: 'whether the owner may be asked on a task nobody has begun' },
   { hook: 'commit', in: 'core/engine.mjs', holds: 'm.commit?.(st, l', say: 'keeps its state up to date, on or off' },
   { hook: 'assignId', in: 'core/engine.mjs', holds: '?.assignId?.(st, l)', say: 'gives its lines their ids' },
   { hook: 'dayOne', in: 'core/engine.mjs', holds: 'st.dayOne.add(r)', say: 'rules always enforced' },
@@ -453,7 +454,7 @@ const recipes = [
     test: { file: 'test/engine.test.mjs', say: 'In a new test/<name>.test.mjs: each word is kept and shown, a wrong word is refused with the list, a line without one works.' },
     steps: [
       s('core/engine.mjs', 'List the words here, once, and export the list. Every other step reads it.', 'export const SEVERITIES'),
-      s('core/engine.mjs', 'Refuse a wrong word in check (shown: the block case), with the list in the fix. Only when not replaying.', "if (!(t?.status === 'failed' && t.unexplained === 0)) moveFrom('in_progress');"),
+      s('core/engine.mjs', 'Refuse a wrong word in check (shown: the block case), with the list in the fix. Only when not replaying.', "if (!(t?.status === 'failed' && t.unexplained === 0) && !(t?.status === 'open' && st.on.some((m) => m.asks?.(st, t, l)))) moveFrom('in_progress');"),
       s('core/engine.mjs', 'Name that rule as always enforced. SEVERITIES only warns: for that, use soft and WARN_RULES.', 'export const DAY_ONE'),
       s('template/contract-v1.0/rules/ledger.yaml', 'List the same rule name: a test holds the two lists equal.', 'day_one:'),
       s('core/engine.mjs', 'Keep the word on the task in commit, or nothing can show it.', 't.blockedBy = l.text;'),
