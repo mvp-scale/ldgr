@@ -11034,7 +11034,7 @@ function gradeMoves(st, t, who) {
   const id = t.id, own2 = who && did(st, t, who);
   if (own2 && !holds(t, who) && !t.workers.has(normWho(who)) && t.writers.has(normWho(who))) return [[`${id} has your note on it`, "another agent grades it"]];
   return [
-    ...own2 ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`]],
+    ...own2 ? [] : [[`You are about to check ${id}`, `ldgr brief ${id}`], [`You have checked ${id}`, `ldgr verdict ${id} --result pass|fail --who <you> ${EV}`], ...taught(st, id) ? [["Passed? It failed before, so save what it taught too", SAVE]] : []],
     ...who && !own2 ? [] : [[`${id} is your own work`, "nothing to type: tell the owner it waits for a grade"]]
   ];
 }
@@ -11135,7 +11135,7 @@ function nextFor(st, id, who) {
   if (state === "ready" || state === "retry") return `Do. Before any work: ldgr start ${id} --who <you>`;
   if (state === "in_progress") return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
   if (state === "blocked") return `Do. ${answered(st, t) ? "Go on with it" : "Once it is answered"}: ldgr start ${id} --who ${who || t.asked ? "<you>" : shellWord(t.who)}`;
-  if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>`;
+  if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${taught(st, id) ? `. Passed? It failed before, so save what it taught too: ${SAVE}` : ""}`;
   if (state === "failed") return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
   return null;
 }
@@ -11162,11 +11162,12 @@ function afterWhy(st, line) {
   const again = line.resolution === "retry" && t.status === "failed" && !mustWait(st, t).length;
   return again ? `Do. Try again with a better idea: ldgr start ${id} --who <you>` : `Learn. ${goOf(st)}`;
 }
-var failedFirst = (st, id) => {
-  const why2 = st.failures.findLast((f) => f.task === id)?.because?.text;
-  return why2 ? ` It failed first, "${why2}": save that, so no other work fails the same way.` : "";
+var SAVE = 'ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>';
+var taught = (st, id) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "lesson")) ? st.failures.findLast((f) => f.task === id)?.because?.text : void 0;
+var afterPass = (st, id, lessons) => {
+  const why2 = taught(st, id);
+  return `Repeat. ${why2 ? `Not finished yet. ${id} failed first, "${why2}". Save that for the next agent, now: ${SAVE}. Then` : lessons ? `Learned something? ${SAVE}. Then` : "Carry on:"} ${goOf(st)}`;
 };
-var afterPass = (st, id, lessons) => `Repeat. ${lessons ? `Learned something? ldgr lesson "one sentence, max 15 words" --pattern <tag> --who <you>.${failedFirst(st, id)} Then` : "Carry on:"} ${goOf(st)}`;
 var afterNote = (line) => normWho(line.who) === "agent" ? "Nobody is named on this note. Put --who <you> on every line you write." : null;
 function afterTask(st, t) {
   if (heldBy(st, t)) return nextFor(st, t.id);

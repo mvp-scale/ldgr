@@ -223,8 +223,12 @@ test('real agents: whoever passes work that failed first is told why it failed, 
   const p = project(t); p.task(); const hand = (x) => { p.ok('start', 'T1', '--who', 'ana'); p.ok('done', 'T1', '--who', 'ana', '--evidence', `test:${x}`); };
   hand('a'); p.ok('verdict', 'T1', '--result', 'fail', '--who', 'ben', '--evidence', 'test:b');
   p.ok('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'cy', '--evidence', 'test:b', 'each share is rounded alone'); hand('c');
-  assert.match(p.ok('verdict', 'T1', '--result', 'pass', '--who', 'eli', '--evidence', 'test:d'), /next: Repeat\. Learned something\? ldgr lesson .* --who <you>\. It failed first, "each share is rounded alone": save that, so no other work fails the same way\. Then ldgr go/);
+  // Said before the grade as well: of 9 real agents told only after it, 3 had already stopped.
+  assert.match(p.ok('go', '--who', 'eli'), /Passed\? It failed before, so save what it taught too: ldgr lesson /);
+  assert.match(p.ok('brief', 'T1').replace(/\s+/g, ' '), /Passed\? It failed before, so save what it taught too: ldgr lesson /);
+  assert.match(p.ok('verdict', 'T1', '--result', 'pass', '--who', 'eli', '--evidence', 'test:d'), /next: Repeat\. Not finished yet\. T1 failed first, "each share is rounded alone"\. Save that for the next agent, now: ldgr lesson .* --who <you>\. Then ldgr go/);
   p.task('Other'); p.ok('start', 'T2', '--who', 'ana'); p.ok('done', 'T2', '--who', 'ana', '--evidence', 'test:a');
+  assert.doesNotMatch(p.ok('brief', 'T2'), /failed before/);
   assert.doesNotMatch(p.ok('verdict', 'T2', '--result', 'pass', '--who', 'eli', '--evidence', 'test:d'), /failed first/);
 });
 

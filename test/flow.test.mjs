@@ -46,7 +46,7 @@ test('following what the tool says comes next takes a task all the way round, th
   assert.match(next('postmortem', 'T1', '--cause', 'skill', '--resolution', 'retry', '--who', 'ana', '--evidence', 'test:a', 'why'), /^Do\. .*ldgr start T1/);
   assert.match(next('start', 'T1', '--who', 'ana'), /^Do\. When it works, ldgr done T1/);
   p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:b');
-  assert.match(next('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b'), /^Repeat\. Learned something\? ldgr lesson .* Then ldgr go$/);
+  assert.match(next('verdict', 'T1', '--result', 'pass', '--who', 'ben', '--evidence', 'test:b'), /^Repeat\. Not finished yet\. T1 failed first, "why"\. Save that for the next agent, now: ldgr lesson .* Then ldgr go$/);
   assert.match(next('lesson', 'z', '--pattern', 'p'), /^Learn\. ldgr go$/);
   assert.equal(next('task', 'waits', '--accept', 'y', '--step', 'z', '--needs', 'T1').startsWith('Learn.'), true);
   p.ok('task', 'later', '--accept', 'y', '--step', 'z', '--needs', 'T2');
