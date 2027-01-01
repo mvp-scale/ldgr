@@ -1,22 +1,14 @@
 // Early warning: the signs of an agent in trouble, each under its own name, said in `go` and on the console's first page. A sign says what
 // LDGR can see and never more. With no agent program it sees ledger lines only, so a busy agent that writes nothing looks like a gone one,
 // and whether work serves its goal only a grade can say.
-import { blockTypes, normWho, stuck } from '../core/engine.mjs';
+import { blockTypes, normWho, setting, stuck } from '../core/engine.mjs';
 import { shellWord, span } from '../core/flow.mjs';
 import { missingProof } from '../core/proof.mjs';
 
-/** One number for each sign. A project holds its own under `watch` in its contract's rules. */
-export const NUMBERS = {
-  going_dark: 30, // minutes with no line, and no tool call, from the holder
-  in_isolation: 30, // minutes in hand with nothing written since it was taken
-  drifting: 30, // minutes with no step closed
-  deciding_alone: 80, // tool calls since the holder's last note or question
-  claiming_done: 60, // minutes done and not graded
-  repeating: 2, // tasks of one wave failed from one cause
-};
 const NAMES = { going_dark: 'Going dark', in_isolation: 'In isolation', deciding_alone: 'Deciding alone', drifting: 'Drifting', claiming_done: 'Claiming done', repeating: 'Repeating' };
 
-const numbers = (st) => { const own = st.contract?.rules.ledger?.watch; return Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, Number(own?.[k]) > 0 ? Number(own[k]) : v])); };
+/** One number for each sign, as this project sets it. */
+const numbers = (st) => Object.fromEntries(Object.keys(NAMES).map((k) => [k, setting(st, `watch.${k}`)]));
 const minutes = (from, to) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 60000));
 /** A name or a proof, short enough that the command after it is never cut. */
 const cut = (s, most = 20) => (String(s).length > most ? `${String(s).slice(0, most - 1)}…` : String(s));
@@ -196,7 +188,7 @@ const item = (s) => {
 /** The line an agent can type about its own work: ask where a choice was made alone, else say where the work stands. */
 function ownCommand(st, s, who) {
   if (s.sign === 'repeating') return s.command;
-  if (s.ask) return `ldgr block ${s.id} "the exact question, max 15 words" --who ${shellWord(who)} --type <${blockTypes(st.contract).join('|')}>`;
+  if (s.ask) return `ldgr block ${s.id} "the exact question, max 15 words" --who ${shellWord(who)} --type <${blockTypes(st).join('|')}>`;
   return `ldgr note ${s.id} "what is done, what is next" --who ${shellWord(who)}`;
 }
 

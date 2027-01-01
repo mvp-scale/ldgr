@@ -38,7 +38,7 @@ export const shortOf = (v, types = BLOCK_TYPES) => {
 
 const EV = '--evidence test:<file>';
 /** The choice of type comes last and in angle brackets: pasted as it stands, a shell refuses the whole line. */
-const ask = (st, id) => `ldgr block ${id} "the exact question, max 15 words" --who <you> --type <${blockTypes(st.contract).join('|')}>`;
+const ask = (st, id) => `ldgr block ${id} "the exact question, max 15 words" --who <you> --type <${blockTypes(st).join('|')}>`;
 /** How work in hand can end. */
 const endings = (st, id) => [['It works', `ldgr done ${id} --who <you> ${EV}`], ['Only the owner can answer something', ask(st, id)],
   ['You stop part way', `ldgr note ${id} "what is done, what is next" --who <you>`]];

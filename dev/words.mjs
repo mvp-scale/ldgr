@@ -223,7 +223,7 @@ const files = {
   'modules/reports.mjs': f('modules', 'Where each agent stands, the question it asks and waits on, and when it is silent or ended.', {
     rules: [r('Nobody answers their own question', 'asked it, so the answer comes from someone else'), r('The file holds no command, output, error or written text: a failure is two fingerprints', 'm.fails = [...(m.fails ?? []), { of, how }].slice(-10);'),
       r('What a hook types is in no help and ends quietly', 'hooked: {')],
-    extend: 'A new fact about an agent goes in the metadata of its entry and in agentsNow. A new number goes in NUMBERS, and a project may hold its own in its contract.',
+    extend: 'A new fact about an agent goes in the metadata of its entry and in agentsNow. A new number goes in SETTINGS in core/engine.mjs, with its floor and ceiling, so a project may set its own.',
     breaks: 'Running now on the Overview, the question and answer of a blocked task, and the hooks of Claude Code.',
     tests: ['test/reports.test.mjs', 'test/signs.test.mjs'],
   }),
@@ -297,8 +297,8 @@ const files = {
     tests: ['test/modules.test.mjs', 'test/moves.test.mjs', 'test/flow.test.mjs'],
   }),
   'modules/watch.mjs': f('modules', 'Early warning: the signs of an agent in trouble, each under its own name.', {
-    rules: [r('Each sign has one number, which a contract may hold', 'export const NUMBERS = {'), r('A sign never refuses anything: it is only said', "view: () => ({}),                  // each sign is in the view's attention list")],
-    extend: 'A new sign is a name in NAMES, its number in NUMBERS and the rules file, and one function that returns it.',
+    rules: [r('Each sign has one number, which a project may set', 'const numbers = (st) =>'), r('A sign never refuses anything: it is only said', "view: () => ({}),                  // each sign is in the view's attention list")],
+    extend: 'A new sign is a name in NAMES, its number in SETTINGS and the rules file, and one function that returns it.',
     breaks: 'What go and the console say needs someone. Honest work should raise no sign.',
     tests: ['test/watch.test.mjs'],
   }),

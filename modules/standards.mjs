@@ -264,7 +264,7 @@ function unmetRows(st, t) {
 const QUESTION = 'What must be true, and what number shows it?';
 function askLine(st, w, who) {
   const held = members(st, w).filter((t) => t.status !== 'passed');
-  if (!blockTypes(st.contract).includes('decision') || held.some((t) => t.status === 'blocked' && t.blockedBy === QUESTION)) return null;
+  if (!blockTypes(st).includes('decision') || held.some((t) => t.status === 'blocked' && t.blockedBy === QUESTION)) return null;
   // The task that waits comes first, then one that needs nothing else.
   const best = held.sort((a, b) => (b.id === who) - (a.id === who) || unmet(st, a).length - unmet(st, b).length);
   const on = best.find((t) => !refusal(st, { kind: 'block', task: t.id, who: 'reader', text: QUESTION, type: 'decision' }));

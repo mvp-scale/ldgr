@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import claude from '../adapters/claude-code.mjs';
-import { AGENTS_CLEAR, ANSWERED, LIMITS, SILENT_MINUTES, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, wrapped, RUN } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, LIMITS, SETTINGS, answerMark, bad as refuse, blockTypes, covers, normWho, bare, prices, setting, wrapped, RUN } from '../core/engine.mjs';
 import { goOf, shellWord, takeUp } from '../core/flow.mjs';
 import { NOTHING, kindsOf, less, plus, within } from '../core/tokens.mjs';
 
@@ -13,8 +13,6 @@ const FILE = 'now.json';
 export const SURE = ['high', 'medium', 'low'];
 /** How the choice is printed: pasted as it stands, a shell refuses the line, so no word is picked by accident. */
 const SURE_ASKED = `<${SURE.join('|')}>`;
-/** A project may hold its own under `reports` in its contract's rules. */
-export const NUMBERS = { silent_minutes: SILENT_MINUTES, every_calls: 10, checkin_minutes: 30, wait_seconds: 540 };
 export const ADAPTERS = { 'claude-code': claude };
 const STATE = { working: 'TASK_STATE_WORKING', input: 'TASK_STATE_INPUT_REQUIRED', completed: 'TASK_STATE_COMPLETED', failed: 'TASK_STATE_FAILED', canceled: 'TASK_STATE_CANCELED' };
 const OVER = new Set([STATE.completed, STATE.failed, STATE.canceled]);
@@ -26,8 +24,8 @@ const SPOKEN = ['start', 'step', 'block', 'reply', 'done', 'verdict', 'drop', 'n
 /** The lines that say where their writer stopped, so a session that ends after one has reported. */
 const LEAVING = ['note', 'handoff'];
 
-const numbers = (rules) => Object.fromEntries(Object.entries(NUMBERS).map(([k, v]) => [k, Number(rules?.reports?.[k]) > 0 ? Number(rules.reports[k]) : v]));
-const rulesOf = (st) => st.contract?.rules.ledger;
+/** One of this module's numbers, as the project sets it: `from` is a state, or what `tools.rules` gives. */
+const number = (from, name) => setting(from, `reports.${name}`);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const same = (a, b) => normWho(a) === normWho(b);
 /** A decision is the owner's to make; anybody who knows may answer the rest. */
@@ -79,9 +77,9 @@ function mark(e, state, said, at) {
 }
 
 function entry(who, task, st, at) {
-  const t = st.tasks[task], rules = rulesOf(st), n = numbers(rules);
+  const t = st.tasks[task];
   const e = { id: `${task}:${who}`, contextId: who, status: { message: { parts: [{ text: '' }] } }, metadata: { ldgr: { who, task, step: t?.step ?? 0, steps: t?.steps.length ?? 0, started: at, stepAt: at,
-    every: n.every_calls, checkin: n.checkin_minutes, types: blockTypes(st.contract), card: t?.touches.length ? t.touches : undefined } } };
+    every: number(st, 'every_calls'), checkin: number(st, 'checkin_minutes'), types: blockTypes(st), card: t?.touches.length ? t.touches : undefined } } };
   mark(e, 'working', `started ${task}`, at);
   return e;
 }
@@ -211,7 +209,7 @@ function taken(sessions, agents, l) {
 function asFields(st, said, flag) {
   if (!said) return {};
   const typed = flag.one('--tokens') !== undefined;
-  const fields = { tokens: said.tokens || undefined, counts: said.tokens && !typed ? kindsOf(said.counts, said.tokens) : undefined, model: said.model?.slice(0, LIMITS.model), price: prices(st.contract).includes(said.price) ? said.price : undefined };
+  const fields = { tokens: said.tokens || undefined, counts: said.tokens && !typed ? kindsOf(said.counts, said.tokens) : undefined, model: said.model?.slice(0, LIMITS.model), price: prices(st).includes(said.price) ? said.price : undefined };
   return Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && flag.one(`--${k}`) === undefined));
 }
 
@@ -254,7 +252,7 @@ function started(commands, output) {
 }
 
 /** Whether it is time to count again: its program stops or ends, or it has made as many calls as the project counts by. */
-const due = (ev, m) => ['idle', 'ended', 'helper-ended'].includes(ev.kind) || (['after', 'failed'].includes(ev.kind) && ((m.toolCalls ?? 0) + 1) % (m.every ?? NUMBERS.every_calls) === 0);
+const due = (ev, m) => ['idle', 'ended', 'helper-ended'].includes(ev.kind) || (['after', 'failed'].includes(ev.kind) && ((m.toolCalls ?? 0) + 1) % (m.every ?? SETTINGS['reports.every_calls'].core) === 0);
 
 /** What each of these agents has used so far, and the whole session where that is asked. The transcript is read here, before the lock is
  *  taken, and only when it is time to report. */
@@ -270,7 +268,7 @@ export function hear(tools, adapter, input, env) {
   const ev = adapter.read(input, env);
   if (!ev) return null;
   const at = new Date().toISOString(), helper = ev.helper ?? null;
-  const wait = ev.kind === 'before' && WAITS.test(ev.command) ? Math.min(adapter.callMs ?? Infinity, (numbers(tools.rules()).wait_seconds + 60) * 1000) : null;
+  const wait = ev.kind === 'before' && WAITS.test(ev.command) ? Math.min(adapter.callMs ?? Infinity, (number(tools.rules(), 'wait_seconds') + 60) * 1000) : null;
   const seen = parse(tools.kept(FILE));
   // Bound only by a start this session typed itself: output alone can hold anybody's words.
   const commands = typed(ev.command), starts = ev.kind === 'after' ? started(commands, ev.output) : [];
@@ -347,7 +345,7 @@ const inHand = (m, quiet, limit) => (gone(m) ? (m.left ? 'left' : 'ended') : qui
 
 /** Each agent's line as it stands now: what the ledger says of its task, with what the file says of the agent. */
 export function agentsNow(st, now = new Date().toISOString()) {
-  const quiet = numbers(rulesOf(st)).silent_minutes;
+  const quiet = number(st, 'silent_minutes');
   return Object.values(parse(st.files?.[FILE])).flatMap((e) => {
     const m = facts(e), t = st.tasks[m.task];
     if (!t || !['in_progress', 'blocked', 'completed'].includes(t.status) || (t.status === 'in_progress' && !same(t.who, m.who))) return [];
@@ -428,7 +426,7 @@ function seenBy(m) {
 
 /** The `running` hook: each task in hand, and how its agent is. */
 function running(st, { now }) {
-  const limit = numbers(rulesOf(st)).silent_minutes;
+  const limit = number(st, 'silent_minutes');
   return [...hands(st, onRecord(st), now).values()].map(({ t, m, note, quiet }) => ({ task: t.id, title: t.title, who: t.who, state: inHand(m, quiet, limit),
     step: t.step, steps: t.steps.length, sure: m.sure ?? null, quiet, busy: Boolean(m.busy), program: m.program ?? null, note, ...seenBy(m) }));
 }
@@ -457,7 +455,7 @@ function ungradedOf(record, t, now) {
 
 /** The `loose` hook: what would be lost, or left hanging, if the reader were cleared now. In the order the tasks were filed. */
 function loose(st, { now }) {
-  const record = onRecord(st), held = hands(st, record, now), limit = numbers(rulesOf(st)).silent_minutes;
+  const record = onRecord(st), held = hands(st, record, now), limit = number(st, 'silent_minutes');
   return Object.values(st.tasks).flatMap((t) => {
     if (t.status === 'in_progress') return unsaidOf(held.get(t.id), limit);
     if (t.status === 'blocked') return asksOf(st, record, t, now);
@@ -469,7 +467,7 @@ function loose(st, { now }) {
 async function waitFor(tools, { id, who }) {
   const from = Date.now(), name = shellWord(who);
   console.log(forOwner(tools.load().st.tasks[id]?.blockType) ? `${id} waits for the owner, who types: ${ownerTypes(id)}` : `waiting for an answer. Whoever knows it types: ${answerWith(id)}`);
-  const limit = numbers(tools.rules()).wait_seconds * 1000;
+  const limit = number(tools.rules(), 'wait_seconds') * 1000;
   // Only a program seen running when the wait began can be seen to end.
   const pid = () => { const e = mine(parse(tools.kept(FILE)), id, who); return e && facts(e).pid; };
   const asker = pid() && alive(pid()) ? pid() : null;
@@ -622,7 +620,7 @@ export default {
   stepped: () => ` --sure ${SURE_ASKED}`,
   next(st, line) {
     const id = line.task;
-    if (line.kind === 'step' && line.sure === 'low') return `Do. You are not sure, so ask one question and wait: ${ask(id, blockTypes(st.contract), line.who)}`;
+    if (line.kind === 'step' && line.sure === 'low') return `Do. You are not sure, so ask one question and wait: ${ask(id, blockTypes(st), line.who)}`;
     if (line.kind === 'block') return afterAsking(st, line);
     const q = line.kind === 'reply' && st.mod.reports.asked[id];
     return q ? `Do. ${q.who} goes on: ${takeUp(st, st.tasks[id], q.who)}` : null;
@@ -649,7 +647,7 @@ export default {
   go(st, { now, who }) {
     const own = who && agentsNow(st, now).find((a) => same(a.who, who) && ['working', 'unsure'].includes(a.state));
     const late = own ? minutes(own.stepAt, now) : 0;
-    return own && late >= numbers(rulesOf(st)).checkin_minutes ? ['Check in', `  - ${checkIn(own, late, blockTypes(st.contract))}`] : [];
+    return own && late >= number(st, 'checkin_minutes') ? ['Check in', `  - ${checkIn(own, late, blockTypes(st))}`] : [];
   },
   attention(st, { now }) {
     const agents = agentsNow(st, now);

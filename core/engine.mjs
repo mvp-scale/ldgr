@@ -13,14 +13,130 @@ export const CORE_KINDS = ['wave', 'task', 'step', 'start', 'block', 'done', 've
 export const RESOLUTIONS = ['fixed', 'retry', 'pooled', 'dropped'];
 export const SEVERITIES = ['high', 'medium', 'low'];
 export const BLASTS = ['code', 'component', 'container', 'system'];
-/** What a block can be stuck on. A released contract may hold its own list, as `block_types` in rules/ledger.yaml. */
-export const BLOCK_TYPES = ['decision', 'access', 'dependency', 'defect', 'unknown'];
-/** A list the released contract may hold its own of, in rules/ledger.yaml, or the one here. */
-const listed = (contract, name, byDefault) => { const own = contract?.rules.ledger?.[name]; return Array.isArray(own) && own.length ? own.map(String) : byDefault; };
-export const blockTypes = (contract) => listed(contract, 'block_types', BLOCK_TYPES);
-/** The prices paid work is done at. A released contract may hold its own list, as `prices` in rules/ledger.yaml. */
-export const PRICES = ['batch', 'realtime'];
-export const prices = (contract) => listed(contract, 'prices', PRICES);
+// ---------- the numbers and lists a project may set ----------
+
+const number = (core, floor, ceiling) => ({ core, floor, ceiling });
+/** Every number and list a project may set, by its place in the rules: core's value, and for a number the least and the most its own
+ *  may be. For a number, a project's plugins/rules.yaml wins, then its released contract's rules/ledger.yaml, then the value here. */
+export const SETTINGS = {
+  'hold.free_minutes': number(30, 5, 1440),              // minutes with no line from the holder before held work frees
+  'reports.silent_minutes': number(15, 5, 1440),         // minutes without a word before an agent counts as silent
+  'reports.every_calls': number(10, 1, 100),             // tool calls between two counts of what an agent used
+  'reports.checkin_minutes': number(30, 5, 1440),        // minutes without a step before an agent is asked to check in
+  'reports.wait_seconds': number(540, 10, 3600),         // seconds `block --wait` waits
+  'watch.going_dark': number(30, 5, 1440),               // minutes with no line, and no tool call, from the holder
+  'watch.in_isolation': number(30, 5, 1440),             // minutes in hand with nothing written since it was taken
+  'watch.drifting': number(30, 5, 1440),                 // minutes with no step closed
+  'watch.deciding_alone': number(80, 10, 1000),          // tool calls since the holder's last note or question
+  'watch.claiming_done': number(60, 5, 1440),            // minutes done and not graded
+  'watch.repeating': number(2, 2, 10),                   // tasks of one wave failed from one cause
+  'stale.window_hours': number(48, 1, 720),              // hours in hand with no new line before it is said
+  block_types: { core: ['decision', 'access', 'dependency', 'defect', 'unknown'] },
+  prices: { core: ['batch', 'realtime'] },
+};
+export const BLOCK_TYPES = SETTINGS.block_types.core;
+export const PRICES = SETTINGS.prices.core;
+
+/** The value in force. `from` holds the released `contract` and the project's `own`, as a state does. A contract's is read as it
+ *  always was. A list of the project's own only adds: core's words stay, and a contract's, so nobody is left with no way to ask. */
+export function setting(from, key) {
+  const { core } = SETTINGS[key], released = key.split('.').reduce((at, part) => at?.[part], from.contract?.rules?.ledger), mine = from.own?.set[key];
+  if (Array.isArray(core)) {
+    const before = Array.isArray(released) && released.length ? released.map(String) : core;
+    return mine ? [...new Set([...core, ...before, ...mine])] : before;
+  }
+  if (mine !== undefined) return mine;
+  if (key === 'stale.window_hours') return released ?? core;
+  return Number(released) > 0 ? Number(released) : core;
+}
+export const blockTypes = (from) => setting(from, 'block_types');
+export const prices = (from) => setting(from, 'prices');
+
+const OWN_FILE = 'plugins/rules.yaml';
+const isGroup = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const GROUPS = [...new Set(Object.keys(SETTINGS).map((key) => key.split('.')[0]))];
+/** A list is of single words, as it is typed between bars in a command. */
+const isNames = (v) => Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every((x) => typeof x === 'string' && /^[a-z][a-z0-9_-]{0,19}$/.test(x));
+
+/** A value that is not taken, as it is said back. */
+function told(value) {
+  if (value === null) return 'has no value';
+  if (typeof value === 'number' && !Number.isFinite(value)) return 'is not a number';
+  return `is ${JSON.stringify(value).slice(0, 20)}`;
+}
+
+/** What is wrong with one value of the file, and how to put it right; null when it is taken. */
+function unfit(key, value) {
+  const { floor, ceiling } = SETTINGS[key], [group, name] = key.split('.');
+  if (floor === undefined) return isNames(value) ? null : [`${key} is not a list of names`, `write ${key} as 1 to 8 names in small letters, as [one, two]`];
+  if (Number.isInteger(value) && value >= floor && value <= ceiling) return null;
+  return [`${key} ${told(value)}`, `under ${group}: write ${name} as a whole number from ${floor} to ${ceiling}`];
+}
+
+/** The names a project sets under one group. */
+const namesIn = (group) => Object.keys(SETTINGS).filter((key) => key.startsWith(`${group}.`)).map((key) => key.split('.')[1]).join(', ');
+/** The setting a name stands for wherever it is written: by its whole name, or by its last part. */
+const meant = (written) => Object.keys(SETTINGS).find((key) => key === written || key.split('.')[1] === written);
+/** Where a key stands in the table, so that what decides who holds work is said first; anything else comes after. */
+const placeOf = (name) => { const at = Object.keys(SETTINGS).findIndex((key) => key === name || key.startsWith(`${name}.`)); return at < 0 ? Infinity : at; };
+
+/** Why a key that is none of the table's is passed over. */
+function notYours(key) {
+  const named = key.replace(/\s+/g, ' ').slice(0, 40), group = GROUPS.find((g) => key.startsWith(`${g}.`));
+  return [`${named} is core's and cannot be set here`, group ? `under ${group}: a project sets only ${namesIn(group)}` : `take it out; a project sets only ${GROUPS.join(', ')}`];
+}
+
+/** A setting written where it is not read: where it goes, in one line that is true whether its group is in the file or not. */
+function misplaced(written, key, value) {
+  const [group, name] = key.split('.'), { floor, ceiling } = SETTINGS[key], wrong = unfit(key, value);
+  if (!name) return [`${written} goes at the top`, `at the top, put ${wrong ? '1 to 8 names' : value.join(', ')} in ${key}:`];
+  return [`${written} goes under ${group}:`, `under ${group}: write ${name}: ${wrong ? `${floor} to ${ceiling}` : value}`];
+}
+
+/** What the project's own rules file says, judged key by key against the table: what is `set`, and the `faults`. */
+export function ownSettings(said) {
+  const set = {}, found = [];
+  const pass = ([why, fix], at = Infinity) => found.push({ at, fault: { file: OWN_FILE, why, fix } });
+  const judge = (parent, name, value) => {
+    const key = parent ? `${parent}.${name}` : name;
+    // A dotted name is how the tool says a setting, not how the file writes it.
+    if (Object.hasOwn(SETTINGS, key) && (parent || !name.includes('.'))) {
+      const wrong = unfit(key, value);
+      if (wrong) pass(wrong, placeOf(key));
+      else set[key] = value;
+    } else if (meant(name)) pass(misplaced(name.includes('.') ? name : key, meant(name), value), placeOf(meant(name)));
+    else pass(notYours(key));
+  };
+  if (said !== null && said !== undefined && !isGroup(said)) pass(['not a map of settings', 'write it as hold: then free_minutes: 45 under it']);
+  else for (const [name, value] of Object.entries(said ?? {})) {
+    const group = GROUPS.includes(name) && !Object.hasOwn(SETTINGS, name);
+    if (!group) judge(null, name, value);
+    else if (isGroup(value)) for (const [key, x] of Object.entries(value)) judge(name, key, x);
+    else pass([`${name} holds no settings`, `under ${name}: write ${namesIn(name)}`], placeOf(name));
+  }
+  return { set, faults: found.sort((a, b) => (a.at === b.at ? 0 : a.at - b.at)).map((x) => x.fault) };
+}
+
+/** The one warned line for files of a project's plugins that are not taken as written, and its fixes under it; no faults, no line. Each
+ *  fault is `{ file, why, fix }`. */
+export function warnedRows(faults) {
+  if (!faults.length) return [];
+  const most = faults.slice(0, 3), more = faults.length - most.length;
+  const said = most.map((f, i) => (f.file === most[i - 1]?.file ? f.why : `${f.file}: ${f.why}`));
+  return [`warned: ${said.join('; ')}${more ? `; and ${more} more` : ''}`, `  fix: ${[...new Set(most.map((f) => f.fix))].join('; ')}`];
+}
+/** What `go` says of the project's own rules file: what is in force from it, named as the project's, then what is wrong with it. */
+export function ownRows({ own }) {
+  if (!own) return [];
+  // In the table's order, so that the numbers that decide who holds work are never behind the cut.
+  const set = Object.entries(SETTINGS).filter(([key]) => Object.hasOwn(own.set, key)).flatMap(([key, { core }]) => {
+    if (!Array.isArray(core)) return [`${key} ${own.set[key]}`];
+    const added = own.set[key].filter((word) => !core.includes(word));
+    return added.length ? [`${key} adds ${added.join(', ')}`] : [];
+  }), more = set.length - 4;
+  return [...(set.length ? [`Yours, from ${OWN_FILE}: ${set.slice(0, 4).join(' · ')}${more > 0 ? ` · and ${more} more` : ''}`] : []), ...warnedRows(own.faults)];
+}
+
 export const LIMITS = { title: 50, goal: 90, criterion: 90, criteria: 6, steps: 4, step: 60, width: 80, model: 60, text: 200, field: 500, evidence: 10, notes: 5 };
 /** Fields an agent writes in its own words: at most LIMITS.text characters. Any other field (an address, a command) gets LIMITS.field. */
 const PROSE = new Set(['text', 'why', 'did', 'next', 'blocked', 'what', 'where', 'scope', 'pattern', 'over', 'principles']);
@@ -116,11 +232,11 @@ export function nextId(prefix, ids) {
 }
 
 /** An empty ledger. `modules` are every module the kit holds (their lines stay readable when off); `enabled` the ids switched on. */
-export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null, plugins = null } = {}) {
+export function empty({ modules = [], enabled = [], modes = {}, config = {}, contract = null, plugins = null, own = null } = {}) {
   const st = {
     n: 0, last: null, lines: new Map(), tasks: bare(), waves: bare(), opps: bare(), decisions: bare(), releases: bare(), decisionLog: [], ceremonies: [],
     postmortemIds: [], warnings: [], exceptions: [], failures: [], uses: [], focus: [], focusText: '', pending: [], modes: { ...modes }, baseModes: { ...modes },
-    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract, plugins,
+    all: modules, on: modules.filter((m) => enabled.includes(m.id)), dayOne: new Set(DAY_ONE), advice: new Set([...Object.keys(CORE_ADVICE), ...modules.flatMap((m) => m.advice ?? [])]), mod: {}, config, contract, plugins, own,
     // The owner's key once there is one, and every approval on record, signed or not.
     owner: null, approvals: [],
     // The last line each writer wrote: what says whether work it holds has been passed on, or left quiet.
@@ -189,20 +305,16 @@ export const failedOut = (st, t) => (t.status === 'failed' && t.fails >= 3 && !s
 
 // ---------- who holds the work ----------
 
-/** Minutes with no line from the holder after which held work frees, where nothing else tells whether the holder is still there. A
- *  released contract may hold its own number, as `hold.free_minutes` in rules/ledger.yaml. */
-const FREE_MINUTES = 30;
-const freeMinutes = (contract) => { const own = Number(contract?.rules?.ledger?.hold?.free_minutes); return own > 0 ? own : FREE_MINUTES; };
-/** Minutes without a word after which an agent counts as silent. After a note the holder's work frees this soon: a note in the middle of
- *  work does not pass it on, but a note and then silence does. A contract's own number is `reports.silent_minutes`. */
-export const SILENT_MINUTES = 15;
-const silentMinutes = (contract) => { const own = Number(contract?.rules?.ledger?.reports?.silent_minutes); return own > 0 ? own : SILENT_MINUTES; };
 /** Whoever has a task in hand, or asked from work in hand. A question about failed work is asked by nobody who holds it. */
 const holderOf = (t) => (t.status === 'in_progress' || (t.status === 'blocked' && !t.asked) ? t.who : null);
 /** Whether the holder's last line of all passes the task on: a handoff that names it, or no task at all. */
 const handedOff = (last, t) => last.kind === 'handoff' && [t.id, null].includes(last.task);
-/** How long the holder must be quiet after that line, from the contract: less after a note on this task. */
-const quietLimit = (contract, last, t) => (last.kind === 'note' && last.task === t.id ? Math.min(silentMinutes(contract), freeMinutes(contract)) : freeMinutes(contract));
+/** How long the holder must be quiet after that line: less after a note on this task, since a note in the middle of work does not pass
+ *  it on, but a note and then silence does. */
+const quietLimit = (st, last, t) => {
+  const free = setting(st, 'hold.free_minutes');
+  return last.kind === 'note' && last.task === t.id ? Math.min(setting(st, 'reports.silent_minutes'), free) : free;
+};
 
 /** How the hold on a task stands at a moment, or null when nobody holds it: `free` for another to take, held by an agent that is
  *  `running`, or freed by silence in `minutes`, sooner with a `handoff` where the project has them. A module's `alive` says whether the holder's program runs, where it can tell. */
@@ -214,7 +326,7 @@ export function holdOf(st, t, now) {
   if (alive && !t.freed) return { who, running: true };
   const last = st.said.get(normWho(who));
   if (t.freed || alive === false || handedOff(last, t)) return { who, free: true };
-  const minutes = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 60000) + quietLimit(st.contract, last, t);
+  const minutes = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 60000) + quietLimit(st, last, t);
   return minutes > 0 ? { who, minutes, handoff: st.on.some((m) => m.kinds?.includes('handoff')) } : { who, free: true };
 }
 const DAY = 864e5;
@@ -505,7 +617,7 @@ function checkBlock({ st, l, t, replay, soft, moveFrom }) {
   // Failed, with the reason on record: the owner may be asked before anyone tries again. So may they on work a module says waits for them.
   if (!(t?.status === 'failed' && t.unexplained === 0) && !(t?.status === 'open' && st.on.some((m) => m.asks?.(st, t, l)))) moveFrom('in_progress');
   if (replay) return;
-  const types = blockTypes(st.contract);
+  const types = blockTypes(st);
   if (l.type === undefined) soft('no-block-type', 'a block says what it is stuck on', `add --type ${types.join(' | ')}`);
   else if (!types.includes(l.type)) bad('bad-block-type', `"${l.type}" is not a type of block`, `use one of: ${types.join(', ')}`);
 }
@@ -666,7 +778,7 @@ function checkUsed(st, l, replay) {
   if (replay) return;
   if (['done', 'verdict'].includes(l.kind) && l.tokens !== undefined && !isCount(l.tokens)) bad('bad-used', `tokens must be a whole number, not ${JSON.stringify(l.tokens)}`, 'give --tokens as a count, or leave it out');
   if (l.counts !== undefined && !kindsOf(l.counts, l.tokens)) bad('bad-used', 'the four counts do not add up to the tokens', 'leave the counts out: the program fills them in');
-  if (l.price !== undefined && !prices(st.contract).includes(l.price)) bad('bad-used', `"${l.price}" is not a price`, `use one of: ${prices(st.contract).join(', ')}; or leave it out`);
+  if (l.price !== undefined && !prices(st).includes(l.price)) bad('bad-used', `"${l.price}" is not a price`, `use one of: ${prices(st).join(', ')}; or leave it out`);
 }
 
 /** Module rules. On write only the modules that are on judge a line. On replay a module re-checks only its own kinds, for shape. */
@@ -992,7 +1104,7 @@ export const ready = (st) =>
 
 /** In progress with no new line for longer than `hours`: flagged for a ceremony, never acted on. */
 export const stale = (st, now, hours = 48) => Object.values(st.tasks).filter((t) => t.status === 'in_progress' && (Date.parse(now) - Date.parse(t.lastTs)) / 36e5 > hours).map((t) => t.id);
-export const staleHours = (st) => st.contract?.rules?.ledger?.stale?.window_hours ?? 48;
+export const staleHours = (st) => setting(st, 'stale.window_hours');
 
 /** Rules in warn mode that have warned about READY_AFTER distinct tasks or waves: ready for a decision that enforces them. */
 export function readyToEnforce(st) {

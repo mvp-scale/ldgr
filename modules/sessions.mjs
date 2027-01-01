@@ -1,7 +1,7 @@
 // Sessions: what one session leaves for the next. A handoff line (did, next, why, blocked) and `go`, the restart screens: a lead's, a
 // worker's and a planner's. What was typed picks the screen, and each is filled up to its own limit, however large the project. It also
 // keeps the most agents a wave is to have at once, which is guidance: `go` says it beside who is working, and nothing is refused over it.
-import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
+import { AGENTS_CLEAR, ANSWERED, alike, answerMark, answered, attention, bare, failedOut, heldBy, holdOf, needsSomeone, normWho, onlyLooked, ownRows, ready, sharedFiles, sharedWith, stateNow, stateSaid, stuck, unmet, waveStatus } from '../core/engine.mjs';
 import { filled, handMoves, moves, movesFor, otherMoves, shellWord, span } from '../core/flow.mjs';
 
 /** The most each screen may print, in tokens of four characters. */
@@ -540,7 +540,7 @@ function screen(st, ctx) {
   // With no module to say what is loose, nothing is known to be safe.
   const loose = st.on.some((m) => m.loose) ? st.on.flatMap((m) => m.loose?.(st, { now }) ?? []) : null;
   const read = { loose, running: runningOf(st, now) };
-  const build = (sends) => [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...PARTS[level](st, { ...ctx, sends }, read)];
+  const build = (sends) => [...firstLine(level === 'worker' ? who : config.name, wave ? `${level} ${wave}` : level, loose, who), ...(level === 'worker' ? [] : unprotected(st)), ...part(0, null, ownRows(st)), ...PARTS[level](st, { ...ctx, sends }, read)];
   // A planner's send lines are the first to go: when the screen is full with them, it is shown without any, so no task row goes for them.
   const withSends = build(true);
   const parts = level === 'planner' && overfull(withSends, LIMITS[level]) ? build(false) : withSends;

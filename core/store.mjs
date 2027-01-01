@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, apply, empty, hashOf, isAmount, needsOwner, repeatOf, replay, runsBy, serialise } from './engine.mjs';
+import { Violation, apply, empty, hashOf, isAmount, needsOwner, ownSettings, repeatOf, replay, runsBy, serialise } from './engine.mjs';
 import { homeOf, realOf } from './home.mjs';
 import { signedBytes } from './owner.mjs';
 import { TEMPLATE, TOOL, VERSION } from './assets.mjs';
@@ -469,6 +469,28 @@ function plugged(project, on, terms) {
   return found;
 }
 
+/** The most bytes of rules.yaml that are read: it holds fourteen short lines, and a large file costs every command. */
+const RULES_BYTES = 8192;
+/** The project's own numbers and lists, from plugins/rules.yaml as it is now; null with no such file. As with any plugin it is a plain
+ *  file that no link leads out of the folder. It never throws: what is wrong with it is a fault, which `go` says. */
+export function ownRules(project) {
+  const file = join(project.dir, 'plugins', 'rules.yaml');
+  const wrong = (why, fix) => ({ set: {}, faults: [{ file: 'plugins/rules.yaml', why, fix }] });
+  try { lstatSync(file); } catch { return null; }
+  try {
+    const inside = join(realpathSync(project.dir), 'plugins') + sep;
+    if (!statSync(file).isFile() || !realpathSync(file).startsWith(inside)) return wrong('not a plain file in plugins/', 'put the file itself there');
+    // The size is asked before a byte is read.
+    if (statSync(file).size > RULES_BYTES) return wrong(`over ${RULES_BYTES} bytes`, 'keep in it only the numbers and lists you set');
+    // The library prints a warning of its own for a key that is a collection; it is named here like any other.
+    const counter = new YAML.LineCounter(), doc = YAML.parseDocument(readFileSync(file, 'utf8'), { lineCounter: counter, logLevel: 'error' });
+    if (doc.errors.length) return wrong(`line ${counter.linePos(doc.errors[0].pos[0]).line} is not readable YAML`, 'correct the YAML on that line, or the one before it');
+    return ownSettings(doc.toJS());
+  } catch {
+    return wrong('cannot be read', 'make it a readable file of plain YAML');
+  }
+}
+
 // ---------- a damaged project: what is wrong, all of it at once, and the way back ----------
 
 /** The settings file, when it is not there or holds no settings: `ldgr init` writes it again. Null when it reads. */
@@ -719,6 +741,7 @@ export function load(project, { config = readConfig(project) } = {}) {
   try { terms = contract(project, config.modules); } catch (e) { if (!(e instanceof Refused)) throw e; failure = { error: e.message, fix: e.fix }; }
   opts.contract = terms;
   opts.plugins = plugged(project, config.modules, terms);
+  opts.own = ownRules(project);
   const snap = snapshot(project);
   const { lines } = split(snap.buf);
   let st = null;
@@ -778,7 +801,8 @@ export function ignoreKept(project) {
 export const tools = (project) => ({
   root: project.root,
   load: () => load(project),
-  rules: () => { try { return contract(project)?.rules.ledger; } catch { return undefined; } },
+  /** What `setting` reads the project's numbers from, without a replay. */
+  rules: () => { let terms = null; try { terms = contract(project); } catch { /* the project's own and core's */ } return { contract: terms, own: ownRules(project) }; },
   kept: (name) => readKept(project, name),
   keep: (name, change, opts) => keep(project, name, change, opts),
 });

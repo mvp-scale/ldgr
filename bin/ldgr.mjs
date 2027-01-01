@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { ANSWERED, BLOCK_TYPES, PRICES, blockTypes, prices, brief, ready, readyToEnforce, toNumber, answered, Violation } from '../core/engine.mjs';
-import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, pinHead, readConfig, readSound, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
+import { MODULES, NeedsOwner, Refused, append, contract as releasedContract, findProject, folderOf, load, openProject, ownRules, pinHead, readConfig, readSound, reconfigure, release, shellQuote, signWith, tools, verify, versions } from '../core/store.mjs';
 import { METHODS, fingerprintOf, methodOf } from '../core/owner.mjs';
 import { secretAsker } from '../core/terminal.mjs';
 import { lookup, view } from '../core/view.mjs';
@@ -159,23 +159,23 @@ function commands(config, types = BLOCK_TYPES) {
     ...on.flatMap((m) => Object.entries(m.verbs ?? {}).map(([v, d]) => [v, d.usage]))]);
 }
 
-/** A usage line with the project's own lists where its contract names them. */
-const ownWords = (line, contract) => [[BLOCK_TYPES, blockTypes], [PRICES, prices]].reduce((s, [byDefault, of]) => s.replace(byDefault.join('|'), () => of(contract).join('|')), line);
+/** A usage line with the project's own lists where it names them. */
+const ownWords = (line, from) => [[BLOCK_TYPES, blockTypes], [PRICES, prices]].reduce((s, [byDefault, of]) => s.replace(byDefault.join('|'), () => of(from).join('|')), line);
 
 /** The few commands an agent needs, in the order of the flow; `all` lists every one. */
-function help(config, all, contract) {
+function help(config, all, from) {
   const known = commands(config);
   if (all) {
     const placed = new Set(FLOW.flatMap((f) => [...f.verbs, ...f.more]));
     const groups = [...FLOW.map((f) => [`${f.head}: ${f.say}`, [...f.verbs, ...f.more]]), ['Others', [...known.keys()].filter((v) => !placed.has(v))]];
     console.log('usage: ldgr <verb> [...] [--project <dir>] [--who <name>]');
     for (const [head, verbs] of groups) {
-      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${ownWords(known.get(v), contract)}`);
+      const lines = verbs.filter((v) => known.has(v)).map((v) => `  ${ownWords(known.get(v), from)}`);
       if (lines.length) console.log(['', head, ...lines].join('\n'));
     }
   } else {
     console.log('LDGR: Learn, Do, Grade, Repeat');
-    for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v, blockTypes(contract)); const line = `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; return line.length > 110 ? `  ${type}\n${' '.repeat(70)}${why}` : line; })].join('\n'));
+    for (const f of few((v) => known.has(v))) console.log(['', `${f.head}: ${f.say}`, ...f.verbs.map((v) => { const [type, why] = shortOf(v, blockTypes(from)); const line = `  ${type}${' '.repeat(Math.max(2, 68 - type.length))}${why}`; return line.length > 110 ? `  ${type}\n${' '.repeat(70)}${why}` : line; })].join('\n'));
     console.log('\nEvery other command still works: ldgr help all');
   }
   console.log(`\nLDGR ${VERSION}. In a project, ldgr is short for: ${RUN}`);
@@ -183,10 +183,10 @@ function help(config, all, contract) {
 }
 
 /** Help on one command: each way to type it, on a line of its own. */
-function helpOn(verb, config, contract) {
+function helpOn(verb, config, from) {
   const line = commands(config).get(verb);
   if (!line) return false;
-  console.log(ownWords(line, contract).split('   |   ').join('\n'));
+  console.log(ownWords(line, from).split('   |   ').join('\n'));
   return true;
 }
 
@@ -428,15 +428,15 @@ async function main(argv) {
   const cmd = own(ALIASES, first) ?? first;
   const at = flag.one('--project');
   if (!cmd || cmd === 'help' || flag.one('--help')) {
-    let config = null, contract;
+    let config = null, from = {};
     try {
       const project = at ? openProject(at) : findProject();
       config = readConfig(project);
-      contract = releasedContract(project);
+      from = { contract: releasedContract(project), own: ownRules(project) };
     } catch { /* general help */ }
     const about = cmd === 'help' ? words[0] : cmd;
-    if (about && about !== 'all' && helpOn(ALIASES[about] ?? about, config, contract)) return 0;
-    help(config, cmd === 'help' && words[0] === 'all', contract);
+    if (about && about !== 'all' && helpOn(ALIASES[about] ?? about, config, from)) return 0;
+    help(config, cmd === 'help' && words[0] === 'all', from);
     return 0;
   }
   const outside = own({ init: runInit, install: runInstall }, cmd);
