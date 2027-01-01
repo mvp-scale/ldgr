@@ -574,7 +574,7 @@ function checkStart(line) {
   if (!replay2) warnShared(line);
 }
 function checkBlock({ st, l, t, replay: replay2, soft, moveFrom }) {
-  if (!(t?.status === "failed" && t.unexplained === 0)) moveFrom("in_progress");
+  if (!(t?.status === "failed" && t.unexplained === 0) && !(t?.status === "open" && st.on.some((m) => m.asks?.(st, t, l)))) moveFrom("in_progress");
   if (replay2) return;
   const types = blockTypes(st.contract);
   if (l.type === void 0) soft("no-block-type", "a block says what it is stuck on", `add --type ${types.join(" | ")}`);
@@ -986,6 +986,19 @@ function take(st, l, raw) {
   st.last = hashOf(raw);
   commit(st, l);
   if (said2 && !(l.kind === "release" && st.n === 1)) approved(st, l, said2);
+}
+function refusal(st, line, ts = (/* @__PURE__ */ new Date()).toISOString()) {
+  const { pending } = st;
+  st.pending = [];
+  try {
+    check(st, withIds(st, { ts, ...line }));
+    return null;
+  } catch (e) {
+    if (e instanceof Violation) return e;
+    throw e;
+  } finally {
+    st.pending = pending;
+  }
 }
 function apply(st, line) {
   const l = withIds(st, line);
@@ -11024,9 +11037,10 @@ var endings = (st, id) => [
 var alsoOnStep = (st) => st.on.map((m) => m.stepped?.(st)).filter(Boolean).join("");
 var kept = (id, hold) => hold.running ? `${hold.who} is running ${id}, so it is not taken over` : `${hold.who} has ${id}: ${whenFree(hold)}`;
 var takeOver = (id, hold) => hold.free ? [`You take ${id} over from ${hold.who}`, `ldgr brief ${id} --who <you>`] : [kept(id, hold), `ldgr brief ${id} --who <you>`];
+var noStart = (st, t, who) => refusal(st, { kind: "start", task: t.id, who: who || t.who || "reader", text: "start", whenAnswered: !answered(st, t) });
 function askedMoves(st, t, who, hold) {
   const told2 = answered(st, t);
-  if (!hold || who && holds(t, who)) return [[told2 ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
+  if (!hold || who && holds(t, who)) return noStart(st, t, who) ? [] : [[told2 ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
   return told2 ? [takeOver(t.id, hold)] : [];
 }
 var mustWait = (st, t) => ["open", "failed"].includes(t.status) && !t.unexplained ? unmet(st, t) : [];
@@ -11126,6 +11140,11 @@ function nothingToDo(st, t, who) {
   if (t.status === "completed" && who && did(st, t, who)) return `Grade. You had a hand in ${t.id}, so another agent grades it: ${goOf(st)}`;
   return nothingToStart(st, t, who);
 }
+function afterQuestion(st, t, who) {
+  const no2 = noStart(st, t, who);
+  if (no2) return `Learn. ${no2.message}: ${goOf(st)}`;
+  return `Do. ${answered(st, t) ? "Go on with it" : "Once it is answered"}: ldgr start ${t.id} --who ${who || t.asked || !t.who ? "<you>" : shellWord(t.who)}`;
+}
 function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t), held = heldBy(st, t);
   if (held) return `Learn. ${held}: ${goOf(st)}`;
@@ -11134,7 +11153,7 @@ function nextFor(st, id, who) {
   if (nothing) return nothing;
   if (state === "ready" || state === "retry") return `Do. Before any work: ldgr start ${id} --who <you>`;
   if (state === "in_progress") return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
-  if (state === "blocked") return `Do. ${answered(st, t) ? "Go on with it" : "Once it is answered"}: ldgr start ${id} --who ${who || t.asked ? "<you>" : shellWord(t.who)}`;
+  if (state === "blocked") return afterQuestion(st, t, who);
   if (state === "completed") return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${taught(st, id) ? `. Passed? It failed before, so save what it taught too: ${SAVE}` : ""}`;
   if (state === "failed") return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
   return null;
@@ -11833,7 +11852,7 @@ function missing(st, areas2, goals2) {
     ...open2.length ? [`nothing chosen for ${open2.join(", ")}`] : [],
     ...unsaid.length ? [`no yes from the owner for ${unsaid.map((d) => `${d.areas[0]} (${d.pick})`).join(", ")}`] : []
   ];
-  return { out, aimless: aimless2, loose: loose2, open: open2, unsaid, bare: areas2.filter((a) => loose2.includes(a) || open2.includes(a)), research: aimless2 || loose2.length > 0 || open2.length > 0 };
+  return { out, aimless: aimless2, loose: loose2, open: open2, unsaid, locked: Boolean(S(st).locked), bare: areas2.filter((a) => loose2.includes(a) || open2.includes(a)), research: aimless2 || loose2.length > 0 || open2.length > 0 };
 }
 var ASKS = `one goal, then for each area a tool, its source and at most ${MANY} practices`;
 function recon(areas2, wave) {
@@ -11844,10 +11863,10 @@ var GOAL = 'ldgr goal "what must be true, max 15 words" --measure "what is count
 var UNLOCK_FIX = "ask the owner: only they unlock it, in their own terminal; the Decisions page gives the command";
 var yes = (st, list3) => st.on.some((m) => m.id === "foundation") ? `${RUN} foundation yes` : `ldgr decision "the owner's words" --approves ${list3.join(",")} --evidence file:<notes> --who <you>`;
 var BY_OWNER = "nothing to type: the owner does this in their own terminal";
-var packs = ({ loose: loose2, aimless: aimless2, open: open2 }) => {
+var packs = ({ loose: loose2, aimless: aimless2, open: open2, locked }) => {
   const known2 = loose2.filter((a) => Object.hasOwn(PACKS, a)), helps = known2.length === loose2.filter((a) => a !== "this work").length;
   const ways = [...aimless2 ? [GOAL] : [], ...loose2.length && helps ? [`ldgr standards --start ${["base", ...known2].join(",")}`] : []];
-  return ways.length && helps && !open2.length ? `; or, if you already know: ${ways.join(" and ")}` : "";
+  return ways.length && helps && !open2.length && !locked ? `; or, if you already know: ${ways.join(" and ")}` : "";
 };
 var underWay = (t) => !(["passed", "dropped"].includes(t.status) || t.status === "failed" && !t.pendingRetry && t.unexplained === 0);
 function lack(st, w, list3) {
@@ -11863,18 +11882,55 @@ function sentFor(st, w, gap) {
   const covers2 = (t) => !gap.bare.length || !m.tasks[t.id].areas.length || m.tasks[t.id].areas.some((a) => gap.bare.includes(a));
   return recons.find((t) => t.wave === w && covers2(t)) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
 }
+var blind = (st) => Object.values(st.tasks).filter((t) => S(st).tasks[t.id]?.blind).sort((a, b) => a.verdict.ts.localeCompare(b.verdict.ts));
+function filling({ aimless: aimless2, loose: loose2, open: open2 }) {
+  if (aimless2) return `${GOAL} --who <you>`;
+  if (!loose2.length) return `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${open2[0]} --evidence file:<notes> --who <you>`;
+  const areas2 = loose2.filter((a) => a !== "this work");
+  return areas2.every((a) => Object.hasOwn(PACKS, a)) ? `ldgr standards --start ${["base", ...areas2].join(",")} --who <you>` : `ldgr practice "a rule an agent can follow, max 15 words" --check "how someone else tests it, max 12 words" --area ${areas2.find((a) => !Object.hasOwn(PACKS, a))} --who <you>`;
+}
+function way(st, gap, on, wave) {
+  const seen = blind(st), unseen = gap.bare.filter((a) => !seen.some((t) => areasOf(st, t.id).some((b) => sameArea(a, b))));
+  const first2 = seen.length ? unseen : on;
+  if (!seen.length || unseen.length || S(st).locked) return { on: first2, command: recon(first2, wave) };
+  const wants = gap.aimless ? "a goal" : gap.loose.length ? "a practice" : `a choice for ${gap.open.join(", ")}`;
+  return { wants, looked: `${few3(seen.map((t) => t.id))} looked and ${gap.aimless ? "filed" : "left"} none (ldgr brief ${seen.at(-1).id})`, command: filling(gap) };
+}
+function leftNone(m, id, passed) {
+  if (passed && m.tasks[id]?.recon && !active(m.goals).length) m.tasks[id].blind = true;
+}
+function unmetRows(st, t) {
+  const m = S(st), none = t.status === "completed" && m.tasks[t.id]?.recon && !active(m.goals).length && !proposals(m.goals, t.id).length;
+  return none ? wrapped("unmet", `${t.id} filed no goal, and none is held: it has not met its rule.`) : [];
+}
+var QUESTION = "What must be true, and what number shows it?";
+function askLine(st, w, who) {
+  const held = members(st, w).filter((t) => t.status !== "passed");
+  if (!blockTypes(st.contract).includes("decision") || held.some((t) => t.status === "blocked" && t.blockedBy === QUESTION)) return null;
+  const best = held.sort((a, b) => (b.id === who) - (a.id === who) || unmet(st, a).length - unmet(st, b).length);
+  const on = best.find((t) => !refusal(st, { kind: "block", task: t.id, who: "reader", text: QUESTION, type: "decision" }));
+  return on ? ["Ask the owner", `ldgr block ${on.id} "${QUESTION}" --type decision --who <you>`] : ["File a task to ask the owner on", `ldgr task "The goal, as the owner names it" --accept "the owner's goal is on record" --wave ${w} --who <you>`];
+}
+var nobody = (ask4) => ask4 ? ` Nobody can name one? ${ask4[0]}: ${ask4[1]}` : "";
+var owes = (st, w, held) => unbegun(st, w) || Boolean(held.looked) && !st.waves[w].closed && !members(st, w).length;
+function paused({ who, gap, looked, command, ask: ask4 }) {
+  const what = `Learn. ${who} is paused: ${gap.out.join(", and ")}.`;
+  return looked ? `${what} No second recon, ${looked}: ${command}.${nobody(ask4)}` : `${what} A short recon first: ${command}${packs(gap)}`;
+}
 function told(st, w, who, gap) {
   const says = (rest) => `${who[0].toUpperCase()}${who.slice(1)} ${rest}`, held = { gap, who };
-  const going = `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
+  const going = S(st).locked ? "to go anyway, only the owner can unlock it" : `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
   if (S(st).locked && (gap.open.length || gap.unsaid.length)) return { ...held, state: 2, says: says("waits for the owner to unlock"), command: null, fix: UNLOCK_FIX };
   if (!gap.research) {
-    const ask4 = yes(st, gap.unsaid.map((d) => d.areas[0]));
-    return { ...held, state: 5, says: says(`waits for the owner's yes to ${few3(gap.unsaid.map(toolFor))}`), command: null, fix: `the owner says yes, in their own terminal: ${ask4}; ${going}` };
+    const ask5 = yes(st, gap.unsaid.map((d) => d.areas[0]));
+    return { ...held, state: 5, says: says(`waits for the owner's yes to ${few3(gap.unsaid.map(toolFor))}`), command: null, fix: `the owner says yes, in their own terminal: ${ask5}; ${going}` };
   }
   const sent = sentFor(st, w, gap), whose = sent?.wave === w ? "its recon" : `the recon of ${sent ? areasOf(st, sent.id).join(", ") : ""}`;
   if (sent) return { ...held, state: 3, says: says(`waits for ${sent.id}, ${whose}`), command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
-  const on = gap.bare.length ? gap.bare : gap.areas, command = recon(on, w);
-  return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(", ")}` : ""}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  const { on, command, looked, wants } = way(st, gap, gap.bare.length ? gap.bare : gap.areas, w);
+  if (!looked) return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(", ")}` : ""}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  const ask4 = gap.aimless ? askLine(st, w, who) : null;
+  return { ...held, state: 4, looked, ask: ask4, says: says(`waits for ${wants}: ${looked}`), command, fix: `no second recon, ${looked}: ${command};${ask4 ? ` nobody can name one? ${ask4[0]}: ${ask4[1]};` : ""} ${going}` };
 }
 var excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === "wave-not-ready");
 function taskWaits(st, id) {
@@ -11882,6 +11938,12 @@ function taskWaits(st, id) {
   if (!w || mine2?.recon || excepted(st, id)) return null;
   const gap = lack(st, w, areasOf(st, id));
   return gap && told(st, w, mine2?.areas.length ? id : w, gap);
+}
+function waitsForGoal(st, id) {
+  const w = st.tasks[id]?.wave;
+  if (!w || S(st).tasks[id]?.recon || excepted(st, id)) return false;
+  const gap = lack(st, w, areasOf(st, id));
+  return Boolean(gap?.aimless && way(st, gap, gap.bare, w).command.startsWith(GOAL));
 }
 function waveWaits(st, w) {
   const open2 = members(st, w).filter((t) => t.status !== "passed"), held = open2.filter((t) => lack(st, w, areasOf(st, t.id)));
@@ -12008,6 +12070,30 @@ var argueRows = (st, t, own2) => own2.map((a) => answer(st, a)).filter((d) => d?
   ...wrapped("argue", `Better than ${toolFor(d)}, or asked about another? Compare them, and pick the one you advise:`),
   ...wrapped("", `ldgr decision "why, max 15 words" --pick "<tool>" --area ${d.areas[0]} --over "<other>: why not" --evidence url:<page> --supersedes ${d.id} --from ${t.id}`)
 ]);
+function reconRows(st, t, own2) {
+  const m = S(st), out = [], say2 = (label, text2) => out.push(...wrapped(label, text2));
+  const open2 = m.locked ? [] : own2.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one2 = own2.length === 1 ? own2[0] : null;
+  say2("recon", `Find what ${own2.length > 1 ? own2.join(", ") : "this area"} should aim for${open2.length ? ", be built on" : ""} and hold to. Do not start the work itself.`);
+  say2("ask", "The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?");
+  const learned = st.on.some((x) => x.id === "knowledge") ? `${["ldgr lessons", own2[0]].filter(Boolean).join(" ")}, ` : "";
+  say2("look", `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
+  return ["completed", "passed", "dropped"].includes(t.status) ? out : [...out, ...proposeRows(st, t, own2, open2, one2)];
+}
+function proposeRows(st, t, own2, open2, one2) {
+  const m = S(st), out = [], say2 = (label, text2) => out.push(...wrapped(label, text2));
+  if (open2.length) {
+    say2("choose", `For ${open2.length > 1 ? `each of ${open2.join(", ")}` : one2 ? "this area" : open2[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
+    say2("", "Already in the code? Record what is there, with the file as evidence.");
+    say2("propose", `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open2.length === 1 ? open2[0] : "<area>"} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
+    say2("", "No tool needed: --pick none, and say why.");
+  }
+  out.push(...argueRows(st, t, m.locked ? [] : own2.filter((a) => !hasOffered(st, t.id, a))));
+  say2(open2.length ? "" : "propose", `${GOAL} --from ${t.id}`);
+  say2("", `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one2 ?? (own2.length ? "<area>" : "all")} --from ${t.id}, at most ${MANY}`);
+  say2("", "To argue with one already held, add --supersedes and its id.");
+  say2("unknown", "Write what nobody has decided as a note. Never fill a gap with a rule of your own.");
+  return out;
+}
 function nowHeld(st, id, gap) {
   const rival = rivals(st).find((d) => d.from === id);
   if (rival) return `Learn. ${pickOf(st, rival.instead).pick} stays until the owner says yes to what ${id} advises: ldgr foundation`;
@@ -12229,6 +12315,7 @@ var standards_default = {
         } else r.superseded = true;
       }
       for (const d of offered(st, l.task)) gradePick(st, d, passed);
+      leftNone(m, l.task, passed);
     }
     if (l.kind === "verdict" && l.result === "fail") {
       for (const p of m.practices) if ((l.broke ?? []).includes(p.id) && !p.broken.includes(l.task)) p.broken.push(l.task);
@@ -12325,26 +12412,9 @@ var standards_default = {
   },
   brief(st, t) {
     const m = S(st), out = [], moves2 = movesOf(st, t.id), own2 = areasOf(st, t.id);
-    if (m.tasks[t.id]?.recon) {
-      const say2 = (label, text2) => out.push(...wrapped(label, text2));
-      const open2 = m.locked ? [] : own2.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one2 = own2.length === 1 ? own2[0] : null;
-      say2("recon", `Find what ${own2.length > 1 ? own2.join(", ") : "this area"} should aim for${open2.length ? ", be built on" : ""} and hold to. Do not start the work itself.`);
-      say2("ask", "The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?");
-      const learned = st.on.some((x) => x.id === "knowledge") ? `${["ldgr lessons", own2[0]].filter(Boolean).join(" ")}, ` : "";
-      say2("look", `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
-      if (open2.length) {
-        say2("choose", `For ${open2.length > 1 ? `each of ${open2.join(", ")}` : one2 ? "this area" : open2[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
-        say2("", "Already in the code? Record what is there, with the file as evidence.");
-        say2("propose", `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open2.length === 1 ? open2[0] : "<area>"} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
-        say2("", "No tool needed: --pick none, and say why.");
-      }
-      out.push(...argueRows(st, t, m.locked ? [] : own2.filter((a) => !hasOffered(st, t.id, a))));
-      say2(open2.length ? "" : "propose", `${GOAL} --from ${t.id}`);
-      say2("", `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one2 ?? (own2.length ? "<area>" : "all")} --from ${t.id}, at most ${MANY}`);
-      say2("", "To argue with one already held, add --supersedes and its id.");
-      say2("unknown", "Write what nobody has decided as a note. Never fill a gap with a rule of your own.");
-    }
+    if (m.tasks[t.id]?.recon) out.push(...reconRows(st, t, own2));
     out.push(...proposedRows(st, t));
+    out.push(...unmetRows(st, t));
     for (const g of active(m.goals).filter((x) => moves2.includes(x.id))) out.push(...wrapped("aim", `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped("", figure(g)));
     if (m.approach) {
       out.push(...wrapped("approach", `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped("tests", m.approach.tests));
@@ -12367,6 +12437,8 @@ var standards_default = {
   heldTo: (st, id) => [...S(st).used[id] ?? [], ...applying(st, id).map((p) => p.id)],
   /** The words for work its wave holds back: `go` does not offer it, and its brief sends back to `go`. */
   waits: (st, t) => taskWaits(st, t.id)?.says ?? null,
+  /** Whether the owner may be asked about a task nobody has taken: it waits for a goal that a recon did not find. */
+  asks: (st, t, l) => l.type === "decision" && waitsForGoal(st, t.id),
   /** A recon in hand is told what its areas still lack, one thing at a time, counting what it has already proposed; nothing once it has it all. */
   lacks(st, t) {
     const m = S(st), id = t.id, from = `--from ${id} --who <you>`, mine2 = (rows) => [...active(rows), ...proposals(rows, id)];
@@ -12407,12 +12479,13 @@ var standards_default = {
         return `Learn. ${l.task} passed. ${held2.says}${held2.state === 2 ? `, in their own terminal. Carry on: ${go2}` : `: ${held2.command ?? go2}`}`;
       }
       if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed3(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go2}`;
-      return `Learn. ${l.task} passed, but ${held2 ? `${held2.who} is still paused` : "still missing"}: ${gap.out.join(", and ")}. Another recon: ${held2?.command ?? recon(gap.bare.length ? gap.bare : own2, w)}${packs(gap)}`;
+      const on = held2 ?? way(st, gap, gap.bare.length ? gap.bare : own2, w), stays = `Learn. ${l.task} passed, but ${held2 ? `${held2.who} is still paused` : "still missing"}: ${gap.out.join(", and ")}.`;
+      return on.looked ? `${stays} No second recon, ${on.looked}: ${on.command}.${nobody(on.ask)}` : `${stays} Another recon: ${on.command}${packs(gap)}`;
     }
     if (l.kind !== "wave" && (l.kind !== "task" || t.recon || !l.wave)) return null;
     const held = l.kind === "task" ? taskWaits(st, l.task) : waveWaits(st, l.wave);
     if (!held) return null;
-    return held.state === 4 ? `Learn. ${held.who} is paused: ${held.gap.out.join(", and ")}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go2}` : `: ${held.command ?? go2}`}`;
+    return held.state === 4 ? paused(held) : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go2}` : `: ${held.command ?? go2}`}`;
   },
   /** What the lines of `go` that file new work also carry: the goal it moves, once there is more than one to choose from. */
   filed: (st) => active(S(st).goals).length > 1 ? "--moves <goal>" : "",
@@ -12421,8 +12494,9 @@ var standards_default = {
     const held = waits(st), shut = held.find(([, h]) => h.state === 2), away = held.find(([, h]) => h.state === 5), tools2 = S(st).locked ? [] : unapproved(st);
     const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
     const swap = free.length ? free : tooled, one2 = swap.length === 1 ? swap[0] : null;
+    const due4 = held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || owes(st, w, h)));
     const stack2 = [
-      ...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
+      ...due4.flatMap(([, h]) => [[h.says, h.command], ...h.ask ? [[`Nobody can name one? ${h.ask[0]}`, h.ask[1]]] : []]),
       ...shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : [],
       ...ownersYes(st, tools2),
       ...away ? [["The owner has not said yes yet", `nothing to type: tell the owner ${away[0]} waits for it`]] : [],
@@ -12435,11 +12509,11 @@ var standards_default = {
     const [bare3] = passed && idle && !S(st).locked ? unanswered(st) : [];
     if (bare3) stack2.push([`The owner says what ${bare3} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare3} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === "ready to lock") return [...stack2, ["The owner says to lock it", BY_OWNER]];
-    if (idle && aimless(st)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
+    if (idle && aimless(st) && !due4.some(([, h]) => h.looked && h.gap.aimless)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
     return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => {
-    const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && unbegun(st, w)) ?? [];
+    const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && owes(st, w, h)) ?? [];
     if (held) return held.says;
     return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null;
   },
@@ -13713,7 +13787,7 @@ next: Learn. Take other work: ${chain.ok ? goOf(st) : "ldgr go"}
 }
 function checkStart2(st, l, bad2) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
-  if (l.imported || t?.status !== "blocked" || !q || q.answer) return;
+  if (l.imported || l.whenAnswered || t?.status !== "blocked" || !q || q.answer) return;
   bad2("unanswered", `${t.id} waits for ${forOwner(t.blockType) ? "the owner" : "an answer"}`, `take other work: ${goOf(st)}`);
 }
 function checkOverrule(st, l, q, bad2) {
@@ -14139,7 +14213,7 @@ function idleStep(st) {
   if (held.length && !waits2) return [];
   return [`  ${(waits2 && heldBy(st, waits2)) ?? closeable(st) ?? st.on.map((m) => m.step?.(st)).find(Boolean) ?? "nothing is open: file the next piece of work"}`];
 }
-var answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${goesOn} on with it (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
+var answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${t.who ? `${goesOn} on with it` : `ldgr brief ${t.id}`} (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
 function handoffRows(st, most) {
   const h = st.mod.sessions.handoff;
   if (!h) return [];
@@ -16994,12 +17068,12 @@ function commitLines(root, git, theirs2) {
   ];
 }
 function gitLines(root, { git, unasked, theirs: theirs2 = [] }, written3) {
-  const way = written3.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
-  if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way };
+  const way2 = written3.map((path) => `${path} keeps its new lines then: the installed program reads ${OLD}/ too`);
+  if (unasked !== void 0) return { commit: unasked ? [`git could not be asked about ${NEW2}/: look at git status before you commit`] : [], back: way2 };
   const commit3 = commitLines(root, git, theirs2);
   const meant = (path) => !DOCS.includes(path) || commit3.length > 0 && (written3.includes(path) || newLines(git(["cat-file", "--filters", `HEAD:./${path}`]).raw).n > 0);
   const own2 = theirs2.filter(meant);
-  return { commit: [...commit3, ...own2.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own2.join(", ")}`] : []], back: way };
+  return { commit: [...commit3, ...own2.length ? [`also commit, by hand and after a look, what held changes of your own before upgrade: ${own2.join(", ")}`] : []], back: way2 };
 }
 
 // core/move.mjs
@@ -17987,7 +18061,7 @@ function onlyFlags(flag, allowed, verb, words4 = []) {
   }
   filledIn(flag, words4, ALIASES[verb] ?? verb);
 }
-var refusal = (why2, fix) => {
+var refusal2 = (why2, fix) => {
   console.log(`refused: ${why2}${fix ? `
   fix: ${fix}` : ""}`);
   return 1;
@@ -18060,7 +18134,7 @@ async function writeLine(project, config, verb, def, extensions, { flag, words: 
     before = st;
     return typed3(def, extensions, { id, who, text: text2, ev, flag, st, config }, extra);
   }, { who, once: true });
-  if (!r.ok) return refusal(r.why, [inOpenWave(r), ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
+  if (!r.ok) return refusal2(r.why, [inOpenWave(r), ...extensions.map((e) => e.refused?.({ id, flag, st: before }))].filter(Boolean).join("\n  "));
   const { l, told: told2, head } = outcome(r, def);
   console.log(head);
   for (const w of r.warnings) console.log(`warned: ${w.rule} (${w.text}; fix: ${w.fix})`);
@@ -18087,7 +18161,7 @@ async function setKey(project, flag) {
   const { st } = replayed(project);
   if (st.owner) {
     const { key, since: since2, who } = st.owner, at = String(since2), folder2 = folderOf(project);
-    return refusal(
+    return refusal2(
       `this project has its owner key already, set ${at.slice(0, 10)} ${at.slice(11, 16)} UTC by ${who} (line ${key.id}, key ${fingerprintOf(key)})`,
       `yours? nothing to do. To change your passphrase: ${RUN} key --change
   If that was not you, put ${folder2} back from before that line, then set yours (from version control or a backup: there is no reset).
@@ -18095,7 +18169,7 @@ async function setKey(project, flag) {
     );
   }
   const ask4 = secretAsker();
-  if (!ask4) return refusal("this needs the owner: set the owner key", ownersOwn(["key"]));
+  if (!ask4) return refusal2("this needs the owner: set the owner key", ownersOwn(["key"]));
   console.error("The owner key signs your approvals, so nobody can make one by typing your name.\nYour passphrase is kept nowhere and there is no reset. Never type it in a chat with an agent.");
   if (st.approvals.length) console.error(`Made before this key, kept and marked not signed:
 ${st.approvals.map((a) => `  ${a.id} by ${a.who}: ${a.said}`).join("\n")}`);
@@ -18104,36 +18178,36 @@ ${st.approvals.map((a) => `  ${a.id} by ${a.who}: ${a.said}`).join("\n")}`);
 }
 async function newKey(ask4) {
   const method = METHODS[0], first2 = await ask4(`New passphrase, at least ${method.min} characters: `);
-  if ([...first2.normalize("NFKC")].length < method.min) return { refused: refusal(`a passphrase has at least ${method.min} characters`, "run it again with a longer one") };
-  if (await ask4("Type it again: ") !== first2) return { refused: refusal("the two differ, so nothing was written", "run it again") };
+  if ([...first2.normalize("NFKC")].length < method.min) return { refused: refusal2(`a passphrase has at least ${method.min} characters`, "run it again with a longer one") };
+  if (await ask4("Type it again: ") !== first2) return { refused: refusal2("the two differ, so nothing was written", "run it again") };
   return { method: method.id, ...method.create(first2) };
 }
 function writeKey(project, flag, made, { key, project: of, sign: sign4, text: text2 }) {
   signWith({ said: null, sign: sign4 });
   const who = flag.one("--who") ?? "owner", r = append(project, { kind: "key", who, key, project: of, method: made.method, ...made.fields, text: text2 }, { who });
-  if (!r.ok) return refusal(r.why, r.fix);
+  if (!r.ok) return refusal2(r.why, r.fix);
   console.log(`owner key ${fingerprintOf(r.lines[0])} set (${r.ids.join(", ")}); approvals are ${key === "K1" ? "now signed" : "signed with it from now on, and those before it hold"}`);
   return 0;
 }
 async function changeKey(project, flag) {
   const { st } = replayed(project), had = st.owner;
-  if (!had) return refusal("this project has no owner key to change", `set one: ${RUN} key`);
+  if (!had) return refusal2("this project has no owner key to change", `set one: ${RUN} key`);
   const ask4 = secretAsker();
-  if (!ask4) return refusal("this needs the owner: change the owner key", ownersOwn(["key", "--change"]));
+  if (!ask4) return refusal2("this needs the owner: change the owner key", ownersOwn(["key", "--change"]));
   const sign4 = methodOf(had.key.method)?.open(had.key, await ask4("Your passphrase now: "));
-  if (!sign4) return refusal("that passphrase does not open the key in this ledger, so nothing was written", "run it again");
+  if (!sign4) return refusal2("that passphrase does not open the key in this ledger, so nothing was written", "run it again");
   const made = await newKey(ask4);
   return made.refused ?? writeKey(project, flag, made, { key: `K${Number(had.key.key.slice(1)) + 1}`, project: had.project, sign: sign4, text: "owner key changed" });
 }
 async function asOwner(refused, argv2) {
-  if (!refused.key) return refusal(`this needs the owner, and no owner key is set: ${refused.said}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
+  if (!refused.key) return refusal2(`this needs the owner, and no owner key is set: ${refused.said}`, `the owner sets one, once, in their own terminal: ${RUN} key`);
   const ask4 = secretAsker();
-  if (!ask4) return refusal(refused.message, ownersOwn(argv2[0] === "ldgr" ? argv2.slice(1) : argv2));
+  if (!ask4) return refusal2(refused.message, ownersOwn(argv2[0] === "ldgr" ? argv2.slice(1) : argv2));
   console.error(`You are signing, as the owner:
   ${refused.said}`);
   const passphrase = await ask4("Passphrase: ");
   const sign4 = methodOf(refused.key.method)?.open(refused.key, passphrase);
-  if (!sign4) return refusal("that passphrase does not open the key in this ledger, so nothing was written", `mistyped, or the key is not yours (${fingerprintOf(refused.key)}): ${RUN} key says who set it and what to do`);
+  if (!sign4) return refusal2("that passphrase does not open the key in this ledger, so nothing was written", `mistyped, or the key is not yours (${fingerprintOf(refused.key)}): ${RUN} key says who set it and what to do`);
   signWith({ said: refused.said, sign: sign4 });
   return main(argv2);
 }
@@ -18247,7 +18321,7 @@ async function main(argv2) {
       onlyFlags(flag, [], cmd);
       const { st, chain } = replayed(project);
       const altered = verify2(project, st.releases);
-      for (const p of altered) refusal(`${p} (a released version is never edited; make the change in a new version)`);
+      for (const p of altered) refusal2(`${p} (a released version is never edited; make the change in a new version)`);
       if (altered.length) return 1;
       console.log(`ledger replays: ${chain.lines} lines, ${Object.keys(st.tasks).length} tasks, ${st.warnings.length} warnings; head pin holds; contract intact`);
       if (st.owner) {
@@ -18290,7 +18364,7 @@ async function main(argv2) {
     case "verify": {
       const { st, chain } = load(project);
       const problems = verify2(project, chain.ok ? st.releases : null);
-      for (const p of problems) refusal(`${p} (a released version is never edited; make the change in a new version)`);
+      for (const p of problems) refusal2(`${p} (a released version is never edited; make the change in a new version)`);
       if (!problems.length) console.log(`contract intact: ${versions(project).filter((v) => v.release).map((v) => v.name).join(", ") || "nothing released yet"}`);
       return problems.length ? 1 : 0;
     }
@@ -18312,11 +18386,11 @@ try {
   });
 } catch (e) {
   if (e instanceof Refused || e instanceof Violation) {
-    refusal(e.rule && !(e instanceof Refused) ? `${e.rule}: ${e.message}` : e.message, e.fix);
+    refusal2(e.rule && !(e instanceof Refused) ? `${e.rule}: ${e.message}` : e.message, e.fix);
     process.exitCode = e instanceof Unanswered ? 2 : 1;
   } else {
-    if (e?.syscall) refusal(`cannot ${e.syscall} ${e.path ?? ""}: ${e.code}`, "check that the folder and its files can be written and that the disk has room");
-    else refusal(`unexpected error: ${e?.message ?? e}`, "set LDGR_DEBUG=1 to see where it happened");
+    if (e?.syscall) refusal2(`cannot ${e.syscall} ${e.path ?? ""}: ${e.code}`, "check that the folder and its files can be written and that the disk has room");
+    else refusal2(`unexpected error: ${e?.message ?? e}`, "set LDGR_DEBUG=1 to see where it happened");
     if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
     process.exitCode = 1;
   }

@@ -502,8 +502,8 @@ function checkStart(line) {
 }
 
 function checkBlock({ st, l, t, replay, soft, moveFrom }) {
-  // Failed, with the reason on record: the owner may be asked before anyone tries again.
-  if (!(t?.status === 'failed' && t.unexplained === 0)) moveFrom('in_progress');
+  // Failed, with the reason on record: the owner may be asked before anyone tries again. So may they on work a module says waits for them.
+  if (!(t?.status === 'failed' && t.unexplained === 0) && !(t?.status === 'open' && st.on.some((m) => m.asks?.(st, t, l)))) moveFrom('in_progress');
   if (replay) return;
   const types = blockTypes(st.contract);
   if (l.type === undefined) soft('no-block-type', 'a block says what it is stuck on', `add --type ${types.join(' | ')}`);
@@ -886,6 +886,20 @@ function take(st, l, raw) {
   commit(st, l);
   // The release the tool itself makes as a ledger's first line is nobody's approval.
   if (said && !(l.kind === 'release' && st.n === 1)) approved(st, l, said);
+}
+
+/** What would refuse a line typed now, or null when it would be taken: the checks themselves, on a line that is never written. A screen
+ *  asks before it prints a line for a task. */
+export function refusal(st, line, ts = new Date().toISOString()) {
+  const { pending } = st;
+  st.pending = [];
+  try {
+    check(st, withIds(st, { ts, ...line }));
+    return null;
+  } catch (e) {
+    if (e instanceof Violation) return e;
+    throw e;
+  } finally { st.pending = pending; }
 }
 
 /** Appends one line to the state. Returns the line (with its ids) and the warnings it raised, to be appended after it. */

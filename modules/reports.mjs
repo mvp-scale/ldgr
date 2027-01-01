@@ -495,7 +495,7 @@ async function waitFor(tools, { id, who }) {
 /** A question nobody has answered is not started over: the start would erase it. */
 function checkStart(st, l, bad) {
   const t = st.tasks[l.task], q = st.mod.reports.asked[l.task];
-  if (l.imported || t?.status !== 'blocked' || !q || q.answer) return;
+  if (l.imported || l.whenAnswered || t?.status !== 'blocked' || !q || q.answer) return;
   bad('unanswered', `${t.id} waits for ${forOwner(t.blockType) ? 'the owner' : 'an answer'}`, `take other work: ${goOf(st)}`);
 }
 

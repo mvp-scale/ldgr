@@ -1,6 +1,6 @@
 // The flow in four letters, and where every command belongs in it. Agents are shown the few commands in `verbs`; the rest, in `more`,
 // work just the same and are listed by `ldgr help all`. Nothing here decides what is allowed: the engine does.
-import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, shown, spentOut, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
+import { ANSWERED, BLOCK_TYPES, answered, blockTypes, leftBehind, heldBy, holdOf, normWho, onlyLooked, refusal, shown, spentOut, stuck, unmet, waveStatus, whenFree } from './engine.mjs';
 
 export const FLOW = [
   { id: 'Goal', head: 'First, set the goal', say: 'you, or a lead agent', verbs: ['task'],
@@ -51,11 +51,13 @@ const kept = (id, hold) => (hold.running ? `${hold.who} is running ${id}, so it 
 /** What is offered on work another holds: to take it over once the hold has ended, and until then only to read it. */
 const takeOver = (id, hold) => (hold.free ? [`You take ${id} over from ${hold.who}`, `ldgr brief ${id} --who <you>`] : [kept(id, hold), `ldgr brief ${id} --who <you>`]);
 
+/** Why a start of asked work would be refused, asked of the engine. A line that says "when it is answered" is judged as if it were. */
+const noStart = (st, t, who) => refusal(st, { kind: 'start', task: t.id, who: who || t.who || 'reader', text: 'start', whenAnswered: !answered(st, t) });
 /** The moves on work that asked. Its holder goes on with it; another takes it only once it is answered and the hold has ended. */
 function askedMoves(st, t, who, hold) {
   const told = answered(st, t);
   // A question asked about failed work holds nothing: whoever reads this may take it.
-  if (!hold || (who && holds(t, who))) return [[told ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
+  if (!hold || (who && holds(t, who))) return noStart(st, t, who) ? [] : [[told ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
   return told ? [takeOver(t.id, hold)] : [];
 }
 
@@ -188,6 +190,13 @@ function nothingToDo(st, t, who) {
   return nothingToStart(st, t, who);
 }
 
+/** What follows a question that is answered, or still waits: the start, where it would be taken. */
+function afterQuestion(st, t, who) {
+  const no = noStart(st, t, who);
+  if (no) return `Learn. ${no.message}: ${goOf(st)}`;
+  // Read by nobody named, work that is held is still its holder's to take up, so the line names them; work nobody took has no name yet.
+  return `Do. ${answered(st, t) ? 'Go on with it' : 'Once it is answered'}: ldgr start ${t.id} --who ${who || t.asked || !t.who ? '<you>' : shellWord(t.who)}`;
+}
 /** What to type after reading a task's brief, by the state it is in; null once there is nothing left to do. */
 export function nextFor(st, id, who) {
   const t = st.tasks[id], state = shown(st, t), held = heldBy(st, t);
@@ -197,8 +206,7 @@ export function nextFor(st, id, who) {
   if (nothing) return nothing;
   if (state === 'ready' || state === 'retry') return `Do. Before any work: ldgr start ${id} --who <you>`;
   if (state === 'in_progress') return `Do. When it works: ldgr done ${id} --who <you> --evidence test:<file>`;
-  // Read by nobody named, work that is held is still its holder's to take up, so the line names them.
-  if (state === 'blocked') return `Do. ${answered(st, t) ? 'Go on with it' : 'Once it is answered'}: ldgr start ${id} --who ${who || t.asked ? '<you>' : shellWord(t.who)}`;
+  if (state === 'blocked') return afterQuestion(st, t, who);
   if (state === 'completed') return `Grade. Not your work? Check it yourself, then: ldgr verdict ${id} --result pass|fail --who <you> --evidence test:<file>${taught(st, id) ? `. Passed? It failed before, so save what it taught too: ${SAVE}` : ''}`;
   if (state === 'failed') return t.unexplained ? sayWhy(id) : `Do. Why it failed is on record. To try again: ldgr start ${id} --who <you>`;
   return null;

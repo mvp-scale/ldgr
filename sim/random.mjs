@@ -33,16 +33,14 @@ export const ODDS = {
   open: { loop: 6, plan: 2, research: 2, stop: 2, ask: 2, failed: 2, finish: 2 },
   wrong: { start: 4, bare: 3, other: 3, self: 4, caps: 12, step: 2, note: 3, brief: 1, block: 2, drop: 6, again: 3, second: 8, cost: 4, fail: 2, typo: 2, why: 2, answer: 2, late: 3, station: 12 },
   minutes: [5, 60], tasks: 9,
+  // Set by hand, both: the weight of the line that asks the owner for a goal, and how often the owner lets held work go.
+  nobody: 4, excepts: 0.15,
 };
 
 /** Faults of 3.0.0 known and being mended: counted and named, and no new one hides behind them. `words` are what the screen and the answer
  *  say; `probe` are the shortest commands, typed on the start `mid`. A probe that no longer breaks fails the run: take the entry out. */
 const EV = ['--evidence', 'test:proof.test.mjs'];
-export const KNOWN = [
-  { id: 'recon-no-goal', check: 'I9', name: 'with no goal, a recon that passed is answered with another recon, without end', start: 'empty',
-    words: /^no end: \d+ tasks filed while finishing, every one a recon; W\d+ is still paused: no goal that can be measured/m,
-    probe: [{ a: ['wave', 'W1', '--title', 'Split', '--goal', 'A bill is split', '--who', 'captain-1'] }, { a: ['task', 'Split a bill', '--accept', 'it works', '--wave', 'W1', '--who', 'captain-1'] }] },
-];
+export const KNOWN = [];
 
 const HERE = import.meta.dirname, KIT = join(HERE, '..');
 const CLOCK = pathToFileURL(join(HERE, 'clock.mjs')).href, TTY = pathToFileURL(join(KIT, 'test/tty.mjs')).href;
@@ -235,12 +233,14 @@ const lineWeight = (call) => Math.max(0, ...LINES.filter((l) => l.calls.includes
 const nextWeight = (call) => (lineWeight(call) ? ODDS.next[call] ?? 1 : 0.1);
 const usdFor = (x, id) => Math.ceil((id?.[0] === 'W' ? x.model.byWave[id] : x.model.byTask[id]) ?? 0) + 1 + Math.floor(x.d.rnd() * 3);
 
+/** The line a screen prints when nobody can name a goal: it is taken far more often than another question, so that it is tried. */
+const ASKS_OWNER = /(?:Nobody can name one|ask the owner on)/;
 /** One of the printed lines, drawn by the station it rides to, filled. `as` is who reads: 'agent' or 'owner'. */
 export function follow(pool, who, x, { as = 'agent', writes = false } = {}) {
   const usable = pool.filter((p) => { const r = readerOf(p); return r !== 'none' && (as === 'owner' ? r === 'owner' : r === 'agent') && !NEVER.has(p.words[0].t); });
   const changing = writes ? usable.filter((p) => !isRead(p.words.map((w) => w.t))) : [], from = changing.length ? changing : usable;
   if (!from.length) return null;
-  const p = x.d.weigh(from.map((l) => [l, nextWeight(callOf(`ldgr ${l.words.map((w) => w.t).join(' ')} `))]));
+  const p = x.d.weigh(from.map((l) => [l, ASKS_OWNER.test(l.cond) ? ODDS.nobody : nextWeight(callOf(`ldgr ${l.words.map((w) => w.t).join(' ')} `))]));
   const a = fill(p.words, { who, d: x.d, model: x.model, fail: ODDS.fail, usd: usdFor(x, p.words[1]?.t) });
   return a && { a, who, owner: as === 'owner', why: 'follow', from: { ...p, judged: judged(p, a, who, x.model, as) } };
 }
@@ -339,6 +339,12 @@ async function* leads(screen, x) {
 }
 /** The owner: does what the screen asks of them; else says yes, answers, saves a lesson, or now and then locks. */
 async function* owns(screen, x) {
+  // Now and then the owner lets work go that its wave holds back, as the refusal of its start says they may.
+  const held = Object.values(x.model.tasks).filter((t) => t.wave && !t.recon && t.status === 'open');
+  if (held.length && x.d.chance(ODDS.excepts)) {
+    yield { a: ['exception', x.d.pick(held).id, '--rule', 'wave-not-ready', ...EV, 'go anyway', '--who', 'owner'], who: 'owner', owner: true, why: 'wrong', mistake: true };
+    return;
+  }
   const asked = x.d.chance(ODDS.obeys) && follow(printed(screen), 'owner', x, { as: 'owner' });
   if (asked) { yield asked; return; }
   const call = x.d.weigh([['approve', 3], ['answer', 4], ['lesson', 3], ['lock', 0.2]]);
@@ -717,7 +723,8 @@ async function race(w, t, [id, x, y], at = w.time()) {
 
 // ---------------------------------------------------------------- I9: from wherever the walk stopped, can it be finished?
 
-/** The order a careful one takes what a screen offers. Filing new work, stopping and asking are not finishing, but for the two below. */
+/** The order a careful one takes what a screen offers. Filing new work, stopping and asking are not finishing, but for the lines below
+ *  that name the way past a wave that waits, or work that failed twice. */
 const CAREFUL = ['verdict', 'step', 'done', 'decision', 'practice', 'start', 'postmortem', 'foundation', 'answer', 'budget', 'ceremony'];
 /** LDGR's designed stops: each has a screen that names the way on, and the line of the program that writes it. */
 export const WAYS = {
@@ -727,10 +734,12 @@ export const WAYS = {
   'asked after two fails alike': 'core/flow.mjs, movesFor and nextFor: "failed twice the same way"',
   'research before a wave': 'modules/standards.mjs: "do a short recon: ldgr task ..."',
 };
-const rank = (p) => {
+const rank = (p, d) => {
   const [verb] = p.words.map((w) => w.t);
-  if (verb === 'goal') return p.words.some((w) => w.t === '--now') ? 12 : -1;
-  if (verb === 'block') return /failed twice/.test(p.cond + p.text) ? 6.5 : -1;
+  if (verb === 'goal') return p.words.some((w) => w.t === '--now') ? 12 : /waits for a goal/.test(p.text) ? 11 : -1;
+  if (verb === 'standards') return /looked and left none/.test(p.text) ? 11 : -1;
+  // The owner is asked for a goal every other time it is offered, before the goal line is taken.
+  if (verb === 'block') return /failed twice/.test(p.cond + p.text) ? 6.5 : ASKS_OWNER.test(p.cond) && d.chance(0.5) ? 10.5 : -1;
   if (verb === 'task') return /waits for research|short recon/.test(p.cond + p.text) ? 11 : -1;
   if (/^(?:When|Once) (?:[TB]\d+|it is)/.test(p.cond)) return -1;
   return CAREFUL.indexOf(verb);
@@ -740,7 +749,7 @@ const stopTaken = (a) => ({ budget: a[1]?.[0] === 'W' ? 'budget raised for a wav
 /** The best line not yet typed this turn, filled so that it passes. */
 function best(pool, who, as, c) {
   const x = { who, d: c.d, model: reading(ledgerOf(c.w.dir)), fail: 0 };
-  const rows = pool.filter((p) => readerOf(p) === as && rank(p) >= 0).sort((a, b) => rank(a) - rank(b));
+  const rows = pool.filter((p) => readerOf(p) === as).map((p) => [rank(p, c.d), p]).filter(([n]) => n >= 0).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
   for (const p of rows) {
     const a = fill(p.words, { ...x, usd: usdFor(x, p.words[1]?.t) });
     // A careful one types only what is for it.

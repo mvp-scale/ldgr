@@ -5,7 +5,7 @@
 // What an area is built on is a decision with a pick: a tool, or none needed. One answer stands for each area; a tool needs the owner's yes
 // once, and a task also waits until each of its areas has its answer and every tool its yes. An area is judged once for a wave.
 // A goal is stored as an `aim` line, because `goal` lines belong to capability goals.
-import { LIMITS, nextId, normWho, onRecordAs, shown, wrapped, listOfWords, RUN } from '../core/engine.mjs';
+import { LIMITS, blockTypes, nextId, normWho, onRecordAs, refusal, shown, unmet, wrapped, listOfWords, RUN } from '../core/engine.mjs';
 import { goOf, takeUp } from '../core/flow.mjs';
 
 const MANY = 7;                     // provisional: more practices than this in one area and nobody reads them
@@ -188,7 +188,7 @@ function missing(st, areas, goals) {
   const open = areas.filter((a) => !answer(st, a)), unsaid = areas.map((a) => answer(st, a)).filter((d) => d && isTool(d) && !d.approved);
   const out = [...(aimless ? ['no goal that can be measured'] : []), ...(loose.length ? [`no practices for ${loose.join(', ')}`] : []), ...(open.length ? [`nothing chosen for ${open.join(', ')}`] : []),
     ...(unsaid.length ? [`no yes from the owner for ${unsaid.map((d) => `${d.areas[0]} (${d.pick})`).join(', ')}`] : [])];
-  return { out, aimless, loose, open, unsaid, bare: areas.filter((a) => loose.includes(a) || open.includes(a)), research: aimless || loose.length > 0 || open.length > 0 };
+  return { out, aimless, loose, open, unsaid, locked: Boolean(S(st).locked), bare: areas.filter((a) => loose.includes(a) || open.includes(a)), research: aimless || loose.length > 0 || open.length > 0 };
 }
 const ASKS = `one goal, then for each area a tool, its source and at most ${MANY} practices`;
 /** One recon for every area named. A list too long for a title is called by its wave. */
@@ -205,10 +205,10 @@ const yes = (st, list) => (st.on.some((m) => m.id === 'foundation') ? `${RUN} fo
 const BY_OWNER = 'nothing to type: the owner does this in their own terminal';
 /** The way round a recon: a goal of the owner's own, and a tested few practices when there is a pack for the area. Not while an area has
  *  nothing chosen: no pack answers that. */
-const packs = ({ loose, aimless, open }) => {
+const packs = ({ loose, aimless, open, locked }) => {
   const known = loose.filter((a) => Object.hasOwn(PACKS, a)), helps = known.length === loose.filter((a) => a !== 'this work').length;
   const ways = [...(aimless ? [GOAL] : []), ...(loose.length && helps ? [`ldgr standards --start ${['base', ...known].join(',')}`] : [])];
-  return ways.length && helps && !open.length ? `; or, if you already know: ${ways.join(' and ')}` : '';
+  return ways.length && helps && !open.length && !locked ? `; or, if you already know: ${ways.join(' and ')}` : '';
 };
 /** A recon that is still to come back: not passed, dropped, or failed and set aside. */
 const underWay = (t) => !(['passed', 'dropped'].includes(t.status) || (t.status === 'failed' && !t.pendingRetry && t.unexplained === 0));
@@ -230,17 +230,69 @@ function sentFor(st, w, gap) {
   const covers = (t) => !gap.bare.length || !m.tasks[t.id].areas.length || m.tasks[t.id].areas.some((a) => gap.bare.includes(a));
   return recons.find((t) => t.wave === w && covers(t)) ?? recons.find((t) => areasOf(st, t.id).some((a) => gap.bare.includes(a)));
 }
+/** The recons that passed and left no goal, the first to pass first. */
+const blind = (st) => Object.values(st.tasks).filter((t) => S(st).tasks[t.id]?.blind).sort((a, b) => a.verdict.ts.localeCompare(b.verdict.ts));
+/** What fills the first thing still missing, typed by whoever knows. */
+function filling({ aimless, loose, open }) {
+  if (aimless) return `${GOAL} --who <you>`;
+  if (!loose.length) return `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${open[0]} --evidence file:<notes> --who <you>`;
+  const areas = loose.filter((a) => a !== 'this work');
+  return areas.every((a) => Object.hasOwn(PACKS, a)) ? `ldgr standards --start ${['base', ...areas].join(',')} --who <you>`
+    : `ldgr practice "a rule an agent can follow, max 15 words" --check "how someone else tests it, max 12 words" --area ${areas.find((a) => !Object.hasOwn(PACKS, a))} --who <you>`;
+}
+/** The one line that moves a gap on: a recon, or, once one has looked and left no goal, what fills the gap: nothing is researched twice.
+ *  An area no recon looked at still gets its first. */
+function way(st, gap, on, wave) {
+  const seen = blind(st), unseen = gap.bare.filter((a) => !seen.some((t) => areasOf(st, t.id).some((b) => sameArea(a, b))));
+  const first = seen.length ? unseen : on;
+  // Locked, an agent changes no rule by a line of its own: a recon is still what may propose one.
+  if (!seen.length || unseen.length || S(st).locked) return { on: first, command: recon(first, wave) };
+  const wants = gap.aimless ? 'a goal' : gap.loose.length ? 'a practice' : `a choice for ${gap.open.join(', ')}`;
+  return { wants, looked: `${few(seen.map((t) => t.id))} looked and ${gap.aimless ? 'filed' : 'left'} none (ldgr brief ${seen.at(-1).id})`, command: filling(gap) };
+}
+/** A recon that passed and left no goal is marked: what it looked at is not researched again. */
+function leftNone(m, id, passed) {
+  if (passed && m.tasks[id]?.recon && !active(m.goals).length) m.tasks[id].blind = true;
+}
+/** To whoever grades a recon that left no goal, where none is held. */
+function unmetRows(st, t) {
+  const m = S(st), none = t.status === 'completed' && m.tasks[t.id]?.recon && !active(m.goals).length && !proposals(m.goals, t.id).length;
+  return none ? wrapped('unmet', `${t.id} filed no goal, and none is held: it has not met its rule.`) : [];
+}
+/** With no goal and nobody to name one, the owner is asked, once: on a task of the wave that the engine takes the question on, or, where
+ *  there is none, by first filing the task to ask it on. What is returned is what to do, and the line. */
+const QUESTION = 'What must be true, and what number shows it?';
+function askLine(st, w, who) {
+  const held = members(st, w).filter((t) => t.status !== 'passed');
+  if (!blockTypes(st.contract).includes('decision') || held.some((t) => t.status === 'blocked' && t.blockedBy === QUESTION)) return null;
+  // The task that waits comes first, then one that needs nothing else.
+  const best = held.sort((a, b) => (b.id === who) - (a.id === who) || unmet(st, a).length - unmet(st, b).length);
+  const on = best.find((t) => !refusal(st, { kind: 'block', task: t.id, who: 'reader', text: QUESTION, type: 'decision' }));
+  return on ? ['Ask the owner', `ldgr block ${on.id} "${QUESTION}" --type decision --who <you>`]
+    : ['File a task to ask the owner on', `ldgr task "The goal, as the owner names it" --accept "the owner's goal is on record" --wave ${w} --who <you>`];
+}
+const nobody = (ask) => (ask ? ` Nobody can name one? ${ask[0]}: ${ask[1]}` : '');
+/** Whether a wave has no work of its own yet, and what it waits for is still to be said: nothing filed, or only a recon that looked. */
+const owes = (st, w, held) => unbegun(st, w) || (Boolean(held.looked) && !st.waves[w].closed && !members(st, w).length);
+/** What whoever files work into a paused wave reads next. */
+function paused({ who, gap, looked, command, ask }) {
+  const what = `Learn. ${who} is paused: ${gap.out.join(', and ')}.`;
+  return looked ? `${what} No second recon, ${looked}: ${command}.${nobody(ask)}` : `${what} A short recon first: ${command}${packs(gap)}`;
+}
 /** How held work is told: what is missing, the words everyone reads, and the one command that moves it on. `who` is what waits. */
 function told(st, w, who, gap) {
   const says = (rest) => `${who[0].toUpperCase()}${who.slice(1)} ${rest}`, held = { gap, who };
-  const going = `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
+  // An exception is a change of the rules too, so under a lock the owner unlocks first.
+  const going = S(st).locked ? 'to go anyway, only the owner can unlock it' : `to go anyway, the owner says so: ldgr exception <task> --rule wave-not-ready --evidence type:ref "why"`;
   // Locked: nothing can be chosen or approved until the owner unlocks.
   if (S(st).locked && (gap.open.length || gap.unsaid.length)) return { ...held, state: 2, says: says('waits for the owner to unlock'), command: null, fix: UNLOCK_FIX };
   if (!gap.research) { const ask = yes(st, gap.unsaid.map((d) => d.areas[0])); return { ...held, state: 5, says: says(`waits for the owner's yes to ${few(gap.unsaid.map(toolFor))}`), command: null, fix: `the owner says yes, in their own terminal: ${ask}; ${going}` }; }
   const sent = sentFor(st, w, gap), whose = sent?.wave === w ? 'its recon' : `the recon of ${sent ? areasOf(st, sent.id).join(', ') : ''}`;
   if (sent) return { ...held, state: 3, says: says(`waits for ${sent.id}, ${whose}`), command: null, fix: `${sent.id} is ${whose}: ldgr brief ${sent.id}; ${going}` };
-  const on = gap.bare.length ? gap.bare : gap.areas, command = recon(on, w);
-  return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(', ')}` : ''}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  const { on, command, looked, wants } = way(st, gap, gap.bare.length ? gap.bare : gap.areas, w);
+  if (!looked) return { ...held, state: 4, says: says(`waits for research${on.length ? ` on ${on.join(', ')}` : ''}`), command, fix: `do a short recon: ${command}${packs(gap)}; ${going}` };
+  const ask = gap.aimless ? askLine(st, w, who) : null;
+  return { ...held, state: 4, looked, ask, says: says(`waits for ${wants}: ${looked}`), command, fix: `no second recon, ${looked}: ${command};${ask ? ` nobody can name one? ${ask[0]}: ${ask[1]};` : ''} ${going}` };
 }
 const excepted = (st, id) => st.exceptions.some((x) => x.task === id && x.rule === 'wave-not-ready');
 /** Whether this task waits, and how: for what its own areas lack, or else those its wave names. A recon, work outside a wave and work the
@@ -251,6 +303,13 @@ function taskWaits(st, id) {
   const gap = lack(st, w, areasOf(st, id));
   // A task that names its own areas waits alone; one that draws its wave's waits with it.
   return gap && told(st, w, mine?.areas.length ? id : w, gap);
+}
+/** Whether a task waits for a goal that a recon looked for and did not find. Said without `told`, which asks the engine about this. */
+function waitsForGoal(st, id) {
+  const w = st.tasks[id]?.wave;
+  if (!w || S(st).tasks[id]?.recon || excepted(st, id)) return false;
+  const gap = lack(st, w, areasOf(st, id));
+  return Boolean(gap?.aimless && way(st, gap, gap.bare, w).command.startsWith(GOAL));
 }
 /** What a wave's work waits for: what its open tasks lack, or, before it has any, what it names. `whole` when none of it can start. */
 function waveWaits(st, w) {
@@ -369,6 +428,32 @@ const hasOffered = (st, id, area) => offered(st, id).some((d) => sameArea(d.area
 const argueRows = (st, t, own) => own.map((a) => answer(st, a)).filter((d) => d?.approved).flatMap((d) => [
   ...wrapped('argue', `Better than ${toolFor(d)}, or asked about another? Compare them, and pick the one you advise:`),
   ...wrapped('', `ldgr decision "why, max 15 words" --pick "<tool>" --area ${d.areas[0]} --over "<other>: why not" --evidence url:<page> --supersedes ${d.id} --from ${t.id}`)]);
+/** What a recon is to do; how to propose it is shown only while it can still be proposed, before it is handed in. */
+function reconRows(st, t, own) {
+  const m = S(st), out = [], say = (label, text) => out.push(...wrapped(label, text));
+  // The choosing shows only while an area of the recon has nothing chosen or proposed by it, and never under a lock: else the pick is refused.
+  const open = m.locked ? [] : own.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one = own.length === 1 ? own[0] : null;
+  say('recon', `Find what ${own.length > 1 ? own.join(', ') : 'this area'} should aim for${open.length ? ', be built on' : ''} and hold to. Do not start the work itself.`);
+  say('ask', 'The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?');
+  const learned = st.on.some((x) => x.id === 'knowledge') ? `${['ldgr lessons', own[0]].filter(Boolean).join(' ')}, ` : '';
+  say('look', `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
+  return ['completed', 'passed', 'dropped'].includes(t.status) ? out : [...out, ...proposeRows(st, t, own, open, one)];
+}
+function proposeRows(st, t, own, open, one) {
+  const m = S(st), out = [], say = (label, text) => out.push(...wrapped(label, text));
+  if (open.length) {
+    say('choose', `For ${open.length > 1 ? `each of ${open.join(', ')}` : one ? 'this area' : open[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
+    say('', 'Already in the code? Record what is there, with the file as evidence.');
+    say('propose', `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open.length === 1 ? open[0] : '<area>'} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
+    say('', 'No tool needed: --pick none, and say why.');
+  }
+  out.push(...argueRows(st, t, m.locked ? [] : own.filter((a) => !hasOffered(st, t.id, a))));
+  say(open.length ? '' : 'propose', `${GOAL} --from ${t.id}`);
+  say('', `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one ?? (own.length ? '<area>' : 'all')} --from ${t.id}, at most ${MANY}`);
+  say('', 'To argue with one already held, add --supersedes and its id.');
+  say('unknown', 'Write what nobody has decided as a note. Never fill a gap with a rule of your own.');
+  return out;
+}
 /** What a recon that passed has brought, for the owner to weigh, or, with nothing left to wait for, so that work can start; else null. */
 function nowHeld(st, id, gap) {
   const rival = rivals(st).find((d) => d.from === id);
@@ -576,6 +661,7 @@ export default {
         } else r.superseded = true;
       }
       for (const d of offered(st, l.task)) gradePick(st, d, passed);
+      leftNone(m, l.task, passed);
     }
     if (l.kind === 'verdict' && l.result === 'fail') for (const p of m.practices) if ((l.broke ?? []).includes(p.id) && !p.broken.includes(l.task)) p.broken.push(l.task);
     if (l.kind === 'verdict' && m.tasks[l.task] && !m.tasks[l.task].judged) {
@@ -640,27 +726,9 @@ export default {
   },
   brief(st, t) {
     const m = S(st), out = [], moves = movesOf(st, t.id), own = areasOf(st, t.id);
-    if (m.tasks[t.id]?.recon) {
-      const say = (label, text) => out.push(...wrapped(label, text));
-      // The choosing shows only while an area of the recon has nothing chosen or proposed by it, and never under a lock: else the pick is refused.
-      const open = m.locked ? [] : own.filter((a) => !answer(st, a) && !hasOffered(st, t.id, a)), one = own.length === 1 ? own[0] : null;
-      say('recon', `Find what ${own.length > 1 ? own.join(', ') : 'this area'} should aim for${open.length ? ', be built on' : ''} and hold to. Do not start the work itself.`);
-      say('ask', 'The owner, at most three questions: who is it for, how will we know it worked, what must never go wrong?');
-      const learned = st.on.some((x) => x.id === 'knowledge') ? `${['ldgr lessons', own[0]].filter(Boolean).join(' ')}, ` : '';
-      say('look', `First here: ${learned}ldgr standards, the code. Then outside, if the owner allows it.`);
-      if (open.length) {
-        say('choose', `For ${open.length > 1 ? `each of ${open.join(', ')}` : one ? 'this area' : open[0]}: up to three options, one recommended, and the page that says so. The owner picks the tool; you recommend.`);
-        say('', 'Already in the code? Record what is there, with the file as evidence.');
-        say('propose', `ldgr decision "why this one, max 15 words" --pick "<tool>" --area ${open.length === 1 ? open[0] : '<area>'} --over "<other>: why not, max 12 words" --evidence url:<page> --from ${t.id}`);
-        say('', 'No tool needed: --pick none, and say why.');
-      }
-      out.push(...argueRows(st, t, m.locked ? [] : own.filter((a) => !hasOffered(st, t.id, a))));
-      say(open.length ? '' : 'propose', `${GOAL} --from ${t.id}`);
-      say('', `ldgr practice "a rule, max 15 words" --check "how to test it, max 12 words" --area ${one ?? (own.length ? '<area>' : 'all')} --from ${t.id}, at most ${MANY}`);
-      say('', 'To argue with one already held, add --supersedes and its id.');
-      say('unknown', 'Write what nobody has decided as a note. Never fill a gap with a rule of your own.');
-    }
+    if (m.tasks[t.id]?.recon) out.push(...reconRows(st, t, own));
     out.push(...proposedRows(st, t));
+    out.push(...unmetRows(st, t));
     for (const g of active(m.goals).filter((x) => moves.includes(x.id))) out.push(...wrapped('aim', `${g.id} ${g.text}`), ...sinceStart(st, t, g), ...wrapped('', figure(g)));
     if (m.approach) {
       out.push(...wrapped('approach', `${m.approach.text} (${CONFIDENCE[m.approach.confidence]})`), ...wrapped('tests', m.approach.tests));
@@ -684,6 +752,8 @@ export default {
   heldTo: (st, id) => [...(S(st).used[id] ?? []), ...applying(st, id).map((p) => p.id)],
   /** The words for work its wave holds back: `go` does not offer it, and its brief sends back to `go`. */
   waits: (st, t) => taskWaits(st, t.id)?.says ?? null,
+  /** Whether the owner may be asked about a task nobody has taken: it waits for a goal that a recon did not find. */
+  asks: (st, t, l) => l.type === 'decision' && waitsForGoal(st, t.id),
   /** A recon in hand is told what its areas still lack, one thing at a time, counting what it has already proposed; nothing once it has it all. */
   lacks(st, t) {
     const m = S(st), id = t.id, from = `--from ${id} --who <you>`, mine = (rows) => [...active(rows), ...proposals(rows, id)];
@@ -724,13 +794,14 @@ export default {
         return `Learn. ${l.task} passed. ${held.says}${held.state === 2 ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
       }
       if (!gap.research) return `Learn. What ${l.task} proposed is now held. It waits for the owner's yes to ${listed(gap.unsaid.map(toolFor))}, given in their own terminal. Carry on: ${go}`;
-      return `Learn. ${l.task} passed, but ${held ? `${held.who} is still paused` : 'still missing'}: ${gap.out.join(', and ')}. Another recon: ${held?.command ?? recon(gap.bare.length ? gap.bare : own, w)}${packs(gap)}`;
+      const on = held ?? way(st, gap, gap.bare.length ? gap.bare : own, w), stays = `Learn. ${l.task} passed, but ${held ? `${held.who} is still paused` : 'still missing'}: ${gap.out.join(', and ')}.`;
+      return on.looked ? `${stays} No second recon, ${on.looked}: ${on.command}.${nobody(on.ask)}` : `${stays} Another recon: ${on.command}${packs(gap)}`;
     }
     // Work outside a wave is never paused, so its writer is only sent on to the brief. Nor is a wave whose areas are answered and approved.
     if (l.kind !== 'wave' && (l.kind !== 'task' || t.recon || !l.wave)) return null;
     const held = l.kind === 'task' ? taskWaits(st, l.task) : waveWaits(st, l.wave);
     if (!held) return null;
-    return held.state === 4 ? `Learn. ${held.who} is paused: ${held.gap.out.join(', and ')}. A short recon first: ${held.command}${packs(held.gap)}` : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
+    return held.state === 4 ? paused(held) : `Learn. ${held.says}${[2, 5].includes(held.state) ? `, in their own terminal. Carry on: ${go}` : `: ${held.command ?? go}`}`;
   },
   /** What the lines of `go` that file new work also carry: the goal it moves, once there is more than one to choose from. */
   filed: (st) => (active(S(st).goals).length > 1 ? '--moves <goal>' : ''),
@@ -741,7 +812,8 @@ export default {
     // An approved one is the owner's to replace, so the command names the others; with all approved there is none to type.
     const tooled = S(st).locked ? [] : answers(st).filter(isTool), free = tooled.filter((d) => !d.approved);
     const swap = free.length ? free : tooled, one = swap.length === 1 ? swap[0] : null;
-    const stack = [...held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || unbegun(st, w))).map(([, h]) => [h.says, h.command]),
+    const due4 = held.filter(([w, h]) => h.state === 4 && (unfinished(st, w) || owes(st, w, h)));
+    const stack = [...due4.flatMap(([, h]) => [[h.says, h.command], ...(h.ask ? [[`Nobody can name one? ${h.ask[0]}`, h.ask[1]]] : [])]),
       ...(shut ? [[`The owner says to unlock it, so ${shut[0]} can choose what it is built on`, BY_OWNER]] : []),
       ...ownersYes(st, tools),
       ...(away ? [['The owner has not said yes yet', `nothing to type: tell the owner ${away[0]} waits for it`]] : []),
@@ -752,10 +824,11 @@ export default {
     const [bare] = passed && idle && !S(st).locked ? unanswered(st) : [];
     if (bare) stack.push([`The owner says what ${bare} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === 'ready to lock') return [...stack, ['The owner says to lock it', BY_OWNER]];
-    if (idle && aimless(st)) return [...stack, [passed ? 'The owner can say what number shows it worked' : 'What must be true, and the number that shows it', `${GOAL} --who <you>`]];
+    // Where a wave already says to set the goal, and which recon to read for it, it is not asked for twice.
+    if (idle && aimless(st) && !due4.some(([, h]) => h.looked && h.gap.aimless)) return [...stack, [passed ? 'The owner can say what number shows it worked' : 'What must be true, and the number that shows it', `${GOAL} --who <you>`]];
     return [...stack, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
-  step: (st) => { const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && unbegun(st, w)) ?? []; if (held) return held.says; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
+  step: (st) => { const g = due(st)[0], [, held] = waits(st).find(([w, h]) => h.state === 4 && owes(st, w, h)) ?? []; if (held) return held.says; return g ? `${g.id}: count ${g.measure}, target ${g.target}` : null; },
   unchosen: unanswered,
   weighed: (st) => rivals(st).map((d) => sideBySide(st, d)),
   /** A round of work goes toward a goal; locked, none begins. */

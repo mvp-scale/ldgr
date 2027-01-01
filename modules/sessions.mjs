@@ -197,7 +197,8 @@ function idleStep(st) {
 }
 
 /** Who typed the answer a blocked task has, said beside it. */
-const answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${goesOn} on with it (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
+// Asked on work nobody had taken, there is nobody to go on with it: its brief holds the answer.
+const answeredRow = (st, t, goesOn) => `  ${t.id} is ${ANSWERED}: ${t.who ? `${goesOn} on with it` : `ldgr brief ${t.id}`} (answered by ${answered(st, t).who}${answerMark(st, t.blockType)})`;
 
 function handoffRows(st, most) {
   const h = st.mod.sessions.handoff;

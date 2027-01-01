@@ -115,7 +115,7 @@
   },
   "modules/standards.mjs": {
     "complexity": {
-      "count": 7
+      "count": 6
     },
     "max-lines-per-function": {
       "count": 1
