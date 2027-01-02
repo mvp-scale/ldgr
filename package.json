@@ -1,6 +1,6 @@
 {
   "name": "ldgr",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "LDGR: the ledger your AI agents keep. Learn, Do, Grade, Repeat, in one file in your project.",
   "license": "Apache-2.0",
   "type": "module",
