@@ -4,7 +4,7 @@ import { ledgerIn } from './folder.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { KIT, atTerminal, project, run, tmp } from './helpers.mjs';
 import { append, openProject } from '../core/store.mjs';
@@ -269,4 +269,333 @@ test('a version released while the module was off may hold a bad file: once on, 
   p.task('Do it', '--skill', 'fix');
   assert.match(p.ok('brief', 'T1'), /proof +a test/);
   assert.match(p.no('task', 'Another', '--accept', 'it works', '--skill', 'broken'), /unknown-skill: no skill "broken"/);
+});
+
+// ---------- a file that is there and not in force: 3.0.0 read these from the contract, and its users released them there ----------
+
+const OWN_SKILL = 'use_when: words are wanted\nsteps:\n  - say who reads it\nproof: the page, read\ntool: links\n';
+const LINKS_TOOL = 'use_when: pages link\nrun: node links.mjs\n';
+const PAIR = 'use_when: two work\nroles:\n  a: {model: strong}\n  b: {model: light}\nflow:\n  - a: read task\n  - a: share b\n  - b: do task\n';
+const SHIP = 'use_when: ours\ntasks:\n  - title: Draft\n    accept: drafted\n    skill: write\n  - title: Cut\n    accept: cut\n';
+const RELEASED = { 'skills/write.yaml': OWN_SKILL, 'tools/links.yaml': LINKS_TOOL };
+
+/** A released version holding these files, as 3.0.0 left one behind. */
+function released(p, files) {
+  p.ok('draft');
+  for (const [name, text] of Object.entries(files)) write(at(p, 'v1.1', name), text);
+  assert.equal(release(p, 'v1.1').code, 0);
+}
+/** A task with this skill on record, filed while nothing judged the word. */
+function usedBefore(p, skill) {
+  p.ok('module', 'off', 'patterns');
+  p.ok('task', 'Old', '--accept', 'it works', '--skill', skill);
+  p.ok('module', 'on', 'patterns');
+}
+/** Every file the refusal's fix names, copied where it says. */
+function obey(p, said) {
+  const fix = /^ {2}fix: (.*)$/m.exec(said)[1], first = /\.ldgr\/contract\/\S+?\.yaml/.exec(said)[0];
+  const copies = [...fix.matchAll(/copy (\S+) to (\.ldgr\/plugins\/\S*?\/)/g)];
+  assert.ok(copies.length, fix);
+  for (const [, from, to] of copies) {
+    const file = from === 'it' ? first : from;
+    write(join(p.dir, to, file.split('/').at(-1)), readFileSync(join(p.dir, file), 'utf8'));
+  }
+}
+const add = (p, ...rest) => ['task', 'New', '--accept', 'it works', ...rest];
+const ledger = (p) => readFileSync(join(ledgerIn(p.dir), 'ledger.jsonl'), 'utf8');
+
+for (const before of [true, false]) {
+  test(`a released skill not copied: task is refused with the fix, and taken once it is done (name used before: ${before})`, (t) => {
+    const p = project(t);
+    released(p, RELEASED);
+    if (before) usedBefore(p, 'write');
+    const was = ledger(p), said = p.no(...add(p, '--skill', 'write'));
+    assert.equal(ledger(p), was);
+    assert.match(said, /unknown-skill: no skill "write"; skills here: .*contract\/v1\.1\/patterns\/skills\/write\.yaml: not read here/);
+    assert.match(said, /^ {2}fix: copy it to \.ldgr\/plugins\/skills\/ \(mkdir -p\), and copy \.ldgr\/contract\/v1\.1\/patterns\/tools\/links\.yaml to \.ldgr\/plugins\/tools\/ \(mkdir -p\)$/m);
+    assert.match(p.no('wave', 'W1', '--title', 'One', '--goal', 'one', '--skill', 'write'), /skills\/write\.yaml/);
+    obey(p, said);
+    p.ok(...add(p, '--skill', 'write'));
+    assert.deepEqual(p.lines().findLast((l) => l.kind === 'task').steps, ['say who reads it']);
+  });
+}
+
+test('a task filed with such a skill starts with a warning, is not done until it is copied, and a pass is only warned', (t) => {
+  const p = project(t);
+  released(p, RELEASED);
+  usedBefore(p, 'write');
+  const start = p.ok('start', 'T1', '--who', 'dee');
+  assert.match(start, /warned: skill-left-out .*skill "write".*steps and check are not in force.*fix: copy it to \.ldgr\/plugins\/skills\/ \(mkdir -p\)/);
+  const said = p.no('done', 'T1', '--who', 'dee', '--evidence', 'test:a');
+  assert.match(said, /not-in-force: T1 takes skill "write"/);
+  obey(p, said);
+  assert.match(p.ok('brief', 'T1'), /^proof {4}the page, read$/m);
+  p.ok('done', 'T1', '--who', 'dee', '--evidence', 'test:a');
+  assert.doesNotMatch(p.ok('verdict', 'T1', '--result', 'pass', '--who', 'gil', '--evidence', 'test:a'), /skill-left-out/);
+
+  const q = project(t);
+  q.ok('module', 'off', 'patterns');
+  q.ok('task', 'Old', '--accept', 'it works', '--skill', 'write');
+  q.ok('start', 'T1', '--who', 'dee');
+  q.ok('done', 'T1', '--who', 'dee', '--evidence', 'test:a');
+  q.ok('module', 'on', 'patterns');
+  released(q, RELEASED);
+  assert.match(q.ok('verdict', 'T1', '--result', 'pass', '--who', 'gil', '--evidence', 'test:a'), /warned: skill-left-out .*skill "write"/);
+  q.ok('check');
+});
+
+test('a wave\'s skill holds the same at done', (t) => {
+  const p = project(t);
+  p.ok('module', 'off', 'patterns');
+  p.ok('wave', 'W1', '--title', 'One', '--goal', 'one', '--skill', 'write');
+  p.ok('task', 'Old', '--accept', 'it works', '--wave', 'W1');
+  p.key();
+  assert.equal(p.call(['exception', 'T1', '--rule', 'wave-not-ready', '--evidence', 'test:a', 'go anyway', '--who', 'owner'], { env: atTerminal() }).code, 0);
+  p.ok('start', 'T1', '--who', 'dee');
+  p.ok('module', 'on', 'patterns');
+  released(p, RELEASED);
+  assert.match(p.no('done', 'T1', '--who', 'dee', '--evidence', 'test:a'), /not-in-force: T1 takes skill "write"/);
+});
+
+test('teams and workflows of the project\'s own go through the same check, and brief stays open for a core name', (t) => {
+  const p = project(t);
+  released(p, { ...RELEASED, 'teams/pair.yaml': PAIR, 'teams/captain.yaml': TEAM, 'workflows/ship.yaml': SHIP, 'workflows/release.yaml': SHIP,
+    'workers/codex.yaml': 'models: {light: lil, standard: mid, strong: big, top: huge}\n' });
+  p.task();
+  const teams = /fix: copy it to \.ldgr\/plugins\/teams\/ \(mkdir -p\)$/m;
+  assert.match(p.no('start', 'T1', '--who', 'ana', '--team', 'pair'), /unknown-team: no team "pair"[^]*teams\/pair\.yaml/);
+  assert.match(p.no('start', 'T1', '--who', 'ana', '--team', 'pair'), teams);
+  assert.match(p.no('brief', 'T1', '--team', 'pair'), teams);
+  assert.match(p.no('start', 'T1', '--who', 'ana', '--team', 'captain'), /not-in-force: your team "captain"[^]*core captain would stand in[^]*fix: copy it to \.ldgr\/plugins\/teams\/ \(mkdir -p\)/);
+  const shown = p.ok('brief', 'T1', '--team', 'captain');
+  assert.match(shown, /^team {5}captain \(core\)$/m);
+  assert.match(shown, /warned: \.ldgr\/contract\/v1\.1\/patterns\/teams\/captain\.yaml: not read here\n +fix: copy it to \.ldgr\/plugins\/teams\/ \(mkdir -p\)/);
+  assert.match(shown, /warned: \.ldgr\/contract\/v1\.1\/patterns\/workers\/codex\.yaml: not read here/);
+  // The core name first: its file leads to a skill, and that to a tool, and the one fix names all three.
+  const first = p.no('task', 'Go', '--accept', 'it works', '--workflow', 'release');
+  assert.match(first, /workflows\/release\.yaml/);
+  assert.match(first, /fix: copy it to \.ldgr\/plugins\/workflows\/ \(mkdir -p\), and copy \S*skills\/write\.yaml to \.ldgr\/plugins\/skills\/ \(mkdir -p\), and copy \S*tools\/links\.yaml to \.ldgr\/plugins\/tools\/ \(mkdir -p\)$/m);
+  obey(p, first);
+  const second = p.no('task', 'Go', '--accept', 'it works', '--workflow', 'ship');
+  assert.match(second, /unknown-workflow: no workflow "ship"[^]*\n {2}fix: copy it to \.ldgr\/plugins\/workflows\/ \(mkdir -p\)$/m);
+  obey(p, second);
+  p.ok('task', 'Go', '--accept', 'it works', '--workflow', 'ship');
+});
+
+test('a tool of the project\'s own under a core name: a skill that names it is refused until it is copied', (t) => {
+  const p = project(t, { recheck: 'yes' });
+  released(p, { 'tools/unit-tests.yaml': 'use_when: ours\nrun: node t.mjs\n' });
+  own(p, { 'skills/tested.yaml': `${SKILL}tool: unit-tests\n` });
+  const said = p.no(...add(p, '--skill', 'tested'));
+  assert.match(said, /not-in-force: your skill "tested"[^]*tools\/unit-tests\.yaml/);
+  obey(p, said);
+  p.ok(...add(p, '--skill', 'tested'));
+  assert.equal(p.lines().findLast((l) => l.kind === 'task').rerun, 'node t.mjs');
+});
+
+test('a core name: the project\'s own released file is not passed over, and what 3.0.0 itself wrote there is', (t) => {
+  const p = project(t);
+  const seeded = (kind, name) => readFileSync(join(SHIPPED, kind, `${name}.yaml`), 'utf8');
+  // Core's solo as 3.0.0 wrote it into a contract: the role had another name.
+  released(p, { 'skills/build.yaml': seeded('skills', 'build'), 'teams/solo.yaml': seeded('teams', 'solo').replaceAll('worker', 'agent'), 'skills/fix.yaml': SKILL });
+  p.task('Do it', '--skill', 'build');
+  p.ok('start', 'T1', '--who', 'ana', '--team', 'solo');
+  assert.doesNotMatch(p.ok('brief', 'T1', '--team', 'solo'), /warned:/);
+  p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a');
+  assert.match(p.no(...add(p, '--skill', 'fix')), /not-in-force: your skill "fix"[^]*core fix would stand in/);
+});
+
+const NOT_READ = [
+  ['a damaged file', 'skills/write.yaml', 'use_when: a test\n', /skills\/write\.yaml line 1: a skill has no steps/],
+  ['a file ending .yml', 'skills/write.yml', SKILL, /skills\/write\.yml: not a plugin file/],
+  ['a file in no kind\'s folder', 'write.yaml', SKILL, /plugins\/write\.yaml: not read here/],
+];
+for (const [what, file, text, why] of NOT_READ) {
+  test(`${what} is never a free word: task and done are refused, start is not`, (t) => {
+    const p = project(t);
+    usedBefore(p, 'write');
+    own(p, { [file]: text });
+    const was = ledger(p);
+    assert.match(p.no(...add(p, '--skill', 'write')), why);
+    assert.equal(ledger(p), was);
+    assert.match(p.ok('start', 'T1', '--who', 'dee'), /warned: skill-left-out /);
+    p.ok('go');
+    p.ok('brief', 'T1');
+    p.ok('note', 'T1', 'half way', '--who', 'dee');
+    assert.match(p.no('done', 'T1', '--who', 'dee', '--evidence', 'test:a'), why);
+    p.ok('block', 'T1', 'which one?', '--who', 'dee', '--type', 'decision');
+  });
+}
+
+const CORE_NOT_READ = [
+  ['a damaged file', 'skills/fix.yaml', 'use_when: a test\n', /skills\/fix\.yaml line 1: a skill has no steps/],
+  ['a file ending .yml', 'skills/fix.yml', SKILL, /skills\/fix\.yml: not a plugin file/],
+  ['a file in no kind\'s folder', 'fix.yaml', SKILL, /plugins\/fix\.yaml: not read here/],
+];
+for (const [what, file, text, why] of CORE_NOT_READ) {
+  test(`${what} of a core name: core stands in, and task, start and done say so in one line`, (t) => {
+    const p = project(t);
+    own(p, { [file]: text });
+    for (const said of [p.ok(...add(p, '--skill', 'fix')), p.ok('start', 'T1', '--who', 'dee'), p.ok('done', 'T1', '--who', 'dee', '--evidence', 'test:a')]) {
+      const rows = said.split('\n').filter((row) => row.startsWith('warned: core-used '));
+      assert.equal(rows.length, 1, said);
+      assert.match(rows[0], /core fix is used, not yours: .*; fix: /);
+      assert.match(rows[0], why);
+    }
+    assert.doesNotMatch(p.ok('verdict', 'T1', '--result', 'pass', '--who', 'gil', '--evidence', 'test:a'), /core-used/);
+  });
+}
+
+test('a damaged file of a core team or workflow: core stands in, and the skill its own file names holds nothing back', (t) => {
+  const p = project(t);
+  own(p, { 'teams/captain.yaml': 'use_when: a test\n', 'skills/write.yaml': 'use_when: a test\n',
+    'workflows/release.yaml': SHIP });
+  const filed = p.ok('task', 'Go', '--accept', 'it works', '--workflow', 'release');
+  assert.match(filed, /warned: core-used .*core release is used, not yours/);
+  assert.equal(filed.match(/^warned: core-used /gm).length, 1, filed);
+  assert.match(p.ok('start', 'T1', '--who', 'ana', '--team', 'captain'), /warned: core-used .*core captain is used, not yours/);
+});
+
+test('a core name in a draft is no release: 3.0.0 never held work to it, so it is warned and not refused', (t) => {
+  const p = project(t);
+  p.ok('draft');
+  write(at(p, 'v1.1', 'skills/fix.yaml'), SKILL);
+  assert.match(p.ok(...add(p, '--skill', 'fix')), /warned: core-used /);
+});
+
+test('a word with no file anywhere stays free, and with the module off no file is looked at', (t) => {
+  const p = project(t);
+  released(p, RELEASED);
+  usedBefore(p, 'typing');
+  assert.doesNotMatch(p.ok(...add(p, '--skill', 'typing')), /warned: skill/);
+  p.ok('start', 'T1', '--who', 'dee');
+  p.ok('done', 'T1', '--who', 'dee', '--evidence', 'test:a');
+  p.ok('module', 'off', 'patterns');
+  p.ok(...add(p, '--skill', 'write'));
+});
+
+// ---------- every kind, every state of the copy, every way the release folder can be: never accepted in silence ----------
+
+const TESTED = (tool) => `${SKILL}tool: ${tool}\n`;
+const SHIPS = (skill) => `use_when: ours\ntasks:\n  - title: Draft\n    accept: drafted\n    skill: ${skill}\n  - title: Cut\n    accept: cut\n`;
+const WORKS = 'models: {light: lil, standard: mid, strong: big, top: huge}\n';
+const BROKEN = 'runn: half\n';
+const CAST = {
+  own: { skill: 'write', tool: 'pages', team: 'pair', workflow: 'ship', worker: 'codex' },
+  core: { skill: 'build', tool: 'unit-tests', team: 'captain', workflow: 'release', worker: 'claude-code' },
+};
+/** What the release holds, and the skill of the project's own that names the released tool. */
+const heldFiles = (n) => ({
+  [`skills/${n.skill}.yaml`]: TESTED('links'), 'tools/links.yaml': LINKS_TOOL, [`tools/${n.tool}.yaml`]: 'use_when: ours\nrun: node t.mjs\n',
+  [`teams/${n.team}.yaml`]: PAIR, [`workflows/${n.workflow}.yaml`]: SHIPS(n.skill), [`workers/${n.worker}.yaml`]: WORKS,
+});
+
+/** A project as 3.0.0 left it, with work on record under its names; the folders of the release are plain, or links. */
+function oldProject(t, naming, linked) {
+  const n = CAST[naming], p = project(t);
+  p.ok('module', 'off', 'patterns');
+  p.ok('task', 'Old', '--accept', 'it works', '--skill', n.skill);
+  p.ok('module', 'on', 'patterns');
+  own(p, { [`teams/${n.team}.yaml`]: PAIR });
+  p.ok('task', 'Teamed', '--accept', 'it works');
+  p.ok('start', 'T2', '--who', 'bo', '--team', n.team);
+  rmSync(join(ledgerIn(p.dir), 'plugins'), { recursive: true });
+  p.ok('draft');
+  for (const [name, text] of Object.entries(heldFiles(n))) write(at(p, 'v1.1', name), text);
+  const root = at(p, 'v1.1'), folders = linked === 'plain' ? [] : linked === 'patterns' ? [root] : ['skills', 'tools', 'teams', 'workflows', 'workers'].map((kind) => join(root, kind));
+  for (const [i, folder] of folders.entries()) {
+    renameSync(folder, join(p.dir, `kept${i}`));
+    symlinkSync(join('..', '..', '..', ...(linked === 'patterns' ? [] : ['..']), `kept${i}`), folder);
+  }
+  assert.equal(release(p, 'v1.1').code, 0);
+  return p;
+}
+/** The same project again, elsewhere. */
+function copied(t, p) {
+  const dir = join(tmp(t), 'proj');
+  cpSync(p.dir, dir, { recursive: true, verbatimSymlinks: true });
+  const call = (args, opts) => run([...args, '--project', dir], opts);
+  const answer = (codes) => (...args) => { const r = call(args); assert.ok(codes.includes(r.code), `ldgr ${args.join(' ')}: ${r.code}\n${r.out}`); return r.out; };
+  return { dir, ok: answer([0]), no: answer([1]) };
+}
+/** Nothing copied; half: a skill without its tool, a workflow without its skill, and of the rest a copy that is not sound; all. */
+function copyInto(p, n, state) {
+  if (state === 'nothing') return;
+  const all = heldFiles(n);
+  own(p, { [`skills/tested.yaml`]: TESTED(n.tool) });
+  if (state === 'all') return own(p, all);
+  own(p, { [`skills/${n.skill}.yaml`]: all[`skills/${n.skill}.yaml`], [`workflows/${n.workflow}.yaml`]: all[`workflows/${n.workflow}.yaml`],
+    [`tools/${n.tool}.yaml`]: BROKEN, [`teams/${n.team}.yaml`]: BROKEN, [`workers/${n.worker}.yaml`]: BROKEN });
+}
+
+for (const naming of ['own', 'core']) {
+  for (const linked of ['plain', 'kind', 'patterns']) {
+    test(`${naming} names, ${linked} release folders: no file that is not in force is passed over`, (t) => {
+      const n = CAST[naming], base = oldProject(t, naming, linked);
+      const named = (kind, name) => new RegExp(linked === 'plain' ? `${kind}s/${name}\\.yaml` : linked === 'kind' ? `patterns/${kind}s: |${kind}s/${name}\\.yaml` : `v1\\.1/patterns: |${kind}s/${name}\\.yaml`);
+      for (const state of ['nothing', 'half', 'all']) {
+        const p = copied(t, base), cell = `${naming} ${linked} ${state}`;
+        copyInto(p, n, state);
+        if (state === 'nothing') own(p, { 'skills/tested.yaml': TESTED(n.tool) });
+        const checked = p.ok('check'), gone = p.ok('go');
+        const files = { skill: n.skill, tool: n.tool, team: n.team, workflow: n.workflow, worker: n.worker };
+        if (state === 'all') {
+          assert.doesNotMatch(`${checked}${gone}`, /^warned: /m, cell);
+          for (const args of [['--skill', n.skill], ['--skill', 'tested'], ['--workflow', n.workflow]]) p.ok(...add(p, ...args));
+          p.ok('start', 'T1', '--who', 'ana');
+          assert.doesNotMatch(p.ok('done', 'T1', '--who', 'ana', '--evidence', 'test:a'), /left-out|core-used/, cell);
+          assert.doesNotMatch(p.ok('done', 'T2', '--who', 'bo', '--evidence', 'test:a'), /left-out|core-used/, cell);
+          continue;
+        }
+        assert.match(gone, /^warned: /m, cell);
+        // Half copied, a skill and a workflow are in plugins/ and sound only with what they name, so check names that instead.
+        for (const [kind, name] of Object.entries(files)) {
+          const what = state === 'half' && kind === 'skill' ? named('tool', 'links') : state === 'half' && kind === 'workflow' ? named('skill', n.skill) : named(kind, name);
+          assert.match(checked, what, `${cell} ${kind}\n${checked}`);
+        }
+        for (const args of [['--skill', n.skill], ['--skill', 'tested'], ['--workflow', n.workflow]]) {
+          assert.match(p.no(...add(p, ...args)), /refused: (not-in-force|unknown-)[^]*\n {2}fix: /, `${cell} task ${args}`);
+        }
+        assert.match(p.no('task', 'New', '--accept', 'it works', '--skill', n.skill), /tools\/links\.yaml/, cell);
+        assert.match(p.ok('start', 'T1', '--who', 'ana'), /warned: skill-left-out /, cell);
+        assert.match(p.no('done', 'T1', '--who', 'ana', '--evidence', 'test:a'), /refused: not-in-force: /, cell);
+        assert.match(p.no('start', 'T3', '--who', 'cy', '--team', n.team), /refused: /, cell);
+        assert.match(p.ok('done', 'T2', '--who', 'bo', '--evidence', 'test:a'), /warned: team-left-out /, cell);
+        assert.match(p.ok('brief', 'T1', '--team', 'pod'), new RegExp(`warned: .*(workers/${n.worker})\\.yaml`), cell);
+      }
+    });
+  }
+}
+
+test('a linked folder behind a release that leads nowhere, round or to much is passed over, and hangs nothing', (t) => {
+  const p = project(t);
+  p.ok('draft');
+  const root = at(p, 'v1.1');
+  for (const kind of ['skills', 'tools', 'teams']) rmSync(join(root, kind), { recursive: true, force: true });
+  mkdirSync(root, { recursive: true });
+  write(join(p.dir, 'much', 'deep', 'er', 'write.yaml'), SKILL);
+  symlinkSync('nowhere', join(root, 'skills'));
+  symlinkSync('tools', join(root, 'tools'));
+  symlinkSync(p.dir, join(root, 'teams'));
+  assert.equal(release(p, 'v1.1').code, 0);
+  for (const args of [['go'], ['check'], [...add(p, '--skill', 'fix')], ['start', 'T1', '--who', 'ana'], ['done', 'T1', '--who', 'ana', '--evidence', 'test:a']]) {
+    const r = p.call(args, { timeout: 20000 });
+    assert.equal(r.code, 0, `${args.join(' ')}: ${r.out}`);
+  }
+});
+
+test('a workflow says what core stands in for once, and no decision or exception opens the refusal', (t) => {
+  const p = project(t);
+  own(p, { 'skills/build.yaml': 'use_when: a test\n' });
+  const said = p.ok('task', 'Go', '--accept', 'it works', '--workflow', 'new-feature');
+  assert.equal(said.match(/^warned: core-used .*core build is used/gm).length, 1, said);
+  released(p, { 'skills/fix.yaml': SKILL });
+  assert.match(p.no('decision', 'let it pass', '--rule', 'not-in-force', '--mode', 'warn', '--evidence', 'test:a', '--who', 'owner'), /always enforced|unknown-rule/);
+  assert.match(p.no('decision', 'enforce it', '--rule', 'skill-left-out', '--mode', 'enforce', '--evidence', 'test:a', '--who', 'owner'), /only warns/);
+  p.ok('task', 'Mine', '--accept', 'it works', '--step', 'one');
+  p.ok('module', 'off', 'patterns'); p.ok('task', 'Old', '--accept', 'it works', '--skill', 'fix'); p.ok('module', 'on', 'patterns');
+  const old = p.lines().findLast((l) => l.kind === 'task' && l.title === 'Old').task;
+  p.ok('start', old, '--who', 'ana');
+  p.owner('exception', old, '--rule', 'not-in-force', '--evidence', 'test:a', 'let it pass', '--who', 'owner');
+  assert.match(p.no('done', old, '--who', 'ana', '--evidence', 'test:a'), /refused: not-in-force/);
 });

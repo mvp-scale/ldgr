@@ -207,9 +207,10 @@ test('a workflow that names a skill whose own file is not sound is passed over w
 
 test('a released pattern no longer beats core: go names it, core is used, and a plugin comes before core', (t) => {
   const p = project(t);
-  release(p, { 'skills/fix.yaml': FIX.replaceAll('our own', 'released'), 'tools/check.yaml': 'use_when: a test\n' });
   task(p, '--skill', 'fix');
+  release(p, { 'skills/fix.yaml': FIX.replaceAll('our own', 'released'), 'tools/check.yaml': 'use_when: a test\n' });
   assert.equal(card(p, 'T1').steps[0], 'a check that fails because of the fault');
+  assert.match(p.no('task', 'Again', '--accept', 'it works', '--skill', 'fix'), /core fix would stand in\n {2}fix: copy it to \.ldgr\/plugins\/skills\/ \(mkdir -p\)$/m);
   assert.doesNotMatch(p.ok('brief', 'T1'), /released proof/);
   assert.deepEqual(warnedBy(p).map(([why]) => why), ['skills/fix', 'tools/check'].map((name) => `.ldgr/contract/v1.1/patterns/${name}.yaml: not read here`));
   put(p, 'tools/check.yaml', 'use_when: a test\n');
@@ -416,8 +417,8 @@ const FAULTS = [
   ['has a capital in its name', 'skills/Fix.yaml', FIX, /^\.ldgr\/plugins\/skills\/Fix\.yaml: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
   ['ends .yml', 'skills/fix.yml', FIX, /^\.ldgr\/plugins\/skills\/fix\.yml: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
   ['ends .yaml.txt', 'skills/fix.yaml.txt', FIX, /^\.ldgr\/plugins\/skills\/fix\.yaml\.txt: not a plugin file$/, /^name it skills\/<name>\.yaml, in small letters$/],
-  ['is outside a kind folder', 'fix.yaml', FIX, /^\.ldgr\/plugins\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/$/],
-  ['is a folder too deep', 'patterns/skills/fix.yaml', FIX, /^\.ldgr\/plugins\/patterns\/skills\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/$/],
+  ['is outside a kind folder', 'fix.yaml', FIX, /^\.ldgr\/plugins\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/ \(mkdir -p\)$/],
+  ['is a folder too deep', 'patterns/skills/fix.yaml', FIX, /^\.ldgr\/plugins\/patterns\/skills\/fix\.yaml: not read here$/, /^move it to \.ldgr\/plugins\/skills\/ \(mkdir -p\)$/],
   ['is a program', 'modules/x.mjs', 'export default 1;\n', /^\.ldgr\/plugins\/modules\/x\.mjs: a plugin is words: code is not read$/, /.+/],
   ['stands where a folder belongs', 'teams', 'words\n', /^\.ldgr\/plugins\/teams: a file where a folder belongs$/, /.+/],
 ];
@@ -457,7 +458,7 @@ test('a file in a place LDGR does not read is named, with the folder it belongs 
   const p = project(t);
   for (const [file, to] of [['skills/fix.yaml', 'skills/'], ['patterns/teams/captain.yaml', 'teams/'], ['plugin/tools/check.yaml', 'tools/']]) {
     write(join(ledgerIn(p.dir), file), FIX);
-    assert.deepEqual(warnedBy(p), [[`.ldgr/${file}: not read here`, `move it to .ldgr/plugins/${to}`]], file);
+    assert.deepEqual(warnedBy(p), [[`.ldgr/${file}: not read here`, `move it to .ldgr/plugins/${to} (mkdir -p)`]], file);
     rmSync(join(ledgerIn(p.dir), file));
     assert.deepEqual(warnedBy(p), [], 'an empty folder says nothing');
   }
@@ -647,11 +648,12 @@ const OWNED = 'copy it to .ldgr/plugins/';
 
 test('a released contract\'s pattern is not read: go names its folder and where to copy it, until the project has its own', (t) => {
   const p = project(t);
-  release(p, { 'skills/fix.yaml': FIX });
   task(p, '--skill', 'fix');
+  release(p, { 'skills/fix.yaml': FIX });
   assert.equal(card(p, 'T1').steps[0], 'a check that fails because of the fault');
   assert.doesNotMatch(p.ok('brief', 'T1'), /our own proof/);
-  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/fix.yaml: not read here', `${OWNED}skills/`]]);
+  assert.match(p.no('task', 'Again', '--accept', 'it works', '--skill', 'fix'), /not-in-force: /);
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/fix.yaml: not read here', `${OWNED}skills/ (mkdir -p)`]]);
   // A draft made from the release holds the same file: it is said once. Nothing released is touched by doing as told.
   p.ok('draft');
   assert.equal(warnedBy(p).length, 1);
@@ -665,11 +667,11 @@ test('a pattern written into a draft is named with where to move it, and draft a
   const p = project(t);
   p.ok('draft');
   write(held(p, 'v1.1', 'skills/mine.yaml'), 'rolez: 1\n');
-  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', 'move it to .ldgr/plugins/skills/']]);
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', 'move it to .ldgr/plugins/skills/ (mkdir -p)']]);
   assert.doesNotMatch(p.ok('draft'), /patterns|fix:/);
   p.key();
   assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
-  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', `${OWNED}skills/`]]);
+  assert.deepEqual(warnedBy(p), [['.ldgr/contract/v1.1/patterns/skills/mine.yaml: not read here', `${OWNED}skills/ (mkdir -p)`]]);
 });
 
 test('the brief of a tool with no command names the file to write in plugins, and no draft', (t) => {
@@ -712,7 +714,7 @@ test('a linked folder in a released contract is named, with where to copy what i
     symlinkSync(kept, at);
     p.key();
     assert.equal(p.call(['release', 'v1.1', '--by', 'owner'], { env: atTerminal() }).code, 0);
-    assert.deepEqual(warnedBy(p), [[`.ldgr/contract/v1.1/${link}: not read here`, `copy what is in it to .ldgr/plugins/${to}`]]);
+    assert.deepEqual(warnedBy(p), [[`.ldgr/contract/v1.1/${link}: not read here`, `copy what is in it to .ldgr/plugins/${to} (mkdir -p)`]]);
     put(p, 'skills/fix.yaml', FIX);
     assert.deepEqual(warnedBy(p), []);
     p.ok('check');

@@ -563,14 +563,15 @@ const HELD = {
   'handed off': { after: (x) => x.p.ok('handoff', '--did', 'half', '--next', 'rest', '--who', 'bo'), left: true },
   'a day old': { at: 1500, left: true },
   'asked and answered, its asker running': { asked: true, after: (x) => told(x.p, 'PostToolUse', 'T3', 'bo'), at: 90 },
-  'asked and answered, its asker quiet': { asked: true, at: 40 },
+  // The old build offers this take-over; answered work is no longer offered on quiet alone (T91), so its one line is taken out of the old screen.
+  'asked and answered, its asker quiet': { asked: true, at: 40, withheld: true },
   'asked and answered, its asker gone a day': { asked: true, at: 1500, left: true },
 };
 
 test('work somebody holds leads only where it is left behind, and nothing shown before is lost to the order', { skip: WAS.status !== 0 && 'this copy of the repo does not hold the old build' }, async (t) => {
   const was = join(tmp(t), 'was.mjs'), wrong = [], ids = (out) => [...new Set(nextRows(out).map((row) => /\bT\d+\b/.exec(row)?.[0]).filter(Boolean))];
   writeFileSync(was, WAS.stdout);
-  for (const [way, { asked, after, at = 0, left }] of Object.entries(HELD)) {
+  for (const [way, { asked, after, at = 0, left, withheld }] of Object.entries(HELD)) {
     for (const [free, cys] of [[true, false], [false, false], [true, true], [false, true]]) {
       // T1 is what cy handed off, T2 is free work and T3 is what bo holds; T2 and T3 are of W1.
       const built = played(t, (x) => {
@@ -592,7 +593,9 @@ test('work somebody holds leads only where it is left behind, and nothing shown 
           const set = await typed(CLI, {}, 'focus', 'first', ...order.split(',').flatMap((id) => ['--order', id]), '--evidence', 'test:proof.txt', '--project', dir);
           assert.equal(set.code, 0, `${cell}\n${set.out}`);
         }
-        const [own, before, plain] = await Promise.all([go(CLI, dir), go(was, dir), go(was, built.dir)]);
+        const [own, ...old] = await Promise.all([go(CLI, dir), go(was, dir), go(was, built.dir)]);
+        const [before, plain] = withheld ? old.map((out) => out.replace(/^ {2}You take T3 over from bo: .*\n/m, '').replace(/^Next\n(?! )/m, '')) : old;
+        if (withheld && /You take T3/.test(own)) wrong.push(`${cell} | offers T3`);
         const [how, id] = head ? head.split(' ') : [];
         if (!head) { if (own !== plain) wrong.push(`${cell} | not as with no order: ${nextRows(own)[0]}`); }
         else if (!nextRows(own)[0]?.startsWith(SAYS[how](id))) wrong.push(`${cell} | leads ${nextRows(own)[0]}, not ${head}`);

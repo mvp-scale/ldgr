@@ -53,12 +53,15 @@ const takeOver = (id, hold) => (hold.free ? [`You take ${id} over from ${hold.wh
 
 /** Why a start of asked work would be refused, asked of the engine. A line that says "when it is answered" is judged as if it were. */
 const noStart = (st, t, who) => refusal(st, { kind: 'start', task: t.id, who: who || t.who || 'reader', text: 'start', whenAnswered: !answered(st, t) });
-/** The moves on work that asked. Its holder goes on with it; another takes it only once it is answered and the hold has ended. */
-function askedMoves(st, t, who, hold) {
+/** Whether answered work is another's to be offered: its asker has left it behind, or the owner has freed it. Quiet alone is not that. */
+const offered = (st, t, now) => Boolean(t.freed) || leftBehind(st, t, now);
+/** The moves on work that asked. Its holder goes on with it. Another reads it while it is held, and is offered it only as above. */
+function askedMoves(st, t, who, now) {
+  const hold = holdOf(st, t, now);
   const told = answered(st, t);
   // A question asked about failed work holds nothing: whoever reads this may take it.
   if (!hold || (who && holds(t, who))) return noStart(st, t, who) ? [] : [[told ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
-  return told ? [takeOver(t.id, hold)] : [];
+  return told && (!hold.free || offered(st, t, now)) ? [takeOver(t.id, hold)] : [];
 }
 
 /** What keeps work nobody holds from a new try: its needs. Failed work is asked why first. */
@@ -77,7 +80,7 @@ export function movesFor(st, t, who, now = new Date().toISOString()) {
   const id = t.id, state = shown(st, t);
   if (state === 'completed') return gradeMoves(st, t, who);
   if (state === 'in_progress') return who && holds(t, who) ? [] : [takeOver(id, holdOf(st, t, now))];
-  if (state === 'blocked') return askedMoves(st, t, who, holdOf(st, t, now));
+  if (state === 'blocked') return askedMoves(st, t, who, now);
   if (state === 'failed' && t.unexplained) return [[`To read why ${id} failed`, `ldgr brief ${id}`], [`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
   if (mustWait(st, t).length) return [[`${id} waits for ${mustWait(st, t).join(', ')}`, `ldgr brief ${id}`]];
   if (stuck(st, id)) return [[`${id} failed twice the same way`, ask(st, id)]];
@@ -169,7 +172,9 @@ function ledFirst(st, open, mine, who) {
 export function moves(st, first, who) {
   // Work whose money is spent is offered to nobody new, not even to take over: only whoever has it in hand goes on with it.
   const taken = (t) => ['in_progress', 'blocked'].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
-  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t) && !taken(t));
+  // Asked work with nothing to type here is left out, so that it does not stand in the place of one that has.
+  const idle = (t) => shown(st, t) === 'blocked' && !movesFor(st, t, who).length;
+  const open = Object.values(st.tasks).filter((t) => !['passed', 'dropped', 'waiting'].includes(shown(st, t)) && !heldBy(st, t) && !taken(t) && !idle(t));
   // Work its holder left is begun and waits for somebody: it comes before work nobody has begun.
   const passedOn = who && !open.some((t) => t.status === 'in_progress' && holds(t, who)) ? open.find((t) => t.status === 'in_progress' && !holds(t, who) && leftBehind(st, t, new Date().toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
@@ -202,18 +207,24 @@ export const shellWord = (s) => (/^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String
 export const goOf = (st) => (st.on.some((m) => Object.hasOwn(m.verbs ?? {}, 'go')) ? 'ldgr go' : 'ldgr ready');
 const sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`;
 
+/** What is said of work another holds: to take it over once it is offered, and until then whose it is. */
+function ofHeld(st, t, hold, now) {
+  if (t.status === 'blocked' && !(hold.free && offered(st, t, now))) return `Learn. ${hold.free ? '' : `${kept(t.id, hold)}. `}${hold.who} goes on with it. Other work: ${goOf(st)}`;
+  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
+  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+}
+
 /** What a reader with nothing of this task to start is told: a decision the owner has yet to make, or work another holds. Else null. */
 function nothingToStart(st, t, who) {
   if (t.status === 'blocked' && t.blockType === 'decision' && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
   // A question about failed work is nobody's in hand: whoever takes it up is new to it.
   if (t.status === 'blocked' && t.asked && spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
-  const hold = who && !holds(t, who) ? holdOf(st, t, new Date().toISOString()) : null;
+  const now = new Date().toISOString(), hold = who && !holds(t, who) ? holdOf(st, t, now) : null;
   if (!hold) return null;
   // A question still waiting is its holder's to go on with, and nothing of it is another's to start.
   if (t.status === 'blocked' && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
   if (spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
-  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
-  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+  return ofHeld(st, t, hold, now);
 }
 
 /** What a reader with nothing to start or grade here is told: it waits for a need, or their hand is in it already, or as below. Else null. */

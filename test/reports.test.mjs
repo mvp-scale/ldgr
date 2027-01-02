@@ -3,8 +3,8 @@
 import { ledgerIn } from './folder.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile, spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { view } from '../core/view.mjs';
 import { keep, load, openProject, tools } from '../core/store.mjs';
@@ -14,7 +14,7 @@ import { planClaude } from '../core/agents.mjs';
 import overview from '../console/pages/overview.js';
 import { renderDrawer, renderPage } from '../console/render.js';
 import { moved } from './clock.mjs';
-import { CLI, project, run, start, tmp } from './helpers.mjs';
+import { CLI, KIT, project, run, start, tmp } from './helpers.mjs';
 
 const EV = ['--evidence', 'test:a'];
 const nowFile = (p) => join(ledgerIn(p.dir), 'now.json');
@@ -327,7 +327,9 @@ test('go says a question is answered, ready to carry on only when it has one, an
   p.ok('block', 'T2', 'Which colour?', '--type', 'access', '--who', 'bo');
   p.ok('answer', 'T2', 'the blue one', '--who', 'owner');
   assert.match(p.ok('go', '--who', 'bo'), /T2 is answered, ready to carry on: ldgr start T2 --who bo/);
-  const out = p.call(['go', '--who', 'dee'], moved(31)).stdout;
+  // Quiet since the answer is not left behind: a day of it is.
+  assert.doesNotMatch(p.call(['go', '--who', 'dee'], moved(31)).stdout, /You take T2/);
+  const out = p.call(['go', '--who', 'dee'], moved(1441)).stdout;
   assert.match(out, /You take T2 over from bo: ldgr brief T2 --who dee/);
   assert.doesNotMatch(out, /T1 is answered, ready to carry on|When T1 is answered|You take T1/);
   assert.match(p.ok('brief', 'T2'), /next: Do\. Go on with it: ldgr start T2/);
@@ -789,4 +791,110 @@ test('the two minutes are counted from the first tick, so quick steps do not add
   assert.equal(quiet.changed(3), '1');
   quiet.ls(6);
   assert.equal(quiet.changed(6), null, 'nothing changed since');
+});
+
+// ---------- an answered question still belongs to whoever asked it ----------
+
+const MIN_A_DAY = 1440;
+/** Each way ana's answered question can stand: when it is answered, what ana typed between, when it is looked at, whether ben is offered
+ *  it, and what his own start gets: taken, or the minutes until it frees. Times are minutes after the question. */
+const ANSWERS = {
+  'answered at 25, looked at 31': { answer: 25, look: 31, frees: 24 },
+  'answered at 25, looked at 54': { answer: 25, look: 54, frees: 1 },
+  'answered 32 min ago, its asker silent since': { answer: 25, look: 57 },
+  'answered a day late, 31 min ago': { answer: MIN_A_DAY + 60, look: MIN_A_DAY + 91 },
+  'answered a day ago, its asker silent': { answer: 25, look: MIN_A_DAY + 26, offered: true },
+  'handed off after asking, then answered': { then: [['handoff', 'T1', '--did', 'half', '--next', 'the rest', '--who', 'ana']], answer: 25, look: 31, offered: true },
+  'asker back with a start': { answer: 25, back: [['start', 'T1', '--who', 'ana']], look: 45, frees: 11, hers: true },
+  'asker back with a start and a step': { answer: 25, back: [['start', 'T1', '--who', 'ana'], ['step', 'T1', '1', '--who', 'ana']], look: 45, frees: 11, hers: true },
+};
+
+test('answered work: quiet is counted from the answer, and another is offered it only once it is left behind', async (t) => {
+  for (const [way, { then = [], answer, back = [], look, offered, frees, hers }] of Object.entries(ANSWERS)) {
+    await t.test(way, (t) => {
+      const p = started(t);
+      const at = (minutes, ...args) => p.call(args, moved(minutes));
+      const typed = (minutes, ...args) => { const r = at(minutes, ...args); assert.equal(r.code, 0, `${args.join(' ')}\n${r.out}`); return r.out; };
+      typed(0, 'block', 'T1', 'round or fail?', '--who', 'ana', '--type', 'decision');
+      for (const args of then) typed(1, ...args);
+      typed(answer, 'answer', 'T1', 'round', '--who', 'owner');
+      for (const args of back) typed(answer + 1, ...args);
+      const go = typed(look, 'go', '--who', 'ben'), brief = typed(look, 'brief', 'T1', '--who', 'ben');
+      if (offered) {
+        assert.match(go, /You take T1 over from ana: ldgr brief T1 --who ben/, go);
+        assert.match(brief, /next: Do\. ana has it, and it is free\. To take it over: ldgr start T1 --who <you>/, brief);
+      } else {
+        for (const out of [go, brief]) assert.doesNotMatch(out, /You take T1|ldgr start T1/, out);
+        if (!hers) assert.match(brief, /next: Learn\. .*ana goes on with it\./, brief);
+      }
+      if (!hers) {
+        assert.match(typed(look, 'go', '--who', 'ana'), /T1 is answered, ready to carry on: go on with it .*[\s\S]*ldgr start T1 --who ana/);
+        assert.match(typed(look, 'go'), /T1 is answered, ready to carry on: ana goes on with it/);
+      }
+      const start = at(look, 'start', 'T1', '--who', 'ben');
+      if (frees) assert.match(start.out, new RegExp(`^refused: not-owner: ana has T1: it frees in ${frees} min`), start.out);
+      else assert.match(start.out, /^T1 start recorded/, start.out);
+      typed(look, 'check');
+    });
+  }
+});
+
+/** What an answer must not touch is compared with the build from before it moved any clock. */
+const BEFORE = spawnSync('git', ['show', 'd055fd9:dist/ldgr.mjs'], { cwd: KIT, encoding: 'utf8', maxBuffer: 1e8 });
+/** ana has two tasks. T1 is asked about and answered at 25; T2 in each of these ways, answered at 40 where it is. */
+const SECOND = { 'asked and answered': { asks: true, answer: 40 }, 'asked only': { asks: true }, 'never asked': {} };
+/** T1 frees at 55 and is offered from 1465, T2 answered at 40 frees at 70 and is offered from 1480: each look tells the two apart. */
+const LOOKS = [31, 57, 1470, 1500];
+
+test('answered work: each answer moves only its own task, and the other reads word for word as before', { skip: BEFORE.status !== 0 && 'this copy of the repo does not hold the old build' }, async (t) => {
+  const was = join(tmp(t), 'was.mjs');
+  writeFileSync(was, BEFORE.stdout);
+  for (const [way, { asks, answer }] of Object.entries(SECOND)) {
+    await t.test(way, async (t) => {
+      const p = started(t);
+      const typed = (minutes, ...args) => { const r = p.call(args, moved(minutes)); assert.equal(r.code, 0, `${args.join(' ')}\n${r.out}`); };
+      const ask = (id) => typed(0, 'block', id, 'round or fail?', '--who', 'ana', '--type', 'decision');
+      ask('T1');
+      p.ok('task', 'Other', '--accept', 'it works');
+      p.ok('start', 'T2', '--who', 'ana');
+      if (asks) ask('T2');
+      typed(25, 'answer', 'T1', 'round', '--who', 'owner');
+      if (answer) typed(answer, 'answer', 'T2', 'round', '--who', 'owner');
+      const answers = { T1: 25, ...(answer ? { T2: answer } : {}) };
+      for (const look of LOOKS) {
+        // A start writes, so each is typed on a copy of its own.
+        const read = (cli, ...args) => new Promise((done) => {
+          const dir = join(tmp(t), 'proj');
+          cpSync(p.dir, dir, { recursive: true });
+          execFile(process.execPath, [cli, ...args, '--project', dir], { env: { ...process.env, LDGR_WHO: '', ...moved(look).env } }, (error, stdout, stderr) => done(`${stdout}${stderr}`));
+        });
+        const both = (...args) => Promise.all([read(CLI, ...args), read(was, ...args)]);
+        const [go, goWas] = await both('go', '--who', 'ben');
+        const offered = Object.keys(answers).filter((id) => look >= answers[id] + 1440), shown = Object.keys(answers).filter((id) => go.includes(`You take ${id} over`));
+        assert.deepEqual([shown.filter((id) => !offered.includes(id)), shown.length > 0], [[], offered.length > 0], `${way} at ${look}\n${go}`);
+        for (const id of ['T1', 'T2']) {
+          const cell = `${way} at ${look}, ${id}`;
+          const [[brief, briefWas], [start, startWas]] = await Promise.all([both('brief', id, '--who', 'ben'), both('start', id, '--who', 'ben')]);
+          if (id in answers) {
+            const frees = answers[id] + 30 - look;
+            if (frees > 0) assert.match(start, new RegExp(`^refused: not-owner: ana has ${id}: it frees in ${frees} min`), cell);
+            else assert.match(start, new RegExp(`^${id} start recorded`), cell);
+            assert.match(brief, offered.includes(id) ? new RegExp(`To take it over: ldgr start ${id} `) : /ana goes on with it\./, cell);
+          } else {
+            const rows = (out) => out.split('\n').filter((l) => new RegExp(`\\b${id}\\b`).test(l));
+            assert.deepEqual({ go: rows(go), brief, start }, { go: rows(goWas), brief: briefWas, start: startWas }, cell);
+          }
+        }
+      }
+    });
+  }
+});
+
+test('answered work: work the owner frees is offered at once, however lately it was answered', (t) => {
+  const p = started(t);
+  p.ok('block', 'T1', 'round or fail?', '--who', 'ana', '--type', 'decision');
+  p.ok('answer', 'T1', 'round', '--who', 'owner');
+  // The owner's word is not quiet.
+  p.owner('exception', 'T1', '--rule', 'not-owner', '--evidence', 'command:why', 'it is taken', '--who', 'owner');
+  assert.match(p.ok('go', '--who', 'ben'), /You take T1 over from ana: ldgr brief T1 --who ben/);
 });

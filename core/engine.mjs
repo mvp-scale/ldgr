@@ -342,6 +342,10 @@ const quietLimit = (st, last, t) => {
   return last.kind === 'note' && last.task === t.id ? Math.min(setting(st, 'reports.silent_minutes'), free) : free;
 };
 
+/** From when the hold on a task counts its holder's quiet: its last line, or the later answer to this task's question, for waiting is not
+ *  being away. An answer on another task moves nothing here. */
+const quietSince = (st, t, last) => Math.max(Date.parse(last.ts), Date.parse(answered(st, t)?.ts ?? last.ts));
+
 /** How the hold on a task stands at a moment, or null when nobody holds it: `free` for another to take, held by an agent that is
  *  `running`, or freed by silence in `minutes`, sooner with a `handoff` where the project has them. A module's `alive` says whether the holder's program runs, where it can tell. */
 export function holdOf(st, t, now) {
@@ -352,7 +356,7 @@ export function holdOf(st, t, now) {
   if (alive && !t.freed) return { who, running: true };
   const last = st.said.get(normWho(who));
   if (t.freed || alive === false || handedOff(last, t)) return { who, free: true };
-  const minutes = Math.ceil((Date.parse(last.ts) - Date.parse(now)) / 60000) + quietLimit(st, last, t);
+  const minutes = Math.ceil((quietSince(st, t, last) - Date.parse(now)) / 60000) + quietLimit(st, last, t);
   return minutes > 0 ? { who, minutes, handoff: st.on.some((m) => m.kinds?.includes('handoff')) } : { who, free: true };
 }
 const DAY = 864e5;
@@ -361,7 +365,7 @@ const DAY = 864e5;
 export function leftBehind(st, t, now) {
   if (!holdOf(st, t, now)?.free) return false;
   const last = st.said.get(normWho(t.who));
-  return handedOff(last, t) || Date.parse(now) - Date.parse(last.ts) >= DAY;
+  return handedOff(last, t) || Date.parse(now) - quietSince(st, t, last) >= DAY;
 }
 /** When held work frees, in the one form every refusal and screen says it. */
 export const whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ''}`;

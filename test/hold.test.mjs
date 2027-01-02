@@ -237,7 +237,9 @@ test('answered work is offered to nobody but its holder while it is held', (t) =
     assert.match(out, /ana has T1: it frees in \d+ min, or at once with ana's handoff/, out);
   }
   assert.match(go(p, 'ana'), /ldgr start T1 --who ana/);
-  assert.match(brief(p, 'cy', 31), /ana has it, and it is free\. To take it over: ldgr start T1 --who <you>/);
+  // Quiet since the answer is not left behind: a day of it is.
+  assert.match(brief(p, 'cy', 31), /next: Learn\. ana goes on with it\./);
+  assert.match(brief(p, 'cy', 1441), /ana has it, and it is free\. To take it over: ldgr start T1 --who <you>/);
 });
 
 test('the ledger keeps the takeover it was given, and reads it back', (t) => {

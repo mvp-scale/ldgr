@@ -155,14 +155,14 @@ function eta(x, { ahead = false } = {}) {
 }
 var PRICES = SETTINGS.prices.core;
 function setting(from, key) {
-  const { core: core2 } = SETTINGS[key], released3 = key.split(".").reduce((at, part2) => at?.[part2], from.contract?.rules?.ledger), mine2 = from.own?.set[key];
+  const { core: core2 } = SETTINGS[key], released4 = key.split(".").reduce((at, part2) => at?.[part2], from.contract?.rules?.ledger), mine2 = from.own?.set[key];
   if (Array.isArray(core2)) {
-    const before = Array.isArray(released3) && released3.length ? released3.map(String) : core2;
+    const before = Array.isArray(released4) && released4.length ? released4.map(String) : core2;
     return mine2 ? [.../* @__PURE__ */ new Set([...core2, ...before, ...mine2])] : before;
   }
   if (mine2 !== void 0) return mine2;
-  if (key === "stale.window_hours") return released3 ?? core2;
-  return Number(released3) > 0 ? Number(released3) : core2;
+  if (key === "stale.window_hours") return released4 ?? core2;
+  return Number(released4) > 0 ? Number(released4) : core2;
 }
 var blockTypes = (from) => setting(from, "block_types");
 var prices = (from) => setting(from, "prices");
@@ -469,6 +469,7 @@ var quietLimit = (st, last, t) => {
   const free = setting(st, "hold.free_minutes");
   return last.kind === "note" && last.task === t.id ? Math.min(setting(st, "reports.silent_minutes"), free) : free;
 };
+var quietSince = (st, t, last) => Math.max(Date.parse(last.ts), Date.parse(answered(st, t)?.ts ?? last.ts));
 function holdOf(st, t, now2) {
   const who = holderOf(t);
   if (!who) return null;
@@ -476,14 +477,14 @@ function holdOf(st, t, now2) {
   if (alive3 && !t.freed) return { who, running: true };
   const last = st.said.get(normWho(who));
   if (t.freed || alive3 === false || handedOff(last, t)) return { who, free: true };
-  const minutes3 = Math.ceil((Date.parse(last.ts) - Date.parse(now2)) / 6e4) + quietLimit(st, last, t);
+  const minutes3 = Math.ceil((quietSince(st, t, last) - Date.parse(now2)) / 6e4) + quietLimit(st, last, t);
   return minutes3 > 0 ? { who, minutes: minutes3, handoff: st.on.some((m) => m.kinds?.includes("handoff")) } : { who, free: true };
 }
 var DAY = 864e5;
 function leftBehind(st, t, now2) {
   if (!holdOf(st, t, now2)?.free) return false;
   const last = st.said.get(normWho(t.who));
-  return handedOff(last, t) || Date.parse(now2) - Date.parse(last.ts) >= DAY;
+  return handedOff(last, t) || Date.parse(now2) - quietSince(st, t, last) >= DAY;
 }
 var whenFree = (hold) => `it frees in ${hold.minutes} min${hold.handoff ? `, or at once with ${hold.who}'s handoff` : ""}`;
 var WRITERS = /* @__PURE__ */ new Set(["id", "ts", "prev", "sig"]);
@@ -11184,10 +11185,12 @@ var alsoOnStep = (st) => st.on.map((m) => m.stepped?.(st)).filter(Boolean).join(
 var kept = (id, hold) => hold.running ? `${hold.who} is running ${id}, so it is not taken over` : `${hold.who} has ${id}: ${whenFree(hold)}`;
 var takeOver = (id, hold) => hold.free ? [`You take ${id} over from ${hold.who}`, `ldgr brief ${id} --who <you>`] : [kept(id, hold), `ldgr brief ${id} --who <you>`];
 var noStart = (st, t, who) => refusal(st, { kind: "start", task: t.id, who: who || t.who || "reader", text: "start", whenAnswered: !answered(st, t) });
-function askedMoves(st, t, who, hold) {
+var offered = (st, t, now2) => Boolean(t.freed) || leftBehind(st, t, now2);
+function askedMoves(st, t, who, now2) {
+  const hold = holdOf(st, t, now2);
   const told3 = answered(st, t);
   if (!hold || who && holds(t, who)) return noStart(st, t, who) ? [] : [[told3 ? `${t.id} is ${ANSWERED}` : `When ${t.id} is answered`, `ldgr start ${t.id} --who <you>`]];
-  return told3 ? [takeOver(t.id, hold)] : [];
+  return told3 && (!hold.free || offered(st, t, now2)) ? [takeOver(t.id, hold)] : [];
 }
 var mustWait = (st, t) => ["open", "failed"].includes(t.status) && !t.unexplained ? unmet(st, t) : [];
 function gradeMoves(st, t, who) {
@@ -11202,7 +11205,7 @@ function movesFor(st, t, who, now2 = (/* @__PURE__ */ new Date()).toISOString())
   const id = t.id, state = shown(st, t);
   if (state === "completed") return gradeMoves(st, t, who);
   if (state === "in_progress") return who && holds(t, who) ? [] : [takeOver(id, holdOf(st, t, now2))];
-  if (state === "blocked") return askedMoves(st, t, who, holdOf(st, t, now2));
+  if (state === "blocked") return askedMoves(st, t, who, now2);
   if (state === "failed" && t.unexplained) return [[`To read why ${id} failed`, `ldgr brief ${id}`], [`${id} failed and you want a new try`, `ldgr postmortem ${id} --cause skill|tool|task-definition|other --resolution retry --who <you> ${EV} "why it failed, max 15 words"`]];
   if (mustWait(st, t).length) return [[`${id} waits for ${mustWait(st, t).join(", ")}`, `ldgr brief ${id}`]];
   if (stuck(st, id)) return [[`${id} failed twice the same way`, ask(st, id)]];
@@ -11269,7 +11272,8 @@ function ledFirst(st, open2, mine2, who) {
 }
 function moves(st, first2, who) {
   const taken2 = (t) => ["in_progress", "blocked"].includes(t.status) && !(who && holds(t, who)) && spentOut(st, t);
-  const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t) && !taken2(t));
+  const idle2 = (t) => shown(st, t) === "blocked" && !movesFor(st, t, who).length;
+  const open2 = Object.values(st.tasks).filter((t) => !["passed", "dropped", "waiting"].includes(shown(st, t)) && !heldBy(st, t) && !taken2(t) && !idle2(t));
   const passedOn = who && !open2.some((t) => t.status === "in_progress" && holds(t, who)) ? open2.find((t) => t.status === "in_progress" && !holds(t, who) && leftBehind(st, t, (/* @__PURE__ */ new Date()).toISOString())) : null;
   const best = { in_progress: (t) => holds(t, who) || t === passedOn, completed: (t) => !did(st, t, who), failed: (t) => holds(t, who), blocked: (t) => holds(t, who) };
   const answeredFirst = (a, b) => Boolean(answered(st, b)) - Boolean(answered(st, a));
@@ -11299,15 +11303,19 @@ function span(minutes3) {
 var shellWord = (s) => /^[\p{L}\p{N}_.@-]+$/u.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
 var goOf = (st) => st.on.some((m) => Object.hasOwn(m.verbs ?? {}, "go")) ? "ldgr go" : "ldgr ready";
 var sayWhy = (id) => `Repeat. Say why it failed: ldgr postmortem ${id} --cause <cause> --resolution retry --who <you> --evidence test:<file> "why, max 15 words"`;
+function ofHeld(st, t, hold, now2) {
+  if (t.status === "blocked" && !(hold.free && offered(st, t, now2))) return `Learn. ${hold.free ? "" : `${kept(t.id, hold)}. `}${hold.who} goes on with it. Other work: ${goOf(st)}`;
+  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
+  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+}
 function nothingToStart(st, t, who) {
   if (t.status === "blocked" && t.blockType === "decision" && !answered(st, t)) return `Learn. ${t.id} waits for the owner. Take other work: ${goOf(st)}`;
   if (t.status === "blocked" && t.asked && spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
-  const hold = who && !holds(t, who) ? holdOf(st, t, (/* @__PURE__ */ new Date()).toISOString()) : null;
+  const now2 = (/* @__PURE__ */ new Date()).toISOString(), hold = who && !holds(t, who) ? holdOf(st, t, now2) : null;
   if (!hold) return null;
   if (t.status === "blocked" && !answered(st, t)) return `Learn. ${hold.who} asked, and goes on once it is answered: ${goOf(st)}`;
   if (spentOut(st, t)) return `Learn. ${spentOut(st, t)}: ${goOf(st)}`;
-  if (hold.free) return `Do. ${hold.who} has it, and it is free. To take it over: ldgr start ${t.id} --who <you>`;
-  return `Learn. ${kept(t.id, hold)}. Other work: ${goOf(st)}`;
+  return ofHeld(st, t, hold, now2);
 }
 function nothingToDo(st, t, who) {
   const waits2 = mustWait(st, t);
@@ -11725,8 +11733,8 @@ next: ldgr foundation`);
       const said2 = OWN.filter((id) => words(st, id)).map((id) => `  ${titled(id)}: ${words(st, id)}`);
       return said2.length ? ["Foundation", ...said2] : [];
     }
-    const idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
-    const all2 = level === "lead" && idle ? standings(st) : [];
+    const idle2 = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
+    const all2 = level === "lead" && idle2 ? standings(st) : [];
     return all2.some((x) => x.state === "open") ? [`Foundation: ${settled2(all2)}, next: ldgr foundation`] : [];
   },
   unsigned: (st) => waiting(st).map((r) => ({ id: r.id, title: titled(r.part) })),
@@ -11994,7 +12002,7 @@ var sinceStart = (st, t, r) => {
   return !knew || t.status === "passed" || knew.includes(r.id) ? [] : wrapped("", `New since the start${r.replaces.length ? `, in place of ${r.replaces.join(", ")}` : ""}`);
 };
 var toolFor = (d) => `${d.pick} for ${d.areas[0]}`;
-var offered = (st, task) => st.decisionLog.filter((d) => d.pick && d.proposed && !d.superseded && (!task || d.proposed === task));
+var offered2 = (st, task) => st.decisionLog.filter((d) => d.pick && d.proposed && !d.superseded && (!task || d.proposed === task));
 var listed2 = (xs) => xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 var few3 = (xs) => xs.length > 3 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : listed2(xs);
 var members = (st, w) => Object.values(st.tasks).filter((t) => t.wave === w && t.status !== "dropped" && !S(st).tasks[t.id]?.recon);
@@ -12198,7 +12206,7 @@ function list(st) {
   out.push("", "Built on", ...built.length ? built.map((x) => `  ${x.area.padEnd(wide)}  ${stands(x)}`) : ['  nothing recorded yet: ldgr decision "why this one" --pick "<tool>" --area <area> --evidence url:<page>']);
   out.push("", "Practices", ...active(S(st).practices).length ? active(S(st).practices).map((p) => `  ${p.id}  [${p.area}] ${p.text}
       check: ${p.check}; ${record(p)}`) : ["  none yet: ldgr standards --start base"]);
-  const graded = [...[...proposals(goals2), ...proposals(S(st).practices)].map((r) => [proposal(r), r.proposed]), ...offered(st).map((d) => [chosen(d), d.proposed])];
+  const graded = [...[...proposals(goals2), ...proposals(S(st).practices)].map((r) => [proposal(r), r.proposed]), ...offered2(st).map((d) => [chosen(d), d.proposed])];
   if (graded.length) out.push("", "Proposed, waiting for a grade", ...graded.map(([text2, task]) => `  ${text2} (${task})`));
   return out.join("\n");
 }
@@ -12241,7 +12249,7 @@ function signPick(st, id, l) {
   }
   if (isTool(d)) d.approved = { id: l.id, who: l.who, ts: l.ts, whole: true };
 }
-var hasOffered = (st, id, area2) => offered(st, id).some((d) => sameArea(d.areas[0], area2));
+var hasOffered = (st, id, area2) => offered2(st, id).some((d) => sameArea(d.areas[0], area2));
 var argueRows = (st, t, own2) => own2.map((a) => answer(st, a)).filter((d) => d?.approved).flatMap((d) => [
   ...wrapped("argue", `Better than ${toolFor(d)}, or asked about another? Compare them, and pick the one you advise:`),
   ...wrapped("", `ldgr decision "why, max 15 words" --pick "<tool>" --area ${d.areas[0]} --over "<other>: why not" --evidence url:<page> --supersedes ${d.id} --from ${t.id}`)
@@ -12288,7 +12296,7 @@ function sideBySide(st, d) {
   ];
 }
 function proposedRows(st, t) {
-  const rules = [...proposals(S(st).goals, t.id), ...proposals(S(st).practices, t.id)].map(proposal), facts3 = offered(st, t.id).map(chosen);
+  const rules = [...proposals(S(st).goals, t.id), ...proposals(S(st).practices, t.id)].map(proposal), facts3 = offered2(st, t.id).map(chosen);
   const each = (label, texts) => texts.flatMap((text2) => wrapped(label, text2, LIMITS.field));
   if (t.status !== "completed") return each("proposes", [...rules, ...facts3]);
   const under2 = (label, said2, texts) => texts.length ? [...wrapped(label, said2), ...each("", texts)] : [];
@@ -12323,7 +12331,7 @@ var standards_default = {
   /** Why the module cannot be switched off now, and what to do first. Off, it would hold neither the lock nor what waits for a grade. */
   busy(st) {
     if (S(st).locked) return ["the project is locked, and the lock is kept here", UNLOCK_FIX];
-    const task = [...proposals(S(st).goals), ...proposals(S(st).practices), ...offered(st)][0]?.proposed;
+    const task = [...proposals(S(st).goals), ...proposals(S(st).practices), ...offered2(st)][0]?.proposed;
     if (task) return [`${task} has proposals waiting for a grade`, "grade or drop that task first"];
     const held = waits(st).find(([w]) => unfinished(st, w));
     if (held) return [held[1].says, held[1].command ?? "ldgr go"];
@@ -12373,7 +12381,7 @@ var standards_default = {
       wrong(`${l.from} ${from ? "is not in progress" : "does not exist"}, so it cannot propose anything`, from && !over ? takeUp(st, from, l.who) : `file a new recon: ${recon([spot ?? (l.area ? area(l.area) : "all")])}`);
     }
     if (picks) {
-      const replaced2 = l.supersedes ?? [], own2 = isTask(l.from) ? offered(st, l.from) : [], now2 = answer(st, spot);
+      const replaced2 = l.supersedes ?? [], own2 = isTask(l.from) ? offered2(st, l.from) : [], now2 = answer(st, spot);
       const swap = isTask(l.from) && replaced2.find((id) => !own2.some((d) => d.id === id) && !(now2?.id === id && now2.approved));
       if (swap) wrong(`${swap} is in force: a recon proposes, the owner swaps`, `leave --from out: ldgr decision "why" --pick "<tool>" --area ${spot} --supersedes ${swap} --evidence url:<page>`);
       if (now2 && !replaced2.includes(now2.id)) wrong(`${spot} ${isTool(now2) ? `is built on ${now2.pick}` : "needs no tool"} (${now2.id})`, `to change it, add --supersedes ${now2.id}; a second tool for another need is another area`);
@@ -12381,7 +12389,7 @@ var standards_default = {
       if (twin) wrong(`${l.from} already proposes ${toolOf(twin)} for ${spot} (${twin.id})`, `to change it, add --supersedes ${twin.id}`);
     }
     for (const a of replay2 ? [] : l.approves ?? []) {
-      const waits2 = offered(st).find((d) => sameArea(d.areas[0], a));
+      const waits2 = offered2(st).find((d) => sameArea(d.areas[0], a));
       if (!answer(st, a)) wrong(waits2 ? `${toolFor(waits2)} waits for a grade on ${waits2.proposed}` : `nothing is chosen for ${a} yet`, waits2 ? `ldgr brief ${waits2.proposed}` : `choose first: ldgr decision "why this one" --pick "<tool>" --area ${a} --evidence url:<page>`);
     }
     if (l.kind === "aim") {
@@ -12490,7 +12498,7 @@ var standards_default = {
           retire(rows, r.replaces, (twin ?? r).id);
         } else r.superseded = true;
       }
-      for (const d of offered(st, l.task)) gradePick(st, d, passed);
+      for (const d of offered2(st, l.task)) gradePick(st, d, passed);
       leftNone(m, l.task, passed);
     }
     if (l.kind === "verdict" && l.result === "fail") {
@@ -12682,11 +12690,11 @@ var standards_default = {
         !free.length ? BY_OWNER : `ldgr decision "why" --pick "<tool>" --area ${one2 ? one2.areas[0] : "<area>"} --supersedes ${one2 ? one2.id : "<its decision>"} --evidence file:<notes> --who <you>`
       ]] : []
     ];
-    const passed = Object.values(st.tasks).some((t) => t.status === "passed"), idle = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
-    const [bare3] = passed && idle && !S(st).locked ? unanswered(st) : [];
+    const passed = Object.values(st.tasks).some((t) => t.status === "passed"), idle2 = Object.values(st.tasks).every((t) => ["passed", "dropped"].includes(t.status));
+    const [bare3] = passed && idle2 && !S(st).locked ? unanswered(st) : [];
     if (bare3) stack2.push([`The owner says what ${bare3} is built on`, `ldgr decision "why, max 15 words" --pick "<tool or none>" --area ${bare3} --evidence file:<notes> --who <you>`]);
     if (stage(st).name === "ready to lock") return [...stack2, ["The owner says to lock it", BY_OWNER]];
-    if (idle && aimless(st) && !due4.some(([, h]) => h.looked && h.gap.aimless)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
+    if (idle2 && aimless(st) && !due4.some(([, h]) => h.looked && h.gap.aimless)) return [...stack2, [passed ? "The owner can say what number shows it worked" : "What must be true, and the number that shows it", `${GOAL} --who <you>`]];
     return [...stack2, ...due(st).map((g) => [`You have counted "${g.measure}"`, `ldgr goal ${g.id} --now "<count>" --evidence test:<file> --who <you>`])];
   },
   step: (st) => {
@@ -12883,6 +12891,8 @@ var MOST_LINES = 30;
 var MOST_BYTES = 8192;
 var MODELS = ["light", "standard", "strong", "top"];
 var SOLO = "solo";
+var SEEDED = /* @__PURE__ */ new Set(["43ffd397f6ff", "c6d81f497595", "fe0c09a35d1d", "f767aa69824f", "b50180c4ffe1", "f451007ca177"]);
+var printOf = (bytes) => createHash3("sha256").update(bytes).digest("hex").slice(0, 12);
 var isMap2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var called = (at) => typeof at.at(-1) === "number" ? `${at.at(-2).replace(/s$/, "")} ${at.at(-1) + 1}` : at.at(-1);
 var must = (at, what) => [{ at, why: `wrong ${called(at)}`, fix: `${called(at)} is ${what}` }];
@@ -12936,8 +12946,8 @@ function followable({ roles: here, flow }) {
     if (!read4.has(who)) return [{ at: ["flow", i], why: `${who} is to ${what.split(" ")[0]} before reading, or being shared with`, fix: `put - ${who}: read task first` }];
     if (what.startsWith("share ")) read4.add(what.slice("share ".length));
   }
-  const idle = Object.keys(here).find((name) => !steps.some(([who]) => who === name));
-  if (idle) return [{ at: ["roles", idle], why: `role "${idle}" has no step`, fix: `give ${idle} a step, or take the role out` }];
+  const idle2 = Object.keys(here).find((name) => !steps.some(([who]) => who === name));
+  if (idle2) return [{ at: ["roles", idle2], why: `role "${idle2}" has no step`, fix: `give ${idle2} a step, or take the role out` }];
   return steps.at(-1)[1] === "do task" ? [] : [{ at: ["flow", steps.length - 1], why: 'the last step is not "do task"', fix: "end the flow with - <role>: do task" }];
 }
 function teamLinks(team) {
@@ -12977,8 +12987,7 @@ function parsed(root, file) {
     if (doc.errors.length) return unreadable2(counter.linePos(doc.errors[0].pos[0]).line);
     const said2 = doc.toJS(), data = kind === "tools" && isMap2(said2) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said2 } : said2;
     const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-    const print2 = createHash3("sha256").update(bytes).digest("hex").slice(0, 12);
-    return { file, kind, name, data, print: print2, at, faults: SHAPES[kind](data, []).map(at) };
+    return { file, kind, name, data, print: printOf(bytes), at, faults: SHAPES[kind](data, []).map(at) };
   } catch {
     return unreadable2(1);
   }
@@ -13044,9 +13053,10 @@ function folderFor(rel) {
   const kind = parts3.find((part2) => KINDS2.includes(part2)) ?? (holds2.length === 1 ? holds2[0] : null);
   return kind && `${kind}/`;
 }
+var MKDIR = " (mkdir -p)";
 function moveTo(place, rel, how = "move") {
   const to = folderFor(rel);
-  return to === null ? `${how} it into one of ${KINDS2.join(", ")} in ${place}/` : `${how} it to ${place}/${to}`;
+  return to === null ? `${how} it into one of ${KINDS2.join(", ")} in ${place}/` : `${how} it to ${place}/${to}${MKDIR}`;
 }
 var isYaml = (rel) => /\.ya?ml\b/i.test(rel.split("/").at(-1));
 var CODE = "a plugin is words: code is not read";
@@ -13108,10 +13118,30 @@ function filesAt(path, names2 = []) {
     return [];
   }
 }
+function yamlIn(dir) {
+  const plain2 = (name) => {
+    try {
+      return statSync(join4(dir, name)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  try {
+    return readdirSync3(dir).filter((name) => name.endsWith(".yaml") && plain2(name)).sort();
+  } catch {
+    return [];
+  }
+}
 function linkedFolder(folder2, rel, from) {
-  if (!statSync(join4(folder2, rel), { throwIfNoEntry: false })?.isDirectory()) return null;
-  const place = placeOf3(folder2), to = KINDS2.includes(from) ? `plugins/${from}` : "plugins";
-  return existsSync3(join4(folder2, to)) ? [] : [{ file: oneLine(`${place}/${rel}`, 100), why: "not read here", fix: `copy what is in it to ${place}/${to}/` }];
+  try {
+    if (!statSync(join4(folder2, rel)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const place = placeOf3(folder2), one2 = KINDS2.includes(from), to = one2 ? `plugins/${from}` : "plugins";
+  const behind = (one2 ? [from] : KINDS2).flatMap((kind) => yamlIn(join4(folder2, one2 ? rel : `${rel}/${kind}`)).map((name) => `${kind}/${name}`));
+  const wanted2 = behind.length ? behind.some((file) => !existsSync3(join4(folder2, "plugins", file))) : !existsSync3(join4(folder2, to));
+  return wanted2 ? [{ file: oneLine(`${place}/${rel}`, 100), why: "not read here", fix: `copy what is in it to ${place}/${to}/${MKDIR}` }] : [];
 }
 var settled4 = (folder2, rel, how, of, seen) => how === "copy" && !isYaml(rel) || seen.has(of) || existsSync3(join4(folder2, "plugins", `${of}.yaml`));
 function elsewhere2(folder2) {
@@ -13129,7 +13159,7 @@ function elsewhere2(folder2) {
       if (wrong.startsWith("contract/") && settled4(folder2, rel, how, of, seen)) continue;
       seen.add(of);
       const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, "take it out; a plugin is a .yaml file"];
-      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why: why2, fix });
+      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why: why2, fix, released: how === "copy" });
     }
   }
   let home;
@@ -13214,8 +13244,104 @@ function ofPlugins(st, tasks = []) {
   const used = new Set(tasks.flatMap((t) => [...skillsOf(st, t).flatMap((s) => [`skills/${s}`, `tools/${pattern(st, "skills", s)?.is.tool}`]), `teams/${st.mod.patterns.team[t.id] ?? SOLO}`]));
   const theirs2 = (f) => used.has(f.of) || tasks.length > 0 && f.of.startsWith("workers/");
   const found = st.folder ? [...strays(join4(st.folder, "plugins")), ...elsewhere2(st.folder)] : [];
-  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...f, theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
+  const held = new Set(st.folder ? released2(st.folder).map((f) => f.of) : []);
+  const kept3 = (f) => held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, "; it is not used") } : f;
+  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...kept3(f), theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
   return { faults, yours: KINDS2.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
+}
+function released2(folder2) {
+  const version = versions({ dir: folder2 }).findLast((v) => v.release);
+  if (!version) return [];
+  const place = placeOf3(folder2);
+  return KINDS2.flatMap((kind) => yamlIn(join4(version.dir, "patterns", kind)).flatMap((file) => {
+    const named3 = NAME.exec(`${kind}/${file}`), path = join4(version.dir, "patterns", kind, file);
+    if (!named3) return [];
+    const name = named3[2], said2 = saidBy({ path });
+    if (Object.hasOwn(core()[kind], name) && SEEDED.has(said2.print)) return [];
+    return [{
+      kind,
+      name,
+      of: `${kind}/${name}`,
+      file: `${place}/contract/${version.name}/patterns/${kind}/${file}`,
+      path,
+      said: said2,
+      released: true,
+      why: "not read here",
+      fix: `copy it to ${place}/plugins/${kind}/${MKDIR}`
+    }];
+  }));
+}
+function unread(st) {
+  if (!st.folder) return { faults: [], held: [] };
+  const place = `${placeOf3(st.folder)}/`;
+  const faults = [...st.plugins?.patterns?.faults ?? [], ...strays(join4(st.folder, "plugins")), ...elsewhere2(st.folder)].filter((f) => f.file.startsWith(place) && !f.released).map((f) => ({ ...f, path: join4(st.folder, f.file.slice(place.length).replace(/ line \d+$/, "")) }));
+  return { faults, held: released2(st.folder) };
+}
+function meantFor(f, kind, name) {
+  const parts3 = f.of.split("/");
+  return parts3.at(-1) === name && isYaml(f.path) && (parts3.includes(kind) || !parts3.some((part2) => KINDS2.includes(part2)));
+}
+function saidBy(f) {
+  try {
+    if (statSync(f.path).size > MOST_BYTES) return {};
+    const bytes = readFileSync2(f.path);
+    return { print: printOf(bytes), data: browser_default.parse(bytes.toString("utf8"), { logLevel: "error" }) };
+  } catch {
+    return {};
+  }
+}
+var standsIn = (f) => Object.hasOwn(core()[f.kind], f.name) && !f.released;
+function idle(st, kind, name, all2 = unread(st)) {
+  const inForce = Object.hasOwn(plugged(st, kind), name);
+  const held = inForce ? void 0 : all2.held.find((f) => f.kind === kind && f.name === name);
+  let mine2 = inForce ? [] : all2.faults.filter((f) => meantFor(f, kind, name)).map((f) => ({ ...f, kind, name, said: saidBy(f) })).filter((f) => !(Object.hasOwn(core()[kind], name) && SEEDED.has(f.said.print)));
+  if (held) {
+    const copy = join4(st.folder, "plugins", kind, `${name}.yaml`);
+    mine2 = [...mine2.some((f) => f.path === copy) ? [] : [held], ...mine2.map((f) => ({ ...f, released: true }))];
+  }
+  const is2 = held ? held.said.data : mine2.some((f) => !standsIn(f)) ? mine2[0].said.data : pattern(st, kind, name)?.is;
+  const leads = kind === "skills" ? [["tools", is2?.tool]] : kind === "workflows" && Array.isArray(is2?.tasks) ? is2.tasks.map((t) => ["skills", t?.skill]) : [];
+  return [...mine2, ...leads.flatMap(([k, n]) => n ? idle(st, k, n, all2) : [])];
+}
+var saidOf = (files) => [...new Set(files.map((f) => `${f.file}: ${f.why.replace(/; (core \S+|it) is (not )?used$/, "")}`))].join("; ");
+function fixOf(files) {
+  const follows = (f) => {
+    const [, kind, name] = /^no (skill|tool) "([^"]*)"; /.exec(f.why) ?? [];
+    return kind && files.some((x) => meantFor(x, `${kind}s`, name));
+  };
+  return [...new Set(files.filter((f) => !follows(f)).map((f, i) => i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, "")) : f.fix))].join(", and ");
+}
+var warnCore = (soft, files) => soft("core-used", `core ${[...new Set(files.map((f) => f.name))].join(", ")} is used, not yours: ${saidOf(files)}`, fixOf(files));
+function asTheirs(st, { bad: bad2, soft }, kind, name) {
+  const files = idle(st, `${kind}s`, name);
+  if (!files.length) return;
+  if (files.every(standsIn)) return warnCore(soft, files);
+  if (!known(st, kind, name)) bad2(`unknown-${kind}`, `no ${kind} "${name}"; ${nameless(st, kind, name)[0].split("; ")[1]}; yours is not read: ${saidOf(files)}`, fixOf(files));
+  const stands = Object.hasOwn(core()[`${kind}s`], name) && !Object.hasOwn(plugged(st, `${kind}s`), name) ? `; core ${name} would stand in` : "";
+  bad2("not-in-force", `your ${kind} "${name}" is not in force: ${saidOf(files)}${stands}`, fixOf(files));
+}
+function teamTaken(st, t, soft) {
+  const team = st.mod.patterns.team[t.id] ?? SOLO, files = team === SOLO ? [] : idle(st, "teams", team);
+  if (!files.length) return;
+  if (files.every(standsIn)) return warnCore(soft, files);
+  soft("team-left-out", `${t.id} was started with team "${team}", which is not in force: ${saidOf(files)}`, fixOf(files));
+}
+function skillsTaken(st, l, { bad: bad2, soft }) {
+  const t = st.tasks[l.task];
+  if (!t || !(l.kind === "start" || l.kind === "done" || l.kind === "verdict" && l.result === "pass")) return;
+  if (l.kind === "done") teamTaken(st, t, soft);
+  const skills = skillsOf(st, t), all2 = skills.length ? unread(st) : null;
+  for (const skill of skills) {
+    const files = idle(st, "skills", skill, all2);
+    if (!files.length) continue;
+    if (files.every(standsIn)) {
+      if (l.kind !== "verdict") warnCore(soft, files);
+      continue;
+    }
+    const takes = `${l.task} takes skill "${skill}"`;
+    if (l.kind === "done") bad2("not-in-force", `${takes}, and yours is not in force: ${saidOf(files)}`, fixOf(files));
+    soft("skill-left-out", `${takes}, whose steps and check are not in force: ${saidOf(files)}`, fixOf(files));
+  }
 }
 function count(records3, name, result) {
   const r = records3[name] ??= { judged: 0, first: 0 };
@@ -13293,7 +13419,12 @@ function theirs(t, role2, what, reader2) {
 }
 function teamRows(st, t, name, reader2) {
   const found = pattern(st, "teams", name);
-  if (!found) throw new Violation("unknown-team", ...nameless(st, "team", name));
+  if (!found) {
+    asTheirs(st, { bad: (...why2) => {
+      throw new Violation(...why2);
+    } }, "team", name);
+    throw new Violation("unknown-team", ...nameless(st, "team", name));
+  }
   const team = found.is, records3 = st.mod.patterns.teams, base = records3[SOLO];
   const solo = name !== SOLO && records3[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : "";
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
@@ -13308,6 +13439,9 @@ function teamRows(st, t, name, reader2) {
     const signed = own2 ? calls : calls.map((c) => c.replace(/\b(ldgr (?:start|done|note) .*?--who )<you>/, `$1<${role2}>`));
     rows.push(...signed.map((c, n) => `         ${n ? "  " : `${i + 1}.`} ${(n ? "" : role2).padEnd(wide)}  ${c}`));
   });
+  const all2 = unread(st), workers = [...all2.held, ...all2.faults].filter((f) => f.of.split("/").includes("workers")).map((f) => f.of.split("/").at(-1));
+  const left2 = [["teams", name], ...[...new Set(workers)].map((worker) => ["workers", worker])].flatMap(([kind, n]) => idle(st, kind, n, all2));
+  rows.push(...warnedRows(left2.filter((f) => f.released)).map((row) => `         ${row}`));
   return rows;
 }
 function teamStart(st, l, bad2) {
@@ -13315,8 +13449,29 @@ function teamStart(st, l, bad2) {
   const t = st.tasks[l.task], had = st.mod.patterns.team[l.task] ?? SOLO;
   if (t?.status === "in_progress" && normWho(l.who) === normWho(t.who) && l.team !== had) bad2("already-started", `${l.task} is already started, with the team ${had}`, `go on with it: ldgr brief ${l.task} --who ${shellWord(l.who)}`);
 }
-function check2(st, l, { bad: bad2, replay: replay2 }) {
+function warnedBefore(st, l) {
+  if (l.kind !== "task" || l.workflow === void 0) return [];
+  const steps = pattern(st, "workflows", l.workflow)?.is.tasks ?? [], before = [];
+  const at = steps.findIndex((step) => l.title === step.title || String(l.title).startsWith(`${step.title}: `));
+  for (let id = l.needs?.[0]; before.length < at && st.tasks[id]; id = st.tasks[id].needs?.[0]) before.push(id);
+  return st.warnings.filter((w) => before.includes(w.task)).map((w) => w.text);
+}
+function namesTyped(st, l, say2) {
+  if (l.kind === "start" && l.team !== void 0) asTheirs(st, say2, "team", l.team);
+  const told3 = new Set(warnedBefore(st, l));
+  const once = { ...say2, soft: (rule, what, fix) => {
+    if (!told3.has(what)) {
+      told3.add(what);
+      say2.soft(rule, what, fix);
+    }
+  } };
+  if (l.kind === "task" && l.workflow !== void 0) asTheirs(st, once, "workflow", l.workflow);
+  if (["task", "wave"].includes(l.kind)) for (const skill of [l.skills ?? []].flat()) asTheirs(st, once, "skill", skill);
+}
+function check2(st, l, { bad: bad2, soft, replay: replay2 }) {
   if (replay2 || l.imported) return;
+  namesTyped(st, l, { bad: bad2, soft });
+  skillsTaken(st, l, { bad: bad2, soft });
   if (l.kind === "start" && l.team !== void 0) teamStart(st, l, bad2);
   if (l.kind === "task" && l.workflow !== void 0 && !known(st, "workflow", l.workflow)) bad2("unknown-workflow", ...nameless(st, "workflow", l.workflow));
   if (!["task", "wave"].includes(l.kind)) return;
@@ -13329,7 +13484,10 @@ var patterns_default = {
   core: true,
   plugins,
   plugged: ofPlugins,
-  dayOne: ["already-started", "unknown-team", "unknown-workflow", "unknown-skill"],
+  dayOne: ["already-started", "unknown-team", "unknown-workflow", "unknown-skill", "not-in-force"],
+  rules: ["skill-left-out", "team-left-out", "core-used"],
+  // They only warn: a start is never blocked, and no decision makes it.
+  advice: ["skill-left-out", "team-left-out", "core-used"],
   /** A start typed again says the same only with the same team, or with none. */
   sameStart: (st, l) => l.team === void 0 || l.team === st.mod.patterns.team[l.task],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
@@ -14542,7 +14700,7 @@ function sections(rank, lines) {
   return out;
 }
 var spendParts = (rank, lines) => sections(rank, lines).map((p) => p.name.startsWith("Budget ") ? { ...p, rank: 0 } : p);
-var saidBy = (st, ctx) => Object.fromEntries(st.on.map((m) => [m.id, m.go?.(st, ctx) ?? []]));
+var saidBy2 = (st, ctx) => Object.fromEntries(st.on.map((m) => [m.id, m.go?.(st, ctx) ?? []]));
 var named = (all2) => all2.length > 3 ? `${all2.slice(0, 2).join(", ")} and ${all2.length - 2} more` : all2.join(", ");
 function safeToClear(loose2) {
   const [unsaid, asks, grade2] = ["unsaid", "asks", "ungraded"].map((kind) => loose2.filter((x) => x.kind === kind && (kind !== "unsaid" || x.late)).length);
@@ -14774,7 +14932,7 @@ function goalRows(lines) {
   return lines.length > 2 ? [...lines.slice(0, 2), `  and ${lines.length - 2} more goals`] : lines;
 }
 function leadParts(st, ctx, f) {
-  const { standards = [], runs = [], spend = [], ...others } = saidBy(st, ctx);
+  const { standards = [], runs = [], spend = [], ...others } = saidBy2(st, ctx);
   const { signs: signs2, signed, owner: owner3, stopped } = troubles(st, f, ctx.now);
   const { grade: grade2, rest } = gradeRows(st, signs2);
   const { live, ended: ended2 } = runningParts(f.running.filter((a) => !(ENDED.includes(a.state) && signed.has(a.task))));
@@ -14812,7 +14970,7 @@ function underSign(checkIn2, signs2) {
   return still ? { checkIn: [still.trim().split(":")[0], ...checkIn2.slice(1)], signs: signs2.filter((line) => line !== still) } : { checkIn: checkIn2, signs: signs2 };
 }
 function handParts(st, ctx, f, held, asked) {
-  const [t, ...more] = held, { standards = [], reports = [], runs = [], watch = [] } = saidBy(st, ctx);
+  const [t, ...more] = held, { standards = [], reports = [], runs = [], watch = [] } = saidBy2(st, ctx);
   const { checkIn: checkIn2, signs: signs2 } = underSign(reports, watch);
   const also = more.length ? [`  also in hand: ${more.slice(0, 5).map((x) => x.id).join(", ")}${more.length > 5 ? ` and ${more.length - 5} more` : ""}`] : [];
   const h = st.mod.sessions.handoff;
@@ -14849,7 +15007,7 @@ function wholeParts(st) {
   return [...under(0.5, "Next step", emptyRows(st)), ...shown4 ? stagePart(st, 0.7) : []];
 }
 function idleParts(st, ctx, f, asked) {
-  const { standards = [], reports = [], runs = [], ...others } = saidBy(st, ctx);
+  const { standards = [], reports = [], runs = [], ...others } = saidBy2(st, ctx);
   const h = st.mod.sessions.handoff, mine2 = new Set(asked.map((t) => t.id));
   const waiting2 = tasksOf(st).filter((t) => t.status === "blocked" && !answered(st, t) && !mine2.has(t.id));
   const forOwner2 = (t) => !AGENTS_CLEAR.includes(t.blockType);
@@ -14890,7 +15048,7 @@ function closedParts(st, ctx) {
   const passed = tasks.filter((t) => t.status === "passed"), dropped = tasks.filter((t) => t.status === "dropped").length;
   const went = `${passed.length} of ${tasks.length - dropped} passed, ${passed.filter((t) => !t.fails).length} first time${dropped ? `, ${dropped} dropped` : ""}`;
   const rows = [...w.goal ? [`  for: ${w.goal}`] : [], `  went: ${went}`, ...end?.text ? [`  learned: ${end.text}`] : []];
-  const took2 = saidBy(st, ctx).spend ?? [], at = took2.findIndex((l) => l.includes(` ${w.id}:`));
+  const took2 = saidBy2(st, ctx).spend ?? [], at = took2.findIndex((l) => l.includes(` ${w.id}:`));
   return [...part(1, `${w.id} ${w.title} (closed${end ? ` ${String(end.ts).slice(0, 10)}` : ""})`, rows), ...at < 0 ? [] : sections(2, took2.slice(at))];
 }
 var sendRow = (st, t) => !ready(st).some((r) => r.task === t.id) ? "" : `
@@ -14898,7 +15056,7 @@ var sendRow = (st, t) => !ready(st).some((r) => r.task === t.id) ? "" : `
 var LEAD_OWN = { "Next step": { rank: 0.5 }, "Needs the owner": { rank: 0.5, keep: true }, Stuck: { rank: 0.6, keep: true }, Loose: { rank: 3 }, Answered: { rank: 4 }, Running: { rank: 5 } };
 function leadOwn(st, ctx, f, said2) {
   const lead = { ...ctx, level: "lead" }, work = waveRow(st).filter((row) => row.startsWith("Work "));
-  const { standards, runs, spend, ...others } = saidBy(st, lead), heard2 = new Set(Object.values(said2).flat());
+  const { standards, runs, spend, ...others } = saidBy2(st, lead), heard2 = new Set(Object.values(said2).flat());
   return [
     ...part(0, null, work, "Wave"),
     ...leadParts(st, lead, f).filter((p) => Object.hasOwn(LEAD_OWN, p.name)).map((p) => ({ ...p, ...LEAD_OWN[p.name] })),
@@ -14907,7 +15065,7 @@ function leadOwn(st, ctx, f, said2) {
 }
 function plannerParts(st, ctx, f) {
   if (st.waves[ctx.wave]?.closed) return closedParts(st, ctx);
-  const said2 = saidBy(st, ctx), { standards = [], runs = [], spend = [], knowledge = [], ...others } = said2;
+  const said2 = saidBy2(st, ctx), { standards = [], runs = [], spend = [], knowledge = [], ...others } = said2;
   const all2 = !ctx.wave, own2 = all2 ? leadOwn(st, ctx, f, said2) : [];
   const told3 = sections(9, Object.values(others).flat()).map((p) => all2 && p.name === "Signs" ? { ...p, rank: 2 } : p);
   const open2 = tasksOf(st).filter((t) => isOpen2(t) && (!ctx.wave || t.wave === ctx.wave));
@@ -18063,7 +18221,7 @@ function modulesFor(answers2, calls = (m) => m.on) {
     return [];
   });
 }
-var offered2 = (config) => modulesFor(config.answers ?? {}, (m) => m.on ?? m.offer).filter((m) => !config.modules.includes(m.id)).map((m) => `This version also has ${m.id}, which is off here (${m.because}). To turn it on: ldgr module on ${m.id}`);
+var offered3 = (config) => modulesFor(config.answers ?? {}, (m) => m.on ?? m.offer).filter((m) => !config.modules.includes(m.id)).map((m) => `This version also has ${m.id}, which is off here (${m.because}). To turn it on: ldgr module on ${m.id}`);
 async function collect(given, ctx, ask4) {
   const unknown = Object.keys(given).filter((k) => !QUESTIONS.some((q) => q.id === k));
   if (unknown.length) throw new Unanswered(`unknown answer "${unknown[0]}"`, `the answers are: ${QUESTIONS.map((q) => q.id).join(", ")}`);
@@ -18140,7 +18298,7 @@ function agentsLine(project, program) {
   ${line}` : `Add this line to your ${AGENTS}, so agents start right:
   ${line}`];
 }
-var toldToo = (project, program) => [...agentsLine(project, program), ...offered2(readConfig(project))];
+var toldToo = (project, program) => [...agentsLine(project, program), ...offered3(readConfig(project))];
 function upgradeBare(project) {
   const installed = join11(homeOf(), "ldgr.mjs");
   const newer = exists(installed) && realOf(TOOL) === realOf(installed) ? [] : [`To put this ${VERSION} in its place, in your own terminal: node ${shellQuote(TOOL)} install`];
@@ -18394,7 +18552,7 @@ async function init({ dir, flags: flags2 = {}, answersFile, yes: yes2 = false, d
   return { answers: answers2, modules: ids, written: true };
 }
 var switchOf = (l) => l.kind === "decision" && l.evidence?.[0]?.type === "config" && /^module \S+ o(n|ff)\b/.test(l.text ?? "") ? /^modules=(.*)$/.exec(l.evidence[0].ref)?.[1] : void 0;
-var released2 = (l, seeds) => l.kind === "release" && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
+var released3 = (l, seeds) => l.kind === "release" && Boolean(seeds?.some((seed) => Object.keys(l.files ?? {}).some((f) => f === seed || f.startsWith(`${seed}/`))));
 function shownBy(lines, start2) {
   let on = new Set(start2);
   const said2 = {};
@@ -18404,7 +18562,7 @@ function shownBy(lines, start2) {
     for (const m of modules_default) {
       const set2 = m.recorded?.(l);
       if (set2) Object.assign(said2, set2);
-      if (set2 || m.kinds?.includes(l.kind) || released2(l, m.seeds)) on.add(m.id);
+      if (set2 || m.kinds?.includes(l.kind) || released3(l, m.seeds)) on.add(m.id);
     }
   }
   return { modules: modules_default.map((m) => m.id).filter((id) => on.has(id)), said: said2 };

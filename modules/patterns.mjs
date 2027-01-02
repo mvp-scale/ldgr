@@ -4,12 +4,14 @@
 // workflow tasks in a fixed order. Nothing is said of them until one is named; with the module off, nothing is read. A file holds words,
 // never code. The one command in it, a tool's, is copied onto a task's card and run where the recheck module runs any card's check. A bad
 // file is passed over by every reader; it, and one put where nothing reads it (the contract among those places), `go` and `check` name.
+// A name such a file was meant for is not taken without it: filing or finishing work under it is refused until the file is in force. Where
+// core has that name, core stands in with a warning, unless the file was released into a contract, which 3.0.0 held work to.
 // LDGR writes nothing under plugins/.
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
-import { Violation, bare, nextId, normWho, repeatOf, wrapped } from '../core/engine.mjs';
+import { Violation, bare, nextId, normWho, repeatOf, warnedRows, wrapped } from '../core/engine.mjs';
 import { VERSION, carried, isLitter, versions } from '../core/store.mjs';
 import { homeOf, realOf } from '../core/home.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
@@ -23,6 +25,9 @@ const MOST_BYTES = 8192;
 const MODELS = ['light', 'standard', 'strong', 'top'];
 /** The team of a start that names none: the one pattern the code names. */
 const SOLO = 'solo';
+/** The prints of what 3.0.0 itself wrote into a contract under a core name: LDGR's words, not the project's. */
+const SEEDED = new Set(['43ffd397f6ff', 'c6d81f497595', 'fe0c09a35d1d', 'f767aa69824f', 'b50180c4ffe1', 'f451007ca177']);
+const printOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 
 // ---------- the shape of each kind: a rule says what is wrong with a value, where, and how to put it right ----------
 
@@ -128,8 +133,7 @@ function parsed(root, file) {
     // A tool of a core name may say only what is the project's own, its command: the rest comes from the core's.
     const said = doc.toJS(), data = kind === 'tools' && isMap(said) && Object.hasOwn(core().tools, name) ? { ...core().tools[name], ...said } : said;
     const at = (f) => ({ ...f, line: lineAt(doc, counter, f.at) });
-    const print = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
-    return { file, kind, name, data, print, at, faults: SHAPES[kind](data, []).map(at) };
+    return { file, kind, name, data, print: printOf(bytes), at, faults: SHAPES[kind](data, []).map(at) };
   } catch { return unreadable(1); }
 }
 
@@ -204,10 +208,13 @@ function folderFor(rel) {
   return kind && `${kind}/`;
 }
 
+/** Said after a folder to fill, which need not be there yet. */
+const MKDIR = ' (mkdir -p)';
+
 /** Where to move a file that is not read; where nothing says which kind it is, the kinds to choose from. */
 function moveTo(place, rel, how = 'move') {
   const to = folderFor(rel);
-  return to === null ? `${how} it into one of ${KINDS.join(', ')} in ${place}/` : `${how} it to ${place}/${to}`;
+  return to === null ? `${how} it into one of ${KINDS.join(', ')} in ${place}/` : `${how} it to ${place}/${to}${MKDIR}`;
 }
 
 const isYaml = (rel) => /\.ya?ml\b/i.test(rel.split('/').at(-1));
@@ -274,11 +281,19 @@ function filesAt(path, names = []) {
   } catch { return []; }   // not there, which is the usual case, or not ours to list
 }
 
-/** A linked folder a release holds: what to copy from it, until the project has that folder of its own. Null for anything else. */
+/** The .yaml files of one folder, followed where it is a link: one level, and only what is a plain file at the end of its links. */
+function yamlIn(dir) {
+  const plain = (name) => { try { return statSync(join(dir, name)).isFile(); } catch { return false; } };   // a link to nothing, or round
+  try { return readdirSync(dir).filter((name) => name.endsWith('.yaml') && plain(name)).sort(); } catch { return []; }
+}
+
+/** A linked folder a release holds: what to copy from it, while the project has not its own of each file behind it. Null for anything else. */
 function linkedFolder(folder, rel, from) {
-  if (!statSync(join(folder, rel), { throwIfNoEntry: false })?.isDirectory()) return null;
-  const place = placeOf(folder), to = KINDS.includes(from) ? `plugins/${from}` : 'plugins';
-  return existsSync(join(folder, to)) ? [] : [{ file: oneLine(`${place}/${rel}`, 100), why: 'not read here', fix: `copy what is in it to ${place}/${to}/` }];
+  try { if (!statSync(join(folder, rel)).isDirectory()) return null; } catch { return null; }
+  const place = placeOf(folder), one = KINDS.includes(from), to = one ? `plugins/${from}` : 'plugins';
+  const behind = (one ? [from] : KINDS).flatMap((kind) => yamlIn(join(folder, one ? rel : `${rel}/${kind}`)).map((name) => `${kind}/${name}`));
+  const wanted = behind.length ? behind.some((file) => !existsSync(join(folder, 'plugins', file))) : !existsSync(join(folder, to));
+  return wanted ? [{ file: oneLine(`${place}/${rel}`, 100), why: 'not read here', fix: `copy what is in it to ${place}/${to}/${MKDIR}` }] : [];
 }
 
 /** Nothing more to say of a file a contract holds: it was said, or the project has its own. In a released version nothing is to be taken
@@ -302,7 +317,7 @@ function elsewhere(folder) {
       if (wrong.startsWith('contract/') && settled(folder, rel, how, of, seen)) continue;
       seen.add(of);
       const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, 'take it out; a plugin is a .yaml file'];
-      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why, fix });
+      out.push({ of, file: oneLine(`${place}/${rel}`, 100), why, fix, released: how === 'copy' });
     }
   }
   let home;
@@ -394,8 +409,123 @@ function ofPlugins(st, tasks = []) {
   const used = new Set(tasks.flatMap((t) => [...skillsOf(st, t).flatMap((s) => [`skills/${s}`, `tools/${pattern(st, 'skills', s)?.is.tool}`]), `teams/${st.mod.patterns.team[t.id] ?? SOLO}`]));
   const theirs = (f) => used.has(f.of) || (tasks.length > 0 && f.of.startsWith('workers/'));
   const found = st.folder ? [...strays(join(st.folder, 'plugins')), ...elsewhere(st.folder)] : [];
-  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...f, theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
+  const held = new Set(st.folder ? released(st.folder).map((f) => f.of) : []);
+  // Where a release holds the name, core's does not stand in for a file that is not sound.
+  const kept = (f) => (held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, '; it is not used') } : f);
+  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...kept(f), theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
   return { faults, yours: KINDS.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
+}
+
+// ---------- a file that is there and not in force ----------
+
+/** The project's own files of the newest released contract, which 3.0.0 held work to, by kind and name, behind a linked folder too.
+ *  They are listed for this rule alone: nothing is taken from them into force. */
+function released(folder) {
+  const version = versions({ dir: folder }).findLast((v) => v.release);
+  if (!version) return [];
+  const place = placeOf(folder);
+  return KINDS.flatMap((kind) => yamlIn(join(version.dir, 'patterns', kind)).flatMap((file) => {
+    const named = NAME.exec(`${kind}/${file}`), path = join(version.dir, 'patterns', kind, file);
+    if (!named) return [];
+    const name = named[2], said = saidBy({ path });
+    if (Object.hasOwn(core()[kind], name) && SEEDED.has(said.print)) return [];
+    return [{ kind, name, of: `${kind}/${name}`, file: `${place}/contract/${version.name}/patterns/${kind}/${file}`, path, said, released: true,
+      why: 'not read here', fix: `copy it to ${place}/plugins/${kind}/${MKDIR}` }];
+  }));
+}
+
+/** What the project has that no reader takes: damaged or strayed in plugins/ or put elsewhere, and apart from those what a released
+ *  contract holds. The home is not the project's. */
+function unread(st) {
+  if (!st.folder) return { faults: [], held: [] };
+  const place = `${placeOf(st.folder)}/`;
+  const faults = [...(st.plugins?.patterns?.faults ?? []), ...strays(join(st.folder, 'plugins')), ...elsewhere(st.folder)]
+    .filter((f) => f.file.startsWith(place) && !f.released)
+    .map((f) => ({ ...f, path: join(st.folder, f.file.slice(place.length).replace(/ line \d+$/, '')) }));
+  return { faults, held: released(st.folder) };
+}
+
+/** Whether a file was meant for this kind and name: one in no kind's folder was meant for any kind of that name. */
+function meantFor(f, kind, name) {
+  const parts = f.of.split('/');
+  return parts.at(-1) === name && isYaml(f.path) && (parts.includes(kind) || !parts.some((part) => KINDS.includes(part)));
+}
+
+/** What an unread file says, only to learn which other names it leads to; and whether 3.0.0 wrote it itself. */
+function saidBy(f) {
+  try {
+    if (statSync(f.path).size > MOST_BYTES) return {};
+    const bytes = readFileSync(f.path);
+    return { print: printOf(bytes), data: YAML.parse(bytes.toString('utf8'), { logLevel: 'error' }) };
+  } catch { return {}; }
+}
+
+/** Whether core's stands in for a file not in force, and nothing is refused: core has the name, and no released contract holds the file. */
+const standsIn = (f) => Object.hasOwn(core()[f.kind], f.name) && !f.released;
+
+/** The project's files that this name, or one it leads to, stands for and that are not in force. Every kind goes through this one. A name
+ *  a released contract holds stays held until a sound file of it is in plugins/: a copy that is not sound is no copy. */
+function idle(st, kind, name, all = unread(st)) {
+  const inForce = Object.hasOwn(plugged(st, kind), name);
+  const held = inForce ? undefined : all.held.find((f) => f.kind === kind && f.name === name);
+  let mine = inForce ? [] : all.faults.filter((f) => meantFor(f, kind, name))
+    .map((f) => ({ ...f, kind, name, said: saidBy(f) })).filter((f) => !(Object.hasOwn(core()[kind], name) && SEEDED.has(f.said.print)));
+  if (held) {
+    const copy = join(st.folder, 'plugins', kind, `${name}.yaml`);
+    mine = [...(mine.some((f) => f.path === copy) ? [] : [held]), ...mine.map((f) => ({ ...f, released: true }))];
+  }
+  // It leads where what is used leads: what the release held, or core's where core stands in.
+  const is = held ? held.said.data : mine.some((f) => !standsIn(f)) ? mine[0].said.data : pattern(st, kind, name)?.is;
+  const leads = kind === 'skills' ? [['tools', is?.tool]]
+    : kind === 'workflows' && Array.isArray(is?.tasks) ? is.tasks.map((t) => ['skills', t?.skill]) : [];
+  return [...mine, ...leads.flatMap(([k, n]) => (n ? idle(st, k, n, all) : []))];
+}
+
+/** Each file and what is wrong with it, without what would be used instead. */
+const saidOf = (files) => [...new Set(files.map((f) => `${f.file}: ${f.why.replace(/; (core \S+|it) is (not )?used$/, '')}`))].join('; ');
+/** One fix for them all, each as `check` says it: after the first, a file is named where that says "it". A file that fails only for a
+ *  name listed with it has no fix of its own: it is sound once that one is in force. */
+function fixOf(files) {
+  const follows = (f) => { const [, kind, name] = /^no (skill|tool) "([^"]*)"; /.exec(f.why) ?? []; return kind && files.some((x) => meantFor(x, `${kind}s`, name)); };
+  return [...new Set(files.filter((f) => !follows(f)).map((f, i) => (i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, '')) : f.fix)))].join(', and ');
+}
+
+/** The one line where core's is used and the project's is not. */
+const warnCore = (soft, files) => soft('core-used', `core ${[...new Set(files.map((f) => f.name))].join(', ')} is used, not yours: ${saidOf(files)}`, fixOf(files));
+
+/** Refused while a file of the name is there and not in force, warned where core stands in: a word is free only where there is none. */
+function asTheirs(st, { bad, soft }, kind, name) {
+  const files = idle(st, `${kind}s`, name);
+  if (!files.length) return;
+  if (files.every(standsIn)) return warnCore(soft, files);
+  if (!known(st, kind, name)) bad(`unknown-${kind}`, `no ${kind} "${name}"; ${nameless(st, kind, name)[0].split('; ')[1]}; yours is not read: ${saidOf(files)}`, fixOf(files));
+  const stands = Object.hasOwn(core()[`${kind}s`], name) && !Object.hasOwn(plugged(st, `${kind}s`), name) ? `; core ${name} would stand in` : '';
+  bad('not-in-force', `your ${kind} "${name}" is not in force: ${saidOf(files)}${stands}`, fixOf(files));
+}
+
+/** A team checks nothing, so a finish under one that is not in force is not refused; it is said. */
+function teamTaken(st, t, soft) {
+  const team = st.mod.patterns.team[t.id] ?? SOLO, files = team === SOLO ? [] : idle(st, 'teams', team);
+  if (!files.length) return;
+  if (files.every(standsIn)) return warnCore(soft, files);
+  soft('team-left-out', `${t.id} was started with team "${team}", which is not in force: ${saidOf(files)}`, fixOf(files));
+}
+
+/** The skills a task takes, judged when it is started, finished and passed. A file of the project's own that is not in force refuses a
+ *  finish, and a start or a pass is warned; where core stands in, a start and a finish are warned. */
+function skillsTaken(st, l, { bad, soft }) {
+  const t = st.tasks[l.task];
+  if (!t || !(l.kind === 'start' || l.kind === 'done' || (l.kind === 'verdict' && l.result === 'pass'))) return;
+  if (l.kind === 'done') teamTaken(st, t, soft);
+  const skills = skillsOf(st, t), all = skills.length ? unread(st) : null;
+  for (const skill of skills) {
+    const files = idle(st, 'skills', skill, all);
+    if (!files.length) continue;
+    if (files.every(standsIn)) { if (l.kind !== 'verdict') warnCore(soft, files); continue; }
+    const takes = `${l.task} takes skill "${skill}"`;
+    if (l.kind === 'done') bad('not-in-force', `${takes}, and yours is not in force: ${saidOf(files)}`, fixOf(files));
+    soft('skill-left-out', `${takes}, whose steps and check are not in force: ${saidOf(files)}`, fixOf(files));
+  }
 }
 
 // ---------- records: counted at a task's first grade ----------
@@ -490,7 +620,10 @@ function theirs(t, role, what, reader) {
  *  the line is left for its role to sign, so that it is plain whose it is. */
 function teamRows(st, t, name, reader) {
   const found = pattern(st, 'teams', name);
-  if (!found) throw new Violation('unknown-team', ...nameless(st, 'team', name));
+  if (!found) {
+    asTheirs(st, { bad: (...why) => { throw new Violation(...why); } }, 'team', name);
+    throw new Violation('unknown-team', ...nameless(st, 'team', name));
+  }
   const team = found.is, records = st.mod.patterns.teams, base = records[SOLO];
   const solo = name !== SOLO && records[name] && base ? ` (${SOLO} ${base.first} of ${base.judged})` : '';
   const wide = Math.max(...Object.keys(team.roles).map((r) => r.length));
@@ -503,6 +636,10 @@ function teamRows(st, t, name, reader) {
     const signed = own ? calls : calls.map((c) => c.replace(/\b(ldgr (?:start|done|note) .*?--who )<you>/, `$1<${role}>`));
     rows.push(...signed.map((c, n) => `         ${n ? '  ' : `${i + 1}.`} ${(n ? '' : role).padEnd(wide)}  ${c}`));
   });
+  // Nothing is refused here: where a team or worker a contract holds is not in force, the rows say that they are without it.
+  const all = unread(st), workers = [...all.held, ...all.faults].filter((f) => f.of.split('/').includes('workers')).map((f) => f.of.split('/').at(-1));
+  const left = [['teams', name], ...[...new Set(workers)].map((worker) => ['workers', worker])].flatMap(([kind, n]) => idle(st, kind, n, all));
+  rows.push(...warnedRows(left.filter((f) => f.released)).map((row) => `         ${row}`));
   return rows;
 }
 
@@ -516,9 +653,29 @@ function teamStart(st, l, bad) {
   if (t?.status === 'in_progress' && normWho(l.who) === normWho(t.who) && l.team !== had) bad('already-started', `${l.task} is already started, with the team ${had}`, `go on with it: ldgr brief ${l.task} --who ${shellWord(l.who)}`);
 }
 
+/** A workflow files several lines, each judged: what was already warned with an earlier one of them, which each needs the one before. */
+function warnedBefore(st, l) {
+  if (l.kind !== 'task' || l.workflow === undefined) return [];
+  const steps = pattern(st, 'workflows', l.workflow)?.is.tasks ?? [], before = [];
+  const at = steps.findIndex((step) => l.title === step.title || String(l.title).startsWith(`${step.title}: `));
+  for (let id = l.needs?.[0]; before.length < at && st.tasks[id]; id = st.tasks[id].needs?.[0]) before.push(id);
+  return st.warnings.filter((w) => before.includes(w.task)).map((w) => w.text);
+}
+
+/** Every name a line files, each through the one check. */
+function namesTyped(st, l, say) {
+  if (l.kind === 'start' && l.team !== undefined) asTheirs(st, say, 'team', l.team);
+  const told = new Set(warnedBefore(st, l));
+  const once = { ...say, soft: (rule, what, fix) => { if (!told.has(what)) { told.add(what); say.soft(rule, what, fix); } } };
+  if (l.kind === 'task' && l.workflow !== undefined) asTheirs(st, once, 'workflow', l.workflow);
+  if (['task', 'wave'].includes(l.kind)) for (const skill of [l.skills ?? []].flat()) asTheirs(st, once, 'skill', skill);
+}
+
 /** Judged on new lines only: an old ledger holds free words, and a team or workflow may since have gone. */
-function check(st, l, { bad, replay }) {
+function check(st, l, { bad, soft, replay }) {
   if (replay || l.imported) return;
+  namesTyped(st, l, { bad, soft });
+  skillsTaken(st, l, { bad, soft });
   if (l.kind === 'start' && l.team !== undefined) teamStart(st, l, bad);
   if (l.kind === 'task' && l.workflow !== undefined && !known(st, 'workflow', l.workflow)) bad('unknown-workflow', ...nameless(st, 'workflow', l.workflow));
   if (!['task', 'wave'].includes(l.kind)) return;
@@ -534,7 +691,10 @@ export default {
   core: true,
   plugins,
   plugged: ofPlugins,
-  dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill'],
+  dayOne: ['already-started', 'unknown-team', 'unknown-workflow', 'unknown-skill', 'not-in-force'],
+  rules: ['skill-left-out', 'team-left-out', 'core-used'],
+  // They only warn: a start is never blocked, and no decision makes it.
+  advice: ['skill-left-out', 'team-left-out', 'core-used'],
   /** A start typed again says the same only with the same team, or with none. */
   sameStart: (st, l) => l.team === undefined || l.team === st.mod.patterns.team[l.task],
   init: () => ({ team: bare(), graded: bare(), skills: bare(), teams: bare() }),
