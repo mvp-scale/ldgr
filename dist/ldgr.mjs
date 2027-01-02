@@ -9,7 +9,7 @@ var __export = (target, all2) => {
 
 // bin/ldgr.mjs
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync8 } from "node:fs";
 import { createInterface } from "node:readline/promises";
 
 // core/engine.mjs
@@ -10224,7 +10224,9 @@ export function footer(S) {
 // The hash chain, head pin and release records are what detect tampering.
 //
 // Protected: a .ledger/ folder and everything in it, and the same of a .ldgr/ that holds a ledger, itself or one folder down (.ldgr/v0/). The
-// home, a .ldgr/ with only the program, is not. Writable by hand: config.yaml and contract versions not yet released (but neither release.yaml). Reading is always allowed, and so is copying the ledger somewhere else.
+// home, a .ldgr/ with only the program, is not. Writable by hand: config.yaml and contract versions not yet released (but neither release.yaml), and the
+// project's own plugins/ folder while it is plain (no link in it) and the command could make none. What takes a file of config.yaml or plugins/ away is not:
+// rm, and mv out of plugins/. Reading is always allowed, and so is copying the ledger somewhere else.
 // A path is read in one place (spell), whatever command names it, and no folder outside a ledger is walked: where the ledgers are is looked up.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -10290,7 +10292,27 @@ function holderOf(path) {
   return holder < 0 ? null : { folder: parts.slice(0, holder + 1).join('/'), rest: parts.slice(holder + 1).filter(Boolean) };
 }
 
-/** \`destructive\`: what takes a folder away, or a file's access, also guards a folder that holds a ledger, and config.yaml. */
+// plugins/ is open only while it is plain: a link in it leads a write anywhere, so no kind of link is followed. When in doubt it is shut.
+
+/** Whether a tree holds only folders, and files with one name, as far as it is looked at. What is not there is plain. */
+function plainTree(path, left = { entries: 500 }) {
+  let s;
+  try { s = lstatSync(path); } catch (e) { return e.code === 'ENOENT'; }
+  if (--left.entries < 0) return false;
+  if (!s.isDirectory()) return s.isFile() && s.nlink === 1;
+  try { return readdirSync(path).every((name) => plainTree(join(path, name), left)); } catch { return false; }
+}
+const plainPlugins = once((dir) => plainTree(dir));
+
+/** What this one call has come to: whether it writes in plugins/, what puts that in doubt, and why plugins/ refused it. */
+const call = { opened: false, doubt: null, why: null };
+const LINKED = 'plugins/ holds a link (or more files than are looked at), so it is shut: a person takes the link out';
+const TAKEN = 'a person takes a plugin out, not an agent';
+const MIXED = 'this command could also make a link in plugins/, so write there with a command of its own';
+const DOTS = 'a .. after plugins/ leaves the file in doubt, so name it without one';
+const dotted = (path) => { if (/(^|\\/)plugins\\/(.*\\/)?\\.\\.(\\/|$)/.test(path)) call.doubt ??= DOTS; };
+
+/** \`destructive\`: what takes a folder away, or a file's access, also guards a folder that holds a ledger, config.yaml and plugins/. */
 function judge(path, destructive) {
   // A path that cannot be known is told only by what it names.
   if (path.includes(UNKNOWN)) return NAMED.test(path);
@@ -10299,16 +10321,33 @@ function judge(path, destructive) {
   const { folder, rest } = held;
   if (rest[0] === 'contract' && /^v\\d+\\.\\d+$/.test(rest[1] ?? '')) return rest.includes('release.yaml') || existsSync(join(folder, 'contract', rest[1], 'release.yaml'));
   if (rest.length === 1 && rest[0] === 'config.yaml') return destructive;
+  if (rest[0] !== 'plugins') return true;
+  const linked = !plainPlugins(join(folder, 'plugins'));
+  if (!linked && !destructive) { call.opened = true; return false; }
+  call.why = linked ? LINKED : TAKEN;
   return true;
 }
 
-/** Judged as written and as the links lead. */
-function isProtected(path, destructive) {
-  if (judge(path, destructive)) return true;
+/** A path as the links lead, for one not there yet too. */
+function led(path) {
   let head = path;
   const tail = [];
   while (!existsSync(head) && head !== dirname(head)) { tail.unshift(basename(head)); head = dirname(head); }
-  try { return judge(join(realpathSync(head), ...tail), destructive); } catch { return false; }
+  try { return join(realpathSync(head), ...tail); } catch { return path; }
+}
+
+/** Judged as written and as the links lead. */
+const isProtected = (path, destructive) => judge(path, destructive) || judge(led(path), destructive);
+
+/** The folders beside plugins/ that \`check\` and \`go\` say to move a file out of, into it. */
+const STRAYS = ['patterns', 'plugin', 'teams', 'skills', 'workers', 'tools', 'workflows'];
+/** Whether mv of \`from\` to \`to\` keeps the file among the plugins of one ledger, as written and as the links lead. */
+function stays(from, to) {
+  if (from.includes(UNKNOWN) || to.includes(UNKNOWN)) return false;
+  return [(p) => p, led].every((as) => {
+    const a = holderOf(as(from)), b = holderOf(as(to));
+    return b?.rest[0] === 'plugins' && a?.folder === b.folder && (STRAYS.includes(a.rest[0]) || (a.rest[0] === 'plugins' && a.rest.length > 1));
+  });
 }
 
 const braces = (word) => {
@@ -10333,6 +10372,7 @@ const spell = (word, dir) => word.replace(/\\x01([0-9a-f]*)\\x01/g, (_, hex) => 
 function paths(word, dir) {
   return braces(word).flatMap((w) => {
     const said = spell(w, dir);
+    dotted(isAbsolute(said) ? said : \`\${dir}/\${said}\`);
     // What cannot be known is left as written: resolving a .. over it would name another folder.
     if (said.includes(UNKNOWN) || (!isAbsolute(said) && dir.includes(UNKNOWN))) return [isAbsolute(said) ? said : \`\${dir}/\${said}\`];
     const full = resolve(dir, said);
@@ -10711,6 +10751,27 @@ function git(args, cwd) {
 /** rsync's options whose value is the word after them: it is neither a source nor the target. */
 const VALUED = /^(-[A-Za-z]*[efTMB]|--(exclude|include|filter|rsh|exclude-from|include-from|files-from|backup-dir|log-file|temp-dir|compare-dest|copy-dest|link-dest|partial-dir|chmod|chown|suffix|max-size|min-size|timeout|bwlimit|out-format|password-file|port|rsync-path|max-delete|block-size))$/;
 
+/** Programs that make no link, and so may share a command with a write to plugins/. */
+const NO_LINKS = new Set(['', 'cd', 'pushd', 'popd', 'pwd', 'mkdir', 'cat', 'echo', 'printf', 'tee', 'sed', 'ls', 'test', '[', 'true', 'false', ':', 'head', 'tail', 'grep', 'wc',
+  'diff', 'cmp', 'chmod', 'touch', 'rm', 'sort', 'sleep', 'exit', 'export', 'set', 'fi', 'done', 'ldgr', 'ldgr.mjs', 'eval', ...SHELLS]);
+/** cp's options that make no link of their own. With r, R, a, d or P it carries over the links its sources hold. */
+const CP_SAFE = /^(-[finuvprRadPTLHt]+|--(recursive|force|verbose|no-clobber|update|interactive|no-target-directory|target-directory=.*)?)$/;
+/** Whether a command could bring a link to where it writes. Any program not known to make none is in doubt. */
+function mayLink(name, args, dir) {
+  if (NO_LINKS.has(name)) return false;
+  if (name === 'node') return basename(args[0] ?? '') !== 'ldgr.mjs';
+  if (name === 'git') return !['add', 'commit', 'status', 'diff', 'log', 'show'].includes(args.find((a, i) => !a.startsWith('-') && !['-C', '-c'].includes(args[i - 1])));
+  if (name !== 'cp' && name !== 'mv') return true;
+  const words = args.flatMap(braces), options = words.filter((a) => a.startsWith('-'));
+  if (name === 'cp' && !options.every((a) => CP_SAFE.test(a))) return true;
+  if (name === 'cp' && !options.some((a) => /^-[^-]*[rRadP]|^--recursive$/.test(a))) return false;
+  // The last word is the target, and not looked into, unless an option names the target.
+  const to = options.some((a) => /^-[^-]*t|^--t/.test(a)) ? null : target(words);
+  return plain(words).filter((a) => a !== to).flatMap((a) => paths(a, dir)).some((p) => p.includes(UNKNOWN) || !plainTree(p));
+}
+
+const SHUT = 'this command would change the ledger or a released contract';
+
 /** Why a script would change the ledger or a released contract, or null. Follows cd, shells given a script, and substitutions. */
 function writes(script, cwd, depth = 0, fed = null) {
   if (depth > 6) return 'it is nested too deeply to read';
@@ -10723,9 +10784,9 @@ function writes(script, cwd, depth = 0, fed = null) {
     const handed = command.subs.length ? destroys(command.words) : null;
     for (const s of command.subs) { const why = writes(pinned(s, dir), dir, depth + 1, handed); if (why) return why; }
     const change = (list, destructive = false) => list.filter((a) => a !== undefined).flatMap((a) => paths(a, dir)).some((p) => isProtected(p, destructive));
-    const no = 'this command would change the ledger or a released contract';
-    if (change(command.writes)) return no;
+    if (change(command.writes)) return SHUT;
     const [name, args] = program(command.words);
+    if (mayLink(name, args, dir)) call.doubt ??= MIXED;
     if (name === 'cd' || name === 'pushd') {
       dir = args.includes('-') ? \`\${dir}/\${UNKNOWN}\` : paths(args.find((a) => !a.startsWith('-')) ?? '~', dir)[0];
       continue;
@@ -10733,12 +10794,20 @@ function writes(script, cwd, depth = 0, fed = null) {
     if (SHELLS.has(name) || name === 'eval') {
       const c = args.findIndex((a) => /^-[a-z]*c[a-z]*$/.test(a));
       const scripts = name === 'eval' ? [args.join(' ')] : c >= 0 ? [args[c + 1] ?? ''] : command.bodies;
+      if (!scripts.length) call.doubt ??= MIXED;      // a script in a file is not read
       for (const s of scripts) { const why = writes(pinned(s, dir), dir, depth + 1); if (why) return why; }
       continue;
     }
     let bad = false;
     if (['rm', 'rmdir', 'unlink', 'shred'].includes(name)) bad = change(plain(args), true);
-    else if (name === 'mv') { const words = args.flatMap(braces), to = target(words); bad = change(plain(words).filter((a) => a !== to), true) || change([to]); }
+    else if (name === 'mv') {
+      const words = args.flatMap(braces), to = target(words);
+      // A move within plugins/ takes nothing away. Only with options that leave the last word the target, and no .. to walk back over a link.
+      const plainly = words.every((a) => (!a.startsWith('-') || /^(-[finvT]+|--)$/.test(a)) && !a.split('/').includes('..'));
+      const onto = plainly && to !== undefined ? paths(to, dir) : [];
+      const taken = plain(words).filter((a) => a !== to).flatMap((a) => paths(a, dir)).filter((p) => !(onto.length && onto.every((t) => stays(p, t))));
+      bad = taken.some((p) => isProtected(p, true)) || change([to]);
+    }
     else if (['cp', 'install', 'rsync', 'scp', 'ln'].includes(name)) {
       // rsync's -t is no target folder, and some of its options take a word of their own.
       const rsync = name === 'rsync';
@@ -10775,7 +10844,7 @@ function writes(script, cwd, depth = 0, fed = null) {
       if (kind === 'restore') return 'restoring from git would roll the ledger back. If that is what is wanted, a person runs it in their own terminal';
       bad = Boolean(kind);
     }
-    if (bad) return no;
+    if (bad) return SHUT;
   }
   return null;
 }
@@ -10806,8 +10875,8 @@ const ask = (why) => { console.log(JSON.stringify({ hookSpecificOutput: { hookEv
 // ---------- the hook ----------
 
 const deny = (why) => {
-  console.error(\`ldgr guard: \${why}. Write through ldgr (ldgr help); a released contract changes only as a new version (ldgr draft). \`
-    + 'Restoring the ledger from version control is for a person to run, not an agent.');
+  console.error(\`ldgr guard: \${why}.\${[LINKED, TAKEN, MIXED, DOTS].includes(why) ? '' : ' Write through ldgr (ldgr help); a released contract changes only as a new version (ldgr draft). '
+    + 'Restoring the ledger from version control is for a person to run, not an agent.'}\`);
   process.exit(2);
 };
 
@@ -10818,12 +10887,14 @@ try {
   BASES.push(cwd);
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
     const path = given.file_path ?? given.notebook_path;
-    if (path && isProtected(resolve(cwd, path), false)) deny(\`\${path} is not edited by hand\`);
+    if (path) dotted(isAbsolute(path) ? path : \`\${cwd}/\${path}\`);
+    if (path && isProtected(resolve(cwd, path), false)) deny(call.why ?? \`\${path} is not edited by hand\`);
   } else if (input.tool_name === 'Bash') {
     const why = writes(String(given.command ?? ''), cwd);
-    if (why) deny(why);
-    if (changesRules(String(given.command ?? ''))) ask('this changes the rules of the project, not its work, so the owner decides');
+    if (why) deny(why === SHUT ? call.why ?? why : why);
   }
+  if (call.opened && call.doubt) deny(call.doubt);
+  if (input.tool_name === 'Bash' && changesRules(String(given.command ?? ''))) ask('this changes the rules of the project, not its work, so the owner decides');
   process.exit(0);
 } catch (e) {
   deny(\`the tool call could not be read (\${e.message})\`);
@@ -13026,9 +13097,20 @@ function pluggedFiles(dir) {
     });
   });
 }
+var ledgerAt = (parts3) => Math.max(parts3.lastIndexOf(".ldgr"), parts3.lastIndexOf(".ledger"));
 var placeOf3 = (dir) => {
-  const parts3 = dir.split(sep2), at = Math.max(parts3.lastIndexOf(".ldgr"), parts3.lastIndexOf(".ledger"));
-  return parts3.slice(at).join("/");
+  const parts3 = dir.split(sep2);
+  return parts3.slice(ledgerAt(parts3)).join("/");
+};
+var rootOf = (path) => {
+  const parts3 = path.split(sep2);
+  return parts3.slice(0, ledgerAt(parts3)).join(sep2);
+};
+var guardFirst = (fix, path) => {
+  const old = oldGuard(rootOf(path));
+  if (!old) return fix;
+  const first2 = old === "kit" ? "ldgr claude on, as your guard is old" : `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old`;
+  return `${first2}, then ${fix}`;
 };
 var leftBehind2 = (name) => isLitter(`patterns/${name}`) || name.endsWith(".lock");
 var oneLine = (words4, most) => words4.replace(/\s+/g, " ").slice(0, most);
@@ -13064,7 +13146,7 @@ function misplaced2(place, rel) {
   if (NAME.test(rel)) return null;
   const parts3 = rel.split("/");
   if (KINDS2.includes(rel)) return ["a file where a folder belongs", `make ${rel}/ a folder, and put <name>.yaml in it`];
-  if (!isYaml(rel)) return [CODE, "take it out; a plugin is a .yaml file"];
+  if (!isYaml(rel)) return [CODE, "a person takes it out; a plugin is a .yaml file"];
   if (parts3.length === 2 && KINDS2.includes(parts3[0])) return ["not a plugin file", `name it ${parts3[0]}/<name>.yaml, in small letters`];
   if (meant2(rel) === "rules") return ["not a plugin file", "name it rules.yaml, in small letters"];
   return ["not read here", moveTo(place, rel)];
@@ -13072,7 +13154,7 @@ function misplaced2(place, rel) {
 function strays(dir) {
   if (!existsSync3(dir)) {
     const link = lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink();
-    return link ? [{ of: "", file: placeOf3(dir), why: "a link that leads nowhere", fix: "put the folder back, or take the link out" }] : [];
+    return link ? [{ of: "", file: placeOf3(dir), why: "a link that leads nowhere", fix: "put the folder back, or a person takes the link out" }] : [];
   }
   const place = placeOf3(dir), out = [], here = inFolder(dir);
   const read4 = new Set(pluggedFiles(dir).map((file) => realpathSync2(join4(dir, file))));
@@ -13104,7 +13186,7 @@ function strays(dir) {
       const wrong = is2.isFile() ? misplaced2(place, rel) : ["not a plain file", "put the file itself there"];
       if (wrong) say2(rel, ...wrong);
     } catch (e) {
-      say2(rel, e.code === "ENOENT" ? "a link to nothing" : "cannot be read", "make it a readable file, or take it out");
+      say2(rel, e.code === "ENOENT" ? "a link to nothing" : "cannot be read", "make it a readable file, or a person takes it out");
     }
   };
   look2(dir, "");
@@ -13158,7 +13240,7 @@ function elsewhere2(folder2) {
       }
       if (wrong.startsWith("contract/") && settled4(folder2, rel, how, of, seen)) continue;
       seen.add(of);
-      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, "take it out; a plugin is a .yaml file"];
+      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, "a person takes it out; a plugin is a .yaml file"];
       out.push({ of, file: oneLine(`${place}/${rel}`, 100), why: why2, fix, released: how === "copy" });
     }
   }
@@ -13246,7 +13328,7 @@ function ofPlugins(st, tasks = []) {
   const found = st.folder ? [...strays(join4(st.folder, "plugins")), ...elsewhere2(st.folder)] : [];
   const held = new Set(st.folder ? released2(st.folder).map((f) => f.of) : []);
   const kept3 = (f) => held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, "; it is not used") } : f;
-  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...kept3(f), theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
+  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...kept3(f), ...f.released ? { fix: guardFirst(f.fix, st.folder) } : {}, theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
   return { faults, yours: KINDS2.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
 function released2(folder2) {
@@ -13309,7 +13391,9 @@ function fixOf(files) {
     const [, kind, name] = /^no (skill|tool) "([^"]*)"; /.exec(f.why) ?? [];
     return kind && files.some((x) => meantFor(x, `${kind}s`, name));
   };
-  return [...new Set(files.filter((f) => !follows(f)).map((f, i) => i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, "")) : f.fix))].join(", and ");
+  const said2 = [...new Set(files.filter((f) => !follows(f)).map((f, i) => i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, "")) : f.fix))].join(", and ");
+  const copied = files.find((f) => f.released);
+  return copied ? guardFirst(said2, copied.path) : said2;
 }
 var warnCore = (soft, files) => soft("core-used", `core ${[...new Set(files.map((f) => f.name))].join(", ")} is used, not yours: ${saidOf(files)}`, fixOf(files));
 function asTheirs(st, { bad: bad2, soft }, kind, name) {
@@ -16186,6 +16270,20 @@ function updateConfig(project, changes) {
 var RELEASE = "release.yaml";
 var fingerprint = (file) => createHash6("sha256").update(readFileSync5(file)).digest("hex");
 var isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || /(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith("capabilities/");
+var GUARD = ".claude/skills/ldgr/guard.mjs";
+var sha = (text2) => createHash6("sha256").update(text2).digest("hex");
+var readText = (file) => existsSync5(file) ? readFileSync5(file, "utf8") : null;
+var SHIPPED = { guard: [
+  "0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be",
+  "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad",
+  "b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282",
+  "590ea8e199c84618d36de61a0023a19ff3c10a30ea5800688bb44cf9965153eb"
+] };
+var oldGuard = (root) => {
+  const text2 = readText(join6(root, GUARD)) ?? "";
+  if (SHIPPED.guard.includes(sha(text2))) return "kit";
+  return text2.includes("ldgr guard:") && !text2.includes("plugins") ? "edited" : null;
+};
 var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 function filesOf2(dir) {
   const out = [];
@@ -17363,17 +17461,12 @@ architecture: ${at}#/dev` : ""}`);
 }
 
 // core/agents.mjs
-import { accessSync as accessSync2, constants as constants2, existsSync as existsSync7, mkdirSync, readFileSync as readFileSync6, statSync as statSync4 } from "node:fs";
-import { createHash as createHash8 } from "node:crypto";
+import { accessSync as accessSync2, constants as constants2, existsSync as existsSync7, mkdirSync, statSync as statSync4 } from "node:fs";
 import { dirname as dirname6, join as join8 } from "node:path";
 var SKILL = ".claude/skills/ldgr/SKILL.md";
-var GUARD = ".claude/skills/ldgr/guard.mjs";
 var SETTINGS2 = ".claude/settings.json";
 var GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 var GUARD_MATCHER = "Bash|Edit|Write|MultiEdit|NotebookEdit";
-var sha = (text2) => createHash8("sha256").update(text2).digest("hex");
-var SHIPPED = { guard: ["0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be", "c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad", "b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282"] };
-var readText = (file) => existsSync7(file) ? readFileSync6(file, "utf8") : null;
 var WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.
 - Write only what changes what the next agent does, never what git shows.
 - Use your own name; work your own task.`;
@@ -17629,12 +17722,12 @@ import { homedir as homedir3 } from "node:os";
 import { basename as basename6, dirname as dirname9, join as join11, relative as relative5, resolve as resolve8, sep as sep7 } from "node:path";
 
 // core/move.mjs
-import { accessSync as accessSync3, closeSync as closeSync2, constants as constants3, existsSync as existsSync8, fsyncSync as fsyncSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync8, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync5, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { accessSync as accessSync3, closeSync as closeSync2, constants as constants3, existsSync as existsSync8, fsyncSync as fsyncSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync3, openSync as openSync2, readFileSync as readFileSync7, readdirSync as readdirSync8, readlinkSync as readlinkSync2, realpathSync as realpathSync5, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { spawnSync as spawnSync2 } from "node:child_process";
 import { basename as basename5, dirname as dirname8, isAbsolute as isAbsolute4, join as join10, relative as relative4, resolve as resolve7, sep as sep6 } from "node:path";
 
 // core/gitmove.mjs
-import { cpSync, lstatSync as lstatSync3, mkdirSync as mkdirSync2, mkdtempSync, readFileSync as readFileSync7, readdirSync as readdirSync7, realpathSync as realpathSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { cpSync, lstatSync as lstatSync3, mkdirSync as mkdirSync2, mkdtempSync, readFileSync as readFileSync6, readdirSync as readdirSync7, realpathSync as realpathSync4, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir as homedir2, tmpdir } from "node:os";
 import { basename as basename4, dirname as dirname7, join as join9, posix, relative as relative3, resolve as resolve6, sep as sep5 } from "node:path";
@@ -17651,7 +17744,7 @@ var stat = (path) => {
 };
 var textOf2 = (path) => {
   try {
-    return readFileSync7(path, "utf8");
+    return readFileSync6(path, "utf8");
   } catch {
     return "";
   }
@@ -18055,7 +18148,7 @@ function renameLines(root) {
       const is2 = lstatSync4(path);
       if (!is2.isFile() || is2.nlink > 1) return [];
       accessSync3(path, constants3.W_OK);
-      const { text: text2, n } = newLines(readFileSync8(path, "latin1"));
+      const { text: text2, n } = newLines(readFileSync7(path, "latin1"));
       if (!n) return [];
       writeAtomic(path, Buffer.from(text2, "latin1"));
       return [{ name, said: `${name}: ${n} ${n === 1 ? "line now names" : "lines now name"} ${NEW3}/` }];
@@ -19187,7 +19280,7 @@ async function main(argv2) {
   if (quiet) {
     try {
       const project2 = at ? openProject(at) : findProject();
-      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words4, input: () => readFileSync9(0, "utf8"), env: process.env });
+      if (readConfig(project2).modules.includes(quiet.id)) await quiet.hooked[cmd]({ tools: tools(project2), args: words4, input: () => readFileSync8(0, "utf8"), env: process.env });
     } catch (e) {
       if (process.env.LDGR_DEBUG) console.error(String(e?.stack));
     }

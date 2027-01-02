@@ -1,22 +1,18 @@
 // What agents are told: AGENTS.md for any of them, and for Claude Code a short skill, a guard and the hooks a module reports through,
 // merged into its settings without disturbing anything already there.
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { accessSync, constants, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TEMPLATE } from './assets.mjs';
 import { LIMITS, RUN } from './engine.mjs';
 import { few, shortOf } from './flow.mjs';
-import { MODULES, Refused, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic, programOf } from './store.mjs';
+import { GUARD, MODULES, Refused, SHIPPED, ignoreKept, isObject, linkTarget, reconfigure, shellQuote, writeAtomic, programOf, readText, sha } from './store.mjs';
+
+export { GUARD, readText, sha };
 
 export const SKILL = '.claude/skills/ldgr/SKILL.md';
-export const GUARD = '.claude/skills/ldgr/guard.mjs';
 export const SETTINGS = '.claude/settings.json';
 export const GUARD_COMMAND = `node "$CLAUDE_PROJECT_DIR/${GUARD}"`;
 export const GUARD_MATCHER = 'Bash|Edit|Write|MultiEdit|NotebookEdit';
-export const sha = (text) => createHash('sha256').update(text).digest('hex');
-/** Files an earlier kit wrote without recording them: unchanged, they are the kit's to bring up to date. */
-const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad', 'b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282'] };
-export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 /** How to write a line worth reading. The same words go to every agent, whichever file it reads. */
 const WRITING = `- One fact per line, at most ${LIMITS.text} characters. Put detail in a named file.

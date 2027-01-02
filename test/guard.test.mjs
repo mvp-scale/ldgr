@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { asOld } from './folder.mjs';
-import { KIT, run, tmp } from './helpers.mjs';
+import { KIT, project, run, tmp } from './helpers.mjs';
 
 function guarded(t) {
   const dir = join(tmp(t), 'proj');
@@ -303,3 +303,200 @@ for (const [layout, folder, deeper] of PLACES) {
     assert.deepEqual(await astray(at, MORE(at).allowed, 0), []);
   });
 }
+
+// ---------- .ldgr/plugins/ is the project's own, written by hand; what takes a plugin away, and everything beside it, is as shut as before ----------
+
+/** A laid project with a released version, a file of each stray kind, and two plugins. */
+function plugged(t, folder, deeper) {
+  const at = laid(t, folder, deeper), L = `${folder}${deeper}`.replace('//', '/').replace(/\/$/, ''), P = `${L}/plugins`;
+  for (const [file, text] of [['contract/v1.0/release.yaml', 'x\n'], ['contract/v1.0/patterns/skills/x.yaml', 'x\n'], ['plugins/skills/a.yaml', 'x\n'], ['plugins/skills/b.yaml', 'x\n'], ['skills/s.yaml', 'x\n']]) {
+    mkdirSync(join(at.cwd, L, file, '..'), { recursive: true });
+    writeFileSync(join(at.cwd, L, file), text);
+  }
+  mkdirSync(join(at.cwd, 'x'));
+  /** The guard's answer to a tool that writes a file, or to a shell command. */
+  const tool = (name, file) => spawnSync(process.execPath, [GUARD_FILE], { cwd: at.cwd, env: { ...process.env, HOME: at.home, CLAUDE_PROJECT_DIR: at.cwd }, input: JSON.stringify({ tool_name: name, tool_input: { file_path: file }, cwd: at.cwd }) }).status;
+  return { ...at, L, P, tool };
+}
+async function answers(at, commands, want) {
+  const wrong = [];
+  await each(commands, async (c) => { if (await decides(at, c) !== want) wrong.push(c); });
+  assert.deepEqual(wrong.sort(), []);
+}
+
+for (const [layout, folder, deeper] of PLACES) {
+  test(`plugins/ of a ledger in ${layout} is written by hand`, async (t) => {
+    const at = plugged(t, folder, deeper), { L, P } = at;
+    for (const name of ['Write', 'Edit', 'MultiEdit']) for (const file of [`${P}/skills/x.yaml`, `${P}/rules.yaml`, `${P}/tools/deeper/not-there.yaml`]) assert.equal(at.tool(name, file), 0, `${name} ${file}`);
+    await answers(at, [`mkdir -p ${P}/teams`, `cp ${L}/contract/v1.0/patterns/skills/x.yaml ${P}/skills/`, `mkdir -p ${P}/tools && cp build/t.yaml ${P}/tools/`, `mv ${P}/skills/a.yaml ${P}/skills/c.yaml`,
+      `mv ${P}/skills/a.yaml ${P}/tools/`, `mv -f ${P}/skills/a.yaml ${P}/skills/b.yaml ${P}/teams/`, `mv build/t.yaml ${P}/skills/`, `cat > ${P}/skills/x.yaml <<'EOF'\nuse_when: x\nEOF`, `echo x | tee ${P}/rules.yaml`,
+      `sed -i s/a/b/ ${P}/skills/a.yaml`, `cd ${P} && cat > rules.yaml`, `cd ${P}/skills && mv a.yaml c.yaml`,
+      // what check and go print for a file beside plugins/
+      `mkdir -p ${P}/skills/ && mv ${L}/skills/s.yaml ${P}/skills/`], 0);
+  });
+
+  test(`what takes a plugin away, or writes beside plugins/ of a ledger in ${layout}, is refused`, async (t) => {
+    const at = plugged(t, folder, deeper), { L, P } = at;
+    for (const name of ['Write', 'Edit', 'MultiEdit']) for (const file of [`${P}/../ledger.jsonl`, `${P}/../contract/v1.0/rules/x.yaml`, `${L}/skills/s.yaml`, `${L}/pluginsx/a.yaml`]) assert.equal(at.tool(name, file), 2, `${name} ${file}`);
+    await answers(at, [
+      `rm ${P}/skills/a.yaml`, `rm -f ${P}/skills/*.yaml`, `rm -rf ${P}`, `rmdir ${P}/skills`, `unlink ${P}/skills/a.yaml`, `shred ${P}/skills/a.yaml`, `find ${P} -type f -delete`, `find ${P} -name a.yaml -exec rm {} +`,
+      `find ${P} -name a.yaml | xargs rm`, `chmod 000 ${P}/skills/a.yaml`, `git rm ${P}/skills/a.yaml`, `rsync -a --delete x/ ${P}/`, `rsync -a --remove-source-files ${P}/ /tmp/copy/`,
+      `mv ${P} /tmp/gone`, `mv ${P} ${L}/plugins.off`, `mv ${P}/skills/a.yaml /tmp/`, `mv ${P}/skills/a.yaml build/`, `mv ${P}/skills/a.yaml ${L}/skills/`, `mv ${P}/skills/a.yaml $X`, `mv ${P}/* /tmp/`,
+      `mv ${P}/skills/a.yaml ${P}/skills/b.yaml /tmp/`, `mv -t /tmp ${P}/skills/a.yaml ${P}/skills/b.yaml`, `mv -vt /tmp ${P}/skills/a.yaml ${P}/skills/b.yaml`, `mv --target=/tmp ${P}/skills/a.yaml ${P}/skills/b.yaml`,
+      `mv ${L}/ledger.jsonl ${P}/`, `mv ${L}/contract/v1.0 ${P}/`, `mv ${L}/skills/s.yaml /tmp/`, `mv ${P}/skills/a.yaml ${L}/ledger.jsonl`,
+      `echo x > ${P}/../ledger.jsonl`, `cp x ${P}/../contract/v1.0/`, `cp -r x ${L}/`, `cd ${P} && cat > ../ledger.jsonl`, `echo x > ${P}/$F`,
+      // one command that writes a plugin and the ledger
+      `cat x | tee ${P}/rules.yaml ${L}/ledger.jsonl`, `echo x > ${P}/rules.yaml && echo x >> ${L}/ledger.jsonl`, `sed -i s/a/b/ ${P}/skills/a.yaml ${L}/ledger.jsonl`, `echo x > ${P}/rules.yaml > ${L}/ledger.jsonl`,
+    ], 2);
+  });
+
+  test(`a link in plugins/ of a ledger in ${layout} opens nothing it leads to`, async (t) => {
+    const at = plugged(t, folder, deeper), { L, P } = at, here = join(at.cwd, P);
+    symlinkSync('../../ledger.jsonl', join(here, 'skills', 'led.yaml'));
+    symlinkSync('../contract/v1.0', join(here, 'old'));
+    symlinkSync('../ledger.jsonl.next', join(here, 'next.yaml'));      // leads to nothing yet: writing it would make the file
+    for (const file of [`${P}/skills/led.yaml`, `${P}/old/release.yaml`, `${P}/next.yaml`]) assert.equal(at.tool('Write', file), 2, file);
+    await answers(at, [`echo x > ${P}/skills/led.yaml`, `sed -i s/a/b/ ${P}/skills/led.yaml`, `cp x ${P}/skills/led.yaml`, `cp x ${P}/old/patterns/`, `echo x > ${P}/next.yaml`,
+      `mv ${P}/skills/led.yaml ${P}/skills/c.yaml`, `mv x ${P}/old/release.yaml`, `mv ${P}/skills/a.yaml ${P}/old/`], 2);
+    rmSync(here, { recursive: true });
+    symlinkSync('contract/v1.0', here);
+    assert.equal(at.tool('Write', `${P}/release.yaml`), 2);
+    await answers(at, [`echo x > ${P}/release.yaml`, `cp x ${P}/`, `mv x ${P}/patterns/skills/x.yaml`, `rm -rf ${L}/plugins/`], 2);
+  });
+}
+
+// ---------- plugins/ is open only while it is plain ----------
+
+/** plugged, with drafts to copy in, a folder that holds a link, and a link on its own. */
+function drafted(t, folder, deeper) {
+  const at = plugged(t, folder, deeper);
+  for (const dir of ['drafts/skills', 'linked/skills', 'build']) mkdirSync(join(at.cwd, dir), { recursive: true });
+  for (const file of ['drafts/skills/write.yaml', 'build/t.yaml']) writeFileSync(join(at.cwd, file), 'x\n');
+  symlinkSync(join(at.cwd, at.L, 'ledger.jsonl'), join(at.cwd, 'linked', 'skills', 'write.yaml'));
+  symlinkSync(join(at.cwd, at.L, 'ledger.jsonl'), join(at.cwd, 'alias.yaml'));
+  /** The guard's answer to a shell command, with what it says. */
+  const says = (command) => spawnSync(process.execPath, [GUARD_FILE], { cwd: at.cwd, encoding: 'utf8', env: { ...process.env, HOME: at.home, CLAUDE_PROJECT_DIR: at.cwd }, input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: at.cwd }) });
+  return { ...at, says };
+}
+const PLAIN = ({ P }) => [`cp drafts/skills/write.yaml ${P}/skills/`, `cp -r drafts/skills ${P}/`, `cp -r drafts/. ${P}/`, `cp -rT drafts ${P}`, `cp -a drafts/skills ${P}/`, `echo x > ${P}/rules.yaml`,
+  `echo x | tee ${P}/rules.yaml`, `sed -i s/a/b/ ${P}/skills/a.yaml`, `mv build/t.yaml ${P}/skills/`, `mv ${P}/skills/a.yaml ${P}/skills/c.yaml`, `mkdir -p ${P}/tools && cat > ${P}/tools/t.yaml <<'EOF'\nuse_when: pages link\nrun: node links.mjs\nEOF`,
+  `bash -c 'echo x > ${P}/rules.yaml'`];
+/** A link, or a second name for a file, as it may come to lie in plugins/. */
+const LINKS = {
+  'a file linked to a released one': (at) => symlinkSync('../../contract/v1.0/patterns/skills/x.yaml', join(at.cwd, at.P, 'skills', 'write.yaml')),
+  'a released version under another name': (at) => symlinkSync('../contract/v1.0', join(at.cwd, at.P, 'old')),
+  'a link deep down that leads out': (at) => { mkdirSync(join(at.cwd, at.P, 'x', 'y'), { recursive: true }); symlinkSync('/tmp', join(at.cwd, at.P, 'x', 'y', 'z')); },
+  'a link to nothing yet': (at) => symlinkSync('../ledger.jsonl.next', join(at.cwd, at.P, 'next.yaml')),
+  'a second name of the ledger': (at) => linkSync(join(at.cwd, at.L, 'ledger.jsonl'), join(at.cwd, at.P, 'led.yaml')),
+  'plugins/ itself a link': (at) => { renameSync(join(at.cwd, at.P), join(at.cwd, 'moved')); symlinkSync(join(at.cwd, 'moved'), join(at.cwd, at.P)); },
+};
+
+for (const [layout, folder, deeper] of PLACES) {
+  test(`plain, plugins/ of a ledger in ${layout} takes every write`, async (t) => {
+    const at = drafted(t, folder, deeper);
+    assert.equal(at.tool('Write', `${at.P}/skills/x.yaml`), 0);
+    await answers(at, [...PLAIN(at), `ldgr check && echo x > ${at.P}/rules.yaml`, `node ~/.ldgr/ldgr.mjs go; echo x > ${at.P}/rules.yaml`, `echo x > ${at.P}/rules.yaml && git add . && git commit -m x`,
+      `cat ${at.P}/rules.yaml | head -3; rm /tmp/draft; echo x > ${at.P}/rules.yaml`, 'ln -s ../x build/z', 'cp -a linked /tmp/copy', 'echo x > drafts/skills/../y'], 0);
+  });
+
+  test(`with a link anywhere in it, plugins/ of a ledger in ${layout} is shut to every write`, async (t) => {
+    for (const [what, plant] of Object.entries(LINKS)) {
+      const at = drafted(t, folder, deeper);
+      plant(at);
+      for (const name of ['Write', 'Edit', 'MultiEdit']) assert.equal(at.tool(name, `${at.P}/rules.yaml`), 2, `${what}: ${name}`);
+      await answers(at, PLAIN(at), 2);
+      assert.match(at.says(`echo x > ${at.P}/rules.yaml`).stderr, /^ldgr guard: plugins\/ holds a link.*a person takes the link out\.$/m, what);
+    }
+  });
+
+  test(`a command that could make a link, or walks back with .., is not let into plugins/ of a ledger in ${layout}`, async (t) => {
+    const at = drafted(t, folder, deeper), { L, P } = at;
+    await answers(at, [
+      `ln -s ../../contract/v1.0 ${P}/old && echo x > ${P}/old/release.yaml`, `ln -s ../contract ${P}/con`, `ln ${L}/ledger.jsonl ${P}/x.yaml && echo x > ${P}/x.yaml`, `echo x > ${P}/y.yaml && ln -s a build/z`,
+      `cp -s $PWD/build/t.yaml ${P}/`, `cp -l ${L}/ledger.jsonl ${P}/x.yaml`, `cp --symbolic-link $PWD/build/t.yaml ${P}/`, `cp --sym $PWD/build/t.yaml ${P}/`, `link build/t.yaml ${P}/x.yaml && echo x > ${P}/y.yaml`, `symlink build/t.yaml ${P}/x.yaml && echo x > ${P}/y.yaml`,
+      `cp -a linked/. ${P}/`, `cp -r linked/skills ${P}/`, `cp -d alias.yaml ${P}/x.yaml`, `cp -P alias.yaml ${P}/x.yaml`, `cp -rt ${P} linked/skills && echo x > ${P}/y.yaml`, `cp -r $D ${P}/`, `mv alias.yaml ${P}/skills/`, `mv linked/skills ${P}/`,
+      `cp -a linked build/two && cp -a build/two ${P}/`, `mv alias.yaml build/x && cp -r build ${P}/`, `rsync -a linked/ ${P}/`, `tar xf a.tar -C ${P} && echo x > ${P}/y.yaml`, `python3 mk.py && echo x > ${P}/y.yaml`,
+      `bash mk.sh; cp build/t.yaml ${P}/`, `find build -name t.yaml -exec ln -s {} build/u \\; && echo x > ${P}/y.yaml`, `git checkout topic && echo x > ${P}/y.yaml`, `x=$(ln -s a build/z); echo x > ${P}/y.yaml`,
+      `echo x > ${P}/skills/../rules.yaml`, `cd ${P}/skills && cat > ../rules.yaml`, `echo x > ${P}/nothing/../rules.yaml`,
+    ], 2);
+    assert.equal(at.tool('Write', `${P}/skills/../rules.yaml`), 2);
+    assert.match(at.says(`ln -s a build/z; echo x > ${P}/rules.yaml`).stderr, /could also make a link.*command of its own/);
+    assert.match(at.says(`echo x > ${P}/skills/../rules.yaml`).stderr, /name it without one/);
+    for (const command of [`rm ${P}/skills/a.yaml`, `rm -rf ${P}`, `mv ${P}/skills/a.yaml /tmp/`]) {
+      const { stderr } = at.says(command);
+      assert.match(stderr, /^ldgr guard: a person takes a plugin out, not an agent\.$/m, command);
+      assert.doesNotMatch(stderr, /would change the ledger/, command);
+    }
+    assert.match(at.says(`rm ${L}/ledger.jsonl`).stderr, /would change the ledger or a released contract/);
+  });
+
+  test(`more files than are looked at shut plugins/ of a ledger in ${layout}`, async (t) => {
+    const at = drafted(t, folder, deeper);
+    for (let i = 0; i < 600; i++) writeFileSync(join(at.cwd, at.P, 'skills', `n${i}.yaml`), '');
+    await answers(at, [`echo x > ${at.P}/rules.yaml`], 2);
+  });
+}
+
+// ---------- in a real project: what an agent is told to type, typed as printed ----------
+
+const OWN = 'use_when: words are wanted\nsteps:\n  - say who reads it\nproof: the page, read\n';
+/** A project with hooks on, as 3.0.0 left one: a skill of its own in a released version, and one beside plugins/. */
+function left(t) {
+  const p = project(t);
+  p.ok('claude', 'on');
+  const L = join(p.dir, '.ldgr'), write = (file, text) => { mkdirSync(join(L, file, '..'), { recursive: true }); writeFileSync(join(L, file), text); };
+  p.ok('draft');
+  write('contract/v1.1/patterns/skills/write.yaml', OWN);
+  p.owner('release', 'v1.1', '--by', 'owner');
+  const guard = join(p.dir, '.claude', 'skills', 'ldgr', 'guard.mjs');
+  /** Typed as an agent types it: asked of the project's guard, then run. */
+  const typed = (command) => {
+    const g = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, cwd: p.dir }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: p.dir } });
+    assert.equal(g.status, 0, `${command}\n${g.stderr}`);
+    assert.equal(spawnSync('sh', ['-c', command], { cwd: p.dir }).status, 0, command);
+  };
+  return { ...p, write, guard, typed, add: () => ['task', 'New', '--accept', 'it works', '--skill', 'write'] };
+}
+
+test('the fixes printed for a pattern are let through as typed, and work', (t) => {
+  const p = left(t);
+  const said = p.no(...p.add());
+  const to = /^ {2}fix: copy it to (\.ldgr\/plugins\/skills\/) \(mkdir -p\)$/m.exec(said)?.[1];
+  assert.ok(to, said);
+  p.typed(`mkdir -p ${to} && cp .ldgr/contract/v1.1/patterns/skills/write.yaml ${to}`);
+  p.ok(...p.add());
+  p.write('skills/mine.yaml', OWN);
+  const shown = p.ok('go');
+  const into = /\.ldgr\/skills\/mine\.yaml: not read here\n +fix: move it to (\S+) \(mkdir -p\)/.exec(shown)?.[1];
+  assert.ok(into, shown);
+  p.typed(`mkdir -p ${into} && mv .ldgr/skills/mine.yaml ${into}`);
+  assert.doesNotMatch(p.ok('go'), /mine\.yaml: not read/);
+});
+
+test('a guard from 3.0.0, not touched: the refusal says it is old, and claude on brings the new one', (t) => {
+  const p = left(t), current = readFileSync(p.guard, 'utf8');
+  assert.doesNotMatch(p.no(...p.add()), /guard is old/);
+  writeFileSync(p.guard, readFileSync(join(KIT, 'test', 'guard-3.0.0.txt')));
+  assert.match(p.no(...p.add()), /^ {2}fix: ldgr claude on, as your guard is old, then copy it to \.ldgr\/plugins\/skills\/ \(mkdir -p\)$/m);
+  for (const says of ['go', 'check']) assert.match(p.ok(says), /fix: ldgr claude on, as your guard is old, then copy it to \.ldgr\/plugins\/skills\//, says);
+  assert.match(p.ok('claude', 'on'), /updated \.claude\/skills\/ldgr\/guard\.mjs/);
+  assert.equal(readFileSync(p.guard, 'utf8'), current);
+  writeFileSync(p.guard, `${readFileSync(join(KIT, 'test', 'guard-3.0.0.txt'), 'utf8')}// mine\n`);
+  const edited = /^ {2}fix: a person moves \.claude\/skills\/ldgr\/guard\.mjs aside and runs ldgr claude on, as your edited guard is old, then copy it to /m;
+  assert.match(p.no(...p.add()), edited);
+  renameSync(p.guard, `${p.guard}.mine`);
+  p.ok('claude', 'on');
+  assert.equal(readFileSync(p.guard, 'utf8'), current);
+  writeFileSync(p.guard, 'my own guard\n');
+  assert.doesNotMatch(p.no(...p.add()), /guard is old/);
+});
+
+test('a fix that takes something out says that a person does it', (t) => {
+  const p = project(t), at = join(p.dir, '.ldgr', 'plugins', 'skills');
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, 'run.sh'), 'x\n');
+  symlinkSync('nowhere', join(at, 'gone.yaml'));
+  const shown = p.ok('check');
+  assert.match(shown, /fix: a person takes it out; a plugin is a \.yaml file$/m);
+  assert.match(shown, /fix: make it a readable file, or a person takes it out$/m);
+});

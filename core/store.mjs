@@ -262,6 +262,22 @@ const fingerprint = (file) => createHash('sha256').update(readFileSync(file)).di
 // never both: what is read is a fault when added, changed or removed after a release, and litter is never opened.
 /** What editors and file managers leave about, and any hidden file but among the capabilities, where every name is read. */
 export const isLitter = (file) => /(^|\/)(\.DS_Store|Thumbs\.db|\.[^/]*\.sw[a-p]|\.#[^/]*|#[^/]*#|[^/]*~)$/.test(file) || (/(^|\/)\.(?!\.?(\/|$))/.test(file) && !file.startsWith('capabilities/'));
+
+// ---------- the Claude guard a project has ----------
+
+export const GUARD = '.claude/skills/ldgr/guard.mjs';
+export const sha = (text) => createHash('sha256').update(text).digest('hex');
+export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+/** Files an earlier kit wrote without recording them: unchanged, they are the kit's to bring up to date. */
+export const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad', 'b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282',
+  '590ea8e199c84618d36de61a0023a19ff3c10a30ea5800688bb44cf9965153eb'] };
+/** Whether the guard in place shuts .ldgr/plugins/ altogether, as each one before 3.2.0 did: 'kit' for one a kit shipped, not touched,
+ *  'edited' for one of the kit's since changed, which says nothing of plugins; else null. */
+export const oldGuard = (root) => {
+  const text = readText(join(root, GUARD)) ?? '';
+  if (SHIPPED.guard.includes(sha(text))) return 'kit';
+  return text.includes('ldgr guard:') && !text.includes('plugins') ? 'edited' : null;
+};
 /** Whether the contract reads a file of this name: a .yaml where it looks. */
 export const isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 

@@ -12,7 +12,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSyn
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, warnedRows, wrapped } from '../core/engine.mjs';
-import { VERSION, carried, isLitter, versions } from '../core/store.mjs';
+import { GUARD, VERSION, carried, isLitter, oldGuard, versions } from '../core/store.mjs';
 import { homeOf, realOf } from '../core/home.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
@@ -174,10 +174,25 @@ function pluggedFiles(dir) {
 
 // ---------- what is not taken as written ----------
 
+/** Where a ledger's folder, or one in it, begins in a path. */
+const ledgerAt = (parts) => Math.max(parts.lastIndexOf('.ldgr'), parts.lastIndexOf('.ledger'));
 /** The ledger's folder, or one in it, as it is written from the project: .ldgr/plugins. */
 const placeOf = (dir) => {
-  const parts = dir.split(sep), at = Math.max(parts.lastIndexOf('.ldgr'), parts.lastIndexOf('.ledger'));
-  return parts.slice(at).join('/');
+  const parts = dir.split(sep);
+  return parts.slice(ledgerAt(parts)).join('/');
+};
+/** The project a path of its ledger is in. */
+const rootOf = (path) => {
+  const parts = path.split(sep);
+  return parts.slice(0, ledgerAt(parts)).join(sep);
+};
+/** A released file is copied by hand into plugins/, which an old guard refuses, so the new one is asked for first. `claude on` keeps an
+ *  edited guard, so that one a person moves aside. */
+const guardFirst = (fix, path) => {
+  const old = oldGuard(rootOf(path));
+  if (!old) return fix;
+  const first = old === 'kit' ? 'ldgr claude on, as your guard is old' : `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old`;
+  return `${first}, then ${fix}`;
 };
 /** What an editor or the system leaves behind: it is nobody's plugin, and nothing is said of it. */
 const leftBehind = (name) => isLitter(`patterns/${name}`) || name.endsWith('.lock');
@@ -226,7 +241,7 @@ function misplaced(place, rel) {
   if (NAME.test(rel)) return null;
   const parts = rel.split('/');
   if (KINDS.includes(rel)) return ['a file where a folder belongs', `make ${rel}/ a folder, and put <name>.yaml in it`];
-  if (!isYaml(rel)) return [CODE, 'take it out; a plugin is a .yaml file'];
+  if (!isYaml(rel)) return [CODE, 'a person takes it out; a plugin is a .yaml file'];
   if (parts.length === 2 && KINDS.includes(parts[0])) return ['not a plugin file', `name it ${parts[0]}/<name>.yaml, in small letters`];
   if (meant(rel) === 'rules') return ['not a plugin file', 'name it rules.yaml, in small letters'];
   return ['not read here', moveTo(place, rel)];
@@ -238,7 +253,7 @@ function strays(dir) {
   if (!existsSync(dir)) {
     // A link whose target is gone is not nothing: every plugin is off, so it is named with its fix.
     const link = lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink();
-    return link ? [{ of: '', file: placeOf(dir), why: 'a link that leads nowhere', fix: 'put the folder back, or take the link out' }] : [];
+    return link ? [{ of: '', file: placeOf(dir), why: 'a link that leads nowhere', fix: 'put the folder back, or a person takes the link out' }] : [];
   }
   const place = placeOf(dir), out = [], here = inFolder(dir);
   // What is read under one name is not spoken of under another, and a folder a kind's link leads to is looked at as that kind.
@@ -267,7 +282,7 @@ function strays(dir) {
       if (is.isFile() && read.has(realpathSync(path))) return;
       const wrong = is.isFile() ? misplaced(place, rel) : ['not a plain file', 'put the file itself there'];
       if (wrong) say(rel, ...wrong);
-    } catch (e) { say(rel, e.code === 'ENOENT' ? 'a link to nothing' : 'cannot be read', 'make it a readable file, or take it out'); }
+    } catch (e) { say(rel, e.code === 'ENOENT' ? 'a link to nothing' : 'cannot be read', 'make it a readable file, or a person takes it out'); }
   };
   look(dir, '');
   return out;
@@ -316,7 +331,7 @@ function elsewhere(folder) {
       if (linked) { out.push(...linked.map((f) => ({ of, ...f }))); continue; }
       if (wrong.startsWith('contract/') && settled(folder, rel, how, of, seen)) continue;
       seen.add(of);
-      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, 'take it out; a plugin is a .yaml file'];
+      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, 'a person takes it out; a plugin is a .yaml file'];
       out.push({ of, file: oneLine(`${place}/${rel}`, 100), why, fix, released: how === 'copy' });
     }
   }
@@ -412,7 +427,7 @@ function ofPlugins(st, tasks = []) {
   const held = new Set(st.folder ? released(st.folder).map((f) => f.of) : []);
   // Where a release holds the name, core's does not stand in for a file that is not sound.
   const kept = (f) => (held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, '; it is not used') } : f);
-  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...kept(f), theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
+  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...kept(f), ...(f.released ? { fix: guardFirst(f.fix, st.folder) } : {}), theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
   return { faults, yours: KINDS.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
 
@@ -487,7 +502,9 @@ const saidOf = (files) => [...new Set(files.map((f) => `${f.file}: ${f.why.repla
  *  name listed with it has no fix of its own: it is sound once that one is in force. */
 function fixOf(files) {
   const follows = (f) => { const [, kind, name] = /^no (skill|tool) "([^"]*)"; /.exec(f.why) ?? []; return kind && files.some((x) => meantFor(x, `${kind}s`, name)); };
-  return [...new Set(files.filter((f) => !follows(f)).map((f, i) => (i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, '')) : f.fix)))].join(', and ');
+  const said = [...new Set(files.filter((f) => !follows(f)).map((f, i) => (i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, '')) : f.fix)))].join(', and ');
+  const copied = files.find((f) => f.released);
+  return copied ? guardFirst(said, copied.path) : said;
 }
 
 /** The one line where core's is used and the project's is not. */
