@@ -13106,12 +13106,6 @@ var rootOf = (path) => {
   const parts3 = path.split(sep2);
   return parts3.slice(0, ledgerAt(parts3)).join(sep2);
 };
-var guardFirst = (fix, path) => {
-  const old = oldGuard(rootOf(path));
-  if (!old) return fix;
-  const first2 = old === "kit" ? "ldgr claude on, as your guard is old" : `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old`;
-  return `${first2}, then ${fix}`;
-};
 var leftBehind2 = (name) => isLitter(`patterns/${name}`) || name.endsWith(".lock");
 var oneLine = (words4, most) => words4.replace(/\s+/g, " ").slice(0, most);
 var meant2 = (rel) => rel.replace(/\.ya?ml\b.*$/i, "").toLowerCase();
@@ -13142,11 +13136,12 @@ function moveTo(place, rel, how = "move") {
 }
 var isYaml = (rel) => /\.ya?ml\b/i.test(rel.split("/").at(-1));
 var CODE = "a plugin is words: code is not read";
+var BY_A_PERSON = "a person takes it out; a plugin is a .yaml file";
 function misplaced2(place, rel) {
   if (NAME.test(rel)) return null;
   const parts3 = rel.split("/");
   if (KINDS2.includes(rel)) return ["a file where a folder belongs", `make ${rel}/ a folder, and put <name>.yaml in it`];
-  if (!isYaml(rel)) return [CODE, "a person takes it out; a plugin is a .yaml file"];
+  if (!isYaml(rel)) return [CODE, BY_A_PERSON];
   if (parts3.length === 2 && KINDS2.includes(parts3[0])) return ["not a plugin file", `name it ${parts3[0]}/<name>.yaml, in small letters`];
   if (meant2(rel) === "rules") return ["not a plugin file", "name it rules.yaml, in small letters"];
   return ["not read here", moveTo(place, rel)];
@@ -13240,7 +13235,7 @@ function elsewhere2(folder2) {
       }
       if (wrong.startsWith("contract/") && settled4(folder2, rel, how, of, seen)) continue;
       seen.add(of);
-      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, "a person takes it out; a plugin is a .yaml file"];
+      const [why2, fix] = isYaml(rel) ? ["not read here", moveTo(`${place}/plugins`, from, how)] : [CODE, BY_A_PERSON];
       out.push({ of, file: oneLine(`${place}/${rel}`, 100), why: why2, fix, released: how === "copy" });
     }
   }
@@ -13328,7 +13323,7 @@ function ofPlugins(st, tasks = []) {
   const found = st.folder ? [...strays(join4(st.folder, "plugins")), ...elsewhere2(st.folder)] : [];
   const held = new Set(st.folder ? released2(st.folder).map((f) => f.of) : []);
   const kept3 = (f) => held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, "; it is not used") } : f;
-  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...kept3(f), ...f.released ? { fix: guardFirst(f.fix, st.folder) } : {}, theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
+  const faults = [...st.plugins?.patterns?.faults ?? [], ...found].map((f) => ({ ...kept3(f), fix: f.fix === BY_A_PERSON ? f.fix : guardFirst(rootOf(st.folder), f.fix), theirs: theirs2(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, "en", { numeric: true }));
   return { faults, yours: KINDS2.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
 function released2(folder2) {
@@ -13392,8 +13387,7 @@ function fixOf(files) {
     return kind && files.some((x) => meantFor(x, `${kind}s`, name));
   };
   const said2 = [...new Set(files.filter((f) => !follows(f)).map((f, i) => i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, "")) : f.fix))].join(", and ");
-  const copied = files.find((f) => f.released);
-  return copied ? guardFirst(said2, copied.path) : said2;
+  return guardFirst(rootOf(files[0].path), said2);
 }
 var warnCore = (soft, files) => soft("core-used", `core ${[...new Set(files.map((f) => f.name))].join(", ")} is used, not yours: ${saidOf(files)}`, fixOf(files));
 function asTheirs(st, { bad: bad2, soft }, kind, name) {
@@ -13606,7 +13600,7 @@ var patterns_default = {
     const skills = skillsHere(st, skillsOf(st, t)).map((s) => s.is);
     const proofs = skills.flatMap((s) => wrapped("proof", s.proof));
     const empty2 = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, "tools", tool)?.is.run);
-    const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. write run: in ${placeOf3(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`));
+    const fills = [...new Set(empty2)].flatMap((tool) => wrapped("check", `${tool} has no command. ${guardFirst(rootOf(st.folder), `write run: in ${placeOf3(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === "recheck") ? "" : "; ldgr module on recheck"}; new tasks run it`)}`));
     return [...proofs, ...fills, ...team === void 0 ? [] : teamRows(st, t, team, who)];
   },
   /** In a project with a plugins folder, brief says of each skill whose it is. */
@@ -16279,11 +16273,12 @@ var SHIPPED = { guard: [
   "b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282",
   "590ea8e199c84618d36de61a0023a19ff3c10a30ea5800688bb44cf9965153eb"
 ] };
-var oldGuard = (root) => {
+function guardFirst(root, fix) {
   const text2 = readText(join6(root, GUARD)) ?? "";
-  if (SHIPPED.guard.includes(sha(text2))) return "kit";
-  return text2.includes("ldgr guard:") && !text2.includes("plugins") ? "edited" : null;
-};
+  if (SHIPPED.guard.includes(sha(text2))) return `ldgr claude on, as your guard is old, then ${fix}`;
+  if (!text2.includes("ldgr guard:") || text2.includes("plugins")) return fix;
+  return `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old, then ${fix}`;
+}
 var isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 function filesOf2(dir) {
   const out = [];
@@ -16461,6 +16456,10 @@ function plugged2(project, on) {
 }
 var RULES_BYTES = 8192;
 function ownRules(project) {
+  const read4 = readRules(project);
+  return read4 && { ...read4, faults: read4.faults.map((f) => ({ ...f, fix: guardFirst(project.root, f.fix) })) };
+}
+function readRules(project) {
   const file = join6(project.dir, "plugins", "rules.yaml");
   const wrong = (why2, fix) => ({ set: {}, faults: [{ file: "plugins/rules.yaml", why: why2, fix }] });
   try {

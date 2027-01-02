@@ -728,3 +728,57 @@ test('a plugins folder that is a link leading nowhere is named by go, with its f
   assert.deepEqual(warnedBy(p), [['.ldgr/plugins: a link that leads nowhere', 'put the folder back, or a person takes the link out']]);
   assert.match(p.ok('check'), /^warned: \.ldgr\/plugins: a link that leads nowhere\n {2}fix: put the folder back, or a person takes the link out$/m);
 });
+
+// ---------- every fix that has an agent write into plugins/ asks for the new guard first, while the one in place refuses that ----------
+
+const GUARDS = {
+  'no guard': [null, ''],
+  'the newest': [readFileSync(join(KIT, 'template', 'claude', 'guard.mjs'), 'utf8'), ''],
+  "3.0.0's": [readFileSync(join(KIT, 'test', 'guard-3.0.0.txt'), 'utf8'), 'ldgr claude on, as your guard is old, then '],
+  'an edited old one': [`${readFileSync(join(KIT, 'test', 'guard-3.0.0.txt'), 'utf8')}// mine\n`, 'a person moves .claude/skills/ldgr/guard.mjs aside and runs ldgr claude on, as your edited guard is old, then '],
+};
+const DAMAGED = 'use_when: x\nsteps:\n  - a\n';      // no proof
+const linkAt = (p, file, to) => { mkdirSync(dirname(plugin(p, file)), { recursive: true }); symlinkSync(to, plugin(p, file)); };
+const inLedger = (p, file, text) => write(join(ledgerIn(p.dir), file), text);
+const saidBy = (command) => (p) => p.call(command).out;
+
+/** Each kind of fix: what brings it about, the screen that says it, and how it begins. */
+const FIXES = {
+  'a damaged plugin to mend': [(p) => put(p, 'skills/write.yaml', DAMAGED), saidBy(['check']), 'add proof'],
+  'a task refused': [(p) => put(p, 'skills/write.yaml', DAMAGED), saidBy(['task', 'New', '--accept', 'it works', '--skill', 'write']), 'add proof'],
+  'core used in its place': [(p) => put(p, 'skills/fix.yaml', DAMAGED), (p) => p.ok('task', `New ${p.lines().length}`, '--accept', 'it works', '--skill', 'fix'), 'add proof'],
+  'a rename': [(p) => put(p, 'skills/Write.yml', WRITE), saidBy(['check']), 'name it skills/<name>.yaml'],
+  'rules.yaml by another name': [(p) => put(p, 'Rules.yaml', 'x: 1\n'), saidBy(['check']), 'name it rules.yaml'],
+  'a stray folder': [(p) => inLedger(p, 'skills/write.yaml', WRITE), saidBy(['check']), 'move it to .ldgr/plugins/skills/'],
+  'an open draft': [(p) => { p.ok('draft'); inLedger(p, 'contract/v1.1/patterns/skills/write.yaml', WRITE); }, saidBy(['go']), 'move it to .ldgr/plugins/skills/'],
+  'a released file': [(p) => release(p, { 'skills/write.yaml': WRITE }), saidBy(['check']), 'copy it to .ldgr/plugins/skills/'],
+  'a folder where a file belongs': [(p) => mkdirSync(plugin(p, 'skills/write.yaml'), { recursive: true }), saidBy(['check']), 'put the file itself there'],
+  'a link that leads out': [(p) => { p.file('out.yaml', WRITE); linkAt(p, 'skills/write.yaml', join(p.dir, 'out.yaml')); }, saidBy(['check']), 'put the file itself there'],
+  'a link to nothing': [(p) => linkAt(p, 'skills/write.yaml', 'gone.yaml'), saidBy(['check']), 'make it a readable file'],
+  'plugins/ a link to nowhere': [(p) => symlinkSync(join(p.dir, 'gone'), plugin(p)), saidBy(['check']), 'put the folder back'],
+  'a file where a folder belongs': [(p) => put(p, 'skills', 'x\n'), saidBy(['check']), 'make skills/ a folder'],
+  'a number in rules.yaml': [(p) => put(p, 'rules.yaml', 'hold:\n  free_minutes: -1\n'), saidBy(['check']), 'under hold: write free_minutes'],
+  'a rules.yaml that is not YAML': [(p) => put(p, 'rules.yaml', 'a: [\n'), saidBy(['go']), 'correct the YAML'],
+  'a tool with no command': [(p) => { put(p, 'skills/write.yaml', `${WRITE}tool: links\n`); put(p, 'tools/links.yaml', 'use_when: pages link\n'); task(p, '--skill', 'write'); }, saidBy(['brief', 'T1']), 'write run: in .ldgr/plugins/tools/links.yaml'],
+};
+
+for (const [kind, [make, screen, begins]] of Object.entries(FIXES)) {
+  test(`the fix for ${kind} leads with the new guard only while an old one is in place`, (t) => {
+    const p = project(t), guard = join(p.dir, '.claude', 'skills', 'ldgr', 'guard.mjs');
+    make(p);
+    for (const [which, [text, first]] of Object.entries(GUARDS)) {
+      rmSync(guard, { force: true });
+      if (text) write(guard, text);
+      const said = screen(p).replace(/\s+/g, ' ');
+      assert.ok(said.includes(`${first}${begins}`), `${which}: ${said}`);
+      if (!first) assert.doesNotMatch(said, /guard is old/, which);
+    }
+  });
+}
+
+test('what only a person does asks for no new guard', (t) => {
+  const p = project(t);
+  put(p, 'skills/run.sh', 'x\n');
+  write(join(p.dir, '.claude', 'skills', 'ldgr', 'guard.mjs'), GUARDS["3.0.0's"][0]);
+  assert.match(p.ok('check'), /^ {2}fix: a person takes it out; a plugin is a \.yaml file$/m);
+});

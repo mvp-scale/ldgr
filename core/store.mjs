@@ -271,13 +271,15 @@ export const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8')
 /** Files an earlier kit wrote without recording them: unchanged, they are the kit's to bring up to date. */
 export const SHIPPED = { guard: ['0f5bce447a81670df79d3e10bacd9aae2a26bb4fb60476907c4a325aa9d496be', 'c047487c538f72e04cef5ac3581f14afe1cfe174f7125e21a463f96ba10219ad', 'b8c325d61723f9c068d09ab22792d60b8845a9038cda0b282d59c8f734d5f282',
   '590ea8e199c84618d36de61a0023a19ff3c10a30ea5800688bb44cf9965153eb'] };
-/** Whether the guard in place shuts .ldgr/plugins/ altogether, as each one before 3.2.0 did: 'kit' for one a kit shipped, not touched,
- *  'edited' for one of the kit's since changed, which says nothing of plugins; else null. */
-export const oldGuard = (root) => {
+/** A fix that has an agent write into .ldgr/plugins/, which each guard before 3.2.0 refuses, asks for the new one first while such a
+ *  guard is in place. `claude on` brings it, but keeps an edited one (one of the kit's that says nothing of plugins), so that one a
+ *  person moves aside. */
+export function guardFirst(root, fix) {
   const text = readText(join(root, GUARD)) ?? '';
-  if (SHIPPED.guard.includes(sha(text))) return 'kit';
-  return text.includes('ldgr guard:') && !text.includes('plugins') ? 'edited' : null;
-};
+  if (SHIPPED.guard.includes(sha(text))) return `ldgr claude on, as your guard is old, then ${fix}`;
+  if (!text.includes('ldgr guard:') || text.includes('plugins')) return fix;
+  return `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old, then ${fix}`;
+}
 /** Whether the contract reads a file of this name: a .yaml where it looks. */
 export const isRead = (file) => !isLitter(file) && /^((rules|capabilities)\/)?[^/]*\.yaml$/.test(file);
 
@@ -474,6 +476,10 @@ const RULES_BYTES = 8192;
 /** The project's own numbers and lists, from plugins/rules.yaml as it is now; null with no such file. As with any plugin it is a plain
  *  file that no link leads out of the folder. It never throws: what is wrong with it is a fault, which `go` says. */
 export function ownRules(project) {
+  const read = readRules(project);
+  return read && { ...read, faults: read.faults.map((f) => ({ ...f, fix: guardFirst(project.root, f.fix) })) };
+}
+function readRules(project) {
   const file = join(project.dir, 'plugins', 'rules.yaml');
   const wrong = (why, fix) => ({ set: {}, faults: [{ file: 'plugins/rules.yaml', why, fix }] });
   try { lstatSync(file); } catch { return null; }

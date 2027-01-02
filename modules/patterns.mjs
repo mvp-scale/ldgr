@@ -12,7 +12,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSyn
 import { basename, dirname, join, sep } from 'node:path';
 import YAML from 'yaml';
 import { Violation, bare, nextId, normWho, repeatOf, warnedRows, wrapped } from '../core/engine.mjs';
-import { GUARD, VERSION, carried, isLitter, oldGuard, versions } from '../core/store.mjs';
+import { VERSION, carried, guardFirst, isLitter, versions } from '../core/store.mjs';
 import { homeOf, realOf } from '../core/home.mjs';
 import { shellWord, takeUp } from '../core/flow.mjs';
 import { added, many, together } from '../core/tokens.mjs';
@@ -186,14 +186,6 @@ const rootOf = (path) => {
   const parts = path.split(sep);
   return parts.slice(0, ledgerAt(parts)).join(sep);
 };
-/** A released file is copied by hand into plugins/, which an old guard refuses, so the new one is asked for first. `claude on` keeps an
- *  edited guard, so that one a person moves aside. */
-const guardFirst = (fix, path) => {
-  const old = oldGuard(rootOf(path));
-  if (!old) return fix;
-  const first = old === 'kit' ? 'ldgr claude on, as your guard is old' : `a person moves ${GUARD} aside and runs ldgr claude on, as your edited guard is old`;
-  return `${first}, then ${fix}`;
-};
 /** What an editor or the system leaves behind: it is nobody's plugin, and nothing is said of it. */
 const leftBehind = (name) => isLitter(`patterns/${name}`) || name.endsWith('.lock');
 /** A line of a screen stays one line, whatever a file or its name holds. */
@@ -236,12 +228,15 @@ const isYaml = (rel) => /\.ya?ml\b/i.test(rel.split('/').at(-1));
 /** A file that is no YAML is no plugin wherever it is put, so no move is named. */
 const CODE = 'a plugin is words: code is not read';
 
+/** A fix no agent carries out, so no guard is in its way. */
+const BY_A_PERSON = 'a person takes it out; a plugin is a .yaml file';
+
 /** Why a plain file of plugins/ is no plugin, and what to do with it; null for one that is read. */
 function misplaced(place, rel) {
   if (NAME.test(rel)) return null;
   const parts = rel.split('/');
   if (KINDS.includes(rel)) return ['a file where a folder belongs', `make ${rel}/ a folder, and put <name>.yaml in it`];
-  if (!isYaml(rel)) return [CODE, 'a person takes it out; a plugin is a .yaml file'];
+  if (!isYaml(rel)) return [CODE, BY_A_PERSON];
   if (parts.length === 2 && KINDS.includes(parts[0])) return ['not a plugin file', `name it ${parts[0]}/<name>.yaml, in small letters`];
   if (meant(rel) === 'rules') return ['not a plugin file', 'name it rules.yaml, in small letters'];
   return ['not read here', moveTo(place, rel)];
@@ -331,7 +326,7 @@ function elsewhere(folder) {
       if (linked) { out.push(...linked.map((f) => ({ of, ...f }))); continue; }
       if (wrong.startsWith('contract/') && settled(folder, rel, how, of, seen)) continue;
       seen.add(of);
-      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, 'a person takes it out; a plugin is a .yaml file'];
+      const [why, fix] = isYaml(rel) ? ['not read here', moveTo(`${place}/plugins`, from, how)] : [CODE, BY_A_PERSON];
       out.push({ of, file: oneLine(`${place}/${rel}`, 100), why, fix, released: how === 'copy' });
     }
   }
@@ -427,7 +422,7 @@ function ofPlugins(st, tasks = []) {
   const held = new Set(st.folder ? released(st.folder).map((f) => f.of) : []);
   // Where a release holds the name, core's does not stand in for a file that is not sound.
   const kept = (f) => (held.has(f.of) ? { ...f, why: f.why.replace(/; core \S+ is used$/, '; it is not used') } : f);
-  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...kept(f), ...(f.released ? { fix: guardFirst(f.fix, st.folder) } : {}), theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
+  const faults = [...(st.plugins?.patterns?.faults ?? []), ...found].map((f) => ({ ...kept(f), fix: f.fix === BY_A_PERSON ? f.fix : guardFirst(rootOf(st.folder), f.fix), theirs: theirs(f) })).sort((a, b) => b.theirs - a.theirs || a.file.localeCompare(b.file, 'en', { numeric: true }));
   return { faults, yours: KINDS.flatMap((kind) => Object.keys(plugged(st, kind)).map((name) => `${kind}/${name}`)).sort() };
 }
 
@@ -503,8 +498,7 @@ const saidOf = (files) => [...new Set(files.map((f) => `${f.file}: ${f.why.repla
 function fixOf(files) {
   const follows = (f) => { const [, kind, name] = /^no (skill|tool) "([^"]*)"; /.exec(f.why) ?? []; return kind && files.some((x) => meantFor(x, `${kind}s`, name)); };
   const said = [...new Set(files.filter((f) => !follows(f)).map((f, i) => (i || f !== files[0] ? f.fix.replace(/\bit\b/, f.file.replace(/ line \d+$/, '')) : f.fix)))].join(', and ');
-  const copied = files.find((f) => f.released);
-  return copied ? guardFirst(said, copied.path) : said;
+  return guardFirst(rootOf(files[0].path), said);
 }
 
 /** The one line where core's is used and the project's is not. */
@@ -744,7 +738,7 @@ export default {
     const proofs = skills.flatMap((s) => wrapped('proof', s.proof));
     // A tool with no command here checks nothing by itself: what to fill in is said.
     const empty = skills.map((s) => s.tool).filter((tool) => tool && !pattern(st, 'tools', tool)?.is.run);
-    const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. write run: in ${placeOf(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`));
+    const fills = [...new Set(empty)].flatMap((tool) => wrapped('check', `${tool} has no command. ${guardFirst(rootOf(st.folder), `write run: in ${placeOf(st.folder)}/plugins/tools/${tool}.yaml, a command that prints one line of JSON, 0 when right${st.on.some((m) => m.id === 'recheck') ? '' : '; ldgr module on recheck'}; new tasks run it`)}`));
     return [...proofs, ...fills, ...(team === undefined ? [] : teamRows(st, t, team, who))];
   },
   /** In a project with a plugins folder, brief says of each skill whose it is. */
